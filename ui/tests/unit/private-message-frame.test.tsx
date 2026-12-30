@@ -1,13 +1,17 @@
 /**
  * A private message in the feed: marked as seen by this person only, read once shown, and one click from
- * being shared with everyone or dismissed.
+ * being shared with everyone or dismissed. What it is linked to is a panel beside it, closed and opened for all drafts.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowMessage } from '@sdk';
 
-const { updateMessage } = vi.hoisted(() => ({ updateMessage: vi.fn(() => Promise.resolve(null)) }));
+const { updateMessage, related } = vi.hoisted(() => ({
+  updateMessage: vi.fn(() => Promise.resolve(null)),
+  related: { rows: [] as unknown[] | null, failed: false, open: vi.fn() },
+}));
+vi.mock('@src/components/related-items/use-related-items', () => ({ useRelatedItems: () => related }));
 vi.mock('@src/components/stream-inbox-view/stream-inbox-api', () => ({ updateMessage }));
 vi.mock('@src/hooks/use-cloud-login-gate', () => ({ useCloudLoginGate: () => () => Promise.resolve({ ok: true }) }));
 vi.mock('@sdk/entities/notifications', () => ({ sendToChannel: vi.fn() }));
@@ -18,9 +22,15 @@ import { MessageBubble } from '@src/components/conversation/MessageBubble';
 import { PrivateMessageFrame } from '@src/components/conversation/PrivateMessageFrame';
 
 afterEach(cleanup);
+beforeEach(() => {
+  localStorage.clear();
+  related.rows = [];
+});
 
+const MESSAGE = '11111111-2222-4222-8222-222222222222';
+const row = (type: string, name: string) => ({ typeid: `${type}-33333333-2222-4222-8222-222222222222`, type, name, updated: '', worker_type: '' });
 const message = () =>
-  ({ id: 'm1', conversation_id: 'c1', text: 'note', is_read: false, sendDraft: vi.fn(() => Promise.resolve()), delete: vi.fn(() => Promise.resolve()) }) as unknown as FlowMessage;
+  ({ id: MESSAGE, conversation_id: 'c1', text: 'note', is_read: false, sendDraft: vi.fn(() => Promise.resolve()), delete: vi.fn(() => Promise.resolve()) }) as unknown as FlowMessage;
 
 describe('a private message', () => {
   it('is read once shown, and Share sends the same message', async () => {
@@ -28,7 +38,7 @@ describe('a private message', () => {
     const onDone = vi.fn();
     render(<PrivateMessageFrame fm={fm} onDone={onDone}>the message</PrivateMessageFrame>);
     expect(screen.getByTestId('private-message').textContent).toMatch(/^NOTE:Only you can see this.*the message$/);
-    expect(updateMessage).toHaveBeenCalledWith('m1', { is_read: true });
+    expect(updateMessage).toHaveBeenCalledWith(MESSAGE, { is_read: true });
     fireEvent.click(screen.getByTestId('private-message-share'));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(fm.sendDraft).toHaveBeenCalled();
@@ -48,5 +58,35 @@ describe('a private message', () => {
     const body = { role: 'sender' as const, content: 'the answer', sender_id: 'u1', timestamp: '2026-12-30T10:00:00.000Z' };
     render(<MemoryRouter><MessageBubble message={body} flowMessage={fm} senderName="Alice" /></MemoryRouter>);
     expect(!!screen.getByText('the answer').closest('.text-amber-900')).toBe(is_private);
+  });
+
+  it('shows what it is linked to, and one close or open holds for every draft', () => {
+    related.rows = [row('conversation', 'Where it is'), row('trigger', 'Review a PR'), row('agentic_process', 'The review')];
+    render(
+      <>
+        <PrivateMessageFrame fm={message()}>one</PrivateMessageFrame>
+        <PrivateMessageFrame fm={message()}>two</PrivateMessageFrame>
+      </>,
+    );
+    const rows = () => screen.queryAllByTestId('related-row').map((each) => each.textContent);
+    expect(rows()).toEqual(['Review a PR', 'The review', 'Review a PR', 'The review']);
+    fireEvent.click(screen.getAllByText('Review a PR')[0]);
+    expect(related.open).toHaveBeenCalledWith(related.rows[1]);
+
+    fireEvent.click(screen.getAllByTestId('related-close')[0]);
+    expect(rows()).toEqual([]);
+    cleanup();
+    render(<PrivateMessageFrame fm={message()}>later</PrivateMessageFrame>);
+    expect(rows()).toEqual([]);
+    fireEvent.click(screen.getByTestId('private-message-related'));
+    expect(rows()).toEqual(['Review a PR', 'The review']);
+    expect(screen.queryByTestId('private-message-related')).toBeNull();
+  });
+
+  it.each([null, [], [row('conversation', 'Where it is'), row('project', 'Its project')]])('linked to nothing else, it has no panel and no button (%#)', (rows) => {
+    related.rows = rows;
+    render(<PrivateMessageFrame fm={message()}>the message</PrivateMessageFrame>);
+    expect(screen.queryByTestId('related-items')).toBeNull();
+    expect(screen.queryByTestId('private-message-related')).toBeNull();
   });
 });

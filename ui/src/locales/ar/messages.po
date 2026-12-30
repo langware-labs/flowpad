@@ -7461,6 +7461,7 @@ msgstr ""
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "الأتمتة"
@@ -7498,6 +7499,7 @@ msgstr ""
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
@@ -9988,6 +9990,8 @@ msgstr "جارِ الاستنساخ…"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
+#: src/components/related-items/RelatedItems.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/search-index/SweepOrphansDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/tabs/TabStrip.tsx
@@ -18159,6 +18163,14 @@ msgstr "ابحثوا عن منظمة أو اكتبوا اسمها…"
 msgid "Find statements"
 msgstr ""
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Find the pull request"
+msgstr "العثور على طلب السحب"
+
+#: src/components/automations/automation-words.ts
+msgid "find the pull request it links to"
+msgstr "العثور على طلب السحب الذي ترتبط به الرسالة"
+
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "تم تأكيد بصمة الإصبع. يمكن العودة إلى Flowpad للإنهاء."
@@ -21738,6 +21750,10 @@ msgstr "تظهر في «التشغيلات» كاختبار."
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "It stays beside {0}, so everyone on the project knows what to change."
 msgstr "يبقى بجانب {0}، ليعرف الجميع في المشروع ما يجب تغييره."
+
+#: src/components/automations/RunDetail.tsx
+msgid "It stopped early: {stopped}"
+msgstr "توقف مبكرًا: {stopped}"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
@@ -33638,6 +33654,7 @@ msgstr "رفض"
 msgid "Rejected"
 msgstr "مرفوض"
 
+#: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/related-items/RelatedItems.tsx
 msgid "Related"
 msgstr "ذات صلة"
@@ -42135,6 +42152,10 @@ msgstr "الإصدار الجديد في طريقه إلى {0}. تنتظر ال�
 msgid "The number before the colon in the bot token."
 msgstr "الرقم قبل النقطتين في رمز البوت."
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the one the message links to"
+msgstr "الطلب الذي ترتبط به الرسالة"
+
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
 msgstr "التشخيص الذي أجريته بالفعل"
@@ -47362,6 +47383,10 @@ msgstr "هل ستعمل، وماذا ستفعل؟ لن يُشغَّل شيء ف�
 #: src/components/automations/MessageRulePage.tsx
 msgid "Would not"
 msgstr "لن يلتقط"
+
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Write {answer} in a later step to use its link. With no pull request, the rule stops here."
+msgstr "اكتب {answer} في خطوة لاحقة لاستخدام رابطه. إذا لم يوجد طلب سحب، تتوقف القاعدة هنا."
 
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx

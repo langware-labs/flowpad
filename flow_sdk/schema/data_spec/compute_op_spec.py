@@ -228,7 +228,8 @@ class AgentOp(ExeData):
 
     #: The agent's name, resolved through ``get_agent_local_deployment``.
     agent: str
-    #: What it is asked to do. Appended to the op's description and setup.
+    #: What it is asked to do. Appended to the op's description and setup. ``{{NAME}}`` is the text an earlier
+    #: step answered (``bind``); a prompt that opens with a command (``/pr review``) is sent with it first.
     prompt: str = ""
     #: A scope value (by name) mounted as the process's INPUT folder — a ``DataSpec``
     #: value, the way ``Agent.launch(input=…)`` mounts one. Empty: workdir mode.

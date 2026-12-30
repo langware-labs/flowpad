@@ -44,6 +44,9 @@ export function RunDetail({ runId, fallback }: { runId: string; fallback?: Autom
       </p>
     );
 
+  // A step that found nothing ended the run (no pull request to review): the steps after it did not run.
+  const stoppedAt = run.status === 'succeeded' ? run.wizard?.stopped_at : undefined;
+  const stopped = stoppedAt ? run.wizard?.steps[stoppedAt]?.detail : undefined;
   const canReplay = !!run.trigger_id && run.kind === 'event' && !!run.cause_tag;
   // The agent run's own page in the run history — its output, its transcript.
   const openProcess = () =>
@@ -187,6 +190,11 @@ export function RunDetail({ runId, fallback }: { runId: string; fallback?: Autom
           </p>
         ) : (
           <div className="flex flex-col gap-2">
+            {stopped && (
+              <p className="text-sm" data-testid="run-detail-stopped">
+                <Trans>It stopped early: {stopped}</Trans>
+              </p>
+            )}
             {automation ? (
               <ThenSteps steps={automation.then} />
             ) : (

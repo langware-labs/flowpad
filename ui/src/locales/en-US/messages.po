@@ -7461,6 +7461,7 @@ msgstr "Automating…"
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "Automation"
@@ -7498,6 +7499,7 @@ msgstr "Automation ready"
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
@@ -9988,6 +9990,8 @@ msgstr "Cloning…"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
+#: src/components/related-items/RelatedItems.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/search-index/SweepOrphansDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/tabs/TabStrip.tsx
@@ -18159,6 +18163,14 @@ msgstr "Find or type an organization…"
 msgid "Find statements"
 msgstr "Find statements"
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Find the pull request"
+msgstr "Find the pull request"
+
+#: src/components/automations/automation-words.ts
+msgid "find the pull request it links to"
+msgstr "find the pull request it links to"
+
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "Fingerprint confirmed. Go back to Flowpad to finish."
@@ -21738,6 +21750,10 @@ msgstr "It shows up in Runs as a test."
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "It stays beside {0}, so everyone on the project knows what to change."
 msgstr "It stays beside {0}, so everyone on the project knows what to change."
+
+#: src/components/automations/RunDetail.tsx
+msgid "It stopped early: {stopped}"
+msgstr "It stopped early: {stopped}"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
@@ -33638,6 +33654,7 @@ msgstr "Reject"
 msgid "Rejected"
 msgstr "Rejected"
 
+#: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/related-items/RelatedItems.tsx
 msgid "Related"
 msgstr "Related"
@@ -42135,6 +42152,10 @@ msgstr "The new version is going to {0}. New messages wait until it ends."
 msgid "The number before the colon in the bot token."
 msgstr "The number before the colon in the bot token."
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the one the message links to"
+msgstr "the one the message links to"
+
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
 msgstr "The one you already took"
@@ -47362,6 +47383,10 @@ msgstr "Would it run, and what would it do? Nothing runs."
 #: src/components/automations/MessageRulePage.tsx
 msgid "Would not"
 msgstr "Would not"
+
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Write {answer} in a later step to use its link. With no pull request, the rule stops here."
+msgstr "Write {answer} in a later step to use its link. With no pull request, the rule stops here."
 
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx

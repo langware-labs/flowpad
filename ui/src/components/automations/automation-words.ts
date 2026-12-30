@@ -183,6 +183,8 @@ export function useAutomationWords(): AutomationWords {
           return t`mark it as read`;
         case 'archive':
           return t`archive the conversation`;
+        case 'find_pull_requests':
+          return t`find the pull request it links to`;
         case 'nothing':
           return t`do nothing yet`;
         default:

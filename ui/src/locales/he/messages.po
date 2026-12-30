@@ -7461,6 +7461,7 @@ msgstr ""
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "אוטומציה"
@@ -7498,6 +7499,7 @@ msgstr ""
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
@@ -9988,6 +9990,8 @@ msgstr "משבוט…"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
+#: src/components/related-items/RelatedItems.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/search-index/SweepOrphansDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/tabs/TabStrip.tsx
@@ -18159,6 +18163,14 @@ msgstr "חפשו או הקלידו ארגון…"
 msgid "Find statements"
 msgstr ""
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Find the pull request"
+msgstr "מציאת ה-pull request"
+
+#: src/components/automations/automation-words.ts
+msgid "find the pull request it links to"
+msgstr "למצוא את ה-pull request שההודעה מקשרת אליו"
+
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "טביעת האצבע אושרה. חזרו אל Flowpad כדי לסיים."
@@ -21738,6 +21750,10 @@ msgstr "הוא מופיע בהרצות כבדיקה."
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "It stays beside {0}, so everyone on the project knows what to change."
 msgstr "זה נשאר ליד {0}, כדי שכולם בפרויקט ידעו מה לשנות."
+
+#: src/components/automations/RunDetail.tsx
+msgid "It stopped early: {stopped}"
+msgstr "נעצר מוקדם: {stopped}"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
@@ -33638,6 +33654,7 @@ msgstr "דחייה"
 msgid "Rejected"
 msgstr "נדחה"
 
+#: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/related-items/RelatedItems.tsx
 msgid "Related"
 msgstr "קשורים"
@@ -42135,6 +42152,10 @@ msgstr "הגרסה החדשה בדרך אל {0}. הודעות חדשות ימת�
 msgid "The number before the colon in the bot token."
 msgstr "המספר שלפני הנקודתיים בטוקן הבוט."
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the one the message links to"
+msgstr "זה שההודעה מקשרת אליו"
+
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
 msgstr "זה שכבר ביצעתם"
@@ -47362,6 +47383,10 @@ msgstr "האם תופעל, ומה תעשה? שום דבר לא רץ בפועל."
 #: src/components/automations/MessageRulePage.tsx
 msgid "Would not"
 msgstr "לא ייתפס"
+
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Write {answer} in a later step to use its link. With no pull request, the rule stops here."
+msgstr "כתבו {answer} בשלב מאוחר יותר כדי להשתמש בקישור שלו. אם אין pull request, הכלל נעצר כאן."
 
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx

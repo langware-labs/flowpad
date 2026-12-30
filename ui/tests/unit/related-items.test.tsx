@@ -29,6 +29,7 @@ const row = (type: string, n: number, name: string, updated: string) => ({
 const CONVERSATION = row('conversation', 2, 'Spring launch', '2026-11-01T10:00:00Z');
 const PLAN = row('spec', 3, 'The plan', '2026-11-12T10:00:00Z');
 const MESSAGE = row('flow_message', 4, 'A message', '2026-11-14T10:00:00Z');
+const AUTOMATION = row('trigger', 5, 'Review a PR', '2026-11-10T10:00:00Z');
 const FILE: RelatedItem = {
   key: 'notes.md', group: 'files', icon: null, name: 'notes.md', type: 'File', updated: new Date('2026-11-13T10:00:00Z'), open: vi.fn(),
 };
@@ -58,7 +59,7 @@ beforeEach(() => {
   linked = [MESSAGE, PLAN, CONVERSATION];
   localStorage.clear();
   vi.spyOn(dataManager, 'getAllTypeInfos').mockReturnValue(
-    ['task', 'flow_message', 'project', 'shell', 'spec', 'claude_session'].map((type_name) => ({ type_name })) as never,
+    ['task', 'flow_message', 'project', 'shell', 'spec', 'claude_session', 'trigger'].map((type_name) => ({ type_name })) as never,
   );
   vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue({ getContextRelations } as never);
 });
@@ -70,6 +71,15 @@ afterEach(() => {
 });
 
 describe('RelatedItems', () => {
+  it('an automation is a kind of its own', async () => {
+    linked = [AUTOMATION, PLAN];
+    render(list([]));
+    await waitFor(() => expect(names()).toEqual(['The plan', 'Review a PR']));
+    expect(screen.getAllByTestId('related-row')[1].textContent).toContain('Automation');
+    await choose('automations');
+    await waitFor(() => expect(names()).toEqual(['The plan']));
+  });
+
   it('pins one row with its button, then lists links and files newest first', async () => {
     render(list());
     await waitFor(() => expect(names()).toEqual(['Spring launch', 'notes.md', 'The plan']));

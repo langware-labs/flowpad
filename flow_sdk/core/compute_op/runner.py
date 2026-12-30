@@ -1002,6 +1002,28 @@ def placeholders(text: str) -> "set[str]":
     return {match.group(1) for match in _PLACEHOLDER.finditer(text or "")}
 
 
+def with_answers(prompt: str, values: Optional[dict]) -> str:
+    """An agent's prompt with each ``{{NAME}}`` replaced by the TEXT an earlier step answered under that name. Only a
+    text: what started the run (a message's state, an event) is a value, never words of the prompt. Any other name
+    stays as written: a rule's are refused before it runs (``automations.then``), and what an earlier attempt printed
+    may hold braces of its own."""
+    def one(match: "re.Match[str]") -> str:
+        answer = (values or {}).get(match.group(1))
+        return answer if isinstance(answer, str) and not match.group(2) else match.group(0)
+
+    return _PLACEHOLDER.sub(one, prompt or "")
+
+
+#: A command at the very start of a prompt (``/pr review``, ``/plugin:skill``) -- not a path (``/tmp/x``).
+_COMMAND = re.compile(r"/[A-Za-z][\w-]*(?::[\w-]+)*(?=\s|$)")
+
+
+def split_command(prompt: str) -> tuple[str, str]:
+    """A prompt's command line and the words after it; ("", the prompt) when it opens with no command."""
+    line, _, words = (prompt or "").strip().partition("\n")
+    return (line.strip(), words.strip()) if _COMMAND.match(line) else ("", prompt)
+
+
 #: How often a Windows call checks for an open permission prompt or installer window.
 _PERMISSION_PROMPT_POLL_SECONDS = 2.0
 
@@ -1409,7 +1431,11 @@ async def _agent_in(
     # BEFORE the launch, always: a previous run's receipt read as this run's
     # result reports the last run's success for a call that did nothing.
     clear_receipt(path)
-    prompt = spec.exe_data.prompt if executor else _prompt_for(spec, platform=platform, workdir=workdir)
+    if executor:
+        prompt = spec.exe_data.prompt
+    else:
+        told = spec.exe_data.model_copy(update={"prompt": with_answers(spec.exe_data.prompt, values)})
+        prompt = _prompt_for(spec.model_copy(update={"exe_data": told}), platform=platform, workdir=workdir)
     if spec.output_shape is not None:
         prompt += result_contract(path, VALUE_KEY, _output_form(spec))
     mounted, agent_context = _agent_scope(spec.exe_data, values, input=input)
@@ -1537,10 +1563,12 @@ def _prompt_for(spec: ComputeOpSpec, *, platform: str, workdir: Path) -> str:
         f"You are done only when this exits 0, run from `{workdir}` — the caller "
         f"runs it there after you stop, so the goal lands there, not in your output folder:\n\n    {check}"
     )
+    command, words = split_command(spec.exe_data.prompt)
     parts = [
+        command,  # first, or the worker reads it as words and not as a command
         f"Goal: {spec.display_label}." if spec.display_label else "",
         spec.description,
-        spec.exe_data.prompt,
+        words,
         f"How this is done by hand:\n\n{spec.setup}" if spec.setup else "",
         bar if check else "",
     ]

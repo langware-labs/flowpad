@@ -6,7 +6,9 @@ import { nanoGuestPlugin } from '../../nano-guest-plugin';
 export const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /** Where the source would be, had it been a file: its imports are found from there. */
 const ENTRY = file('../../src/browser-render-host.js');
-export const bundle = async (source: string): Promise<string> => {
+const STUB = '\0stub:';
+/** `stubs`: what stands in for a module that would bring the whole app in, by the name it is imported by. */
+export const bundle = async (source: string, stubs: Record<string, string> = {}): Promise<string> => {
   const built = (await build({
     configFile: false,
     publicDir: false,
@@ -14,9 +16,10 @@ export const bundle = async (source: string): Promise<string> => {
     define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [
       nanoGuestPlugin(),
-      { name: 'host', enforce: 'pre', resolveId: (id) => (id === ENTRY ? id : null), load: (id) => (id === ENTRY ? source : null) },
+      { name: 'host', enforce: 'pre', resolveId: (id) => (id === ENTRY || id.startsWith(STUB) ? id : null),
+        load: (id) => (id === ENTRY ? source : id.startsWith(STUB) ? stubs[id.slice(STUB.length)] : null) },
     ],
-    resolve: { alias: { '@src': file('../../src'), '@sdk': file('../../../ts_sdk/src') } },
+    resolve: { alias: { ...Object.fromEntries(Object.keys(stubs).map((id) => [id, STUB + id])), '@src': file('../../src'), '@sdk': file('../../../ts_sdk/src') } },
     build: { write: false, minify: false, lib: { entry: ENTRY, formats: ['es'], fileName: 'host' } },
   })) as Rollup.RollupOutput[];
   return built[0].output[0].code;

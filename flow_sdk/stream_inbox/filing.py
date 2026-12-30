@@ -91,11 +91,23 @@ async def _checkouts() -> list[tuple[str, str]]:
     return await asyncio.to_thread(read)
 
 
+def _linked_pages(text: str) -> list[str]:
+    """The web pages a text links to, as compared (``_page``), once each, in its order."""
+    pages = (_page(link.rstrip(".,;:!?")) for link in _LINK.findall(text))
+    return list(dict.fromkeys(page for page in pages if page.count("/") > 1))   # a repository is at least host/owner/name
+
+
+async def linked_here(text: str) -> list[str]:
+    """The pages a text links to that belong to a repository that is a project here: host and path, once each."""
+    pages = _linked_pages(text)
+    here = [page for page, _ in await _reading.get("checkouts", _checkouts)] if pages else []
+    return [page for page in pages if any(f"{page}/".startswith(f"{repository}/") for repository in here)]
+
+
 async def linked_project(message: "FlowMessage") -> str:
     """The one project here whose repository the message links to, by its own address or in its text; "" when
     it links to none, or to several. Of two checkouts of one repository, the one used last."""
-    links = {_page(link.rstrip(".,;:!?")) for link in _LINK.findall(f"{message.origin_url} {message.text or ''}")}
-    links = {link for link in links if link.count("/") > 1}   # a repository is at least host/owner/name
+    links = _linked_pages(f"{message.origin_url} {message.text or ''}")
     if not links:
         return ""
     found: dict[str, str] = {}

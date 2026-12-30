@@ -113,7 +113,7 @@ export interface MessageRule {
 export type ReportTo = 'conversation' | 'automations';
 
 /** What one step of a message rule does. `prompt` is `run_agent` on the shipped prompt worker. */
-export type RuleStepKind = 'mark_read' | 'archive' | 'run_script' | 'run_agent' | 'prompt';
+export type RuleStepKind = 'mark_read' | 'archive' | 'find_pull_requests' | 'run_script' | 'run_agent' | 'prompt';
 export interface RuleStep {
   kind: RuleStepKind;
   /** `agent-<uuid>` (run_agent). */
@@ -128,7 +128,11 @@ export const PROMPT_WORKER = 'prompt-runner';
 export const skillPrompt = (skill: string, words = ''): string =>
   `Use the ${skill} skill.${words.trim() ? `\n${words.trim()}` : ''}`;
 /** The ready-made steps, each the shipped block it names (`READY_STEPS` in `automation_spec.py`). */
-export const READY_STEPS: Partial<Record<RuleStepKind, string>> = { mark_read: 'mark-message-read', archive: 'archive-conversation' };
+export const READY_STEPS: Partial<Record<RuleStepKind, string>> = {
+  mark_read: 'mark-message-read', archive: 'archive-conversation', find_pull_requests: 'find-pull-requests',
+};
+/** What the prompts after a ready-made step write for its answer (`READY_ANSWERS` in `automation_spec.py`). */
+export const READY_ANSWERS: Partial<Record<RuleStepKind, string>> = { find_pull_requests: '{{PULL_REQUESTS}}' };
 const readyKindOf = (ref: string) => (Object.keys(READY_STEPS) as RuleStepKind[]).find((kind) => READY_STEPS[kind] === ref);
 
 const agentOf = (step: RuleStep): string =>

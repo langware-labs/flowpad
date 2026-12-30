@@ -1,12 +1,13 @@
-import { useState } from 'react';
-import { AgenticProcess, Conversation, FlowMessage, Project, Shell, Task, dataManager } from '@sdk';
+import { useState, useSyncExternalStore } from 'react';
+import { AgenticProcess, Conversation, FlowMessage, Project, Shell, Task, Trigger, dataManager } from '@sdk';
 
 /** What the Related list can show or hide. `files` is everything the other groups do not name. */
-export type RelatedGroup = 'conversations' | 'sessions' | 'tasks' | 'files' | 'messages' | 'project';
+export type RelatedGroup = 'conversations' | 'sessions' | 'automations' | 'tasks' | 'files' | 'messages' | 'project';
 
 const GROUP_TYPES: Record<RelatedGroup, readonly string[]> = {
   conversations: [Conversation.type],
   sessions: [AgenticProcess.type],
+  automations: [Trigger.type],
   tasks: [Task.type],
   files: [],
   messages: [FlowMessage.type],
@@ -58,4 +59,35 @@ export function useRelatedFilter(place: string, startsHidden: readonly RelatedGr
       choose(new Set(RELATED_GROUPS.filter((each) => hidden.has(each) !== (each === group)))),
     showAll: () => choose(new Set()),
   };
+}
+
+const closedKey = (place: string) => `flowpad.related.${place}.closed`;
+const unsaved = new Map<string, boolean>(); // blocked storage: the choice still holds for this page
+const watchers = new Set<() => void>();
+const watch = (watcher: () => void) => {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+};
+function readClosed(place: string): boolean {
+  try {
+    return unsaved.get(place) ?? localStorage.getItem(closedKey(place)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the person closed a place's Related panel: one choice for every panel of that place, kept on this computer. */
+export function useRelatedClosed(place: string): [boolean, (closed: boolean) => void] {
+  const closed = useSyncExternalStore(watch, () => readClosed(place));
+  return [
+    closed,
+    (next) => {
+      try {
+        localStorage.setItem(closedKey(place), String(next));
+      } catch {
+        unsaved.set(place, next);
+      }
+      watchers.forEach((watcher) => watcher());
+    },
+  ];
 }

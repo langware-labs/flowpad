@@ -76,8 +76,7 @@ export const SessionAnchor = memo(function SessionAnchor({
     if (isForking) return;
     setIsForking(true);
     try {
-      const newProcess = await process.fork(true);
-      void navigation.openShellProcess(newProcess.id);
+      await navigation.forkSession(process);
     } finally {
       setIsForking(false);
     }

@@ -469,6 +469,16 @@ describe('a run', () => {
     });
   });
 
+  it('one that stopped before its last step says why', () => {
+    const steps = { 'step-1': { exit_code: 3, detail: 'The message links to no pull request.' } };
+    const stopped = run({ id: 'r9', status: 'succeeded', wizard: { exit_code: 0, detail: '', stopped_at: 'step-1', steps } });
+    state.run = stopped;
+    state.runs = [stopped];
+    dock.current = { pointer: 'runs', options: { run: 'r9' } };
+    render(<AutomationsView />);
+    expect(screen.getByTestId('run-detail-stopped').textContent).toContain('The message links to no pull request.');
+  });
+
   it('a skip says why in words', () => {
     state.runs = [run({ id: 's1', status: 'skipped', reason_code: 'storm', why: 'x' })];
     dock.current = { pointer: 'runs' };

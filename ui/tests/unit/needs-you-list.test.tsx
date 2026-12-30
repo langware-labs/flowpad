@@ -36,7 +36,11 @@ const list = (items: NeedsYouItem[], onLeave = vi.fn()) => (
   <NeedsYouList kind="messages" icon={null} items={items} onLeave={onLeave} onExpand={vi.fn()} />
 );
 const rows = () => screen.getAllByTestId('needs-you-item');
-const point = (index = 0) => userEvent.hover(rows()[index]);
+/** Rests the pointer on an item until its answers show. */
+const point = async (index = 0) => {
+  await userEvent.hover(rows()[index]);
+  await within(rows()[index]).findByTestId('needs-you-toolbar');
+};
 /** The items whose answers show. */
 const pointed = () =>
   rows()
@@ -77,13 +81,34 @@ describe('the list', () => {
     await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it{Enter}');
     expect(reply).toHaveBeenCalledWith('On it');
     expect(await screen.findByTestId('needs-you-error')).toHaveTextContent('Slack is not connected');
-    await point(1);
+    await userEvent.hover(rows()[1]);
     expect(screen.getByTestId('needs-you-reply-input')).toHaveValue('On it');
 
     await userEvent.click(screen.getByTestId('needs-you-back'));
     await userEvent.click(screen.getByTestId('needs-you-later'));
     await userEvent.click(screen.getByTestId('later-choice-3h'));
     expect(later.mock.calls[0][0].getTime() - Date.now()).toBeGreaterThan(2.9 * 3_600_000);
+  });
+
+  it('shows three answers, and the rest under More', async () => {
+    const run = vi.fn(() => Promise.resolve());
+    render(list([item('a', { answers: ['1', '2', '3', '4', '5'].map((label) => ({ label, run })) })]));
+    await point();
+    expect(answers()).toEqual(['1', '2', '3']);
+    await userEvent.click(screen.getByTestId('needs-you-more'));
+    expect(answers()).toEqual(['4', '5']);
+    await userEvent.click(screen.getByRole('button', { name: '5' }));
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('has its answers at once for the keyboard', async () => {
+    render(list([item('a'), item('b')]));
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByTestId('needs-you-dismiss'));
+    await userEvent.tab();
+    expect(pointed()).toEqual(['b']);
   });
 
   it('opens the thing in one press, closing first', async () => {

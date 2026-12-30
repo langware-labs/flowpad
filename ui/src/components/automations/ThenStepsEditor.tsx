@@ -6,16 +6,18 @@
  * and back). Nothing is saved here — every edit is one `onChange` with the whole new list.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { RuleStep, RuleStepKind } from '@sdk';
-import { Archive, ArrowDown, ArrowUp, Bot, MailOpen, MessageSquareText, Plus, Terminal, X, type LucideIcon } from 'lucide-react';
+import { READY_ANSWERS, type RuleStep, type RuleStepKind } from '@sdk';
+import { Archive, ArrowDown, ArrowUp, Bot, GitPullRequest, MailOpen, MessageSquareText, Plus, Terminal, X, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Textarea } from '@src/components/ui/textarea';
 
-export const STEP_KINDS: readonly RuleStepKind[] = ['mark_read', 'archive', 'run_script', 'run_agent', 'prompt'];
-const ICONS: Record<RuleStepKind, LucideIcon> = { mark_read: MailOpen, archive: Archive, run_script: Terminal, run_agent: Bot, prompt: MessageSquareText };
+export const STEP_KINDS: readonly RuleStepKind[] = ['mark_read', 'archive', 'find_pull_requests', 'run_script', 'run_agent', 'prompt'];
+const ICONS: Record<RuleStepKind, LucideIcon> = {
+  mark_read: MailOpen, archive: Archive, find_pull_requests: GitPullRequest, run_script: Terminal, run_agent: Bot, prompt: MessageSquareText,
+};
 
 /** What the steps still need before the rule can be saved: 'steps' (none yet), 'agent', 'prompt', 'script'. */
 export function missingInSteps(steps: RuleStep[]): string[] {
@@ -35,6 +37,7 @@ export function useStepKindWords(): Record<RuleStepKind, { name: string; hint: s
   return {
     mark_read: { name: t`Mark as read`, hint: t`the message stops showing as new` },
     archive: { name: t`Archive`, hint: t`the conversation leaves the Stream Inbox` },
+    find_pull_requests: { name: t`Find the pull request`, hint: t`the one the message links to` },
     run_script: { name: t`Run a script`, hint: t`a command in the project folder` },
     run_agent: { name: t`Run an agent`, hint: t`gets the message, can reply` },
     prompt: { name: t`Prompt`, hint: t`a worker runs it` },
@@ -69,6 +72,7 @@ export function ThenStepsEditor({
       {steps.map((step, i) => {
         const Icon = ICONS[step.kind];
         const number = i + 1;
+        const answer = READY_ANSWERS[step.kind];
         // The first step, when it runs an agent, keeps the ids the one-agent screen had.
         const legacy = i === 0 && step.kind === 'run_agent';
         const promptBox = (
@@ -134,6 +138,11 @@ export function ThenStepsEditor({
               )}
             </div>
             {(step.kind === 'run_agent' || step.kind === 'prompt') && promptBox}
+            {answer && (
+              <p className="text-xs text-muted-foreground" data-testid={`rule-step-answer-${i}`}>
+                <Trans>Write {answer} in a later step to use its link. With no pull request, the rule stops here.</Trans>
+              </p>
+            )}
           </div>
         );
       })}
