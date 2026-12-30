@@ -100,7 +100,7 @@ streaming. It counts as a reject. It stops a page that behaves, not one that alr
    **Request again** asks once more.
 
 **App access** (`conversation_channel.APP_ACCESS`) is a channel of one conversation with one message per page, updated in
-place (`FlowMessage.page_access`). It opens on its table (`conversation-app-access`,
+place (`FlowMessage.value`, kind `page.access_request`). It opens on its table (`conversation-app-access`,
 [conversation apps](snippets/conversation-apps.md)): every page that asked since Flowpad started and everything let in for
 good. The messages are the history; who has access is only what the server holds.
 

@@ -57,7 +57,7 @@ async def _messages() -> tuple[Conversation, list[FlowMessage]]:
 
 async def _of(origin: str) -> FlowMessage:
     _, messages = await _messages()
-    [message] = [m for m in messages if m.page_access.origin == origin]
+    [message] = [m for m in messages if m.value.origin == origin]
     return message
 
 
@@ -66,10 +66,10 @@ async def test_a_page_has_one_message_and_only_what_is_new_is_announced(shown, c
     await page_access.ask(PAGE, "/dashboard", again=False)
     first = await _of(PAGE)
     conv, _ = await _messages()
-    times = first.page_access.times  # the test database may hold this page from an earlier test
+    times = first.value.times  # the test database may hold this page from an earlier test
     assert (first.sender_name, first.text) == ("Flowpad", "localhost:5173 asks to use Flowpad")
     assert not first.is_read and not first.attachment and first.sender.address == ""
-    assert first.page_access.status == "open" and first.page_access.closes_at
+    assert first.value.status == "open" and first.value.closes_at
     assert [n["title"] for n in shown] == ["Flowpad"]
     assert shown[0]["click_target"]["pointer"] == conv.id, "the click opens the table, not the message"
 
@@ -79,27 +79,27 @@ async def test_a_page_has_one_message_and_only_what_is_new_is_announced(shown, c
     await page_access.ask(PAGE, "/settings", again=False)
     again = await _of(PAGE)
     assert (again.id, again.is_read, again.sent_at, len(shown)) == (first.id, True, first.sent_at, 1)
-    assert (again.page_access.times, again.page_access.path) == (times + 1, "/settings")
+    assert (again.value.times, again.value.path) == (times + 1, "/settings")
 
     await page_access.ask(OTHER, "/", again=False)
     await page_access.ask(PAGE, "/", again=True)  # its button was pressed: what it asked in silence is said now
     pressed = await _of(PAGE)
     assert (pressed.id, pressed.is_read, len(shown)) == (first.id, False, 3)
-    assert pressed.sent_at > (await _of(OTHER)).sent_at and pressed.page_access.times == times + 1
+    assert pressed.sent_at > (await _of(OTHER)).sent_at and pressed.value.times == times + 1
 
 
 @async_context
 async def test_an_answer_is_kept_and_a_restart_leaves_the_history(shown):
     await page_access.ask(PAGE, "/", again=False)
-    request = (await _of(PAGE)).page_access
+    request = (await _of(PAGE)).value
     await page_access.decide(request.id, "approve")
-    kept = (await _of(PAGE)).page_access
+    kept = (await _of(PAGE)).value
     assert (kept.status, kept.closes_at) == ("approved", None)
 
     page_access.reset_for_tests()  # what a restart does to the memory
-    assert await page_access.pages() == [] and (await _of(PAGE)).page_access.status == "approved"
+    assert await page_access.pages() == [] and (await _of(PAGE)).value.status == "approved"
     await page_access.ask(PAGE, "/", again=False)
-    asked = (await _of(PAGE)).page_access
+    asked = (await _of(PAGE)).value
     assert (asked.status, asked.times) == ("open", kept.times + 1)
     assert len(shown) == 2, "the first request after a restart is announced again"
 
@@ -140,7 +140,7 @@ async def test_a_yes_to_an_app_outlives_a_restart_and_is_no_other_programs(shown
     app = await WebApp(name="desk", title="Sales Desk", asset_ref=str(tmp_path / "desk")).save()
 
     await page_access.ask(origin, "/", again=False)
-    request = (await _of(origin)).page_access
+    request = (await _of(origin)).value
     assert (request.app, await _yes(app)) == ("Sales Desk", None)
     await page_access.decide(request.id, "approve")
     assert (await _yes(app)).origin == origin
@@ -221,7 +221,7 @@ async def test_a_yes_to_a_page_of_no_app_is_its_folders_after_a_restart_and_on_a
     ask = lambda on: page_access.ask(f"http://localhost:{on}", "/", again=False)  # noqa: E731
     first = serve(desk, port)
     await ask(port)
-    request = (await _of(origin)).page_access
+    request = (await _of(origin)).value
     assert (request.app, request.folder, request.lasts) == ("", os.path.realpath(desk), "removed")
     assert not await _kept_for(desk), "asking makes nothing"
     await page_access.decide(request.id, "approve")
@@ -254,7 +254,7 @@ async def test_the_folders_yes_is_one_row_moves_to_an_app_made_there_and_goes_wi
     for origin in origins:
         assert (await page_access.ask(origin, "/", again=False)).status == "waiting"
     for origin in origins:
-        await page_access.decide((await _of(origin)).page_access.id, "approve")
+        await page_access.decide((await _of(origin)).value.id, "approve")
     [row], [lost] = await _kept_for(desk), await _kept_for(gone)
 
     page = _file(desk / "usage.html", "Usage")

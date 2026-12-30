@@ -32,10 +32,7 @@ export function appMessage(m: FlowMessage, { selfIds, nameOf, entitiesOf }: View
     files: filesHere(m),
     mark: m.mark ?? null,
     entities: entitiesOf(m).map(String),
-    issue: m.issue_reply ?? null,
-    it_request: m.it_request ?? null,
-    it_reply: m.it_reply ?? null,
-    page_access: m.page_access ?? null,
+    value: m.carried,
   };
 }
 

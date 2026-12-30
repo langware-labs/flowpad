@@ -1,6 +1,6 @@
 import { FlowMessage } from '@sdk';
 import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
-import { pageAccess, type PageAccessRequest } from '@sdk/apps/page-access';
+import { PAGE_ACCESS_KIND, pageAccess, type PageAccessRequest } from '@sdk/apps/page-access';
 import { connectionManager } from '@sdk/websocket';
 import { useSyncExternalStore } from 'react';
 
@@ -47,7 +47,7 @@ function subscribe(changed: () => void) {
   if (!begun) {
     begun = true;
     subscribeToEntityOps(FlowMessage.type, (_id, _op, row) => {
-      if ((row as Partial<FlowMessage> | undefined)?.page_access) void read();
+      if ((row as Partial<FlowMessage> | undefined)?.value?.spec_kind === PAGE_ACCESS_KIND) void read();
     });
     connectionManager.on('on_open', () => void read());
     void read();

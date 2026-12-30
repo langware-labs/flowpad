@@ -50,8 +50,22 @@ describe('what an app is sent', () => {
     const [mine, theirs] = new AppFeed().next(talk(), [row(1, 'hi', { sender_id: ME }), row(2)], viewer)!.changed;
     expect([mine.mine, theirs.mine, theirs.sender_name]).toEqual([true, false, 'Dana']);
     expect(Object.keys(mine).sort()).toEqual([
-      'at', 'entities', 'files', 'id', 'issue', 'it_reply', 'it_request', 'kind', 'mark', 'mine', 'page_access', 'sender_id', 'sender_name', 'text',
+      'at', 'entities', 'files', 'id', 'kind', 'mark', 'mine', 'sender_id', 'sender_name', 'text', 'value',
     ]);
+  });
+
+  it('what a message carries is a value and its kind, a kind Flowpad never heard of too, and what the hub wrote', async () => {
+    const it = { node_typeid: 'compute_node-1', state: 'done', send_id: 's1' };
+    const rows = [
+      row(1, 'a lead', { value: { spec_kind: 'acme.lead', name: 'Dana' } }), row(2, 'plain'), row(3, 'answer', { metadata: { it } }),
+      row(4, 'request', { metadata: { it: { agent_id: 'a', op_id: 'disk', send_id: 's1' } } }),
+      row(5, 'issue', { metadata: { issue: { issue_typeid: 'issue-1', title: 'No tokens' } } }),
+    ];
+    const read = new AppFeed().next(talk(), rows, viewer)!.changed.map((m) => m.value);
+    expect(read.map((v) => v?.kind)).toEqual(['acme.lead', undefined, 'it.reply', 'it.request', 'monitoring.issue']);
+    expect([read[0]?.value, read[2]?.value]).toEqual([{ name: 'Dana' }, it]);
+    const asked = await runAction({ shipped: false, pressed: false }, { message: () => rows[0] } as never, 'message.value', { message: 'x' });
+    expect(asked, 'the same, when it is asked for').toEqual(read[0]);
   });
 });
 

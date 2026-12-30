@@ -38,6 +38,11 @@ describe('the layers of a conversation app', () => {
     }
   });
 
+  it('what every app is handed names no app: what a message is about is a value and its kind', () => {
+    const shared = [join(APPS, 'conversation-app.ts'), ...['feed', 'actions', 'shown', 'active-app'].map((name) => join(UI, 'components/conversation-app', `${name}.ts`))];
+    for (const path of shared) expect(readFileSync(path, 'utf8'), path).not.toMatch(/it_re(ply|quest)|issue|page_access/i);
+  });
+
   it('a notification draws what is registered for it, and imports no app and no conversation', () => {
     for (const file of readdirSync(join(UI, 'notifications')).filter((name) => /\.tsx?$/.test(name)))
       for (const from of imports(join(UI, 'notifications', file))) expect(from, `${file} imports ${from}`).not.toMatch(/components\/(conversation|nano-app|action-buttons)/);

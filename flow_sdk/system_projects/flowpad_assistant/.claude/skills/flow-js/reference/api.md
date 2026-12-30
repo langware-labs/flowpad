@@ -138,6 +138,8 @@ value, hears its host with `app.on(name, fn)` and answers with `app.emit(name, d
 </script>
 ```
 
+What a message is about, as data, is `message.value`: `{ kind, value }`, or null.
+
 A button is data: `icon_name`, `tone` (`good` | `warn` | `bad` | `info`), `confirm`, `done`. `notification` is the notice that
 the current message arrived; there the app is handed that message alone. `view: true` beside `buttons` (in `actions[id]` and
 in `notification`) also draws the app there. `app.save(data)` / `app.saved` keeps something for the next visit.

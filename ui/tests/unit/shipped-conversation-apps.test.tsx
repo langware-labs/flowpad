@@ -92,7 +92,7 @@ describe('App access', () => {
   });
   it('puts both answers in the notice of the page that asked, and for one that waits no more what it has', async () => {
     const at = (row: number) => openApp(underTest(APP_ACCESS), [APP_ACCESS.messages()[row]]).then((app) => app.shown().notification);
-    const rows = APP_ACCESS.messages().map((row) => (row.page_access as { origin: string }).origin);
+    const rows = APP_ACCESS.messages().map((row) => (row.value as { origin: string }).origin);
     const waits = (await at(rows.indexOf('http://localhost:5172')))!;
     expect(waits.buttons.map((b) => [b.label, b.tone, b.act])).toEqual([
       ['Approve', 'good', { name: 'page_access.decide', args: { request: uuid(982), decision: 'approve' } }],
@@ -125,7 +125,7 @@ describe('App access', () => {
   });
   it('offers nothing in a window that may not answer, and says where to', async () => {
     const app = await openApp(underTest(APP_ACCESS, { 'page_access.state': null }), [
-      message(uuid(720), 'asks', { page_access: askedPage(2, 'open', { closes_at: '2999-01-01T00:00:00Z' }) }),
+      message(uuid(720), 'asks', { value: { spec_kind: 'page.access_request', ...askedPage(2, 'open', { closes_at: '2999-01-01T00:00:00Z' }) } }),
     ]);
     expect(table(app.page)).toEqual([['localhost:5172', 'Waiting for you', undefined, '']]);
     expect(app.page.body.textContent).toContain('Answer this in Flowpad itself.');

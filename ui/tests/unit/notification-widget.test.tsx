@@ -27,7 +27,7 @@ let at: number;
 /** A page asked: its message arrived in the App access conversation. */
 async function asks(conversation: Partial<Row> = {}) {
   const talk = { id: uuid(++ids), type: Conversation.type, title: 'App access', channel: 'app_access', channel_spec: { name: 'app_access', app: 'conversation-app-access' }, ...conversation };
-  const row = { ...message(uuid(++ids), 'localhost:5099 asks to use Flowpad', { page_access: page() }), type: FlowMessage.type, conversation_id: talk.id };
+  const row = { ...message(uuid(++ids), 'localhost:5099 asks to use Flowpad', { value: { spec_kind: 'page.access_request', ...page() } }), type: FlowMessage.type, conversation_id: talk.id };
   recordRequests([
     (req) => {
       if (req.path.endsWith(`/conversation/${talk.id}`)) return talk;

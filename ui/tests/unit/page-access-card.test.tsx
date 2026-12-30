@@ -30,7 +30,7 @@ const card = () => screen.queryByTestId('page-access-card');
 const told = () =>
   act(async () => {
     ConnectionManager.getInstance().emit('on_data_op', `${FlowMessage.type}-${ID}`, 'update', {
-      page_access: {},
+      value: { spec_kind: 'page.access_request' },
     } as never);
     await Promise.resolve();
   });

@@ -527,8 +527,8 @@ async def _write_message(request: _Request) -> tuple[str, str]:
     conv = await own_conversation("app-access", APP_ACCESS.title, someone, APP_ACCESS.name)
     message = await _message_of(conv.id, request.origin)
     if message is not None:
-        request.times = message.page_access.times + 1
-        message.page_access = _page(request.origin)
+        request.times = message.value.times + 1
+        message.value = _page(request.origin)
         await message.save(someone)
         return conv.id, message.id
     sender = MessageSender.external(APP_ACCESS.name)  # a notice the channel writes itself: nobody to trust or keep
@@ -539,7 +539,7 @@ async def _write_message(request: _Request) -> tuple[str, str]:
             "sender_id": sender.wire_id,
             "sender_name": SENDER,
             "sent_at": request.asked_on,
-            "page_access": _page(request.origin),
+            "value": _page(request.origin),
         },
         conv.id,
         someone_typeid=someone,
@@ -552,7 +552,7 @@ async def _message_of(conversation_id: str, origin: str):
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
 
     messages = await FlowMessage.sent_in(conversation_id)
-    return next((m for m in messages if m.page_access is not None and m.page_access.origin == origin), None)
+    return next((m for m in messages if isinstance(m.value, PageAccessRequest) and m.value.origin == origin), None)
 
 
 async def _keep(request: _Request) -> None:
@@ -562,7 +562,7 @@ async def _keep(request: _Request) -> None:
 
     message = await FlowMessage.get_by_id(request.message[1]) if request.message else None
     if message is not None:
-        message.page_access = _page(request.origin)
+        message.value = _page(request.origin)
         await message.save()
 
 

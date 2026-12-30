@@ -6,11 +6,11 @@ import { ActionInfo } from '../models/ActionInfo';
 import { ICloudOrigin, ICloudOriginLocal } from '../models/CloudOrigin';
 import { IMessageEnvelope } from '../models/MessageEnvelope';
 import { IMessageSender } from '../models/MessageSender';
-import type { PageAccessRequest } from '../apps/page-access';
 import type { ItReplyMeta, ItRequestMeta } from './agent';
 import type { ComputeCall } from './compute-op';
 import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } from './issue';
 import { Callable } from '../types';
+import { readValue } from '../viewers/kinds';
 import { ConnectionManager, DataOp } from '../websocket';
 
 /** How a calendar invite is answered. */
@@ -576,8 +576,8 @@ export interface IFlowMessage extends IEntity {
   ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
-  /** A page on this computer that asked to use Flowpad (App access): its last request. Local only. */
-  page_access?: PageAccessRequest | null;
+  /** What this machine wrote the message about: a value with its `spec_kind`. Local only; read it as `carried`. */
+  value?: Record<string, unknown> | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
   metadata?: Record<string, unknown> | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -745,8 +745,8 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
-  /** A page on this computer that asked to use Flowpad (App access): its last request. Local only. */
-  page_access?: PageAccessRequest | null;
+  /** What this machine wrote the message about: a value with its `spec_kind`. Local only; read it as `carried`. */
+  value?: Record<string, unknown> | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
   envelope?: IMessageEnvelope | null;
   thread_id?: string | null;
@@ -912,7 +912,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
     this.ticket_event = entity.ticket_event ?? ticketEventOf(entity.metadata);
     this.app = entity.app ?? null;
-    this.page_access = entity.page_access ?? null;
+    this.value = entity.value ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;
     this.reply_to_id = entity.reply_to_id ?? null;
@@ -951,6 +951,15 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     const data = await dataManager.callAction<unknown, { reactions?: IMessageReaction[] }>(action);
     this.reactions = data?.reactions ?? [];
     return this.reactions;
+  }
+
+  /** What it carries as data, and the kind that says what that is: what this machine wrote it about, else what the hub
+   *  wrote on it (kept here under the hub's names). It is all a conversation's app needs to know. */
+  get carried(): { kind: string; value: unknown } | null {
+    if (this.value?.spec_kind) return readValue(this.value);
+    if (this.it_reply) return { kind: 'it.reply', value: this.it_reply };
+    if (this.it_request) return { kind: 'it.request', value: this.it_request };
+    return this.issue_reply ? { kind: 'monitoring.issue', value: this.issue_reply } : null;
   }
 
   /** Written here and not sent yet — the first state of `delivery_status`. */

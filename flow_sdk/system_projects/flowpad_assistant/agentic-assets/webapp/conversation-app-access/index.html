@@ -47,6 +47,8 @@
       const ORDER = Object.keys(ACCESS);
       /** How long a yes lasts, as the server says it (`lasts`). */
       const LASTS = { restart: t('Until Flowpad restarts'), change: t('Until its file changes'), removed: t('Until you remove it') };
+      /** The page's request a message carries: as it was last written. */
+      const requestOf = (message) => (message?.value?.kind === 'page.access_request' ? message.value.value : null);
       const short = (folder) => folder.split(/[\\/]/).slice(-2).join('/');
       /** The same, said before the yes, with what it is given to. */
       const willLast = (page) =>
@@ -70,7 +72,7 @@
       /** Every page once: as the server has it, else as its message left it. An app let in before never asked since. */
       function pages() {
         const now = new Set((live ?? []).map((page) => page.origin));
-        const kept = new Map(messages.filter((m) => m.page_access).map((m) => [m.page_access.origin, m.page_access]));
+        const kept = new Map(messages.map(requestOf).filter(Boolean).map((page) => [page.origin, page]));
         const left = [...kept.values()].filter((page) => !now.has(page.origin));
         return [...(live ?? []).map((page) => [page, true]), ...left.map((page) => [page, false])]
           .map(([page, known]) => {
@@ -149,7 +151,7 @@
 
       /** In the notice that a page asked: both answers while it waits, then what became of it. */
       function notice(all) {
-        const page = all.find((one) => one.origin === current?.page_access?.origin);
+        const page = all.find((one) => one.origin === requestOf(current)?.origin);
         if (!page || (page.access === 'waiting' && !page.answers)) return null;
         if (page.access !== 'waiting') return { text: [ACCESS[page.access][1], page.why].filter(Boolean).join(' · ') };
         const answer = (decision, label, icon_name) =>

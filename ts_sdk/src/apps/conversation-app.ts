@@ -19,9 +19,7 @@
  * Built on a nano-app and nothing else (`nano-core.ts`): this file reaches no backend.
  */
 import type { ActionButton, IActionSpec } from '../models/ChannelSpec';
-import type { ItReplyMeta, ItRequestMeta } from '../entities/agent';
-import type { IMessageMark, IssueReplyMeta } from '../entities/flow-message';
-import type { PageAccessRequest } from './page-access';
+import type { IMessageMark } from '../entities/flow-message';
 import type { NanoApp } from './nano-core';
 import type { NanoSlot } from './nano-protocol';
 
@@ -43,12 +41,9 @@ export interface AppMessage {
   mark: IMessageMark | null;
   /** The typeids it carries. */
   entities: string[];
-  /** The issue it is about, in a Monitoring conversation. */
-  issue: IssueReplyMeta | null;
-  it_request: ItRequestMeta | null;
-  it_reply: ItReplyMeta | null;
-  /** The page on this computer it is about, in App access: its last request to use Flowpad. */
-  page_access: PageAccessRequest | null;
+  /** What it carries as data, and the kind that says what that is (`it.reply`, `page.access_request`, a kind of your
+   *  own). A value kept in a file is not here: ask for it with `message.value`. */
+  value: { kind: string; value: unknown } | null;
 }
 
 /** The conversation as an app reads it. */

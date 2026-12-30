@@ -18587,6 +18587,11 @@ msgstr "תיבת הדואר של Flowpad · רק שולחים מורשים מג�
 msgid "Flowpad messages always reach it."
 msgstr "הודעות Flowpad תמיד מגיעות אליו."
 
+#. placeholder {0}: request.folder
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "Flowpad remembers your answer for every program that runs from <0>{0}</0>, until you remove it in App access."
+msgstr "Flowpad זוכר את התשובה לכל תוכנה שרצה מהתיקייה <0>{0}</0>, עד שתסירו אותה ב־App access."
+
 #: src/components/conversation-app/shipped-words.ts
 msgid "Flowpad restarted"
 msgstr "Flowpad הופעל מחדש"
@@ -21584,6 +21589,10 @@ msgstr "זו המכונה שלך: הם יוכלו להשתמש בקבצים וב
 #: src/components/items/IssueView.tsx
 msgid "it lasted"
 msgstr "משך"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "It lasts until Flowpad restarts."
+msgstr "בתוקף עד להפעלה מחדש של Flowpad."
 
 #: src/components/footer/BrowserChip.tsx
 msgid "it launched with it"
@@ -33683,6 +33692,15 @@ msgstr "טעינה מחדש"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 msgid "Reload the MarkdownIndex list."
 msgstr "טענו מחדש את רשימת MarkdownIndex."
+
+#. placeholder {0}: '{folder}'
+#: src/components/conversation-app/shipped-words.ts
+msgid "Remembered for {0} until you remove it."
+msgstr "נזכר עבור {0} עד שתסירו את הגישה."
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Remembered until you remove it."
+msgstr "נזכר עד שתסירו את הגישה."
 
 #: src/components/needs-you/NeedsYouRemind.tsx
 #: src/components/needs-you/NeedsYouRemind.tsx

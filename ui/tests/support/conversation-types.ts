@@ -127,7 +127,7 @@ export const askedPage = (n: number, status: string, over: Record<string, unknow
 });
 const asks = (n: number, status: string, over: Record<string, unknown> = {}) =>
   message(uuid(700 + n), `localhost:${5170 + n} asks to use Flowpad`, {
-    sender_name: 'Flowpad', sender_id: 'app_access:unknown', page_access: askedPage(n, status, over),
+    sender_name: 'Flowpad', sender_id: 'app_access:unknown', value: { spec_kind: 'page.access_request', ...askedPage(n, status, over) },
   });
 export const APP_ACCESS: ConversationType = {
   app: 'conversation-app-access',

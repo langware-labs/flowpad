@@ -18587,6 +18587,11 @@ msgstr "Flowpad mailbox · only allowed senders reach {0}"
 msgid "Flowpad messages always reach it."
 msgstr "Flowpad messages always reach it."
 
+#. placeholder {0}: request.folder
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "Flowpad remembers your answer for every program that runs from <0>{0}</0>, until you remove it in App access."
+msgstr "Flowpad remembers your answer for every program that runs from <0>{0}</0>, until you remove it in App access."
+
 #: src/components/conversation-app/shipped-words.ts
 msgid "Flowpad restarted"
 msgstr "Flowpad restarted"
@@ -21584,6 +21589,10 @@ msgstr "It is your own machine: they can use its files and terminal as you do."
 #: src/components/items/IssueView.tsx
 msgid "it lasted"
 msgstr "it lasted"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "It lasts until Flowpad restarts."
+msgstr "It lasts until Flowpad restarts."
 
 #: src/components/footer/BrowserChip.tsx
 msgid "it launched with it"
@@ -33683,6 +33692,15 @@ msgstr "Reload"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 msgid "Reload the MarkdownIndex list."
 msgstr "Reload the MarkdownIndex list."
+
+#. placeholder {0}: '{folder}'
+#: src/components/conversation-app/shipped-words.ts
+msgid "Remembered for {0} until you remove it."
+msgstr "Remembered for {0} until you remove it."
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Remembered until you remove it."
+msgstr "Remembered until you remove it."
 
 #: src/components/needs-you/NeedsYouRemind.tsx
 #: src/components/needs-you/NeedsYouRemind.tsx

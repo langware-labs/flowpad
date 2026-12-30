@@ -11,6 +11,9 @@ import { TypeId } from '../models/TypeId';
 import { reopenWith, stateKey, type Refusal } from './page-key';
 import { askingAnswered, MESSAGES, showNotice, showPageStateError } from './page-notice';
 
+/** The kind of a page's request, on its message in App access. */
+export const PAGE_ACCESS_KIND = 'page.access_request';
+
 /** A page's request as Flowpad has it (`flow_sdk/schema/data_spec/page_state_spec.py`). */
 export interface PageAccessRequest {
   id: string;

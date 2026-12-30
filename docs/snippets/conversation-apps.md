@@ -71,6 +71,16 @@ say: no `panel`, no tab; no `page: true`, no Open for its full page. A button wh
 going away: `{ id: 'resolve', label: 'Resolve', done: { label: 'Resolved', at: iso } }` is drawn as "✓ Resolved · 5m ago"
 and takes no press. Flowpad draws what is left after its own check (`shown.ts`).
 
+**What a message is about, as data.** `message.value` is `{ kind, value }`, or null; `kind` says what `value` is
+(`monitoring.issue`, `it.reply`, `page.access_request`, a kind of your own). Flowpad only passes it on, so a new kind
+needs no change in Flowpad. On the server it is `FlowMessage.value`, a value of any registered kind that only this machine
+writes: a message somebody sends you can bring none. A value kept in the message's file (`card.value.json`) is read when
+you ask for it: `await app.act('message.value', { message: message.id })`.
+
+```js
+const lead = message.value?.kind === 'acme.lead' ? message.value.value : null;
+```
+
 **A view under a message.** A list of buttons is short for `{ buttons: [...] }`; `{ buttons, view: true }` also draws the
 app under that message: its `<template data-slot="block">`, else its page, as tall as what is in it. There
 `current` is that message.
