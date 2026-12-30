@@ -38109,6 +38109,10 @@ msgstr "يُرجى تسجيل الدخول إلى {0} أولًا ثم الحفظ
 msgid "Sign in to {name}"
 msgstr "تسجيل الدخول إلى {name}"
 
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Sign in to {title} again"
+msgstr "تسجيل الدخول إلى {title} مرة أخرى"
+
 #: src/components/login-required-dialog.tsx
 msgid "Sign in to access your flow and unlock Flowpad AI agent."
 msgstr "تسجيل الدخول للوصول إلى flow الخاص بكم وتفعيل Flowpad AI agent"
@@ -41730,6 +41734,7 @@ msgid "The shared standard has no subagents."
 msgstr "لا توجد وكلاء فرعيون في المعيار المشترك."
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/data-sources/ChoiceField.tsx
 #: src/components/data-sources/SignInStep.tsx
 #: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
@@ -47020,6 +47025,10 @@ msgstr "تمت دعوتكم إلى محادثة"
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Your {0} API key"
 msgstr "مفتاح API الخاص بك لدى {0}"
+
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Your {title} sign-in does not let Flowpad show this list."
+msgstr "تسجيل دخولكم إلى {title} لا يسمح لـ Flowpad بعرض هذه القائمة."
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "your account"

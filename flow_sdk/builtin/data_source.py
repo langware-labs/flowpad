@@ -29,7 +29,13 @@ from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
 from flow_sdk.builtin.message_channel_routes import _claims_for
 from flow_sdk.builtin.source_messaging import SourceMessaging
-from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
+from flow_sdk.builtin.source_needs import (  # noqa: F401
+    _declared_sign_in,
+    _read_why,
+    _sign_in_need,
+    connection_need,
+    refused_need,
+)
 from flow_sdk.builtin.source_routing import SourceRouting
 from flow_sdk.builtin.source_setup_steps import SourceSetupSteps
 from flow_sdk.core import Entity
@@ -1532,7 +1538,8 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         try:
             return ChoiceSet(items=await stype.choices(draft, field))
         except contract.SourceError as exc:
-            return ChoiceSet(detail=str(exc))
+            need = refused_need(exc) if isinstance(exc, contract.SignInRefused) else None
+            return ChoiceSet(detail=str(exc), need=need)
         except SourceError as exc:
             # `detail`, not `str(exc)`: the latter prefixes the machine code
             # ("no_project: Set 'GCP project'…"), and this sentence is rendered verbatim
@@ -2299,19 +2306,9 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     def sign_in_refused(self, exc: Any) -> None:
         """A poll or send whose sign-in was refused (``SignInRefused``): back to setup, holding what to reconnect —
         the connection, its group and the scopes it lacks, or the Credential. The caller saves the row."""
-        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-
-        ref = getattr(exc, "connection", None)
-        detail = str(exc) or "The sign-in was refused"
-        if ref is not None and getattr(ref, "provider", ""):
-            title = shipped_provider_title(ref.provider) or ref.provider.title()
-            need = _sign_in_need(ref.provider, title, "refused", detail=detail).model_copy(
-                update={"group": getattr(ref, "group", "") or "", "scopes": list(exc.missing_scopes)}
-            )
-        else:
-            need = SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)
+        need = refused_need(exc)
         self.status = SourceStatus.SETUP.value
-        self.setup_detail = detail
+        self.setup_detail = need.detail
         self.setup_needs = [need]
 
     async def _verify_setup(self, stype):

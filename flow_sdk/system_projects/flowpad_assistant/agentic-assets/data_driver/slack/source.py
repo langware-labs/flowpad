@@ -600,6 +600,8 @@ class SlackSource(MessageSource):
                 params["cursor"] = pending[1]
             try:
                 body = await self._call("conversations.history", **params)
+            except SignInRefused:
+                raise  # the sign-in itself, not this conversation: every one of them would be forgotten over it
             except (AccessDenied, NotFound):
                 # Left the channel, or it was archived between the sweep and now: forget it until re-listed.
                 state.forget(channel)
@@ -1311,12 +1313,13 @@ class SlackSource(MessageSource):
         if body.get("ok"):
             return body
         error = str(body.get("error") or "unknown_error")
-        if error == "missing_scope" and body.get("needed"):
-            raise Rejected(f"The Slack app is missing a permission: {body['needed']} ({error})")
-        raise _refusal(error, str(payload.get("channel") or ""), self._through_sign_in())
+        needed = str(body.get("needed") or "") if error == "missing_scope" else ""
+        if needed and not self._through_sign_in():
+            raise Rejected(f"The Slack app is missing a permission: {needed} ({error})")
+        raise _refusal(error, str(payload.get("channel") or ""), self._through_sign_in(), needed)
 
 
-def _refusal(error: str, channel: str, through_sign_in: bool = False) -> Exception:
+def _refusal(error: str, channel: str, through_sign_in: bool = False, needed: str = "") -> Exception:
     if error in NOT_A_MEMBER:
         return AccessDenied(f"The bot is not in {channel}. Invite it, then press Verify. ({error})")
     if error in NO_SUCH_CHANNEL:
@@ -1325,7 +1328,11 @@ def _refusal(error: str, channel: str, through_sign_in: bool = False) -> Excepti
         return NotFound(f"Slack has no such message in {channel} ({error})")
     if error in REFUSED_CREDENTIAL and through_sign_in:
         # The Slack sign-in itself was refused: one Reconnect of Slack fixes it, so it is said as that need.
-        return SignInRefused(f"Slack refused the sign-in: {error}", connection=ConnectionRef(provider="slack"))
+        return SignInRefused(
+            f"The Slack sign-in lacks a permission: {needed}" if needed else f"Slack refused the sign-in: {error}",
+            connection=ConnectionRef(provider="slack"),
+            missing_scopes=tuple(s.strip() for s in needed.split(",") if s.strip()),
+        )
     if error in REFUSED_CREDENTIAL:
         return AccessDenied(f"Slack refused the credential: {error}")
     if error in TRANSIENT:

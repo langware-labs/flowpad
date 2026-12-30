@@ -1,9 +1,13 @@
 """What a data source needs before it reads — its sign-in, as a ``SetupNeedSpec`` — split out of ``data_source.py``."""
+
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
-from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, SetupNeedSpec
+from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, NEED_SETUP, SetupNeedSpec
+
+if TYPE_CHECKING:
+    from flow_sdk.sources.errors import SignInRefused
 
 
 def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: str = "") -> SetupNeedSpec:
@@ -16,6 +20,19 @@ def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: 
         detail=detail or f"Needs {title} sign-in",
         why=why,
     )
+
+
+def refused_need(exc: "SignInRefused") -> SetupNeedSpec:
+    """What fixes a refused sign-in: the connection to reconnect, its group and the scopes it lacks, or the Credential."""
+    from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+
+    detail = str(exc) or "The sign-in was refused"
+    ref = exc.connection
+    if ref is None or not ref.provider:
+        return SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)
+    title = shipped_provider_title(ref.provider) or ref.provider.title()
+    need = _sign_in_need(ref.provider, title, "refused", detail)
+    return need.model_copy(update={"group": ref.group, "scopes": list(exc.missing_scopes)})
 
 
 def _declared_sign_in(driver) -> Optional[SetupNeedSpec]:

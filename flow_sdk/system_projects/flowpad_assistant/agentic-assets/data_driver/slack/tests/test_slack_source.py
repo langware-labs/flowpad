@@ -40,7 +40,7 @@ from flow_sdk.schema.types import EntityType
 from flow_sdk.sources import UserProfile
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
-from flow_sdk.sources.errors import Rejected
+from flow_sdk.sources.errors import Rejected, SignInRefused
 from flow_sdk.sources.files import local_file
 from flow_sdk.sources.testing import Subject, checks_for
 from flow_sdk.sources.values.items import (
@@ -1304,13 +1304,16 @@ def test_a_pass_reads_changed_conversations_first_and_rotates_through_the_rest()
     assert state.due(3) == ["P1", "C1", "C2"], "and wraps around"
 
 
-async def test_the_people_offered_are_the_workspace_and_the_channels_outsiders(fake_slack):
+async def test_the_people_offered_are_the_workspace_and_the_channels_outsiders(fake_slack, monkeypatch):
     slack = fake_slack.slack
     slack.channels[CHANNEL] = []
     driver = DataDriver.loaded("slack")
-    with pytest.raises(
-        Rejected, match="users:read"
-    ):  # which permission is missing: the form says it, and ids are typed
+    # A sign-in that lacks the permission: signing in again fixes it, and the form offers that.
+    with pytest.raises(SignInRefused) as refused:
+        await driver.choices(_source(base_url=fake_slack.base), "allowed_senders")
+    assert (refused.value.connection.provider, refused.value.missing_scopes) == ("slack", ("users:read",))
+    monkeypatch.setattr(driver, "credentials_for", _own_app)
+    with pytest.raises(Rejected, match="users:read"):  # the person's own app: the permission is added there
         await driver.choices(_source(base_url=fake_slack.base), "allowed_senders")
 
     slack.workspace = [
@@ -1367,6 +1370,19 @@ async def test_everything_reads_every_conversation_from_the_window_then_only_wha
         )
         == 2
     )
+
+
+async def test_a_sign_in_that_lacks_a_permission_fails_the_pass_instead_of_forgetting_the_conversation(monkeypatch):
+    async def refuse(self, method, _payload, **_):
+        if method == "users.conversations":
+            return {"ok": True, "channels": [{"id": "D1", "updated": 1000}]}
+        return {"ok": False, "error": "missing_scope", "needed": "im:history"}
+
+    monkeypatch.setattr(SlackSource, "_api", refuse)
+    monkeypatch.setattr(SlackSource, "_through_sign_in", lambda self: True)
+    async with SlackSource(_everything("")) as source:
+        with pytest.raises(SignInRefused, match="im:history"):
+            await source.fetch(None)
 
 
 async def test_a_busy_conversation_is_paged_across_passes_without_skipping(fake_slack, monkeypatch):

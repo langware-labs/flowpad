@@ -162,6 +162,8 @@ export interface SignInQuestion {
 export interface DataSourceChoiceSet {
   items: DataSourceChoice[];
   detail: string;
+  /** What gets the list, when one thing does: a refused sign-in names its connection and what it lacks. */
+  need?: SetupNeed | null;
 }
 
 /** What a write to the outside system answered (`createItem`, `updateItem`, `deleteItem`): `item_id` is the record kept here. */
