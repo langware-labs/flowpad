@@ -50,6 +50,8 @@ export function channelLabel(kind: string | undefined | null): string {
   return key ? humanizeType(key) : '';
 }
 
+const NO_SOURCES: DataSource[] = [];
+
 /**
  * THE resolution rule from a message's origin to its DataSource — the exact
  * pointer (`origin_local.data_source_id`) first, else the source whose
@@ -74,7 +76,7 @@ export function sourceForOrigin(
 export function useChannelAttribution() {
   const { t } = useLingui();
   const { specFor } = useSourceSpecs();
-  const { data: sources = [] } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const { data: sources = NO_SOURCES } = useEntitiesQuery<DataSource>(sourcesQuery);
   const glyphsOf = useSourceGlyphs();
 
   const attributionFor = useCallback(

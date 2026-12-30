@@ -1,5 +1,5 @@
-/** The events of the next 7 days that wait for the person's answer — what the rail's Calendar counts — as one button in
- *  the page's bar: a click lists them, and a line of that list opens its event. Not there when nothing waits. */
+/** The events that wait for the person's answer — the ones the rail's Calendar counts — as one button in the page's bar:
+ *  a click lists them, and a line of that list opens its event. Not there when nothing waits. */
 import { Plural, useLingui } from '@lingui/react/macro';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@src/lib/utils';
@@ -31,7 +31,7 @@ export function PendingEventsMenu({ entries, now, selectedId, onOpen }: Props) {
           variant="outline"
           size="sm"
           className="border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20"
-          title={t`Events of the next 7 days you have not answered`}
+          title={t`Events you have not answered`}
           data-testid="calendar-pending"
         >
           <Plural value={entries.length} one="# pending event" other="# pending events" />

@@ -1,0 +1,154 @@
+/**
+ * The one "needs you" list (`docs/needs-you.md`): its count is its rows, one of them is open, and the next opens once
+ * that one is answered. Then what a session is on it: the actions its status allows and its recap's suggestions.
+ */
+import '@testing-library/jest-dom/vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ sessions: [] as unknown[] }));
+vi.mock('@src/store/session-queries', () => ({ useNeedsYouSessions: () => h.sessions }));
+vi.mock('@src/navigation/useDockNavigation', () => ({ useNavigationActions: () => ({}) }));
+vi.mock('@src/components/project/ProjectChip', () => ({
+  ProjectChip: ({ projectId }: { projectId?: string }) => (projectId ? <span data-testid="chip">{projectId}</span> : null),
+}));
+
+import { AgenticProcess, SessionStatus } from '@sdk';
+import { useChatItems } from '@src/components/needs-you/chat-items';
+import type { NeedsYouItem } from '@src/components/needs-you/item';
+import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
+import { NeedsYouList } from '@src/components/needs-you/NeedsYouList';
+
+const item = (name: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
+  key: name,
+  mark: null,
+  name,
+  line: `about ${name}`,
+  when: '2h ago',
+  openTitle: 'Open',
+  open: vi.fn(),
+  answers: [],
+  dismiss: () => Promise.resolve(),
+  ...over,
+});
+const list = (items: NeedsYouItem[], onLeave = vi.fn()) => (
+  <NeedsYouList kind="messages" icon={null} items={items} onLeave={onLeave} onExpand={vi.fn()} />
+);
+const rows = () => screen.getAllByTestId('needs-you-item');
+const open = () => rows().filter((row) => row.dataset.open);
+
+describe('the list', () => {
+  it('counts its rows, opens one, and opens the one after it once that is gone', async () => {
+    const items = ['a', 'b', 'c'].map((name) => item(name, { projectId: `p-${name}` }));
+    const view = render(list(items));
+    expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('Messages need you');
+    expect(screen.getByTestId('needs-you-count')).toHaveTextContent('3');
+    expect(rows()).toHaveLength(3);
+    expect(open().map((row) => row.dataset.key)).toEqual(['a']);
+
+    await userEvent.click(rows()[1]);
+    expect(open().map((row) => row.dataset.key)).toEqual(['b']);
+    expect(within(open()[0]).getByTestId('chip')).toHaveTextContent('p-b');
+
+    view.rerender(list([items[0], items[2]]));
+    expect(open().map((row) => row.dataset.key)).toEqual(['c']);
+    expect(screen.getByTestId('needs-you-count')).toHaveTextContent('2');
+  });
+
+  it('answers in place: a reply in one\'s own words, a time to come back at, and what went wrong', async () => {
+    const reply = vi.fn((_text: string) => Promise.reject(new Error('Slack is not connected')));
+    const later = vi.fn((_at: Date) => Promise.resolve());
+    render(list([item('a', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] })]));
+
+    await userEvent.click(screen.getByTestId('needs-you-reply'));
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it{Enter}');
+    expect(reply).toHaveBeenCalledWith('On it');
+    expect(await screen.findByTestId('needs-you-error')).toHaveTextContent('Slack is not connected');
+    expect(screen.getByTestId('needs-you-reply-input')).toHaveValue('On it');
+
+    await userEvent.click(screen.getByTestId('needs-you-back'));
+    await userEvent.click(screen.getByTestId('needs-you-later'));
+    await userEvent.click(screen.getByTestId('later-choice-3h'));
+    expect(later.mock.calls[0][0].getTime() - Date.now()).toBeGreaterThan(2.9 * 3_600_000);
+  });
+
+  it('closes before it opens anything', async () => {
+    const onLeave = vi.fn();
+    const one = item('a');
+    render(list([one], onLeave));
+    await userEvent.click(screen.getByTestId('needs-you-open'));
+    expect(onLeave).toHaveBeenCalledBefore(one.open as ReturnType<typeof vi.fn>);
+  });
+});
+
+const RECAP = {
+  summary: 'Tests pass; nothing is committed yet.',
+  suggestions: [{ label: 'Commit the fix', description: 'Commit the change on the current branch.' }],
+};
+const session = (over: Record<string, unknown>) =>
+  new AgenticProcess({ id: crypto.randomUUID(), name: 'Fix upload test', status: SessionStatus.READY_DONE, ...over });
+
+function Chats() {
+  return <NeedsYouList kind="chats" icon={null} items={useChatItems(new Date(0))} onLeave={vi.fn()} onExpand={vi.fn()} />;
+}
+const answers = () => screen.queryAllByTestId('needs-you-answer').map((button) => button.textContent);
+
+describe('a session on it', () => {
+  beforeEach(() => {
+    h.sessions = [];
+  });
+
+  it('is its recap; a suggestion is sent as a prompt and takes it off the list first', async () => {
+    const done = session({ recap: RECAP });
+    const calls: string[] = [];
+    done.dismiss = vi.fn(() => Promise.resolve(void calls.push('dismiss')));
+    done.promptOrEnqueue = vi.fn((text: string) => Promise.resolve(void calls.push(text))) as never;
+    h.sessions = [done];
+    render(<Chats />);
+    expect(screen.getByTestId('needs-you-line')).toHaveTextContent(RECAP.summary);
+    await userEvent.click(screen.getByRole('button', { name: 'Commit the fix' }));
+    expect(calls).toEqual(['dismiss', 'Commit the change on the current branch.']);
+  });
+
+  it.each([
+    ['an interrupted one', { status: SessionStatus.READY_INTERRUPTED }, ['Continue']],
+    ['a turn its recap calls stuck', { status: 'error.turn.timeout', recap: { ...RECAP, suggestions: [], verdict: 'stuck' } }, ['Retry', 'Restart session']],
+    ['a crashed one', { status: SessionStatus.ERROR_CRASHED }, ['Restart']],
+    ['a plan', { status: SessionStatus.WAITING_PLAN, pty_mode: false }, ['Approve']],
+    ['a question', { status: SessionStatus.WAITING_QUESTION, pty_mode: false, pending_user_input: { tool_name: 'AskUserQuestion', input: { questions: [{ question: 'Which hub?', options: [{ label: 'Staging' }, { label: 'Local' }] }] } } }, ['Staging', 'Local']],
+  ])('offers what its status allows: %s', (_what, over, offered) => {
+    h.sessions = [session(over)];
+    render(<Chats />);
+    expect(answers()).toEqual(offered);
+  });
+
+  it('a refused turn is written another way, never sent again as it is', async () => {
+    h.sessions = [session({ status: 'error.turn.refused' })];
+    render(<Chats />);
+    await userEvent.click(screen.getByRole('button', { name: 'Rephrase' }));
+    expect(screen.getByTestId('needs-you-reply-input')).toHaveFocus();
+  });
+
+  it('comes first when its reminder just fired', () => {
+    h.sessions = [
+      session({ name: 'Asks', status: SessionStatus.WAITING_QUESTION }),
+      session({ name: 'Reminded', remind_due: true, updated_date: new Date().toISOString() }),
+    ];
+    render(<Chats />);
+    expect(rows()[0]).toHaveTextContent('Reminded');
+  });
+});
+
+it("a waiting reminder shows its time in the tab's card, which opens it filled in to save or remove", async () => {
+  const at = new Date(Date.now() + 86_400_000).toISOString();
+  const back = session({ recap: RECAP, reminder_at: at });
+  back.reminder = vi.fn(() => Promise.resolve({ trigger_id: 't', at, prompt: 'Is CI green?' })) as never;
+  back.cancelReminder = vi.fn(() => Promise.resolve());
+  render(<NeedsYouCardActions process={back} />);
+  await userEvent.click(screen.getByTestId('needs-you-remind-set'));
+  expect(await screen.findByDisplayValue('Is CI green?')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('remind-remove'));
+  expect(back.cancelReminder).toHaveBeenCalled();
+});

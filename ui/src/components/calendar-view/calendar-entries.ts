@@ -69,16 +69,18 @@ export const entriesRequest = (name: string, sourceIds: readonly string[], narro
 export const calendarEntriesRequest = (sourceIds: readonly string[]): QueryRequest =>
   entriesRequest('calendar:entries', sourceIds, []);
 
-/** How many days an invitation is counted ahead, today included. */
-const ANSWER_DAYS = 7;
-const answerUntil = (now: Date): Date => addDays(now, ANSWER_DAYS);
-
-/** The entries of those days, from `today` (local midnight) on, and perhaps an all-day one of the day after. Bounded by
- *  the entry's END, so one that began earlier and still runs is in it. */
+/** The entries of today and tomorrow, from `today` (local midnight) on, and every later invitation with no answer yet.
+ *  Bounded by the entry's END, so one that began earlier and still runs is in it. */
 export const soonRequest = (sourceIds: readonly string[], today: Date): QueryRequest =>
   entriesRequest('calendar:soon', sourceIds, [
-    new ExpressionNode({ op: '$LT', operands: ['occurred_at', answerUntil(today).toISOString()] }),
     new ExpressionNode({ op: '$GE', operands: ['data.end', today.toISOString()] }),
+    new ExpressionNode({
+      op: '$OR',
+      operands: [
+        new ExpressionNode({ op: '$LT', operands: ['occurred_at', addDays(today, 2).toISOString()] }),
+        new ExpressionNode({ op: '$EQ', operands: ['data.my_answer', 'none'] }),
+      ],
+    }),
   ]);
 
 /** An all-day date is a calendar day, not a moment: the day it names, wherever the reader is. */
@@ -165,11 +167,31 @@ export function byDay(entries: CalendarRow[], now: Date, past: boolean): Calenda
   return [...days.values()].sort((a, b) => (past ? -1 : 1) * (a.day.getTime() - b.day.getTime()));
 }
 
-/** The entries of the next days that wait for the person's answer, the first to start first. */
-export const unansweredSoon = (entries: CalendarEntry[], now: Date): CalendarEntry[] =>
-  entries
-    .filter((entry) => waitsForAnswer(entry) && !isPast(entry, now) && entry.start < answerUntil(now))
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
+/** An invitation that waits for the person's answer. */
+export interface Unanswered {
+  entry: CalendarEntry;
+  /** A repeating event with several dates to answer: `entry` is the next, and one answer is for all of them. */
+  repeats: boolean;
+}
+
+/** The invitations with no answer that are not over, the first to start first; a repeating event is one of them. */
+export function unanswered(entries: CalendarEntry[], now: Date): Unanswered[] {
+  const series = new Map<string, Unanswered>();
+  return entries
+    .filter((entry) => waitsForAnswer(entry) && (entry.end > now || entry.start > now))
+    .sort((a, b) => a.start.getTime() - b.start.getTime())
+    .flatMap((entry) => {
+      const key = entry.data.series && `${entry.sourceId}/${entry.data.series}`;
+      const held = key ? series.get(key) : undefined;
+      if (held) {
+        held.repeats = true;
+        return [];
+      }
+      const one = { entry, repeats: false };
+      if (key) series.set(key, one);
+      return [one];
+    });
+}
 
 /** An event the person is expected at: one with hours, still on, that they did not answer No to. */
 const attends = ({ data }: CalendarEntry): boolean =>

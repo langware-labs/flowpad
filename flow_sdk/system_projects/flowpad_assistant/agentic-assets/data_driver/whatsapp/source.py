@@ -286,6 +286,11 @@ class WhatsAppSource(MessageSource):
         parts = str(namespace or "").split("/")
         return parts[-1] if len(parts) >= 2 and parts[-2] == GROUPS_STREAM else ""
 
+    @classmethod
+    def tag_of(cls, address: str) -> str:
+        """A phone number is tagged without its "+"."""
+        return "@" + address.lstrip("+")
+
     def origin(self, key: str, *within: str) -> CloudOrigin:
         return super().origin(key, *(within or (MESSAGES_STREAM,)))
 

@@ -56,6 +56,7 @@ Backend boot path from process start to serving requests: startup flows, detache
 id: 48f1b9e5-e1fd-4fee-ac01-3252d20cc05e
 ---
 MCP UI architecture in Vibe: the agent writes a .mcp.html file, the backend sandbox proxy hosts it, and the app's ui/message returns as a prompt.
+- [What needs you](needs-you.md) — The one "needs you" list behind Chats, Messages, Calendar, Tasks and the Dock icon: what counts on each, repeating events, Dismiss and Later, and task recaps.
 - [Ontology — type, subkind, kind](ontology.md) — Ontology of type, subkind and kind: closed EntityType registry, per-type subkind enums, and open dot-path kinds naming schemas across types.
 - [Playwright MCP — Usage & Debug](playwright-usage.md) — Using the Playwright MCP server: its .mcp.json config, the checks required before every use, common errors, and the operating rules.
 - [Plugins: a project that ships one](plugins.md) — Making and releasing a plugin from a project: plugin.json, the agent rules table, release branches and tags, places, install as a package, and plugins inside a session.

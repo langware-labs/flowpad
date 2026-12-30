@@ -20,11 +20,12 @@ import {
   calendarEntriesRequest,
   dayOf,
   entriesRequest,
+  isInvitation,
   runningNow,
   toEntry,
   toRun,
   soonRequest,
-  unansweredSoon,
+  unanswered,
   type AutomationRun,
   type CalendarEntry,
 } from './calendar-entries';
@@ -113,7 +114,7 @@ export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) 
 
 /** The entry of the event `eventId` (its iCalendar UID) on the person's own Flowpad calendar, live, with that
  *  calendar; null until it is there. */
-export function useOwnEvent(eventId: string): { entry: CalendarEntry | null; source: DataSource | null } {
+export function useOwnEvent(eventId: string) {
   const { sources, specFor } = useCalendarSources();
   const own = useMemo(() => sources.filter((s) => specFor(s.provider)?.own_events), [sources, specFor]);
   const requestOf = useCallback(
@@ -124,26 +125,30 @@ export function useOwnEvent(eventId: string): { entry: CalendarEntry | null; sou
     [eventId],
   );
   const { entries } = useCalendarEntries(own, requestOf);
-  const entry = entries[0] ?? null;
-  return { entry, source: (entry && own.find((s) => s.id === entry.sourceId)) || null };
+  const entry: CalendarEntry | null = entries[0] ?? null;
+  const source = entry ? own.find((s) => s.id === entry.sourceId) : undefined;
+  return { entry, source, spec: source && specFor(source.provider) };
 }
 
-/** Answering an invitation to a Flowpad event: on the person's own calendar, and as a reply in the conversation
- *  the invitation came in. */
+/** How the person answers an invitation, as its calendar takes it; null for an entry that takes no answer from here.
+ *  One to a Flowpad event also goes as a reply into the conversation the invitation came in. */
 export function useAnswerEvent() {
   const { t } = useLingui();
   return useCallback(
-    (source: DataSource, entry: CalendarEntry, value: keyof typeof ANSWER) => {
-      const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
-      const title = entry.data.title || t`Untitled event`;
-      return answerEvent(source, entry, ANSWER[value], `${said}: ${title}`);
+    (entry: CalendarEntry, source: DataSource | undefined, spec: DataDriver | undefined) => {
+      if (!source || source.read_only || !spec?.answers_entries || !isInvitation(entry)) return null;
+      return async (value: keyof typeof ANSWER, wholeSeries = false): Promise<void> => {
+        if (!spec.own_events) return void (await source.answerItem(entry.id, ANSWER[value], wholeSeries));
+        const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
+        await answerEvent(source, entry, ANSWER[value], `${said}: ${entry.data.title || t`Untitled event`}`);
+      };
     },
     [t],
   );
 }
 
-/** The meetings of the next days over all the person's calendars, live, from one list (`entries`): how many of them the
- *  person has not answered, and the ones going on at this minute (`now`), the first to end first. */
+/** What is near on all the person's calendars, live, from one list (`entries`): the invitations not answered, however far
+ *  ahead, and the meetings going on at this minute (`now`), the first to end first. */
 export function useMeetingsSoon(options?: { enabled?: boolean }) {
   const { sources } = useCalendarSources(options);
   const today = useToday();
@@ -154,13 +159,13 @@ export function useMeetingsSoon(options?: { enabled?: boolean }) {
   return useMemo(
     () => ({
       entries,
-      unanswered: unansweredSoon(entries, today).length,
+      unanswered: unanswered(entries, now),
       // One the person dismissed is still on their calendar, and no longer waits for them.
       running: runningNow(entries, now).filter((entry) => !isCleared(entry)),
       now,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `marks` is what `isCleared` reads
-    [entries, today, now, marks],
+    [entries, now, marks],
   );
 }
 

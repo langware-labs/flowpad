@@ -15,7 +15,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import { isInvitation, isRunning, type CalendarEntry } from './calendar-entries';
 import { clearNow, isCleared, useMeetingMarks } from './meeting-marks';
-import { ANSWER, eventOf, PARTSTAT } from './entry-event';
+import { eventOf, PARTSTAT } from './entry-event';
 import type { FlowEventData } from './event-invite';
 import { useAnswerEvent, useNow } from './use-calendar';
 
@@ -30,7 +30,7 @@ interface Props {
 
 export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Props) {
   const { t } = useLingui();
-  const answerOwn = useAnswerEvent();
+  const answerFor = useAnswerEvent();
   const { navigation } = useDockNavigation();
   const { dir } = useLocaleInfo();
   const now = useNow();
@@ -63,8 +63,7 @@ export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Pro
   const conversationId = (data as FlowEventData).conversation_id || '';
   const calendar =
     data.calendar || (own ? (data.my_answer ? t`you are invited` : t`your own event`) : t`Main calendar`);
-  // An invitation of the person's own, still on, on a calendar that takes answers.
-  const canAnswer = isInvitation(entry) && !!spec?.answers_entries && !!source && !source.read_only;
+  const answer = answerFor(entry, source, spec);
   const provider = spec?.sign_in_title || spec?.title;
   return (
     <div className={mobile ? 'break-words [&_button]:min-h-11 [&_dd]:min-w-0' : undefined} data-testid="calendar-entry" data-entry={entry.id}>
@@ -122,17 +121,13 @@ export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Pro
       />
       <div className={mobile ? undefined : 'flex flex-wrap items-start justify-between gap-x-2'}>
         <div className="min-w-0">
-          {canAnswer && (
+          {answer && (
             <AnswerRow
               key={entry.id}
               mobile={mobile}
               answer={PARTSTAT[data.my_answer ?? 'none']}
               repeats={!own && event.recurring}
-              onAnswer={async (value, wholeSeries) => {
-                // An answer to another Flowpad person's invitation also tells the conversation it came in.
-                if (own) await answerOwn(source, entry, value);
-                else await source.answerItem(entry.id, ANSWER[value], wholeSeries);
-              }}
+              onAnswer={answer}
             />
           )}
         </div>

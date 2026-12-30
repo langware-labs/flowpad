@@ -481,6 +481,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "is_unread",
                 "unread_count",
                 "archived",
+                "needs_you_message",
                 "channel_spec",
                 "address",
                 "participants",
@@ -530,6 +531,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "is_unread",
                 "unread_count",
                 "archived",
+                "needs_you_message",
                 # Stamped by the local projection with `channel_source_id`, never by a caller.
                 "channel_answered",
                 # A list of profile values, and a projection like `unread_count`: only the trust recount writes it.

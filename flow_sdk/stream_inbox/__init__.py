@@ -35,7 +35,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Iterator, Optional
 
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry
 
@@ -115,6 +115,21 @@ def pending_conversation_ids(pending) -> set[str]:
     }
 
 
+def _unread_received(conv, fm_by_id: dict, self_ids: set) -> Iterator:
+    """The messages of ``conv`` that wait for the user, newest first: the walk
+    :func:`conversation_unread_count` counts and :func:`message_needing_you` picks from."""
+    from flow_sdk.schema.data_spec.guest_message_spec import is_view_note  # noqa: PLC0415
+
+    for ref in conv.message_refs_newest_first():
+        message = fm_by_id.get(ref.id)
+        if message is None or getattr(message, "is_draft", False) or message.is_read:
+            return
+        if not message.sender or message.sender.authored_by(self_ids):
+            return
+        if not is_view_note(message):
+            yield message
+
+
 def conversation_unread_count(conv, fm_by_id: dict, *, pending_conv_ids: set, self_ids: set) -> int:
     """THE per-conversation unread rule, as a number — what a row shows (unread = > 0), what the
     badge counts, and what a badge on the conversation itself reads.
@@ -129,19 +144,36 @@ def conversation_unread_count(conv, fm_by_id: dict, *, pending_conv_ids: set, se
     still switched on). A message naming nobody is not unread. A pending invitation is at least 1:
     it carries an action. A note that a staffer looked at a ticket is stepped over: nobody wrote anything.
     """
-    from flow_sdk.schema.data_spec.guest_message_spec import is_view_note  # noqa: PLC0415
-
-    count = 0
-    for ref in conv.message_refs_newest_first():
-        message = fm_by_id.get(ref.id)
-        if message is None or getattr(message, "is_draft", False) or message.is_read:
-            break
-        if not message.sender or message.sender.authored_by(self_ids):
-            break
-        if is_view_note(message):
-            continue
-        count += 1
+    count = sum(1 for _ in _unread_received(conv, fm_by_id, self_ids))
     return max(count, 1) if conv.id in pending_conv_ids else count
+
+
+def message_needing_you(
+    conv, fm_by_id: dict, *, pending_conv_ids: set, self_ids: set, owner, trusts: Callable[..., bool]
+) -> str:
+    """THE rule of the Messages "needs you" list (``docs/needs-you.md``), narrower than unread: the id of the
+    message ``conv`` waits for the user with, "" when it does not.
+
+    A pending invitation waits. Else a conversation of the user's own stream inbox waits when its newest unread
+    message is from a person they trust (``trusts(sender)``); in a room (a group, a channel) the newest one that
+    tags them, however much was said after it. Never what Flowpad writes itself (automations, App access), an
+    agent's message, or a channel's own notice."""
+    if conv.id in pending_conv_ids:
+        newest = conv.latest_message_ref()
+        return newest.id if newest is not None else conv.id
+    if _written_by_flowpad(conv) or not conv.is_listed() or not in_stream_inbox_of(conv, owner):
+        return ""
+    for message in _unread_received(conv, fm_by_id, self_ids):
+        if conv.room is None or self_ids.intersection(message.mentions or []):
+            return message.id if message.sender.names_someone and trusts(message.sender) else ""
+    return ""
+
+
+def _written_by_flowpad(conv) -> bool:
+    """Whether Flowpad itself writes the conversation: an automation's, App access."""
+    from flow_sdk.builtin.conversation_channel import APP_ACCESS, AUTOMATIONS  # noqa: PLC0415
+
+    return conv.channel in (AUTOMATIONS.name, APP_ACCESS.name)
 
 
 def _viewer_joined(conv, self_ids: set, viewer_email: Optional[str]) -> bool:
@@ -177,6 +209,8 @@ class UnreadProjection:
     by_conversation: dict
     #: Each conversation's unread MESSAGE count (:func:`conversation_unread_count`).
     counts: dict
+    #: What each conversation waits for the user with (:func:`message_needing_you`).
+    needing_you: dict
 
 
 def project_unread(
@@ -189,6 +223,7 @@ def project_unread(
     now: datetime,
     stream_inbox_owner=None,
     private_unread: Optional[dict] = None,
+    trusts: Callable[..., bool] = lambda sender: False,
 ) -> UnreadProjection:
     """The unread formula — pure, over rows or entities (the fetch lives in ``_load_rows``).
 
@@ -197,7 +232,8 @@ def project_unread(
     computed for every conversation regardless. ``None`` (an instance that has not
     bootstrapped its local user) counts the unowned rows only, never another owner's.
     ``private_unread`` (``{conversation id: n}``) are the private messages not read yet: they are in
-    no conversation's pointers, so they are counted beside the rule.
+    no conversation's pointers, so they are counted beside the rule. ``trusts`` answers whether the user trusts
+    a message's sender.
     """
     def target(inv) -> str:
         return (getattr(inv, "target_url_path", None) or "").removeprefix("/conversation/")
@@ -227,7 +263,13 @@ def project_unread(
         if not in_stream_inbox_of(conv, stream_inbox_owner):
             continue
         total += 1
-    return UnreadProjection(total=total, by_conversation=flags, counts=counts)
+    needing_you = {
+        conv.id: message_needing_you(
+            conv, fm_by_id, pending_conv_ids=pending_ids, self_ids=self_ids, owner=stream_inbox_owner, trusts=trusts
+        )
+        for conv in conversations
+    }
+    return UnreadProjection(total=total, by_conversation=flags, counts=counts, needing_you=needing_you)
 
 
 def unclassified_ids(
@@ -236,12 +278,11 @@ def unclassified_ids(
     """The conversations that wait for a tag, newest first -- pure, over the rows :func:`project_unread` reads.
     One rule: a conversation of the stream inbox (not archived, not a pending invitation, not one Flowpad writes
     itself: an automation's, App access) whose newest message carries no tag from the tree under ``root``."""
-    from flow_sdk.builtin.conversation_channel import APP_ACCESS, AUTOMATIONS  # noqa: PLC0415
     from flow_sdk.schema.data_spec.stream_inbox_classification_spec import tags_under  # noqa: PLC0415
 
     waiting = []
     for conv in conversations:
-        if conv.channel in (AUTOMATIONS.name, APP_ACCESS.name) or conv.id in pending_conv_ids or not conv.is_listed():
+        if _written_by_flowpad(conv) or conv.id in pending_conv_ids or not conv.is_listed():
             continue
         if not in_stream_inbox_of(conv, stream_inbox_owner):
             continue
@@ -334,6 +375,21 @@ async def _messages_the_formula_reads(conversations: list, self_ids: set, fetch)
     return read
 
 
+async def _trusted_people() -> Callable[..., bool]:
+    """``User.sender_trusted`` for a whole recount, from one read of the contacts the user trusts."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+    from flow_sdk.contacts.identity import sender_key  # noqa: PLC0415
+
+    trusted = [*(await User.get_all({"trusted": True}) or []), await User.get_local()]
+    by_key = {key: contact for contact in trusted if contact is not None for key in contact.person_keys}
+
+    def trusts(sender) -> bool:
+        contact = by_key.get(sender_key(sender))
+        return contact is not None and contact.trusts(sender)
+
+    return trusts
+
+
 async def _load_rows() -> tuple[list, dict]:
     """The canonical rows the formula reads: every conversation, and the keyword
     arguments :func:`project_unread` takes (the local user's stream inbox as the count scope).
@@ -361,6 +417,7 @@ async def _load_rows() -> tuple[list, dict]:
         now=datetime.now(timezone.utc),
         stream_inbox_owner=await default_owner(),
         private_unread=await FlowMessage.private_unread(),
+        trusts=await _trusted_people(),
     )
 
 
@@ -438,14 +495,14 @@ def touch(reason: str) -> None:
         logger.debug("[stream-inbox] touch(%s) skipped — no running event loop", reason)
 
 
-def _stamped(conv) -> tuple[bool, int, bool]:
-    """What the recompute last stamped on ``conv``: ``(is_unread, unread_count, archived)``."""
-    return bool(conv.is_unread), int(conv.unread_count or 0), bool(conv.archived)
+def _stamped(conv) -> tuple[bool, int, bool, str]:
+    """What the recompute last stamped on ``conv``: ``(is_unread, unread_count, archived, needs_you_message)``."""
+    return bool(conv.is_unread), int(conv.unread_count or 0), bool(conv.archived), conv.needs_you_message or ""
 
 
 async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "StreamInboxManager":
     """Recompute unread (and the stored ``archived``) from canonical rows and publish what changed: each
-    conversation whose ``is_unread``, ``unread_count`` or ``archived`` moved, and ``StreamInboxManager.unread`` /
+    conversation whose ``is_unread``, ``unread_count``, ``archived`` or ``needs_you_message`` moved, and ``StreamInboxManager.unread`` /
     ``.unclassified`` iff a count moved.
     Cheap when nothing changed — no save, no broadcast. Mutation call sites should use
     :func:`touch` instead — this awaited form is for callers that need the fresh value."""
@@ -459,7 +516,8 @@ async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "Strea
         for conv in conversations:
             flag = projection.by_conversation[conv.id]
             count = projection.counts[conv.id]
-            if _stamped(conv) == (flag, count, conv.is_archived()):
+            needing = projection.needing_you[conv.id]
+            if _stamped(conv) == (flag, count, conv.is_archived(), needing):
                 continue
             # Stamp a FRESH read, never the snapshot the count was taken from, and write these
             # fields only: another writer may archive, repoint or delete the row at any point
@@ -470,9 +528,11 @@ async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "Strea
             if fresh is None:
                 continue
             archived = fresh.is_archived()
-            if _stamped(fresh) == (flag, count, archived):
+            if _stamped(fresh) == (flag, count, archived, needing):
                 continue
-            await fresh.save_fields({"is_unread": flag, "unread_count": count, "archived": archived})
+            await fresh.save_fields(
+                {"is_unread": flag, "unread_count": count, "archived": archived, "needs_you_message": needing}
+            )
         waiting = len(_waiting_for_a_tag(rows))
         if (manager.unread, manager.unclassified) != (projection.total, waiting):
             logger.info(

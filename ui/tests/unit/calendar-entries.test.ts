@@ -13,7 +13,7 @@ import {
   timeRange,
   toEntry,
   toRun,
-  unansweredSoon,
+  unanswered,
   type CalendarEntry,
 } from '@src/components/calendar-view/calendar-entries';
 
@@ -115,27 +115,38 @@ describe('a row', () => {
   });
 });
 
-describe('unanswered soon', () => {
-  it('holds what waits for an answer in the next 7 days, today included: nothing cancelled, answered, my own, past or later', () => {
-    const waits = { my_answer: 'none' } as const;
+describe('unanswered', () => {
+  const waits = { my_answer: 'none' } as const;
+
+  it('holds every invitation with no answer that is not over, however far ahead', () => {
     const entries = [
       entry('later today', at(16, 15), at(16, 16), waits),
-      entry('earlier today', at(16, 9), at(16, 10), waits),
+      entry('over since this morning', at(16, 9), at(16, 10), waits),
       entry('began yesterday, still on', at(15, 9), at(17, 10), waits),
       entry('called off', at(16, 15), at(16, 16), { ...waits, status: 'cancelled' }),
       entry('answered', at(16, 15), at(16, 16), { my_answer: 'maybe' }),
       entry('nobody invited me', at(16, 15), at(16, 16)),
-      entry('yesterday', at(15, 9), at(15, 10), waits),
-      entry('in seven days', at(23, 0), at(23, 1), waits),
-      entry('the last day', at(22, 23), at(23, 0), waits),
+      entry('in two weeks', at(30, 9), at(30, 10), waits),
       entry('tomorrow', at(17, 9), at(17, 10), waits),
     ];
-    expect(unansweredSoon(entries, NOW).map((e) => e.data.title)).toEqual([
+    expect(unanswered(entries, NOW).map((u) => u.entry.data.title)).toEqual([
       'began yesterday, still on',
-      'earlier today',
       'later today',
       'tomorrow',
-      'the last day',
+      'in two weeks',
+    ]);
+  });
+
+  it('holds a repeating event once, at its next date, answered for all of them only when several wait', () => {
+    const weekly = { ...waits, series: 'weekly' };
+    const entries = [
+      entry('weekly 2', at(24, 9), at(24, 10), weekly),
+      entry('weekly 1', at(17, 9), at(17, 10), weekly),
+      entry('one moved date', at(18, 9), at(18, 10), { ...waits, series: 'accepted before' }),
+    ];
+    expect(unanswered(entries, NOW).map((u) => [u.entry.data.title, u.repeats])).toEqual([
+      ['weekly 1', true],
+      ['one moved date', false],
     ]);
   });
 });

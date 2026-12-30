@@ -175,7 +175,7 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
       // Help requests are not per project: with open ones anywhere on this machine (earlier runs), the
       // button lists them first, and "New request" opens the same dialog.
       const helpDesk = page.getByTestId('ask-for-help-helpdesk-button');
-      const newRequest = page.getByTestId('vibe-help-new');
+      const newRequest = page.getByTestId('needs-you-new');
       await helpDesk.or(newRequest).first().waitFor({ state: 'visible', timeout: 10_000 });
       if (await newRequest.isVisible()) await newRequest.click();
       await helpDesk.waitFor({ state: 'visible', timeout: 10_000 });
@@ -408,7 +408,7 @@ describe('the help desk (preselected): it is just a conversation', () => {
     const ask = page.getByTestId('vibe-assign-task');
     await ask.waitFor({ state: 'visible', timeout: 25_000 });
     await ask.click();
-    const newAsk = page.getByTestId('vibe-help-new');
+    const newAsk = page.getByTestId('needs-you-new');
     if (await newAsk.count()) await newAsk.click();
     await page.getByTestId('vibe-assign-notes').fill(`desk please ${token}`);
     await page.getByTestId('ask-for-help-desks').waitFor({ state: 'visible', timeout: 10_000 });

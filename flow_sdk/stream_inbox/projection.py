@@ -34,6 +34,7 @@ driver's own report is empty.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -612,12 +613,17 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
     return changed
 
 
-def _room_of(item) -> str:
-    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+def _channel_of(item):
+    """The message channel class ``item`` came in by, or None."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(item, "provider", "") or ""))
-    channel = channel_class(driver.cls if driver is not None else None)
+    return channel_class(driver.cls if driver is not None else None)
+
+
+def _room_of(item) -> str:
+    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+    channel = _channel_of(item)
     return str(channel.room_of(item) or "").strip() if channel is not None else ""
 
 
@@ -748,6 +754,19 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
 
 
+async def _mentions_of(item, source) -> list[str]:
+    """Who a room's message tags, as ``FlowMessage.mentions`` names people: us, or nobody we can name."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    if not _room_of(item):
+        return []
+    body, tag_of = _fold(item.body), _channel_of(item).tag_of
+    if not any(re.search(re.escape(_fold(tag_of(name))) + r"(?!\w)", body) for name in self_addresses(source)):
+        return []
+    local = await User.get_local()
+    return [str(local.id)] if local is not None else []
+
+
 async def _place_message(
     item,
     source,
@@ -786,6 +805,7 @@ async def _place_message(
     # the announcement lands exactly once without either lane knowing who won.
     first_placement = existing_fm is None
     envelope = _envelope_of(item, source)
+    mentions = await _mentions_of(item, source)
     dirty = False
     if existing_fm is not None:
         fm_id = str(existing_fm.id)
@@ -830,6 +850,9 @@ async def _place_message(
             dirty = True
         if existing_fm.rsvp != (rsvp := str(getattr(item, "rsvp", "") or "")):
             existing_fm.rsvp = rsvp
+            dirty = True
+        if mentions and list(existing_fm.mentions or []) != mentions:
+            existing_fm.mentions = mentions
             dirty = True
         # What the message is about is projection-owned too: a row placed before its item named it heals.
         refs = _refs_of(item, source)
@@ -876,6 +899,8 @@ async def _place_message(
         # Born as the provider has it (``stream_inbox.reads``); an existing message keeps its own.
         "is_read": bool(getattr(item, "read", False)),
     }
+    if mentions:
+        payload["mentions"] = mentions
     if refs := _refs_of(item, source):
         payload["shared_context_entities"] = [str(r) for r in refs]
     # A hub message's typed metadata (a ticket event's) rides along, so the row is derived the way the mirror's is.

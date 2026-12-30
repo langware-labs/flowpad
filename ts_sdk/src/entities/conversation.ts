@@ -308,6 +308,9 @@ export interface IConversation extends IEntity {
   /** `Conversation.is_archived()` stored by the same recompute (auto-revive included), so a paged
    *  stream inbox filters its views in the query. */
   archived?: boolean;
+  /** The message this conversation waits for the local viewer with, `""` when it does not
+   *  (`stream_inbox.message_needing_you`): what the Messages "needs you" list holds. */
+  needs_you_message?: string;
 }
 
 /**
@@ -364,6 +367,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   is_unread?: boolean;
   unread_count?: number;
   archived?: boolean;
+  needs_you_message?: string;
   static type: string = 'conversation';
 
   constructor(entity: Partial<IConversation> = {}) {
@@ -408,6 +412,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.is_unread = entity.is_unread;
     this.unread_count = entity.unread_count;
     this.archived = entity.archived;
+    this.needs_you_message = entity.needs_you_message;
   }
 
   /**

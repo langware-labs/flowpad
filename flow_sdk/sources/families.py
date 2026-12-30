@@ -400,6 +400,11 @@ class MessageChannel(Channel):
         return ""
 
     @classmethod
+    def tag_of(cls, address: str) -> str:
+        """How a message's text tags the account at ``address`` (``room_of``: in a room, what is meant for us)."""
+        return "@" + address.lstrip("@")
+
+    @classmethod
     def permalink(cls, external_id: str, thread_key: str = "") -> str:
         """A link into the channel's own UI for a record the provider gave no URL — a formula, never
         a fetch, because the link is digested. ``""`` when the channel cannot be addressed."""

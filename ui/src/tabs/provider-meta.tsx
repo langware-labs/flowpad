@@ -1,4 +1,4 @@
-import { NeedsYouCardActions } from '@src/components/collapsed-sidebar/NeedsYouDismiss';
+import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
 import { SessionTabLine } from '@src/components/tabs/SessionTabLine';
 import { isOnNeedsYou } from '@src/store/session-queries';
 import { msg } from '@lingui/core/macro';

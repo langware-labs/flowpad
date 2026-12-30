@@ -216,6 +216,8 @@ class EntityType(StrEnum):
     PROCESS_RESULT = "process_result"
     # One real tab in a browser, used by ONE owner (a channel, a session, an agent): builtin/browser_tab.py.
     BROWSER_TAB = "browser_tab"
+    # One thing the user put off their "needs you" list: builtin/needs_you_mark.py.
+    NEEDS_YOU_MARK = "needs_you_mark"
     FLOW_MESSAGE = "flow_message"
     # ── Flow-graph slice (GraphWorkflowManager) — DB-only entities, no asset_ref ──────
     # A station in the flow graph: binds a program (skill/callback/instruction)

@@ -43,6 +43,9 @@ export interface InviteView {
   opens?: IMessageInvite['opens'];
 }
 
+/** What a shared `type` is called: the registry's label, but for agents that heads a list of them, and this is one. */
+export const inviteTypeLabel = (type: string): string => (type === Agent.type ? t`Agent` : labelForType(type));
+
 export function inviteFromMessage(
   invite: IMessageInvite,
   sender?: string | null,
@@ -182,8 +185,7 @@ export function InviteCard({
   const { opens } = invite;
   const type = opens?.type ?? invite.targetType;
   const Icon = iconForType(type);
-  // The registry's label for agents heads a list of them; this is one.
-  const typeLabel = type === Agent.type ? t`Agent` : labelForType(type);
+  const typeLabel = inviteTypeLabel(type);
   const typeNoun = typeLabel.toLowerCase();
   const name = (opens ? opens.name : invite.targetName) || t`the ${typeNoun}`;
   const sender = invite.senderName || t`Someone`;

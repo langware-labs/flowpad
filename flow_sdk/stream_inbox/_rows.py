@@ -62,8 +62,8 @@ class _Row:
 class ConversationRow(_Row):
     entity = Conversation
     fields = (
-        "message_ids", "archived_at", "blocked", "owner", "kind", "channel", "members",
-        "is_unread", "unread_count", "archived",
+        "message_ids", "archived_at", "blocked", "owner", "kind", "channel", "members", "room",
+        "is_unread", "unread_count", "archived", "needs_you_message",
     )
 
     message_refs_newest_first = Conversation.message_refs_newest_first
@@ -93,7 +93,7 @@ class ConversationRow(_Row):
 
 class MessageRow(_Row):
     entity = FlowMessage
-    fields = ("is_read", "delivery_status", "sender", "sender_id", "ticket_event", "tags")
+    fields = ("is_read", "delivery_status", "sender", "sender_id", "ticket_event", "tags", "mentions")
 
     is_draft = FlowMessage.is_draft
 
@@ -106,3 +106,4 @@ class MessageRow(_Row):
         event = _json(self.ticket_event)
         self.ticket_event = None if event is None else TicketEventRef.model_validate(event)
         self.tags = to_tags(_json(self.tags))
+        self.mentions = _json(self.mentions) or []

@@ -24,6 +24,7 @@ from flow_sdk.db.drivers.query import QueryFilter
 from flow_sdk.db.drivers.sqlite.connection import EntitySchema
 from flow_sdk.db.drivers.sqlite.sqlite_driver import SQLiteDBDriver
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
 from flow_sdk.schema.data_spec.guest_message_spec import TicketEventRef
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.stream_inbox import project_unread
@@ -46,6 +47,8 @@ def _conversation(row: dict) -> Conversation:
         id=row["id"],
         owner=TypeId(row["owner"]) if row.get("owner") else None,
         archived_at=_dt(row.get("archived_at")),
+        channel=row.get("channel"),
+        room=ChatRoom(channel="slack", address=row["room"]) if row.get("room") else None,
         message_ids=json.dumps(pointers) if pointers else None,
     )
 
@@ -58,7 +61,12 @@ def _message(mid: str, row: dict) -> SimpleNamespace:
         is_draft=bool(row.get("is_draft")),
         kind=row.get("kind", "user"),
         ticket_event=TicketEventRef.from_hub(row.get("ticket_event")),
+        mentions=row.get("mentions") or [],
     )
+
+
+def _trusts(sender) -> bool:
+    return sender.id in TABLE["viewer"]["trusted"]
 
 
 def _invitation(row: dict) -> SimpleNamespace:
@@ -84,6 +92,7 @@ def test_unread_truth_table(case):
         viewer_email=viewer["email"],
         now=_dt(TABLE["now"]),
         stream_inbox_owner=TypeId(case["stream_inbox_owner"]) if case.get("stream_inbox_owner") else None,
+        trusts=_trusts,
     )
     assert projection.total == case["expected"], case["name"]
     facets = case.get("facets")
@@ -92,6 +101,8 @@ def test_unread_truth_table(case):
         # The per-conversation COUNT (a Vibe help task's badge) — > 0 exactly when the flag is set.
         assert projection.counts[facets["conversation"]] == facets["unreadCount"], case["name"]
         assert (projection.counts[facets["conversation"]] > 0) is facets["isUnread"], case["name"]
+        # The message the Messages "needs you" list holds the conversation for; "" is not on it.
+        assert projection.needing_you[facets["conversation"]] == facets["needsYou"], case["name"]
 
 
 def test_an_invite_the_viewer_already_joined_does_not_keep_the_row_unread():
@@ -151,6 +162,7 @@ def _project(case, fm_by_id, conversations=None):
         viewer_email=viewer["email"],
         now=_dt(TABLE["now"]),
         stream_inbox_owner=TypeId(case["stream_inbox_owner"]) if case.get("stream_inbox_owner") else None,
+        trusts=_trusts,
     )
 
 
@@ -178,9 +190,7 @@ async def test_reading_only_what_the_rule_walks_projects_the_same(case):
         [_conversation(c) for c in case["conversations"]], {viewer["cloud_user_id"], viewer["local_user_id"]}, fetch
     )
     full, lazy = _project(case, messages), _project(case, read)
-    assert (lazy.total, lazy.by_conversation, lazy.counts) == (full.total, full.by_conversation, full.counts), case[
-        "name"
-    ]
+    assert lazy == full, case["name"]
 
 
 async def test_a_read_conversation_costs_one_message_and_an_unread_streak_only_its_length():
@@ -223,13 +233,14 @@ async def test_stored_rows_project_the_same(case, store):
         status = {"delivery_status": DeliveryStatus.DRAFT.value} if row.get("is_draft") else {}
         event = TicketEventRef.from_hub(row.get("ticket_event"))
         read, sender = bool(row.get("is_read")), row.get("sender_id")
-        await store.save(FlowMessage(id=mid, text="", is_read=read, sender_id=sender, ticket_event=event, **status))
+        tags = {"mentions": row.get("mentions") or []}
+        await store.save(FlowMessage(id=mid, text="", is_read=read, sender_id=sender, ticket_event=event, **tags, **status))
 
     entities = _project(case, {mid: _message(mid, m) for mid, m in case["messages"].items()})
     stored = _project(case, {m.id: m for m in await _stored(store, MessageRow)}, await _stored(store, ConversationRow))
 
     assert stored.total == case["expected"]
-    assert (stored.by_conversation, stored.counts) == (entities.by_conversation, entities.counts)
+    assert stored == entities
 
 
 ME = str(uuid.uuid4())
@@ -247,14 +258,14 @@ STORED = {
         ],
     ),
     MessageRow: (
-        ("is_draft", "sender", "ticket_event", "tags"),
+        ("is_draft", "sender", "ticket_event", "tags", "mentions"),
         [
             {},
             *({"sender_id": wire} for wire in (ME, f"agent:{ME}", "email:a@x.test", "email:unknown", "12345", " ")),
             {"sender_id": ME, "sender": {"kind": "agent", "id": ME}},
             {"sender_id": ME, "sender": {"kind": "user", "id": "somebody"}},
             {"ticket_event": {"event": "viewed", "by": "desk"}, "tags": ["Meeting Notes", "a.b"]},
-            {"delivery_status": "draft", "tags": "a.b, c"},
+            {"delivery_status": "draft", "tags": "a.b, c", "mentions": [ME]},
         ],
     ),
 }

@@ -6,13 +6,13 @@ import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { cn } from '@src/lib/utils';
 
-/** The menu's small button size. */
+/** The lists' small button size. */
 export const COMPACT = 'h-6 px-2';
 
 /**
- * "Remind me" on a "Needs you" item: the clock beside Dismiss, and the form it opens in the row. The item
- * leaves the list now and comes back at the chosen time, with an optional prompt sent into the session first.
- * A waiting reminder shows only on its clock (the time), when the session is back on the list by itself.
+ * "Remind me" on a session, in its tab's card: the clock beside Dismiss, and the form it opens. The session leaves
+ * the "needs you" list now and comes back at the chosen time, with an optional prompt sent into it first. A waiting
+ * reminder shows on its clock (the time). The list's own "Later" (`LaterChoices`) offers the same times, one press each.
  */
 
 const HOUR = 3_600_000;
@@ -34,7 +34,7 @@ export function reminderChoices(now: Date): { key: string; at: Date }[] {
 }
 
 /** `datetime-local`'s value for `d` (local time, minutes). */
-const localInput = (d: Date) => {
+export const localInput = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
@@ -49,6 +49,51 @@ function useClock() {
       day: new Intl.DateTimeFormat(locale, { weekday: 'short' }),
     };
   }, [i18n.locale]);
+}
+
+/** What a time choice is called: "In 1 hour", "Tomorrow 09:00", "Mon 09:00". */
+function useChoiceLabel() {
+  const { t } = useLingui();
+  const fmt = useClock();
+  return ({ key, at }: { key: string; at: Date }) =>
+    key === '1h'
+      ? t`In 1 hour`
+      : key === '3h'
+        ? t`In 3 hours`
+        : key === 'tomorrow'
+          ? t`Tomorrow ${fmt.time.format(at)}`
+          : `${fmt.day.format(at)} ${fmt.time.format(at)}`;
+}
+
+/** The time choices as buttons, one press each; `chosen` is the one drawn as picked. */
+export function TimeChoices({
+  choices,
+  chosen,
+  busy,
+  onPick,
+  testId,
+}: {
+  choices: { key: string; at: Date }[];
+  chosen?: string;
+  busy?: boolean;
+  onPick: (at: Date) => void;
+  testId: string;
+}) {
+  const label = useChoiceLabel();
+  return choices.map((choice) => (
+    <Button
+      key={choice.key}
+      type="button"
+      variant="outline"
+      size="sm"
+      className={cn(COMPACT, chosen === choice.key && 'border-primary bg-primary/10 text-primary')}
+      disabled={busy}
+      onClick={() => onPick(choice.at)}
+      data-testid={`${testId}-${choice.key}`}
+    >
+      {label(choice)}
+    </Button>
+  ));
 }
 
 /** The clock beside Dismiss: plain, or the waiting reminder's time. */
@@ -84,7 +129,7 @@ export function RemindButton({ process, onClick }: { process: AgenticProcess; on
   );
 }
 
-/** The form in the row: time choices, an optional prompt. New → Remind me; a waiting one → Remove reminder / Save. */
+/** The form under it: time choices, an optional prompt. New → Remind me; a waiting one → Remove reminder / Save. */
 export function RemindForm({
   process,
   onBack,
@@ -95,7 +140,6 @@ export function RemindForm({
   onDone: () => void;
 }) {
   const { t } = useLingui();
-  const fmt = useClock();
   const editing = Boolean(process.reminder_at);
   const choices = useMemo(() => reminderChoices(new Date()), []);
   const [at, setAt] = useState<Date | null>(editing ? new Date(process.reminder_at as string) : choices[2].at);
@@ -117,14 +161,6 @@ export function RemindForm({
     };
   }, [editing, process]);
 
-  const label = (key: string, d: Date) =>
-    key === '1h'
-      ? t`In 1 hour`
-      : key === '3h'
-        ? t`In 3 hours`
-        : key === 'tomorrow'
-          ? t`Tomorrow ${fmt.time.format(d)}`
-          : `${fmt.day.format(d)} ${fmt.time.format(d)}`;
   const chosen = choices.find((c) => at && c.at.getTime() === at.getTime())?.key;
 
   const run = async (work: () => Promise<unknown>) => {
@@ -144,22 +180,15 @@ export function RemindForm({
   return (
     <div className="mt-1.5 flex flex-col gap-1.5" data-testid="remind-form">
       <div className="flex flex-wrap items-center gap-2">
-        {choices.map((c) => (
-          <Button
-            key={c.key}
-            type="button"
-            variant="outline"
-            size="sm"
-            className={cn(COMPACT, chosen === c.key && !picking && 'border-primary bg-primary/10 text-primary')}
-            onClick={() => {
-              setPicking(false);
-              setAt(c.at);
-            }}
-            data-testid={`remind-choice-${c.key}`}
-          >
-            {label(c.key, c.at)}
-          </Button>
-        ))}
+        <TimeChoices
+          choices={choices}
+          chosen={picking ? undefined : chosen}
+          onPick={(time) => {
+            setPicking(false);
+            setAt(time);
+          }}
+          testId="remind-choice"
+        />
         {picking || (at && !chosen) ? (
           <Input
             type="datetime-local"

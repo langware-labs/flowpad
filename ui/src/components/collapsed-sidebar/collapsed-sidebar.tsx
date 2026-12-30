@@ -2,17 +2,14 @@ import { ThemeToggle } from '@src/components/theme-toggle/theme-toggle';
 import { requestUiAction } from '@src/navigation/ui-actions';
 import { FlowpadAssistantButton } from '@src/components/floating-chat';
 import { useIsDev } from '@src/components/view-mode';
-import { vibeSessionIdForDock } from '@src/navigation/tab-hosts';
 import { buildHubRailItems, type HubItem, type RailIcon } from './hub-rail';
 import { OrgTeamsButton } from './OrgTeamsButton';
 import { RAIL_ITEMS, type RailItemId } from './rail-visibility';
 import { Button } from '@src/components/ui/button';
 import { UserDropdown } from '@src/pages/flow-page/content-panel/user-dropdown/user-dropdown';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { NavigationActions } from '@src/navigation/NavigationActions';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
-import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
 import {
   Sidebar,
   SidebarContent,
@@ -26,11 +23,7 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TAB_LINE_HEIGHT_CLASS } from '@src/components/tabs/TabStrip';
 import { JourneyBadge } from '@src/journey/JourneyBadge';
 import { AMBIENT_JOURNEYS_ENABLED } from '@src/journey/journeys-enabled';
-import { useMeetingsSoon } from '@src/components/calendar-view/use-calendar';
-import { formatter } from '@src/components/calendar-view/calendar-entries';
-import { NavBadge } from '@src/components/ui/nav-badge';
 import { useLingui } from '@lingui/react/macro';
-import { tagAttrs } from '@src/tags/tag-attrs';
 
 /**
  * The collapsed icon rail's fixed width (Tailwind class). Single source of truth so
@@ -38,10 +31,10 @@ import { tagAttrs } from '@src/tags/tag-attrs';
  */
 export const RAIL_WIDTH_CLASS = 'w-[50px]';
 import { Bug, CalendarDays, Mail } from 'lucide-react';
-import React, { useMemo, useRef, useState } from 'react';
-import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
-import { useNeedsYouSessions } from '@src/store/session-queries';
-import { NeedsYouMenu } from './NeedsYouMenu';
+import React, { useMemo } from 'react';
+import type { NeedsYouKind } from '@src/components/needs-you/item';
+import { NeedsYouRailItem } from '@src/components/needs-you/NeedsYouRailItem';
+import { useNeedsYou } from '@src/components/needs-you/use-needs-you';
 
 // Membership AND order both come from RAIL_ITEMS (rail-visibility.ts). This file
 // supplies each id's title/icon/target and renders the list in the order
@@ -68,11 +61,10 @@ type NavItem = {
   icon: RailIcon;
   viewType: ViewType;
   open: () => void;
-  badge?: number;
-  /** Set while the badge counts what is going on right now (a meeting in progress): it says which, and the badge is red. */
-  hint?: string;
-  /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
-  needsYou?: AgenticProcess[];
+  /** Its "needs you" list, shown beside it; its badge is how many are on it. */
+  needsYou: NeedsYouKind;
+  /** Something of it is going on right now (a meeting): the badge is red. */
+  urgent?: boolean;
 };
 
 /** One rail destination, desk or hub, ready to draw: the rail draws it as an icon, the phone menu as a row. */
@@ -84,10 +76,8 @@ export type RailEntry = {
   active: boolean;
   open: () => void;
   badge?: number;
-  /** Set while the badge counts what is going on right now (a meeting in progress): it says which, and the badge is red. */
-  hint?: string;
-  /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
-  needsYou?: AgenticProcess[];
+  urgent?: boolean;
+  needsYou?: NeedsYouKind;
   /** Desk slots are tagged; the hub rail is not. */
   tag?: string;
 };
@@ -95,16 +85,11 @@ export type RailEntry = {
 /** The rail's destinations in render order — the ONE list behind the icon rail and the phone menu. */
 function useRailItems(): RailEntry[] {
   const { navigation, currentDock } = useDockNavigation();
-  const { unread: unreadCount } = useStreamInboxManager();
-  const needsYou = useNeedsYouSessions();
+  const needsYou = useNeedsYou();
   // Hub page has its own minimal rail — Home + the browse entries. It bypasses
   // the desk RAIL_ITEMS entirely (those views don't exist on hub).
   const hubMode = currentDock?.page === PageId.HUB;
-  const { unanswered, running } = useMeetingsSoon({ enabled: !hubMode });
-  const { t, i18n } = useLingui();
-  const first = running[0];
-  const firstTitle = first?.data.title || t`Untitled event`;
-  const until = first && formatter(i18n.locale, { timeStyle: 'short' }).format(first.end);
+  const { t } = useLingui();
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
   const navMeta: Record<RailItemId, NavItem> = {
@@ -113,8 +98,7 @@ function useRailItems(): RailEntry[] {
       icon: iconForType(AgenticProcess.type),
       viewType: ViewType.SHELL,
       open: () => navigation.openTab(ViewType.SHELL),
-      badge: needsYou.length,
-      needsYou,
+      needsYou: 'chats',
     },
     stream_inbox: {
       title: t`Stream Inbox`,
@@ -125,16 +109,15 @@ function useRailItems(): RailEntry[] {
         requestUiAction('stream-inbox.reset');
         navigation.openTab(ViewType.STREAM_INBOX);
       },
-      badge: unreadCount,
+      needsYou: 'messages',
     },
     calendar: {
       title: t`Calendar`,
       icon: CalendarDays,
       viewType: ViewType.CALENDAR,
       open: () => navigation.openDock(DockPointer.forCalendar()),
-      // A meeting in progress takes the chip: red, how many are running. The unanswered count is back after.
-      badge: running.length || unanswered,
-      hint: first ? t`${firstTitle} · now, until ${until}` : undefined,
+      needsYou: 'events',
+      urgent: needsYou.running.length > 0,
     },
   };
 
@@ -168,8 +151,8 @@ function useRailItems(): RailEntry[] {
         icon: navMeta[id].icon,
         active: currentView === navMeta[id].viewType,
         open: navMeta[id].open,
-        badge: navMeta[id].badge,
-        hint: navMeta[id].hint,
+        badge: needsYou[navMeta[id].needsYou].length,
+        urgent: navMeta[id].urgent,
         needsYou: navMeta[id].needsYou,
         tag: railTag(id),
       }));
@@ -190,9 +173,8 @@ function railEntriesEqual(a: RailEntry[] | null, b: RailEntry[]): boolean {
       x.icon !== y.icon ||
       x.active !== y.active ||
       x.badge !== y.badge ||
-      x.hint !== y.hint ||
-      x.tag !== y.tag ||
-      x.needsYou !== y.needsYou
+      x.urgent !== y.urgent ||
+      x.tag !== y.tag
     ) {
       return false;
     }
@@ -201,7 +183,7 @@ function railEntriesEqual(a: RailEntry[] | null, b: RailEntry[]): boolean {
 }
 
 /** Computes the rail's entries ONCE for the shell: the icon rail and the phone menu read the same list,
- *  so there is one stream-inbox subscription and one unread count. */
+ *  with the counts of the "needs you" lists. */
 export function RailEntriesProvider({ children }: { children: React.ReactNode }) {
   const { currentDock } = useDockNavigation();
   const hubMode = currentDock?.page === PageId.HUB;
@@ -236,22 +218,19 @@ export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
    *  on the tab strip's line, so it carries the strip's own height — rail and
    *  tabs start AND end together under the nav bar. */
   const renderItem = (item: RailEntry, index: number) => {
-    if (item.id === 'chats' && item.needsYou)
-      return <ChatsRailItem key={item.key} item={item} needsYou={item.needsYou} index={index} />;
+    if (item.needsYou) return <NeedsYouRailItem key={item.key} item={item} kind={item.needsYou} index={index} />;
     const Icon = item.icon;
     return (
       <SidebarMenuItem key={item.key}>
         <SidebarMenuButton
-          tooltip={item.hint ?? item.title}
+          tooltip={item.title}
           data-rail-item={item.id}
-          {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
           isActive={item.active}
           // Called through the entry: its `open` is replaced on every navigation without redrawing the rail.
           onClick={() => item.open()}
           className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
         >
           <Icon className="h-5 w-5" />
-          <NavBadge count={item.badge ?? 0} urgent={!!item.hint} />
         </SidebarMenuButton>
       </SidebarMenuItem>
     );
@@ -292,82 +271,3 @@ export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
     </>
   );
 });
-
-/**
- * The Chats slot: its badge counts the sessions that need you, and hovering it — or clicking it while
- * Chats is already open — shows the "Needs you" menu beside the rail.
- */
-function ChatsRailItem({
-  item,
-  needsYou: sessions,
-  index,
-}: {
-  item: RailEntry;
-  needsYou: AgenticProcess[];
-  index: number;
-}) {
-  const [menu, setMenu] = useState<'hover' | 'click' | null>(null);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Where the icon is, read as the menu opens: a long list fills the room below it, never up over the top bar.
-  const [top, setTop] = useState(0);
-  const Icon = item.icon;
-  const show = (how: 'hover' | 'click', icon: HTMLElement) => {
-    setTop(icon.getBoundingClientRect().top);
-    setMenu(how);
-  };
-  const hold = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-  };
-  const leave = () => {
-    hold();
-    if (menu === 'hover') closeTimer.current = setTimeout(() => setMenu(null), 250);
-  };
-  return (
-    <SidebarMenuItem>
-      <Popover open={!!menu} onOpenChange={(open) => !open && setMenu(null)}>
-        <PopoverAnchor asChild>
-          <SidebarMenuButton
-            data-rail-item={item.id}
-            {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
-            isActive={item.active}
-            onMouseEnter={(e) => {
-              hold();
-              if (!menu && sessions.length > 0) show('hover', e.currentTarget);
-            }}
-            onMouseLeave={leave}
-            aria-expanded={!!menu}
-            aria-haspopup="dialog"
-            onClick={(e) => {
-              hold();
-              // On a fast second click React can still be showing the previous address.
-              const here = NavigationActions.currentBrowserDock();
-              if (DockPointer.isSessionView(here.viewType) || vibeSessionIdForDock(here)) {
-                if (menu === 'click') setMenu(null);
-                else show('click', e.currentTarget);
-              } else {
-                setMenu(null);
-                item.open();
-              }
-            }}
-            className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
-          >
-            <Icon className="h-5 w-5" />
-            <NavBadge count={item.badge ?? 0} testId="rail-chats-needs-you" glowOnIncrease />
-          </SidebarMenuButton>
-        </PopoverAnchor>
-        <PopoverContent
-          side="right"
-          align="start"
-          sideOffset={6}
-          collisionPadding={{ top, bottom: 8, left: 8, right: 8 }}
-          className="flex w-auto flex-col border-2 border-muted-foreground/60 p-0"
-          onMouseEnter={hold}
-          onMouseLeave={leave}
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
-          <NeedsYouMenu sessions={sessions} onDone={() => setMenu(null)} clicked={menu === 'click'} />
-        </PopoverContent>
-      </Popover>
-    </SidebarMenuItem>
-  );
-}

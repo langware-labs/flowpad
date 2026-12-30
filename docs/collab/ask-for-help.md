@@ -385,9 +385,10 @@ The kinds live in the skill, not in code: a crash, a button that never works and
 
 ### What the top bar button counts (2026-12-30)
 
-Each open request is in exactly one of two tabs; the badge is the first one's number. The rule is `waitsOn`
-(`ui/src/hooks/use-my-vibe-tasks.ts`). Every screen lists and counts through `useMyRequests`
-(`ui/src/hooks/use-my-requests.ts`), so the button, its popover and My tasks (computer and phone) show the same numbers.
+Each open request is in exactly one of two tabs of My tasks. The rule is `waitsOn`
+(`ui/src/hooks/use-my-vibe-tasks.ts`), and every screen lists and counts through `useMyRequests`
+(`ui/src/hooks/use-my-requests.ts`). The button lists and counts the first tab, less what the person dismissed or put
+off there ([the "needs you" list](../needs-you.md)); "New request" and the way to My tasks are beside it.
 
 | "Needs you" | Leaves it when |
 |---|---|

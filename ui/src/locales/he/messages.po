@@ -726,10 +726,9 @@ msgstr "{0} — נפתח \"{fallbackName}\" במקומו."
 msgid "{0} · {1} · {2}ms"
 msgstr "{0} · {1} · {2}ms"
 
-#. placeholder {0}: sorted.length
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "{0} · all projects"
-msgstr ""
+#~ msgid "{0} · all projects"
+#~ msgstr ""
 
 #. placeholder {0}: p.title || p.host
 #. placeholder {1}: p.owner_name
@@ -957,8 +956,8 @@ msgstr ""
 #. placeholder {0}: builtinFailing[0].name
 #. placeholder {0}: button.label
 #: src/components/account/user-info.tsx
+#: src/components/action-buttons/ActionButtons.tsx
 #: src/components/automations/AutomationsList.tsx
-#: src/components/conversation/ConversationActions.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "{0} failed"
@@ -2082,8 +2081,8 @@ msgid "{firstName} is still uploading the bundle. Try again in a moment."
 msgstr "{firstName} עדיין מעלה את החבילה. נסו שוב בעוד רגע."
 
 #: src/components/collapsed-sidebar/collapsed-sidebar.tsx
-msgid "{firstTitle} · now, until {until}"
-msgstr "{firstTitle} · עכשיו, עד {until}"
+#~ msgid "{firstTitle} · now, until {until}"
+#~ msgstr "{firstTitle} · עכשיו, עד {until}"
 
 #~ msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} other {Try again}}"
 #~ msgstr ""
@@ -2134,6 +2133,14 @@ msgstr "{hiddenTeams} צוותים ללא תקציב מוסתרים."
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "{hookCount, plural, one {# hook} other {# hooks}}"
 msgstr "{hookCount, plural, one {hook אחד} other {# hooks}}"
+
+#: src/components/needs-you/event-items.tsx
+msgid "{host} invites you, with {others}."
+msgstr "הזמנה מאת {host}, יחד עם {others}."
+
+#: src/components/needs-you/event-items.tsx
+msgid "{host} invites you."
+msgstr "הזמנה מאת {host}."
 
 #: src/components/collaboration/GuestPermissionChip.tsx
 msgid "{hostName} approved this session by hand. A later session needs their approval again."
@@ -3156,6 +3163,10 @@ msgstr "{who} מבקש גישה לכספת <0>{vault}</0>{0}"
 msgid "{who} has this conversation in project {0}, which is not a checkout of <0>{where}</0>"
 msgstr "השיחה הזו נמצאת אצל {who} בפרויקט {0}, שאינו עותק עבודה של <0>{where}</0>"
 
+#: src/components/needs-you/message-items.tsx
+msgid "{who} in {room}"
+msgstr "{who} ב-{room}"
+
 #: src/components/asset-exchange/AssetExchangeLine.tsx
 msgid "{who} requested these {word}"
 msgstr "בקשה מאת {who}: {word}"
@@ -3483,7 +3494,7 @@ msgstr "⚠ לא בפרויקט הזה"
 msgid "⚡ {latencyMs} ms"
 msgstr "⚡ {latencyMs} ms"
 
-#: src/components/conversation/ConversationActions.tsx
+#: src/components/action-buttons/ActionButtons.tsx
 msgid "✓ {label} · {when}"
 msgstr "✓ {label} · {when}"
 
@@ -4289,6 +4300,7 @@ msgstr "אינדקס שורה מוחלט במאגר הגלילה של הטרמי
 #: src/components/conversation/InviteCard.tsx
 #: src/components/conversation/SealedTypedCard.tsx
 #: src/components/git/InvitationsStrip.tsx
+#: src/components/needs-you/message-items.tsx
 #: src/components/project-activity-strip/RecentConversationsStrip.tsx
 msgid "Accept"
 msgstr "קבלו"
@@ -5544,7 +5556,7 @@ msgstr "כל הנתונים נוקו. מנתב..."
 #: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/run-rows.tsx
 msgid "All day"
-msgstr ""
+msgstr "כל היום"
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
@@ -5937,6 +5949,11 @@ msgstr "גם אל"
 msgid "Always"
 msgstr "תמיד"
 
+#. placeholder {0}: asks.app
+#: src/components/page-allow/PageAllowGate.tsx
+msgid "Always allow “{0}”"
+msgstr ""
+
 #: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
 msgstr "לאפשר תמיד את הדף הזה"
@@ -6231,9 +6248,9 @@ msgstr "לענות בשפת הלקוח."
 msgid "Answer or ask the agent…"
 msgstr "תשובה או שאלה לסוכן…"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Answer the question with this option"
-msgstr ""
+msgstr "ענו על השאלה בתשובה הזו"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Answer this in Flowpad itself."
@@ -6602,11 +6619,11 @@ msgid "Approval failed"
 msgstr "האישור נכשל"
 
 #: src/components/collaboration/LiveSessionView.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/hub/AddMachineDialog.tsx
+#: src/components/needs-you/chat-items.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/map/TagMapScreen.tsx
@@ -6637,9 +6654,9 @@ msgstr "לאשר עכשיו"
 #~ msgid "Approve once"
 #~ msgstr "לאשר פעם אחת"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Approve the plan: the agent starts carrying it out"
-msgstr ""
+msgstr "אשרו את התוכנית: הסוכן יתחיל לבצע אותה"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Approve this live session only"
@@ -6957,7 +6974,7 @@ msgstr ""
 #~ msgid "Asked for"
 #~ msgstr ""
 
-#: src/components/help/AskForHelpButton.tsx
+#: src/components/needs-you/task-items.tsx
 msgid "Asked of you"
 msgstr "התבקשתם"
 
@@ -7068,6 +7085,11 @@ msgstr "הקצאת המשימה ל"
 msgid "Assign to"
 msgstr "הקצאה ל"
 
+#. placeholder {0}: people.name(personOf(action.assignee))
+#: src/components/needs-you/task-items.tsx
+msgid "Assign to {0}"
+msgstr "הקצאה אל {0}"
+
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 msgid "Assign to {selectedMemberCount} members"
 msgstr "הקצו ל-{selectedMemberCount} חברים"
@@ -7077,8 +7099,8 @@ msgid "Assigned to"
 msgstr ""
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "Assigned to you"
-msgstr ""
+#~ msgid "Assigned to you"
+#~ msgstr ""
 
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Assignee"
@@ -7558,16 +7580,16 @@ msgstr "אזור AWS עבור Bedrock"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/collaboration/LiveSessionView.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/footer/MdSyncChip.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
+#: src/components/needs-you/NeedsYouList.tsx
+#: src/components/needs-you/NeedsYouList.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 #: src/components/phone-shell/MobileChats.tsx
 #: src/components/phone-shell/MobileMore.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
@@ -8406,6 +8428,8 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 
 #: src/components/account/database-section.tsx
 #: src/components/account/secrets-section.tsx
+#: src/components/action-buttons/ActionButtons.tsx
+#: src/components/action-buttons/ActionButtons.tsx
 #: src/components/agent-resources/AgentDataSourcesSection.tsx
 #: src/components/anchored-markdown/CommentPin.tsx
 #: src/components/artifacts/artifact-form.tsx
@@ -8447,8 +8471,6 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
-#: src/components/conversation/ConversationActions.tsx
-#: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/conversation/SecureSendDialog.tsx
 #: src/components/conversation/SessionCard.tsx
@@ -8583,9 +8605,9 @@ msgstr "ביטול ההשבה"
 msgid "Cancel request"
 msgstr "ביטול הבקשה"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Cancel this reminder"
-msgstr ""
+msgstr "בטלו את התזכורת"
 
 #: src/components/conversation/SessionCard.tsx
 #: src/components/footer/activity-words.ts
@@ -8813,6 +8835,7 @@ msgstr "שינוי שפה"
 msgid "Change now ↵"
 msgstr "לשנות עכשיו ↵"
 
+#: src/components/conversation/ConversationRoute.tsx
 #: src/components/credentials/VaultRow.tsx
 msgid "Change project"
 msgstr "החלפת פרויקט"
@@ -9072,6 +9095,10 @@ msgstr "תצוגת צ׳אט"
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Chats"
 msgstr "שיחות"
+
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Chats need you"
+msgstr "שיחות מחכות לכם"
 
 #: src/components/assets/editor/wizard/WizardStepInspector.tsx
 msgid "check"
@@ -9911,8 +9938,6 @@ msgstr "משבוט…"
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarEntryPanel.tsx
 #: src/components/calendar-view/CalendarEntryPanel.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -10062,6 +10087,10 @@ msgstr "סגירת הכרטיסייה והמשך העבודה ברקע"
 
 #~ msgid "Close the tag tree"
 #~ msgstr ""
+
+#: src/components/needs-you/task-items.tsx
+msgid "Close the task"
+msgstr "סגרו את המשימה"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Close the ticket when the customer confirms."
@@ -10632,8 +10661,8 @@ msgstr "הגדירו את החשבון שלכם, העדפות היישום וה�
 msgid "Configured: git signs in to {0} with your Flowpad login."
 msgstr ""
 
+#: src/components/action-buttons/ActionButtons.tsx
 #: src/components/assets/ProjectPickerModal.tsx
-#: src/components/conversation/ConversationActions.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Confirm"
@@ -10971,7 +11000,7 @@ msgid "context tokens"
 msgstr "אסימוני Context"
 
 #: src/components/ask/AskChoiceBlock.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/survey/SurveyView.tsx
@@ -13494,6 +13523,7 @@ msgstr "נוצר"
 #: src/components/browseable-tree/adapters/fsFolderRoot.tsx
 #: src/components/entity-execution-panel/TurnFilesChips.tsx
 #: src/components/hooks-view/HooksBrowser.tsx
+#: src/pages/flow-page/doc-times.tsx
 #: src/tabs/provider-meta.tsx
 msgid "Created"
 msgstr "נוצר"
@@ -13964,6 +13994,7 @@ msgstr "מוגדר בפריסה הזו, אך אין שירות שמפעיל או
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/SessionCard.tsx
 #: src/components/git/InvitationsStrip.tsx
+#: src/components/needs-you/message-items.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Decline"
 msgstr "דחו"
@@ -15222,11 +15253,12 @@ msgid "Disk I/O backend"
 msgstr "מנוע קלט/פלט לדיסק"
 
 #: src/components/calendar-view/CalendarEntryPanel.tsx
-#: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
+#: src/components/conversation-app/ProposedReply.tsx
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
-#: src/components/nano-app/ProposedReply.tsx
+#: src/components/needs-you/NeedsYouDismiss.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -15264,22 +15296,23 @@ msgstr "סגירת שגיאת ההורדה"
 msgid "Dismiss failed"
 msgstr "הסרה נכשלה"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Dismiss it now; it comes back at this time"
-msgstr ""
+msgstr "ירד עכשיו מהרשימה ויחזור בשעה הזו"
 
 #: src/notifications/feed/NotificationFeed.tsx
 #: src/notifications/NotificationOutlet.tsx
 msgid "Dismiss notification"
 msgstr "דחיית התראה"
 
-#: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
+#: src/components/needs-you/NeedsYouDismiss.tsx
 msgid "Dismiss: {what}"
-msgstr ""
+msgstr "הסירו מהרשימה: {what}"
 
-#: src/components/collapsed-sidebar/NeedsYouDismiss.tsx
+#: src/components/needs-you/NeedsYouDismiss.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 msgid "Dismiss: take this off the list"
-msgstr ""
+msgstr "הסירו מהרשימה הזו"
 
 #: src/components/phone-shell/use-workspace-panes.tsx
 #: src/i18n/pref-labels.ts
@@ -15441,6 +15474,7 @@ msgstr "הושלם"
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/nano-app/AppStatusChip.tsx
+#: src/components/needs-you/task-items.tsx
 #: src/components/project-plugins/TryPluginBar.tsx
 #: src/components/stakeholders/StakeholderProjects.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
@@ -15472,8 +15506,9 @@ msgid "Done · ran {runs}"
 msgstr "הושלם · הרצות: {runs}"
 
 #: src/components/conversation/task-it.tsx
+#: src/components/needs-you/task-items.tsx
 msgid "Done as asked."
-msgstr ""
+msgstr "בוצע כפי שביקשתם."
 
 #~ msgid "Done editing"
 #~ msgstr "סיום העריכה"
@@ -16670,13 +16705,21 @@ msgstr "אירועים"
 msgid "Events and settings"
 msgstr "אירועים והגדרות"
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Events need you"
+msgstr "אירועים מחכים לכם"
+
 #: src/components/calendar-view/PendingEventsMenu.tsx
-msgid "Events of the next 7 days you have not answered"
-msgstr "אירועים של 7 הימים הקרובים שעדיין לא ענית עליהם"
+#~ msgid "Events of the next 7 days you have not answered"
+#~ msgstr "אירועים של 7 הימים הקרובים שעדיין לא ענית עליהם"
 
 #: src/components/data-sources/SourceMenu.tsx
 msgid "Events on the bus"
 msgstr "אירועים ב-bus"
+
+#: src/components/calendar-view/PendingEventsMenu.tsx
+msgid "Events you have not answered"
+msgstr "אירועים שעוד לא עניתם עליהם"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 msgid "Every"
@@ -18251,9 +18294,9 @@ msgid "Fit width"
 msgstr "התאימו לרוחב"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/diagnose/diagnosis-details.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Fix"
 msgstr "תיקון"
 
@@ -18833,11 +18876,7 @@ msgid "from {0}"
 msgstr "מ-{0}"
 
 #. placeholder {0}: origin.label
-#. placeholder {0}: people.label(taskReporter(row.task))
-#. placeholder {0}: row.task.sender_name
 #: src/components/ask/AskOrigin.tsx
-#: src/components/help/AskForHelpButton.tsx
-#: src/components/help/AskForHelpButton.tsx
 msgid "From {0}"
 msgstr "מ-{0}"
 
@@ -18845,6 +18884,10 @@ msgstr "מ-{0}"
 #: src/components/conversation/MessageBubble.tsx
 msgid "from {0}’s computer"
 msgstr ""
+
+#: src/components/needs-you/task-items.tsx
+msgid "From {asker}"
+msgstr "מאת {asker}"
 
 #~ msgid "From {senderName}"
 #~ msgstr "מאת {senderName}"
@@ -19360,9 +19403,9 @@ msgstr "מעבר לדואר הנכנס"
 msgid "Go to the quoted message"
 msgstr "מעבר להודעה המצוטטת"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Go to this session"
-msgstr ""
+msgstr "עברו לשיחה הזו"
 
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 msgid "Go up"
@@ -20487,17 +20530,17 @@ msgstr "ב־{agent} הוא לא רץ."
 msgid "In {minutes} minutes"
 msgstr "בעוד {minutes} דקות"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "In 1 hour"
-msgstr ""
+msgstr "בעוד שעה"
 
 #: src/components/calendar-view/MeetingReminders.tsx
 msgid "In 1 minute"
 msgstr "בעוד דקה"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "In 3 hours"
-msgstr ""
+msgstr "בעוד 3 שעות"
 
 #: src/components/links/LinkMenu.tsx
 msgid "in a new Flowpad terminal"
@@ -21283,6 +21326,14 @@ msgstr "הזמנות — כל מה ששותף איתכם"
 #~ msgid "Invites · {activeCodes} codes · {0} machines"
 #~ msgstr "הזמנות · {activeCodes} קודים · {0} מכונות"
 
+#: src/components/needs-you/message-items.tsx
+msgid "Invites you to a {noun}."
+msgstr "הזמנה לשיתוף: {noun}."
+
+#: src/components/needs-you/message-items.tsx
+msgid "Invites you to the {noun} \"{name}\"."
+msgstr "הזמנה לשיתוף: {noun} \"{name}\"."
+
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "Is it usable?"
 msgstr "האם היא שמישה?"
@@ -21489,6 +21540,11 @@ msgstr "יש בו משהו"
 msgid "It has to be made for one agent at least"
 msgstr "הוא חייב להיות מיועד לסוכן אחד לפחות"
 
+#. placeholder {0}: asks.app
+#: src/components/page-allow/PageAllowGate.tsx
+msgid "It is a page of “{0}”. Always lasts until you remove it in App access."
+msgstr ""
+
 #: src/components/conversation-app/shipped-words.ts
 msgid "IT is disabled on this machine"
 msgstr "IT מושבת במכונה זו"
@@ -21558,6 +21614,10 @@ msgstr "הודעות IT: פועל"
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "It needs no credentials."
 msgstr "לא נדרשים פרטי גישה."
+
+#: src/components/needs-you/event-items.tsx
+msgid "It repeats: your answer is for all its dates."
+msgstr "האירוע חוזר: התשובה היא לכל המועדים שלו."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It runs after {tool}."
@@ -21775,6 +21835,7 @@ msgstr "הערכים שלו נמחקים מהמקום שבו הם שמורים, 
 
 #: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/collaboration/StartRoomDialog.tsx
+#: src/components/needs-you/event-items.tsx
 msgid "Join"
 msgstr "הצטרפו"
 
@@ -21889,9 +21950,9 @@ msgstr "השארת פעולות האוטומציה הקיימות"
 msgid "Keep the local copy out of git"
 msgstr "הוציאו את העותק המקומי מ-Git"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Keep the reminder with these changes"
-msgstr ""
+msgstr "שמרו את התזכורת עם השינויים"
 
 #: src/tabs/close-running-tabs.tsx
 msgid "Keep the tab open"
@@ -22273,8 +22334,9 @@ msgstr "עודכן לאחרונה {ago} — ייתכן שהתוצאות אינן
 msgid "Last:"
 msgstr "אחרונה:"
 
-#~ msgid "Later"
-#~ msgstr "מאוחר יותר"
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Later"
+msgstr "מאוחר יותר"
 
 #: src/components/version-popover/version-popover.tsx
 msgid "Latest on GitHub"
@@ -23797,6 +23859,10 @@ msgstr "סימון כבטיפול"
 msgid "mark it as read"
 msgstr "סימון ההודעה כנקראה"
 
+#: src/components/needs-you/task-items.tsx
+msgid "Mark it in progress"
+msgstr "סמנו שהמשימה בביצוע"
+
 #~ msgid "Mark it seen and close its tab; it stays in your chats"
 #~ msgstr ""
 
@@ -23961,8 +24027,9 @@ msgstr "מספר הטוקנים המרבי לתגובת המודל"
 #: src/components/calendar-view/use-calendar.ts
 #: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
+#: src/components/needs-you/event-items.tsx
 msgid "Maybe"
-msgstr ""
+msgstr "אולי"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/project-resource-list/resource-meta.ts
@@ -24275,6 +24342,10 @@ msgstr "הודעות"
 #: src/components/data-sources/DataSourcePage.tsx
 msgid "Messages list, events and settings"
 msgstr "רשימת הודעות, אירועים והגדרות"
+
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Messages need you"
+msgstr "הודעות מחכות לכם"
 
 #~ msgid "messages on"
 #~ msgstr "הודעות ב"
@@ -25031,8 +25102,6 @@ msgstr "נדרש הפרויקט של הסוכן ב-Hub הזה."
 msgid "Needs values"
 msgstr "נדרשים ערכים"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/phone-shell/MobileChats.tsx
@@ -25378,7 +25447,7 @@ msgstr "תשובה חדשה"
 msgid "New repo"
 msgstr "מאגר חדש"
 
-#: src/components/help/AskForHelpButton.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 msgid "New request"
 msgstr "בקשה חדשה"
 
@@ -25614,6 +25683,7 @@ msgstr "לא"
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/ics-viewer/AnswerRow.tsx
+#: src/components/needs-you/event-items.tsx
 msgid "No"
 msgstr "לא"
 
@@ -25738,8 +25808,8 @@ msgid "No assets match those filters."
 msgstr "אין נכסים התואמים לסינון זה."
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "No assignee"
-msgstr ""
+#~ msgid "No assignee"
+#~ msgstr ""
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No assistance requests yet"
@@ -27490,8 +27560,9 @@ msgstr "זו לא כתובת, דומיין או איש קשר"
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
+#: src/components/needs-you/event-items.tsx
 msgid "Not answered"
-msgstr ""
+msgstr "עוד לא נענה"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Not available"
@@ -28160,9 +28231,9 @@ msgstr "לא נמצאו התאמות."
 msgid "Nothing named \"{0}\" on this machine — the step will fail when it runs."
 msgstr "אין במחשב הזה שום דבר בשם \"{0}\" — השלב ייכשל כשירוץ."
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 msgid "Nothing needs you"
-msgstr ""
+msgstr "שום דבר לא מחכה לכם"
 
 #: src/components/assets/PushContextFolderDialog.tsx
 msgid "Nothing new to push — message sent"
@@ -28292,7 +28363,6 @@ msgstr "עדיין אין עם מי לדבר. כתבו קודם את ההורא�
 msgid "Nothing to update: the machine already runs the latest published version. "
 msgstr "אין מה לעדכן: המכונה כבר מריצה את הגרסה האחרונה שפורסמה. "
 
-#: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Nothing waits on someone else."
 msgstr ""
@@ -28303,8 +28373,8 @@ msgid "Nothing waits on you."
 msgstr ""
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "Nothing waits on you. Open tasks lists the requests waiting for a reply."
-msgstr ""
+#~ msgid "Nothing waits on you. Open tasks lists the requests waiting for a reply."
+#~ msgstr ""
 
 #: src/pages/entry/InstallLanding.tsx
 msgid "Nothing was installed. You can close this tab."
@@ -28571,6 +28641,14 @@ msgstr "בדרך"
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "On load — each time it is shown"
 msgstr "בטעינה — בכל פעם שהוא מוצג"
+
+#: src/components/needs-you/event-items.tsx
+msgid "On now with {others}: {left} minutes left."
+msgstr "מתקיים עכשיו עם {others}: נותרו {left} דקות."
+
+#: src/components/needs-you/event-items.tsx
+msgid "On now: {left} minutes left."
+msgstr "מתקיים עכשיו: נותרו {left} דקות."
 
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "On reply"
@@ -29136,9 +29214,17 @@ msgstr "פתיחת האוטומציה"
 msgid "Open Backup Folder"
 msgstr "פתחו תיקיית גיבוי"
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Open Calendar"
+msgstr "פתחו את לוח השנה"
+
 #: src/components/phone-shell/MobileChats.tsx
 msgid "Open chat"
 msgstr "פתיחת הצ׳אט"
+
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Open Chats"
+msgstr "פתחו את השיחות"
 
 #~ msgid "Open Chrome Web Store"
 #~ msgstr ""
@@ -29288,7 +29374,7 @@ msgstr "פתחו דוח מלא"
 msgid "Open full search"
 msgstr "פתחו חיפוש מלא"
 
-#: src/components/nano-app/ReceivedNanoAppFrame.tsx
+#: src/components/conversation/MessageWidget.tsx
 msgid "Open full-size"
 msgstr "פתיחה בגודל מלא"
 
@@ -29523,6 +29609,10 @@ msgstr "פתחו הודעה"
 msgid "Open my project"
 msgstr "פתחו את הפרויקט שלי"
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Open My tasks"
+msgstr "פתחו את המשימות שלי"
+
 #: src/components/terminal/openers/TerminalOpenerToolbar.tsx
 msgid "Open new tab menu"
 msgstr "פתחו תפריט כרטיסייה חדש"
@@ -29645,6 +29735,11 @@ msgstr "פתיחת סשן המפרט"
 #~ msgid "Open stream inbox"
 #~ msgstr "פתיחת תיבת הדואר הנכנס של הזרם"
 
+#: src/components/needs-you/message-items.tsx
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Open Stream Inbox"
+msgstr "פתחו את הדואר הנכנס"
+
 #: src/components/top-nav-bar/use-screen-recorder.ts
 msgid "Open System Settings"
 msgstr "פתיחת הגדרות המערכת"
@@ -29676,7 +29771,6 @@ msgstr "פתיחת משימה"
 msgid "Open task: {name}"
 msgstr ""
 
-#: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Open tasks"
 msgstr ""
@@ -29772,8 +29866,8 @@ msgid "Open the folder of {name}"
 msgstr "פתיחת התיקייה של {name}"
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "Open the full list"
-msgstr ""
+#~ msgid "Open the full list"
+#~ msgstr ""
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Open the help desk"
@@ -29862,9 +29956,9 @@ msgstr ""
 msgid "Open the session started from this message"
 msgstr "פתיחת הסשן שהתחיל מההודעה הזו"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Open the session to fix what stops it from starting"
-msgstr ""
+msgstr "פתחו את השיחה כדי לתקן את מה שמונע ממנה להתחיל"
 
 #. placeholder {0}: process.name
 #: src/components/workers/RunSessionButton.tsx
@@ -29910,12 +30004,20 @@ msgstr "פתיחת סשן העובד שכבר הופעל עבור המפרט/ה�
 msgid "Open this agent's transcript"
 msgstr "פתחו את תמלול הסוכן הזה"
 
+#: src/components/needs-you/message-items.tsx
+msgid "Open this conversation"
+msgstr "פתחו את השיחה הזו"
+
 #~ msgid "Open this deployment's workspace in a new tab"
 #~ msgstr "פתיחת סביבת העבודה של הפריסה בכרטיסייה חדשה"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Open this endpoint on the hub"
 msgstr "פתחו את נקודת הקצה הזו ב-Hub"
+
+#: src/components/needs-you/event-items.tsx
+msgid "Open this event"
+msgstr "פתחו את האירוע הזה"
 
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Open this file in its editor"
@@ -29940,6 +30042,10 @@ msgstr "פתחו את התוכנית מהסשן שלה כדי לעדכן אות�
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Open this tag"
 msgstr "פתיחת התגית"
+
+#: src/components/needs-you/task-items.tsx
+msgid "Open this task"
+msgstr "פתחו את המשימה הזו"
 
 #: src/components/agents/MailboxListsEditor.tsx
 msgid "Open to all"
@@ -31172,9 +31278,10 @@ msgstr "בחרו מיומנות…"
 msgid "Pick a tag to say when a message belongs there."
 msgstr "בחרו תגית כדי לקבוע מתי הודעה שייכת אליה."
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/LaterChoices.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Pick a time…"
-msgstr ""
+msgstr "בחרו זמן…"
 
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/automations/ThenStepsEditor.tsx
@@ -32102,6 +32209,8 @@ msgid "Project:"
 msgstr "פרויקט:"
 
 #. placeholder {0}: current.displayName
+#. placeholder {0}: project.displayName
+#: src/components/conversation/ConversationRoute.tsx
 #: src/components/stream-inbox-view/row-filing.tsx
 msgid "Project: {0}"
 msgstr "פרויקט: {0}"
@@ -32226,9 +32335,9 @@ msgstr "פרומפט להרצה במחשב של {hostName}…"
 msgid "Prompt to run:"
 msgstr "פרומפט להרצה:"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Prompt to send then (optional)"
-msgstr ""
+msgstr "הנחיה לשליחה אז (לא חובה)"
 
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "Prompt:"
@@ -33094,7 +33203,6 @@ msgstr "הגברת העדכניות"
 msgid "Recency Factor (k)"
 msgstr "גורם העדכניות (k)"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/floating-chat/AssistantChat.tsx
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/phone-shell/MobileChats.tsx
@@ -33103,8 +33211,8 @@ msgid "Recent"
 msgstr "אחרונים"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Recent · last {RECENT_SESSIONS}"
-msgstr ""
+#~ msgid "Recent · last {RECENT_SESSIONS}"
+#~ msgstr ""
 
 #: src/pages/flow-page/vibe-recent-sessions.tsx
 #: src/pages/flow-page/vibe-recent-sessions.tsx
@@ -33134,8 +33242,8 @@ msgid "Recent Sessions"
 msgstr "סשנים אחרונים"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Recent sessions, newest first"
-msgstr ""
+#~ msgid "Recent sessions, newest first"
+#~ msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Recent Transcripts"
@@ -33556,18 +33664,19 @@ msgstr "טעינה מחדש"
 msgid "Reload the MarkdownIndex list."
 msgstr "טענו מחדש את רשימת MarkdownIndex."
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Remind me"
-msgstr ""
+msgstr "הזכירו לי"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouList.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Remind me: off the list now, back at the time you pick"
-msgstr ""
+msgstr "הזכירו לי: יורד עכשיו מהרשימה וחוזר בזמן שתבחרו"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Reminder at {when}: edit or remove"
-msgstr ""
+msgstr "תזכורת ב-{when}: עריכה או הסרה"
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
@@ -33867,9 +33976,9 @@ msgstr "הסרת הפרומפט"
 #~ msgid "Remove public access"
 #~ msgstr "הסירו גישה ציבורית"
 
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Remove reminder"
-msgstr ""
+msgstr "הסירו תזכורת"
 
 #: src/components/llm-endpoints/AliasesEditor.tsx
 #: src/components/organization/budgets/AddPeopleDialog.tsx
@@ -34140,10 +34249,10 @@ msgstr "תיקון באמצעות סוכן"
 msgid "Repeats"
 msgstr ""
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Rephrase"
-msgstr ""
+msgstr "נסחו מחדש"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/conversation/SealedTypedCard.tsx
@@ -34234,6 +34343,7 @@ msgstr "תשובות:"
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/MessageBubble.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Reply"
 msgstr "השבה"
@@ -34266,12 +34376,12 @@ msgstr "הגיבו למשלח…"
 #~ msgid "Reply to the person"
 #~ msgstr "מענה לאדם"
 
-#: src/components/nano-app/ProposedReply.tsx
+#: src/components/conversation-app/ProposedReply.tsx
 msgid "Reply:"
 msgstr ""
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 msgid "Reply…"
 msgstr "תשובה…"
 
@@ -34647,7 +34757,7 @@ msgstr "REST API"
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 #: src/components/tabs/SessionTabLine.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
@@ -34665,7 +34775,7 @@ msgstr "נדרש הפעלה מחדש — {changedCount} {0} השתנו"
 msgid "Restart required — settings changed since start"
 msgstr "נדרשת הפעלה מחדש — ההגדרות השתנו מאז ההתחלה"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 #: src/components/terminal/interactive-terminal/RestartButton.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/components/terminal/TerminalPanel.tsx
@@ -34807,7 +34917,6 @@ msgstr "חודש — הבדיקה הבאה תתבצע במחזור הקרוב."
 #: src/components/assets/editor/GitConnectionRequiredCard.tsx
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 #: src/components/assets/editor/MissingAssetCard.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/SessionCard.tsx
@@ -34817,6 +34926,7 @@ msgstr "חודש — הבדיקה הבאה תתבצע במחזור הקרוב."
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/machine-overview/machine-overview.tsx
+#: src/components/needs-you/chat-items.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/task-receive/IncomingProjectDialog.tsx
 #: src/components/task-receive/IncomingTaskDialog.tsx
@@ -35796,7 +35906,6 @@ msgstr "ארגז החול שודרג"
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/credentials/CredentialDialog.tsx
@@ -35816,6 +35925,7 @@ msgstr "ארגז החול שודרג"
 #: src/components/llm-endpoints/CredentialField.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+#: src/components/needs-you/NeedsYouRemind.tsx
 #: src/components/notes/NoteViews.tsx
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
@@ -36078,6 +36188,10 @@ msgstr ""
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "Saving…"
 msgstr "שומר…"
+
+#: src/components/needs-you/task-items.tsx
+msgid "Say \"{line}\" and close the task"
+msgstr "כתבו \"{line}\" וסגרו את המשימה"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Say hi…"
@@ -36971,20 +37085,20 @@ msgstr "סרגל כלים בחירה"
 msgid "Self-Summary"
 msgstr "סיכום עצמי"
 
+#: src/components/action-buttons/ActionButtons.tsx
 #: src/components/ask/AskForm.tsx
 #: src/components/ask/AskModal.tsx
 #: src/components/ask/AskView.tsx
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 #: src/components/assets/editor/task/TaskComments.tsx
 #: src/components/automations/BusView.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/conversation/ConversationActions.tsx
+#: src/components/conversation-app/ProposedReply.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/icons/IconBuilderPage.tsx
-#: src/components/nano-app/ProposedReply.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Send"
@@ -37093,12 +37207,12 @@ msgid "Send the first message to start the conversation, then a live session can
 msgstr "יש לשלוח את ההודעה הראשונה כדי להתחיל את השיחה, ואז אפשר להריץ סשן זמן אמת"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Send the reply to the agent"
-msgstr ""
+#~ msgid "Send the reply to the agent"
+#~ msgstr ""
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Send the turn again"
-msgstr ""
+msgstr "שלחו שוב"
 
 #: src/components/inbound/InboundView.tsx
 msgid "Send this code from your phone to link it:"
@@ -37530,6 +37644,7 @@ msgstr "מוגדר"
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
+#: src/components/needs-you/LaterChoices.tsx
 msgid "Set"
 msgstr "הגדר"
 
@@ -39029,6 +39144,7 @@ msgstr "דילוג על הרצות מעבר ל-"
 
 #: src/components/automations/automation-words.ts
 #: src/components/automations/RunsView.tsx
+#: src/components/tags/MessageTags.tsx
 msgid "Skipped"
 msgstr "דולגה"
 
@@ -39174,6 +39290,8 @@ msgstr "יש דברים שדורשים תשומת לב."
 #: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/CredentialValueLock.tsx
 #: src/components/conversation/InviteCard.tsx
+#: src/components/needs-you/message-items.tsx
+#: src/components/needs-you/message-items.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/task-receive/IncomingDeepLink.tsx
 #: src/pages/entry/MessageLanding.tsx
@@ -39563,6 +39681,10 @@ msgstr "פקודת הפעלה"
 msgid "Start Copilot"
 msgstr "התחילו Copilot"
 
+#: src/components/needs-you/task-items.tsx
+msgid "Start it"
+msgstr "התחילו"
+
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Start it first"
 msgstr "הפעילו אותו קודם"
@@ -39615,11 +39737,11 @@ msgstr "התחילו חדר"
 #~ msgid "Start the automations on the tags it adds"
 #~ msgstr ""
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
+#: src/components/needs-you/chat-items.tsx
 #: src/components/tabs/SessionTabLine.tsx
 msgid "Start the session again; its conversation is kept"
-msgstr ""
+msgstr "הפעילו את השיחה מחדש; התוכן שלה נשמר"
 
 #: src/components/automations/automation-words.ts
 msgid "start the workflow {name}"
@@ -40850,6 +40972,10 @@ msgstr ""
 #~ msgid "Tasks {openTaskCount}"
 #~ msgstr "משימות {openTaskCount}"
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "Tasks need you"
+msgstr "משימות מחכות לכם"
+
 #: src/components/conversation/ConversationTasksButton.tsx
 msgid "Tasks of this conversation"
 msgstr ""
@@ -40940,9 +41066,9 @@ msgstr "צוותים בתוך הצוות הזה"
 msgid "Tell sender"
 msgstr "עדכנו את השולח"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "Tell the agent to pick up where it stopped"
-msgstr ""
+msgstr "בקשו מהסוכן להמשיך מאיפה שעצר"
 
 #: src/components/llm-endpoints/FiltersEditor.tsx
 msgid "Temperature ≤"
@@ -41906,9 +42032,9 @@ msgstr "ההודעה מפסיקה להופיע כחדשה"
 msgid "The message you came from — or paste any message"
 msgstr "ההודעה שממנה הגעתם — או הדביקו כל הודעה"
 
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/chat-items.tsx
 msgid "The model declined this request: write it another way"
-msgstr ""
+msgstr "המודל סירב לבקשה הזו: כתבו אותה אחרת"
 
 #: src/components/inbound/InboundView.tsx
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
@@ -44054,10 +44180,10 @@ msgstr ""
 msgid "Tomorrow · {date}"
 msgstr ""
 
-#. placeholder {0}: fmt.time.format(d)
-#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#. placeholder {0}: fmt.time.format(at)
+#: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Tomorrow {0}"
-msgstr ""
+msgstr "מחר {0}"
 
 #: src/components/automations/automation-words.ts
 msgid "tomorrow {hhmm}"
@@ -44852,6 +44978,11 @@ msgstr "לא בטוח"
 msgid "Unsure"
 msgstr "לא ברור"
 
+#. placeholder {0}: time(entry.end)
+#: src/components/needs-you/event-items.tsx
+msgid "until {0}"
+msgstr "עד {0}"
+
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until Flowpad restarts"
 msgstr ""
@@ -44878,15 +45009,15 @@ msgstr ""
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
-#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
+#: src/components/needs-you/event-items.tsx
 #: src/components/top-nav-bar/NowMeetingIndicator.tsx
 msgid "Untitled event"
-msgstr ""
+msgstr "אירוע ללא שם"
 
-#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/MyHelpRequests.tsx
 #: src/components/my-tasks/MyTasksView.tsx
+#: src/components/needs-you/task-items.tsx
 msgid "Untitled request"
 msgstr "בקשה ללא כותרת"
 
@@ -45062,6 +45193,7 @@ msgstr "עדכון ערכים"
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/components/related-items/RelatedItems.tsx
 #: src/lib/publish-state.ts
+#: src/pages/flow-page/doc-times.tsx
 #: src/tabs/provider-meta.tsx
 #: src/tabs/provider-meta.tsx
 msgid "Updated"
@@ -45073,6 +45205,7 @@ msgid "Updated {0}"
 msgstr "{0} עודכן בהצלחה"
 
 #: src/components/items/ItemCard.tsx
+#: src/pages/flow-page/doc-times.tsx
 msgid "Updated {ago}"
 msgstr "עודכן {ago}"
 
@@ -46861,7 +46994,7 @@ msgstr "למה זה נדרש"
 msgid "Why it ran"
 msgstr "מדוע זה רץ"
 
-#: src/components/conversation/ConversationActions.tsx
+#: src/components/action-buttons/ActionButtons.tsx
 msgid "Why?"
 msgstr "למה?"
 
@@ -47009,9 +47142,13 @@ msgstr ""
 msgid "Worker type"
 msgstr "סוג העובד"
 
+#: src/components/needs-you/chat-items.tsx
+msgid "Worker: {worker}"
+msgstr "עובד: {worker}"
+
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Worker: {workerLabel}"
-msgstr ""
+#~ msgid "Worker: {workerLabel}"
+#~ msgstr ""
 
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Workers"
@@ -47077,8 +47214,8 @@ msgstr "עץ עבודה"
 msgid "working…"
 msgstr "עובד…"
 
+#: src/components/action-buttons/ActionButtons.tsx
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
-#: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
@@ -47168,8 +47305,7 @@ msgid "Write a note…"
 msgstr "כתבו הערה…"
 
 #: src/components/assets/editor/office/CommentsPanel.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 msgid "Write a reply"
 msgstr "כתבו תשובה"
 
@@ -47254,6 +47390,7 @@ msgstr "כן"
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/ics-viewer/AnswerRow.tsx
+#: src/components/needs-you/event-items.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Yes"
 msgstr "כן"
@@ -47355,6 +47492,14 @@ msgstr "אתם עונים עליה"
 msgid "you are invited"
 msgstr ""
 
+#: src/components/needs-you/event-items.tsx
+msgid "You are invited, with {others}."
+msgstr "הוזמנתם, יחד עם {others}."
+
+#: src/components/needs-you/event-items.tsx
+msgid "You are invited."
+msgstr "הוזמנתם."
+
 #: src/components/organization/tabs/OrgView.tsx
 msgid "You are not on any team yet."
 msgstr "עדיין אינכם חברים באף צוות."
@@ -47375,7 +47520,7 @@ msgstr "אתם האורחים — הפרומפטים רצים במחשב של ה
 msgid "You are the host — prompts run on your machine"
 msgstr "אתם המארחים — הפרומפטים רצים במחשב שלכם"
 
-#: src/components/help/AskForHelpButton.tsx
+#: src/components/needs-you/task-items.tsx
 msgid "You asked"
 msgstr "ביקשתם"
 
@@ -47803,9 +47948,13 @@ msgstr "חשבון ה-Slack שלכם מקושר. הסוכן יפרסם בשמכ�
 msgid "Your status report is ready"
 msgstr "דוח הסטטוס שלכם מוכן"
 
+#: src/components/needs-you/task-items.tsx
+msgid "Your task"
+msgstr "משימה שלכם"
+
 #: src/components/help/AskForHelpButton.tsx
-msgid "Your tasks"
-msgstr ""
+#~ msgid "Your tasks"
+#~ msgstr ""
 
 #: src/components/organization/tabs/OrgView.tsx
 msgid "Your teams"

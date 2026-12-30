@@ -42,7 +42,6 @@ import { usePresenceReporter } from '@src/hooks/use-presence-reporter';
 import { useKeepAliveReporter } from '@src/hooks/use-keep-alive-reporter';
 import { useUiCommandListener } from '@src/hooks/use-ui-command-listener';
 import { useShowTargetListener } from '@src/hooks/use-show-target-listener';
-import { useSyncOsBadge } from '@src/hooks/useStreamInboxManager';
 import { useSpotlightHotkey } from '@src/components/spotlight/useSpotlightHotkey';
 import { useSpotlightStore } from '@src/store/use-spotlight-store';
 import { JourneyController } from '@src/journey/JourneyController';
@@ -172,9 +171,6 @@ const GlobalEvents = () => {
   // calling process (never navigates). Vibe's own display surfaces own the
   // vibe branch, so this no-ops there.
   useShowTargetListener();
-  // OS dock/launcher badge = the backend-owned StreamInboxManager.unread (state,
-  // not a notification event) — mounted once, next to the WS listeners.
-  useSyncOsBadge();
   useDockViewModeOverrideSync();
   useSpotlightHotkey();
   // Re-report browser_context (incl. the current URL) on every navigation.

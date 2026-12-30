@@ -131,7 +131,7 @@ class SendRefused(ValueError):
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact",
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "needs_you_message", "untrusted_count", "blocked", "sender_contact",
      "required_app",
      # Not derived, guarded for the same reason: a save of a copy read before the archive would undo it.
      "archived_at"}
@@ -329,9 +329,13 @@ class Conversation(ProjectedFields, Entity):
     #: ``is_archived()`` stored, so a paged stream inbox filters its views in the query. Projected beside
     #: ``is_unread`` by the same recompute (which every archive, unarchive and landing message triggers).
     archived: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    #: The message this conversation waits for the local user with, "" when it does not
+    #: (``stream_inbox.message_needing_you``): what the Messages "needs you" list holds and its counter counts.
+    #: Projected beside ``is_unread`` by the same recompute.
+    needs_you_message: str = APIField(default="", sharing=Sharing.PRIVATE)
     projected_fields: ClassVar[FrozenSet[str]] = _PROJECTED_FIELDS
     projection_writer: ClassVar[str] = (
-        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at) or required_app.refresh (required_app)"
+        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived/needs_you_message) or set_archived (archived_at) or required_app.refresh (required_app)"
     )
 
     @classmethod

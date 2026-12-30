@@ -265,10 +265,10 @@ suggestions. Four parts, each usable alone:
 | run | `builtin/agentic_process/recap_run.py` — `write_recap(process)` | Digests the END of the transcript (`transcript_analyzer/recap.py`, no model, any worker) and has the shipped `recap` agent (small model, one reply) write the value. The agent runs in `<instance>/recap-runs` — outside every project — and its row, records and transcript are deleted when it answered. |
 | trigger | `builtin/agentic_process/recap_trigger.py` | `_project_status` — the one place `needs_you` is decided — calls `note(...)`. Needs you → one run per session (at most `MAX_RUNS` at once); no longer needs you (a prompt, a dismiss, a new turn) → the run is cancelled and the stored recap cleared. A result is stored only if the session still needs its person in the same status. Off until the server starts it; at startup it also recaps what already waits. |
 | storage | `AgenticProcess.recap` | Written only by the trigger (one field, then `notify_updated`); a whole-row save keeps the stored value. |
-| display | `ui/src/components/session-recap/SessionRecap.tsx` | `RecapSummary` and `RecapSuggestions`, placed by the surface that shows them. The "Needs you" menu is the first. |
+| display | `ui/src/components/needs-you/chat-items.tsx` | The summary is the session's line on the ["needs you" list](../needs-you.md), each suggestion one of its answers. |
 
 A suggestion is a fast prompt: `label` is the button, `description` is the message sent
-to the session when it is clicked. In the menu a click dismisses the item and sends it.
+to the session when it is clicked. On the list a click dismisses the item and sends it.
 `flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.
 
 ## 9. What cut a turn

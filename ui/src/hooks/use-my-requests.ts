@@ -30,8 +30,8 @@ export const closeTicket = (conversationId: string) =>
     .then(readAgain);
 
 /**
- * "Needs you" and "Open tasks", listed and counted once for every screen that shows them: the help button, its
- * popover, and My tasks on a computer and a phone.
+ * "Needs you" and "Open tasks", listed and counted once for every screen that shows them: the help button's
+ * list, and My tasks on a computer and a phone.
  *
  * A desk ticket is a task, so it is in one of the two like any other. `tickets` are my open ones with no task
  * here: not on the hub yet, or from before tickets had one. They wait on the desk, so they count under "Open tasks".
@@ -53,7 +53,6 @@ export function useMyRequests() {
       ...tabs,
       tickets,
       openCount: tabs.tracked.length + tickets.length,
-      unread: tasks.unread + tickets.reduce((sum, row) => sum + row.unread, 0),
     };
   }, [tasks, requests]);
 }

@@ -7,8 +7,9 @@ import { useEntity } from './entity-hooks/useEntity';
  * The ONE reader of the backend-owned unread count.
  *
  * `StreamInboxManager.unread` is computed and published exclusively by the backend
- * (`flow_sdk/stream_inbox` reconcile); every unread surface (sidebar pip, Unread
- * pill, OS badge) renders this hook's value and never computes its own.
+ * (`flow_sdk/stream_inbox` reconcile); the Unread pill renders
+ * this hook's value and never computes its own. What needs the person is another, narrower count
+ * (`useNeedsYou`).
  *
  * Hides three non-obvious hydration requirements:
  *  1. Force-GET the `@local` alias first — DataManager drops UPDATEs for
@@ -69,16 +70,4 @@ export function useStreamInboxManager(): { unread: number; unclassified: number 
 
   const manager = data as StreamInboxManager | null;
   return { unread: manager?.unread ?? 0, unclassified: manager?.unclassified ?? 0 };
-}
-
-/**
- * Mirror the reflected unread count to the OS dock/launcher badge (Electron
- * only; no-op in a browser tab). The badge is STATE driven by the StreamInboxManager
- * entity — it does not ride `desktop_notify` events. Mount once at app root.
- */
-export function useSyncOsBadge(): void {
-  const { unread } = useStreamInboxManager();
-  useEffect(() => {
-    (window as unknown as { electronAPI?: { setBadge?: (n: number) => void } }).electronAPI?.setBadge?.(unread);
-  }, [unread]);
 }

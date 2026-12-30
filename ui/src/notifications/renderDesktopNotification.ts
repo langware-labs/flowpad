@@ -13,7 +13,7 @@ import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
  * Knows nothing about any specific feature domain — Layer-2 consumers
  * (backend `notify_desktop(...)` callers) flatten their domain into this
  * payload. The OS *badge* is intentionally not handled here: it is state,
- * reflected from `StreamInboxManager.unread` (see `useSyncOsBadge`).
+ * how much needs the person (see `NeedsYouProvider`).
  */
 
 /** Where a click navigates — a dock pointer, never a URL (FE builds the URL). */

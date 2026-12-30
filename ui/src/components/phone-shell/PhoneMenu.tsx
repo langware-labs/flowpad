@@ -69,7 +69,7 @@ function PhoneMenuBody() {
           >
             <Icon className="h-5 w-5 shrink-0" />
             {title}
-            <NavBadge count={badge ?? 0} urgent={'hint' in more && !!more.hint} className="static ms-auto" />
+            <NavBadge count={badge ?? 0} urgent={'urgent' in more && more.urgent} className="static ms-auto" />
           </button>
         ))}
         {tabs.items.length > 0 && (
