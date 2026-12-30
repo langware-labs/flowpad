@@ -63,7 +63,7 @@ This file is run as written by `ui/tests/unit/conversation-app-screen.test.tsx`.
 | `proposeReply(text)` | puts an answer before the person; only their own Send sends it |
 | `act(name, args)` | asks Flowpad for something by name; it refuses what this app may not do |
 | `text(words, values)` | the app's own words in the person's language, `{name}` filled from `values` |
-| `save(data)` / `saved` | kept for the next visit to this conversation, on this computer |
+| `save(data)` / `saved` | kept for the next visit to this conversation, on this computer: every window and browser has the same, and the last save stays. 5 MB at most. On the hub it stays in the browser |
 | `openPage()` | the app in place of the chat: its `<main data-slot="page">` |
 
 **The app decides, slot by slot**, from the conversation and the current message, and leaves out what has nothing to

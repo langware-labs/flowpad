@@ -16,6 +16,7 @@ import { errorMessage } from '@src/lib/error-message';
 import type { ActiveApp } from './active-app';
 import look from './app-look.css?raw';
 import { AppFeed, type Viewer } from './feed';
+import { keep, readKept } from './kept';
 import { shippedWords } from './shipped-words';
 import { proposedText } from './ProposedReply';
 import { readShown, type Shown } from './shown';
@@ -47,16 +48,6 @@ export interface ConversationAppFrameProps {
   /** The app's script failed: it may not answer again. */
   onStopped: (why: string) => void;
 }
-
-/** What an app kept for its next visit to this conversation, on this computer. */
-const savedKey = (app: ActiveApp, conversation: Conversation) => `conversation-app:${app.key}:${conversation.id}`;
-const readSaved = (key: string): unknown => {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null');
-  } catch {
-    return null;
-  }
-};
 
 /**
  * One conversation app in its frame: a locked nano-app fed the conversation's messages. It passes on what the app
@@ -100,11 +91,18 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
     };
 
     const page = `<style>${look}</style>${html}`;
-    const key = savedKey(app, conversation);
-    const opened = useMemo(
-      () => ({ input: { kind: 'conversation.app', value: { texts: app.webApp ? {} : shippedWords() } }, saved: readSaved(key) }),
-      [app, key],
-    );
+    const place = useMemo(() => ({ app: app.key, conversation: conversation.id! }), [app, conversation.id]);
+    const [opened, setOpened] = useState<NanoFrameProps['opened']>();
+    useEffect(() => {
+      let current = true;
+      readKept(place).then(
+        (saved) => current && setOpened({ input: { kind: 'conversation.app', value: { texts: app.webApp ? {} : shippedWords() } }, saved }),
+        (error) => current && onStopped(errorMessage(error, '')),
+      );
+      return () => void (current = false);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a frame opens once, on what was kept then
+    }, [place]);
+    if (!opened) return null;
     return (
       <NanoFrame
         ref={frame}
@@ -121,7 +119,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
         }}
         onOpen={(asked) => asked === 'page' && onOpenPage()}
         onSave={(saved) => {
-          localStorage.setItem(key, JSON.stringify(saved ?? null));
+          keep(place, saved).catch((error) => onActionFailed(errorMessage(error, '')));
           onSaved?.();
         }}
         onOutput={onOutput}

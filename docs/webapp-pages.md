@@ -51,6 +51,8 @@ state=missing|unknown`). `sdk.htmlPage()` answers what the key names: `{context,
 - Keys are kept across a restart (`page_states.json` in the instance's folder), except `approved` ones.
 - A nano-app reads its value and what it saved through its key (`GET` / `POST /api/v1/nano-app/data`), so the same file
   works in a message, a tab and a plain browser (`file://…/app.html?state=<key>&api=<backend>`).
+- What a [conversation app](snippets/conversation-apps.md) saves goes the same way. It is locked and holds no key, so
+  Flowpad's window saves for it and names the conversation and the app; a page's key may not (403).
 - An app view keeps the key it was opened with for its life, and that key goes to no other page (`use-view-key.ts`).
 
 ## The person's yes

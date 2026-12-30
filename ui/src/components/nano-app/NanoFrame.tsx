@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   NANO_ERROR_MESSAGE,
   NANO_EVENT_MESSAGE,
@@ -77,7 +77,8 @@ export const NanoFrame = forwardRef<NanoFrameHandle, NanoFrameProps>(function Na
   const post = useCallback((message: HostMessage) => frame.current?.contentWindow?.postMessage(message, '*'), []);
   useImperativeHandle(handle, () => ({ send: (name, data) => post({ type: NANO_EVENT_MESSAGE, name, data }) }), [post]);
 
-  useEffect(() => {
+  // Listening from the moment the frame is there: an app says it is ready once.
+  useLayoutEffect(() => {
     const pushSkin = () => post({ type: THEME_MESSAGE, ...hostSkin(), ...hostBrand() });
     const onApp = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return;

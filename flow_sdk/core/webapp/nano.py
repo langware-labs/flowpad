@@ -210,6 +210,14 @@ def read_app_data(page: Path) -> NanoAppData:
     return NanoAppData(input=beside(f"{app.input}.value.json") if app and app.input else None, saved=beside(APP_SAVED_FILE))
 
 
+def page_in_conversation(conversation: str, app: str) -> Path:
+    """The place of ``app`` in ``conversation``: what it keeps there lies beside it, as beside any app's page. No page is
+    ever written there; the app is run from its own file."""
+    from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
+
+    return data_dir_for("conversation", conversation) / "apps" / app / APP_FILE
+
+
 def save_app_data(page: Path, saved: Any) -> None:
     """Keep ``saved`` (plain JSON) beside the ``app.html`` at ``page``, for its next visit in any slot."""
     from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415

@@ -4,7 +4,8 @@
  */
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { createRef } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { WebApp } from '@sdk';
 import type { AppActionEvent } from '@sdk/apps/conversation-app';
 import { Conversation, type IConversation } from '@sdk/entities/conversation';
 import { FlowMessage } from '@sdk/entities/flow-message';
@@ -65,6 +66,7 @@ export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' 
       onStopped={(why) => opened.stopped.push(why)}
     />
   );
+  vi.spyOn(WebApp, 'pageData').mockResolvedValue({ input: null, saved: null });
   const { rerender } = render(view(messages));
   const page = await runAppIn(`conversation-app-${slot}`);
   await waitFor(() => expect(said.length + opened.stopped.length, 'the app said what it shows').toBeGreaterThan(0));

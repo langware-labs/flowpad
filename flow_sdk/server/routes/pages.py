@@ -9,19 +9,21 @@ so a page cannot hand itself, or another page, more reach.
 are the page's, and the only API calls that need no key (both gates let them through by path). The rest are App
 access's, in Flowpad's own window.
 
-``/api/v1/nano-app`` is one page that is a whole app: which app a file is, the key a message's app is opened with, and
-the value its key names.
+``/api/v1/nano-app`` is one page that is a whole app: which app a file is, the key a message's app is opened with, the
+value its key names, and what an app keeps for its next visit.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 
+from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core.webapp import nano, page_access, page_key
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.responses.response import ApiSuccessResponse
@@ -30,6 +32,9 @@ from flow_sdk.schema.data_spec.page_state_spec import PageAccessAnswer, PageStat
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 router = APIRouter()
+
+#: What an app may keep in one conversation, in characters: a browser's own limit for a site. The app can be anybody's.
+KEPT_AT_MOST = 5_000_000
 
 
 @router.post("/api/v1/page-state")
@@ -157,11 +162,26 @@ async def key_of_a_message(request: Request, body: MessageBody):
     return ApiSuccessResponse(data={"key": nano.key_for_message(str(message.typeid))})
 
 
+async def _page_of(
+    request: Request, conversation: str = "", app: str = Query("", max_length=100, pattern=r"^[a-z0-9_-]*$"),
+) -> Path | None:
+    """The app the call is for: the one its KEY names -- a message's, or the ``app.html`` an agent showed -- so a page
+    never chooses. Flowpad's own window, which runs a conversation's ``app``, names it."""
+    if not conversation:
+        # Looked up here, not read off the middleware: a server that does not demand keys still knows them.
+        return await nano.page_named_by(page_key.lookup(page_key.presented_key(request)))
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+
+    if not page_key.may_mint(request, app_shell=True):
+        raise HTTPException(status_code=403, detail="Only Flowpad itself may say which conversation an app is in.")
+    if not app or not is_valid_entity_id(conversation) or await Conversation.get_by_id(conversation) is None:
+        raise HTTPException(status_code=404, detail="There is no such conversation on this computer.")
+    return nano.page_in_conversation(conversation, app)
+
+
 @router.get("/api/v1/nano-app/data")
-async def read_app_data(request: Request):
-    """What the app opens on, for what its KEY names -- a message, or the ``app.html`` an agent showed; never one the page
-    chooses. ``{input, saved}``, both null for a key that names neither."""
-    page = await _page_of(request)
+async def read_app_data(page: Path | None = Depends(_page_of)):
+    """What the app opens on: ``{input, saved}``, both null when there is neither."""
     return ApiSuccessResponse(data=(nano.read_app_data(page) if page else NanoAppData()).model_dump(mode="json"))
 
 
@@ -171,14 +191,10 @@ class SavedBody(DataSpec):
 
 
 @router.post("/api/v1/nano-app/data")
-async def save_app_data(request: Request, body: SavedBody):
-    page = await _page_of(request)
+async def save_app_data(body: SavedBody, conversation: str = "", page: Path | None = Depends(_page_of)):
     if page is None:
         raise HTTPException(status_code=400, detail="Only a page opened on a value can keep something.")
+    if conversation and len(json.dumps(body.saved)) > KEPT_AT_MOST:
+        raise HTTPException(status_code=413, detail="This is more than an app may keep.")
     nano.save_app_data(page, body.saved)
     return ApiSuccessResponse(data={"saved": body.saved})
-
-
-async def _page_of(request: Request):
-    # Looked up here, not read off the middleware: a server that does not demand keys still knows them.
-    return await nano.page_named_by(page_key.lookup(page_key.presented_key(request)))

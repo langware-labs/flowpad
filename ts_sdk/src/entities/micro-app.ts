@@ -180,6 +180,13 @@ export interface NanoAppPage {
   icon_pack: string;
 }
 
+/** The app Flowpad's own window runs in a conversation, and which conversation. */
+export interface AppPlace {
+  conversation: string;
+  app: string;
+}
+const placeQuery = (place?: AppPlace) => (place ? `?${new URLSearchParams({ ...place })}` : '');
+
 export interface IWebApp extends IEntity {
   name: string;
   description?: string | null;
@@ -281,14 +288,15 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
   }
 
   /** For a nano-app: what its state key names (a message, or the `app.html` an agent showed) carries for it —
-   *  `input` (a `{spec_kind, …}` value) and `saved` (what the app kept). Both null when the key names neither. */
-  static pageData(): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
-    return apiClient.get('/nano-app/data');
+   *  `input` (a `{spec_kind, …}` value) and `saved` (what the app kept). Both null when the key names neither.
+   *  Flowpad's own window names the `place` of the app it runs instead. */
+  static pageData(place?: AppPlace): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
+    return apiClient.get(`/nano-app/data${placeQuery(place)}`);
   }
 
-  /** For a nano-app: keep `saved` (plain JSON) on what its state key names. */
-  static async savePageData(saved: unknown): Promise<void> {
-    await apiClient.post('/nano-app/data', { saved });
+  /** For a nano-app: keep `saved` (plain JSON) on what its state key names, or in `place`. */
+  static async savePageData(saved: unknown, place?: AppPlace): Promise<void> {
+    await apiClient.post(`/nano-app/data${placeQuery(place)}`, { saved });
   }
 
   /** Every app this machine serves now, each with its live connections (`GET micro_app/hosted`). */

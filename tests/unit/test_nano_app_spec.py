@@ -91,6 +91,39 @@ async def test_an_app_an_agent_shows_opens_on_the_value_beside_it(tmp_path):
         read_app_data(page)
 
 
+async def test_flowpads_window_names_the_conversation_an_app_keeps_something_in_and_a_page_never_does(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.core.webapp import page_key
+    from flow_sdk.schema.data_spec.page_state_spec import PageState
+    from flow_sdk.server.middleware.state_key_middleware import StateKeyMiddleware
+    from flow_sdk.server.routes import pages
+
+    monkeypatch.setattr(page_key, "enforced", lambda: True)
+    one, two = [await Conversation(title=title).save() for title in ("one", "two")]
+    app = FastAPI()
+    app.include_router(pages.router)
+    app.add_middleware(StateKeyMiddleware)
+    client = TestClient(app, base_url="http://localhost:9007")
+    window, page = ({page_key.HEADER: key} for key in (page_key.app_key(), page_key.mint(PageState(context={"app": str(tmp_path / "app.html")}))))
+
+    def at(conversation, app="findings", headers=window, **body):
+        call = {"params": {"conversation": str(conversation), "app": app}, "headers": headers}
+        answer = client.post("/api/v1/nano-app/data", json=body, **call) if body else client.get("/api/v1/nano-app/data", **call)
+        return answer.json()["data"]["saved"] if answer.status_code == 200 else answer.status_code
+
+    assert at(one.id, saved={"seen": 2}) == {"seen": 2}
+    assert (at(one.id), at(two.id), at(one.id, "other")) == ({"seen": 2}, None, None), "each app, in each conversation"
+    assert (at(one.id, headers=page), at(one.id, headers=page, saved=1), at(one.id)) == (403, 403, {"seen": 2})
+    assert at("", headers=page, saved="mine") == "mine" and (tmp_path / "app.saved.json").is_file(), "its key names its own"
+    assert [at(one.id, bad, saved=1) for bad in ("../x", "a/b", "")] == [422, 422, 404]
+    assert [at(bad, saved=1) for bad in ("../../x", "33333333-3333-4333-8333-333333333333")] == [404, 404]
+    monkeypatch.setattr(pages, "KEPT_AT_MOST", 10)
+    assert (at(one.id, saved="x" * 20), at(one.id)) == (413, {"seen": 2})
+
+
 # ── which app a page is ──────────────────────────────────────────────────
 
 
