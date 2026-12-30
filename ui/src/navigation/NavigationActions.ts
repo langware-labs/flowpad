@@ -22,7 +22,7 @@ import {
 } from '@sdk';
 import { NavigateFunction } from 'react-router';
 import { isValidIdentifier } from '@sdk/models/TypeId';
-import { stateKey } from '@sdk/page-state';
+import { stateKey } from '@sdk/apps/page-key';
 import { transportAsked } from '@sdk/process/transport/transport-controller';
 import {
   UNSTATED_VIEW_MODE,

@@ -8,8 +8,9 @@ import pytest
 from flow_sdk.app.automation_message import post_app_message
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import AUTOMATIONS
-from flow_sdk.builtin.flow_message import APP_FILE, AttachmentType
+from flow_sdk.builtin.flow_message import AttachmentType
 from flow_sdk.builtin.trigger import Trigger
+from flow_sdk.core.webapp.nano import APP_FILE
 from flow_sdk.schema.data_spec.automation_spec import AutomationRef
 from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec
 from flow_sdk.schema.data_spec.usage_report_spec import UsageSummarySpec
@@ -58,8 +59,8 @@ async def test_a_page_that_is_not_a_nano_app_is_not_posted():
 async def test_the_app_reads_its_value_and_keeps_its_decisions_on_the_message_its_key_names():
     from flow_sdk.builtin.flow_message import app_message_at
     from flow_sdk.core.navigate import with_state_key
-    from flow_sdk.schema.data_spec.nano_app_spec import read_app_data, save_app_data
-    from flow_sdk.server import page_state
+    from flow_sdk.core.webapp import page_key
+    from flow_sdk.core.webapp.nano import read_app_data, save_app_data
     from flow_sdk.storage import get_entity_embedded_storage
 
     app = APP.replace('"title": "Usage"', '"title": "Usage", "input": "usage.summary"')
@@ -82,4 +83,4 @@ async def test_the_app_reads_its_value_and_keeps_its_decisions_on_the_message_it
     assert app_message_at(page) == str(message.typeid)
     assert app_message_at(page.replace(APP_FILE, "usage.summary.value.json")) is None
     shown = with_state_key({"kind": "vfs", "path": page}, None)
-    assert page_state.lookup(shown["state_key"]).context == {"message": str(message.typeid)}
+    assert page_key.lookup(shown["state_key"]).context == {"message": str(message.typeid)}

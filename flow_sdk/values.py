@@ -46,8 +46,8 @@ def kind_of_value_file(path: Path | str) -> str | None:
 def title_of(path: Path | str) -> str:
     """What the file at ``path`` calls itself, where its name says nothing of what it shows: a nano-app by its title,
     a value by its kind's ``title_field``. "" for any other file."""
+    from flow_sdk.core.webapp.nano import nano_app_at  # noqa: PLC0415
     from flow_sdk.schema.data_spec._kinds import resolve_kind  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.nano_app_spec import nano_app_at  # noqa: PLC0415
 
     if app := nano_app_at(Path(path)):
         return app.title

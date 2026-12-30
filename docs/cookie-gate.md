@@ -76,7 +76,7 @@ browser SDK under `/sdk/` (below). Every other legitimate caller can present a c
 - A request that presents a **state key this backend holds** (`X-Flowpad-State`, or `?state=`; HTTP and
   WebSocket). A page the backend does not serve — a nano-app opened as a `file://` in a browser — is
   cross-site to it, so the browser withholds the `SameSite=Lax` cookie from everything that page asks for;
-  the key its opener minted (`flow_sdk/server/page_state.py`) is what it has. An unknown key is refused.
+  the key its opener minted (`flow_sdk/core/webapp/page_key.py`) is what it has. An unknown key is refused.
 - A read (`GET`/`HEAD`) under **`/sdk/`**: the browser SDK that page loads. Public code, and its own chunks
   and stylesheet carry no key.
 - `POST /api/v1/page-access/ask` and `/wait`, from a page that may ask for access (below).
@@ -110,8 +110,8 @@ With the switch unset, a token that can be neither read nor created refuses ever
 ## A page Flowpad did not open: page access
 
 Past this gate, every `/api/*` call and every WebSocket of a page also needs a **state key**
-(`flow_sdk/server/page_state.py`). A page Flowpad opened has one. A page the user opened themselves on another
-port — a dev server — has none, so it asks for one (`flow_sdk/server/page_access.py`, `ts_sdk/src/page-access.ts`):
+(`flow_sdk/core/webapp/page_key.py`). A page Flowpad opened has one. A page the user opened themselves on another
+port — a dev server — has none, so it asks for one (`flow_sdk/core/webapp/page_access.py`, `ts_sdk/src/apps/page-access.ts`):
 
 1. Its first refused call asks, once per load. The page's message in the **App access** conversation, on this computer
    only, says so; its arrival is the notification. The page's banner says it waits.

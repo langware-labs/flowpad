@@ -17,7 +17,8 @@ from typing import Any, Optional
 
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import AUTOMATIONS
-from flow_sdk.builtin.flow_message import APP_FILE, CARD_FILE, FlowMessageKind
+from flow_sdk.builtin.flow_message import CARD_FILE, FlowMessageKind
+from flow_sdk.core.webapp.nano import APP_FILE, read_nano_app, render_header
 from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.data_spec.automation_spec import AutomationRef, AutomationResult, AutomationResultStatus
 
@@ -151,7 +152,6 @@ async def post_app_message(automation: AutomationRef, html: str, value: Any, *,
     its ``app.header`` -- and its text -- is the app's header slot filled from ``data``, ``app.status`` where
     the work stands, so a list row and the arrival notice read right with no frame. Answers the message id."""
     from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.nano_app_spec import read_nano_app, render_header  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
     if read_nano_app(html) is None:

@@ -2,7 +2,7 @@
 import { drawStroke } from '@src/components/image-annotator/draw';
 import type { Stroke } from '@src/components/image-annotator/types';
 
-import { withStateKey } from '@sdk/page-state';
+import { withStateKey } from '@sdk/apps/page-key';
 
 import { changedNothing, compositeThroughMask, maskToBlackWhite } from './image-edit-math';
 

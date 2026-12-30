@@ -16,12 +16,12 @@ from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from flow_sdk.builtin.faas.serve_static import inject_state_key
+from flow_sdk.core.webapp import page_key
 from flow_sdk.instance_settings import cookie_gate
 from flow_sdk.models.bootstrap_models import RuntimeKind
 from flow_sdk.schema.data_spec.page_state_spec import PageState
-from flow_sdk.server import page_state
 from flow_sdk.server.middleware.state_key_middleware import StateKeyMiddleware
-from flow_sdk.server.routes.page_state import router as page_state_router
+from flow_sdk.server.routes.pages import router as pages_router
 from flow_sdk.server.routes.ui import serve_index_html
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -35,14 +35,14 @@ DIRECT_OPEN = {"sec-fetch-site": "none", "sec-fetch-mode": "navigate", "sec-fetc
 def armed(monkeypatch, tmp_path):
     """The gate on, a fixed machine token, an empty key file, a local install."""
     monkeypatch.delenv("FLOWPAD_COOKIE_GATE", raising=False)
-    page_state.reset_for_tests()
+    page_key.reset_for_tests()
     with (
         patch.object(cookie_gate, "_token", return_value="machine-token"),
-        patch.object(page_state, "_path", return_value=tmp_path / "page_states.json"),
+        patch.object(page_key, "_path", return_value=tmp_path / "page_states.json"),
         patch("flow_sdk.instance_settings.runtime.get_assigned_runtime", return_value=None),
     ):
         yield
-    page_state.reset_for_tests()
+    page_key.reset_for_tests()
 
 
 def _app() -> FastAPI:
@@ -70,7 +70,7 @@ def _app() -> FastAPI:
     async def index(request: Request):
         return serve_index_html("<html><head></head><body></body></html>", request)
 
-    app.include_router(page_state_router)
+    app.include_router(pages_router)
     app.add_middleware(StateKeyMiddleware)
     return app
 
@@ -80,7 +80,7 @@ def _client() -> TestClient:
 
 
 def _key(grant: str = "page") -> str:
-    return page_state.mint(PageState(grant=grant, context={"process": "agentic_process-1"}))
+    return page_key.mint(PageState(grant=grant, context={"process": "agentic_process-1"}))
 
 
 def test_no_key_is_refused_and_says_why():
@@ -91,7 +91,7 @@ def test_no_key_is_refused_and_says_why():
 
 
 def test_unknown_key_is_refused_and_says_why():
-    response = _client().get("/api/v1/thing", headers={page_state.HEADER: "x" * 32})
+    response = _client().get("/api/v1/thing", headers={page_key.HEADER: "x" * 32})
 
     assert response.status_code == 403
     assert "state=unknown" in response.headers["x-flowpad-gate"]
@@ -100,7 +100,7 @@ def test_unknown_key_is_refused_and_says_why():
 def test_a_minted_key_is_accepted_as_header_or_query():
     client, key = _client(), _key()
 
-    assert client.get("/api/v1/thing", headers={page_state.HEADER: key}).status_code == 200
+    assert client.get("/api/v1/thing", headers={page_key.HEADER: key}).status_code == 200
     assert client.get("/api/v1/thing", params={"state": key}).status_code == 200
 
 
@@ -153,7 +153,7 @@ def test_a_plain_navigation_still_tells_the_server_which_key_the_page_beside_it_
 
     @app.get("/api/v1/seen")
     async def seen(request: Request):
-        captured["key"] = page_state.key_of(request)
+        captured["key"] = page_key.key_of(request)
         return PlainTextResponse("ok")
 
     key = _key()
@@ -191,10 +191,10 @@ def test_a_websocket_needs_the_key_in_its_query():
 
 def test_keys_survive_a_restart():
     key = _key()
-    page_state.reset_for_tests()
+    page_key.reset_for_tests()
 
-    assert page_state.lookup(key).context == {"process": "agentic_process-1"}
-    assert page_state.lookup("y" * 32) is None
+    assert page_key.lookup(key).context == {"process": "agentic_process-1"}
+    assert page_key.lookup("y" * 32) is None
 
 
 def test_only_a_machine_can_mint_and_a_minted_key_is_always_a_page_key():
@@ -203,16 +203,16 @@ def test_only_a_machine_can_mint_and_a_minted_key_is_always_a_page_key():
 
     # The app's key now reaches every page the app shows, so it mints nothing either; nor does a page let in.
     for held in (_key("page"), _key("app"), _key("approved")):
-        assert client.post("/api/v1/page-state", json=body, headers={page_state.HEADER: held}).status_code == 403
+        assert client.post("/api/v1/page-state", json=body, headers={page_key.HEADER: held}).status_code == 403
     minted = client.post("/api/v1/page-state", json=body, headers=MACHINE).json()["data"]["key"]
-    assert page_state.lookup(minted).grant == "page"
+    assert page_key.lookup(minted).grant == "page"
 
 
 def test_the_same_page_state_is_handed_the_same_key():
     shown = PageState(context={"process": "agentic_process-7"}, title="index.html")
 
-    first, again = page_state.mint(shown), page_state.mint(shown)
-    other = page_state.mint(PageState(context={"process": "agentic_process-8"}, title="index.html"))
+    first, again = page_key.mint(shown), page_key.mint(shown)
+    other = page_key.mint(PageState(context={"process": "agentic_process-8"}, title="index.html"))
 
     assert first == again and other != first
 
@@ -220,9 +220,9 @@ def test_the_same_page_state_is_handed_the_same_key():
 def test_a_page_reads_back_what_its_key_stands_for_and_the_app_can_ask_about_another():
     key, app = _key(), _key("app")
 
-    data = _client().get("/api/v1/page-state", headers={page_state.HEADER: key}).json()["data"]
-    asked = _client().get("/api/v1/page-state", params={"probe": key}, headers={page_state.HEADER: app})
-    unknown = _client().get("/api/v1/page-state", params={"probe": "z" * 32}, headers={page_state.HEADER: app})
+    data = _client().get("/api/v1/page-state", headers={page_key.HEADER: key}).json()["data"]
+    asked = _client().get("/api/v1/page-state", params={"probe": key}, headers={page_key.HEADER: app})
+    unknown = _client().get("/api/v1/page-state", params={"probe": "z" * 32}, headers={page_key.HEADER: app})
 
     assert data["enforced"] is True
     assert data["state"]["context"] == {"process": "agentic_process-1"}
@@ -256,13 +256,13 @@ def test_a_window_given_the_app_key_is_cut_off_from_the_page_that_opened_it(site
 
 
 def test_the_app_has_one_key_that_page_churn_cannot_evict(monkeypatch):
-    monkeypatch.setattr(page_state, "_MAX_STATES", 3)
-    app = page_state.app_key()
+    monkeypatch.setattr(page_key, "_MAX_STATES", 3)
+    app = page_key.app_key()
 
-    pages = [page_state.mint(PageState(context={"process": f"agentic_process-{n}"})) for n in range(6)]
+    pages = [page_key.mint(PageState(context={"process": f"agentic_process-{n}"})) for n in range(6)]
 
-    assert page_state.app_key() == app and page_state.lookup(app).grant == "app"
-    assert page_state.lookup(pages[0]) is None and page_state.lookup(pages[-1]) is not None
+    assert page_key.app_key() == app and page_key.lookup(app).grant == "app"
+    assert page_key.lookup(pages[0]) is None and page_key.lookup(pages[-1]) is not None
 
 
 def test_only_a_well_formed_key_is_written_into_a_page():
@@ -299,7 +299,7 @@ async def test_a_secret_value_is_answered_only_to_a_machine_caller(monkeypatch, 
     monkeypatch.setattr(credential_service, "vault_read", vault_read)
     monkeypatch.setattr(specs, "_list_connection_specs_local", listed)
     monkeypatch.setattr(provider_registry, "token_for", token_for)
-    headers = MACHINE if held == "machine" else {page_state.HEADER: _key(held)}
+    headers = MACHINE if held == "machine" else {page_key.HEADER: _key(held)}
     request = Request({"type": "http", "method": "POST", "path": "/", "query_string": b"",
                        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()]})
 
@@ -325,7 +325,7 @@ def test_a_persons_click_is_the_app_windows_own_key_and_no_other():
     def post(**headers: str) -> Request:
         return Request({"type": "http", "method": "POST", "query_string": b"", "headers": [(k.encode(), v.encode()) for k, v in headers.items()]})  # fmt: skip
 
-    assert from_flowpad_ui(post(**{page_state.HEADER: page_state.app_key()}))
-    assert not from_flowpad_ui(post(**{page_state.HEADER: _key()}))
+    assert from_flowpad_ui(post(**{page_key.HEADER: page_key.app_key()}))
+    assert not from_flowpad_ui(post(**{page_key.HEADER: _key()}))
     assert not from_flowpad_ui(post(**MACHINE))
-    assert not from_flowpad_ui(post(**{page_state.HEADER: page_state.app_key(), "referer": f"{LOCAL}/service/app/"}))
+    assert not from_flowpad_ui(post(**{page_key.HEADER: page_key.app_key(), "referer": f"{LOCAL}/service/app/"}))

@@ -50,8 +50,8 @@ _loaded_from: Optional[Path] = None
 
 def enforced() -> bool:
     """Whether this process demands a key: a local install with the cookie gate on."""
+    from flow_sdk.instance_settings.cookie_gate import OFF_SWITCH_ENV  # noqa: PLC0415
     from flow_sdk.instance_settings.runtime import get_assigned_runtime  # noqa: PLC0415
-    from flow_sdk.server.middleware.cookie_gate_middleware import OFF_SWITCH_ENV  # noqa: PLC0415
 
     return os.environ.get(OFF_SWITCH_ENV) != "off" and get_assigned_runtime() is None
 

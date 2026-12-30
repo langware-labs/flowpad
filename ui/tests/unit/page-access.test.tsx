@@ -1,5 +1,5 @@
 /**
- * A page Flowpad did not open asks for permission: what the page says and does (`ts_sdk/src/page-access.ts`), and what
+ * A page Flowpad did not open asks for permission: what the page says and does (`ts_sdk/src/apps/page-access.ts`), and what
  * counts as an answer in Flowpad. (Its table: shipped-conversation-apps; the server half: tests/unit/test_page_access.py.)
  */
 import { act, cleanup, render, renderHook } from '@testing-library/react';
@@ -7,7 +7,7 @@ import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient, FSRef } from '@sdk';
-import { addressWithKey } from '@sdk/page-state';
+import { addressWithKey } from '@sdk/apps/page-key';
 import { runAction, type ActionContext } from '@src/components/conversation-app/actions';
 import { useFocusedFor } from '@src/components/conversation-app/focused-for';
 import { MessageValueCard } from '@src/components/conversation/MessageValueCard';

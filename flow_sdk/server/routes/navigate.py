@@ -17,9 +17,9 @@ from pydantic import BaseModel
 
 from flow_sdk.core.display_target import resolve_display_target
 from flow_sdk.core.entity.entity_model import Entity
+from flow_sdk.core.webapp import page_key
 from flow_sdk.fs_store.type_id import TypeId, is_named_id
 from flow_sdk.responses.response import ApiSuccessResponse
-from flow_sdk.server import page_state
 
 from .websocket import (
     get_active_connection_info,
@@ -32,7 +32,7 @@ router = APIRouter()
 def _on_this_computer(request: Request) -> None:
     """Showing a page mints its state key, and a page's key never mints: only a caller on this computer
     (the CLI, an agent) steers the UI. A page that holds a key is refused, as the mint route refuses it."""
-    if not page_state.may_mint(request):
+    if not page_key.may_mint(request):
         raise HTTPException(status_code=403, detail="Only Flowpad on this computer may show a page.")
 
 

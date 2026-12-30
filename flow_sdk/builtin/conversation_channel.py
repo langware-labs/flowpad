@@ -70,7 +70,7 @@ AUTOMATIONS = ChannelSpec(
     app="conversation-automations",
 )
 
-#: The pages on this computer that asked to use Flowpad (``server/page_access.py``): one conversation, one message per
+#: The pages on this computer that asked to use Flowpad (``core/webapp/page_access.py``): one conversation, one message per
 #: page, written by Flowpad itself. It opens on its table of who has access. Local only.
 APP_ACCESS = ChannelSpec(
     name="app_access",

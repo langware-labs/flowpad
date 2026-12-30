@@ -125,8 +125,8 @@ def test_a_wrong_gate_secret_is_refused_as_a_failure(client, finalize):
 
 def test_a_sign_in_without_the_gate_secret_does_not_set_the_runtime(client, finalize):
     """A machine with a runtime asks pages for no state key, so only the hub sets it."""
+    from flow_sdk.core.webapp import page_key
     from flow_sdk.instance_settings.runtime import get_assigned_runtime
-    from flow_sdk.server import page_state
 
     own = dict(parse_qsl(urlsplit(desktop_login_callback_url()).query))
 
@@ -134,7 +134,7 @@ def test_a_sign_in_without_the_gate_secret_does_not_set_the_runtime(client, fina
 
     assert response.status_code == 403
     assert get_assigned_runtime() is None
-    assert page_state.enforced()
+    assert page_key.enforced()
 
 
 def test_the_hubs_hop_sets_the_runtime(client, finalize, gate_token, runtime_undone):

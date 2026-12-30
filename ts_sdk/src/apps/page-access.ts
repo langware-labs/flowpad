@@ -1,13 +1,15 @@
 /**
  * A page Flowpad did not open (a dev server's) asks the user for permission to use it.
  *
- * It holds no state key, so the local server refuses its calls (`page-state.ts`). The first refusal asks, once per
+ * It holds no state key, so the local server refuses its calls (`page-key.ts`). The first refusal asks, once per
  * load: a message arrives in Flowpad, and the page's notice says where it stands, with a button that asks again.
  * Approved, the page opens its own address again, as it was, with the key it was given. Who may ask, and how often,
- * is the server's to say (`flow_sdk/server/page_access.py`).
+ * is the server's to say (`flow_sdk/core/webapp/page_access.py`).
  */
-import { backendOrigin } from './config';
-import { askingAnswered, reopenWith, showNotice } from './page-state';
+import { backendOrigin } from '../config';
+import { TypeId } from '../models/TypeId';
+import { reopenWith, stateKey } from './page-key';
+import { askingAnswered, MESSAGES, showNotice, showPageStateError } from './page-notice';
 
 /** A page's request as Flowpad has it (`flow_sdk/schema/data_spec/page_state_spec.py`). */
 export interface PageAccessRequest {
@@ -113,6 +115,38 @@ function mayAsk(): boolean {
 }
 
 async function call(what: 'ask' | 'wait', body: object): Promise<Answer> {
-  const { apiClient } = await import('./client');
+  const { apiClient } = await import('../client');
   return (await apiClient.post(`/api/v1/page-access/${what}`, body)) as Answer;
+}
+
+export interface HtmlPage {
+  /** What the page was opened about: named typed ids, e.g. `{ process: 'agentic_process-<id>' }`. */
+  context: Record<string, string>;
+  /** The session the page was opened beside, when its opener named one. */
+  process: TypeId | null;
+  /** False on a server that does not demand keys (the hub, a dev run): the page then has no context. */
+  enforced: boolean;
+}
+
+/**
+ * The one call an HTML page makes to learn what it was opened about. Reads the state its key stands for;
+ * a missing or unknown key is said inside the page and rejects.
+ */
+export async function htmlPage(): Promise<HtmlPage> {
+  const { apiClient } = await import('../client');
+  const data = (await apiClient.get('/api/v1/page-state')) as {
+    enforced: boolean;
+    state: { context?: Record<string, string> } | null;
+  };
+  if (data.enforced && !data.state) {
+    const reason = stateKey() ? 'unknown' : 'missing';
+    showPageStateError(reason);
+    throw new Error(MESSAGES[reason]);
+  }
+  const context = data.state?.context ?? {};
+  return {
+    context,
+    process: context.process ? new TypeId(context.process) : null,
+    enforced: data.enforced,
+  };
 }

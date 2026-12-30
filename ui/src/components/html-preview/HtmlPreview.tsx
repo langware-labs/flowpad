@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { ActionInfo, dataContext, dataManager, TypeId, type AnyEntity } from '@sdk';
 import { SKIN_PLEASE_MESSAGE, THEME_MESSAGE } from '@sdk/apps/nano-protocol';
-import { withStateKey } from '@sdk/page-state';
+import { withStateKey } from '@sdk/apps/page-key';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { GitShareFrame } from '@src/components/assets/editor/GitShareBar';
 import { ViewerActions } from '@src/components/display-toolbar';

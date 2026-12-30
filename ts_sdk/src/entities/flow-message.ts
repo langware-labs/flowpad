@@ -6,7 +6,7 @@ import { ActionInfo } from '../models/ActionInfo';
 import { ICloudOrigin, ICloudOriginLocal } from '../models/CloudOrigin';
 import { IMessageEnvelope } from '../models/MessageEnvelope';
 import { IMessageSender } from '../models/MessageSender';
-import type { PageAccessRequest } from '../page-access';
+import type { PageAccessRequest } from '../apps/page-access';
 import type { ItReplyMeta, ItRequestMeta } from './agent';
 import type { ComputeCall } from './compute-op';
 import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } from './issue';

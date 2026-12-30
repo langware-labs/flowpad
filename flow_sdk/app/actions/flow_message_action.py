@@ -5355,15 +5355,14 @@ async def app_key(self: FlowMessage) -> ApiResponse:
     """The state key this app message's nano-app is opened with: it names the message, so the app reads what
     it was opened on through the key (``app-data``). The same message answers the same key. For the app shell
     and callers on this machine -- a page's own key opens no other page."""
-    from flow_sdk.builtin.flow_message import app_state_key
-    from flow_sdk.server import page_state
+    from flow_sdk.core.webapp import nano, page_key
 
     info = get_current_request_info()
-    if info is None or not page_state.may_mint(info.request, app_shell=True):
+    if info is None or not page_key.may_mint(info.request, app_shell=True):
         return ApiFailResponse(message="Only Flowpad on this computer may open a message's app.", status_code=403)
     if self.app is None:
         return ApiFailResponse(message="This message carries no app.", status_code=400)
-    return ApiSuccessResponse(data={"key": app_state_key(str(self.typeid))})
+    return ApiSuccessResponse(data={"key": nano.key_for_message(str(self.typeid))})
 
 
 @action.all(action_name="app-data", types=["flow_message"], methods=["get", "post"])
@@ -5371,27 +5370,20 @@ async def app_data() -> ApiResponse:
     """What a nano-app opens on, for what its STATE KEY names -- a message, or the ``app.html`` an agent showed;
     never one the page chooses. GET answers ``{input, saved}`` (both None for a key that names neither); POST
     ``{saved}`` keeps the app's own JSON for its next visit."""
-    from pathlib import Path
-
-    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData, read_app_data, save_app_data
-    from flow_sdk.server import page_state
+    from flow_sdk.core.webapp import nano, page_key
+    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
 
     info = get_current_request_info()
     if info is None:
         return ApiFailResponse(message="No request context available", status_code=400)
     # Looked up here, not read off the middleware: a server that does not demand keys still knows them.
-    state = page_state.lookup(page_state.presented_key(info.request))
-    named = state.context if state is not None else {}
-    page = Path(named["app"]) if named.get("app") else None
-    if named.get("message"):
-        message = await FlowMessage.get_one({"id": TypeId(named["message"]).id})
-        page = message.app_page() if message is not None else None
+    page = await nano.page_named_by(page_key.lookup(page_key.presented_key(info.request)))
     if info.request.method.upper() == "GET":
-        return ApiSuccessResponse(data=(read_app_data(page) if page else NanoAppData()).model_dump(mode="json"))
+        return ApiSuccessResponse(data=(nano.read_app_data(page) if page else NanoAppData()).model_dump(mode="json"))
     body = await info.get_post_data()
     if page is None or not isinstance(body, dict) or "saved" not in body:
         return ApiFailResponse(message="Expected {saved}, from a page opened on a value", status_code=400)
-    save_app_data(page, body["saved"])
+    nano.save_app_data(page, body["saved"])
     return ApiSuccessResponse(data={"saved": body["saved"]})
 
 

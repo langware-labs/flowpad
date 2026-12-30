@@ -1,45 +1,14 @@
-"""A nano-app: ONE ``.html`` file that is a whole app -- markup, styles, script, and its own manifest.
-
-The file alone is the app, so it can be sent, copied and embedded; it lives anywhere (no asset family,
-nothing to index). It reaches Flowpad only through the browser SDK (``sdk.nano.start()``,
-``ts_sdk/src/apps/nano.ts``). What makes an ordinary page a nano-app is the manifest it carries::
-
-    <script type="application/json" id="nano-app">{"name": "review", "title": "Review", "input": "crm.lead"}</script>
-    <template data-slot="header">{{status}} · {{summary}}</template>
-    <template data-slot="block">…</template>
-    <main data-slot="page">…</main>
-
-Four slots, one file: ``header`` (one line of text, filled here by ``render_header`` -- never a frame),
-``block`` (inside a message or a section), ``panel`` (beside what it is about, as tall as its place: a
-conversation app's tab) and ``page`` (a tab; the default, and what a bare browser shows).
-
-An opener hands the app one thing, its state key (``flow_sdk/server/page_state.py``): the key names the app
-message that carries it, or the ``app.html`` an agent shows. Both keep the same files side by side -- the app, the
-value it opens on (``<input kind>.value.json``) and what it keeps (``app.saved.json``) -- read and written here.
+"""The shapes of a nano-app, one ``.html`` file that is a whole app: what its manifest says (``NanoAppSpec``) and what it
+is handed when it opens (``NanoAppData``). What is done with one is in ``flow_sdk/core/webapp/nano.py``.
 """
 
 from __future__ import annotations
 
-import json
-import re
-from functools import lru_cache
-from html.parser import HTMLParser
-from pathlib import Path
 from typing import Any, ClassVar, Literal, Optional
 
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 NanoSlot = Literal["header", "block", "panel", "page"]
-#: A nano-app that opens on something, as it lies in its folder; the value beside it is ``<input kind>.value.json``.
-APP_FILE = "app.html"
-#: What the app keeps between visits (``sdk.nano``'s ``app.save``): plain JSON the app owns.
-APP_SAVED_FILE = "app.saved.json"
-#: The manifest's element: ``<script type="application/json" id="nano-app">``.
-MANIFEST_ID = "nano-app"
-_MANIFEST = re.compile(
-    rf"""(<script\b[^>]*\bid\s*=\s*["']?{MANIFEST_ID}["']?[^>]*>)(.*?)(</script\s*>)""", re.IGNORECASE | re.DOTALL
-)
-_FIELD = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
 
 
 class NanoAppSpec(DataSpec):
@@ -69,130 +38,4 @@ class NanoAppData(DataSpec):
     saved: Any = None
 
 
-class _Reader(HTMLParser):
-    """One pass over the file: the manifest's text, the slots, and the header template's text."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.manifest: Optional[str] = None
-        self.slots: list[str] = []
-        self.header: Optional[str] = None
-        self._into: Optional[str] = None   # "manifest" | "header" while inside that element
-
-    def handle_starttag(self, tag: str, attrs: list) -> None:
-        found = dict(attrs)
-        if tag == "script" and found.get("id") == MANIFEST_ID:
-            self._into, self.manifest = "manifest", ""
-        slot = found.get("data-slot")
-        if slot and slot not in self.slots:
-            self.slots.append(slot)
-        if tag == "template" and slot == "header":
-            self._into, self.header = "header", ""
-
-    def handle_endtag(self, tag: str) -> None:
-        if (tag == "script" and self._into == "manifest") or (tag == "template" and self._into == "header"):
-            self._into = None
-
-    def handle_data(self, data: str) -> None:
-        if self._into == "manifest":
-            self.manifest = (self.manifest or "") + data
-        elif self._into == "header":
-            self.header = (self.header or "") + data
-
-
-@lru_cache(maxsize=8)   # a post reads the same file as its manifest and as its header
-def _read(html: str) -> _Reader:
-    reader = _Reader()
-    reader.feed(html)
-    return reader
-
-
-def read_nano_app(html: str) -> Optional[NanoAppSpec]:
-    """The nano-app ``html`` is, or None for an ordinary page (no manifest). A manifest that is not a JSON
-    object with a ``name`` raises ``ValueError``: a nano-app that cannot say what it is must not pass silently."""
-    if MANIFEST_ID not in html:   # most pages: not worth reading the markup of
-        return None
-    reader = _read(html)
-    if reader.manifest is None:
-        return None
-    try:
-        said = json.loads(reader.manifest)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"the nano-app manifest is not JSON: {exc}") from exc
-    if not isinstance(said, dict) or not isinstance(said.get("name"), str) or not said["name"]:
-        raise ValueError("the nano-app manifest is an object with a name")
-    slots = [slot for slot in ("header", "block", "panel") if slot in reader.slots] + ["page"]
-    # Field by field: a key the manifest carries that this schema does not model is dropped, not refused.
-    return NanoAppSpec(
-        name=said["name"], slots=slots, input=said.get("input") or None,
-        **{key: str(said.get(key) or "") for key in ("title", "icon", "icon_pack", "description")},
-    )
-
-
-def nano_app_at(page: Path) -> Optional[NanoAppSpec]:
-    """The nano-app the file at ``page`` is; None for any other file, a page that does not say what it is included."""
-    if page.suffix.lower() not in (".html", ".htm") or not page.is_file():
-        return None
-    try:
-        return read_nano_app(page.read_text(encoding="utf-8"))
-    except ValueError:  # not text, or a manifest with a mistake
-        return None
-
-
-def read_app_data(page: Path) -> NanoAppData:
-    """What the ``app.html`` at ``page`` opens on, from the files beside it."""
-
-    def beside(name: str) -> Any:
-        path = page.with_name(name)  # raises on a name that leaves the folder
-        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
-
-    app = read_nano_app(page.read_text(encoding="utf-8")) if page.is_file() else None
-    return NanoAppData(input=beside(f"{app.input}.value.json") if app and app.input else None, saved=beside(APP_SAVED_FILE))
-
-
-def save_app_data(page: Path, saved: Any) -> None:
-    """Keep ``saved`` (plain JSON) beside the ``app.html`` at ``page``, for its next visit in any slot."""
-    from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
-
-    atomic_write(page.with_name(APP_SAVED_FILE), json.dumps(saved).encode("utf-8"))
-
-
-def opens_on_a_value(path: str) -> bool:
-    """Whether the file at ``path`` is an ``app.html`` with its value beside it: what an agent shows to open an
-    app on something. A page whose files cannot be read is an ordinary page, which says so itself."""
-    try:
-        return Path(path).name == APP_FILE and read_app_data(Path(path)).input is not None
-    except (OSError, ValueError):
-        return False
-
-
-def with_manifest_keys(html: str, keys: dict[str, str]) -> str:
-    """``html`` with these keys of its manifest set, or removed where empty. Nothing else in the file changes."""
-    found = _MANIFEST.search(html)
-    if found is None or read_nano_app(html) is None:
-        raise ValueError("the page has no nano-app manifest")
-    said = {**json.loads(found[2]), **keys}
-    text = json.dumps(
-        {key: value for key, value in said.items() if value or key not in keys},
-        ensure_ascii=False, indent=2 if "\n" in found[2].strip() else None,
-    ).replace("</", "<\\/")  # inside a script element, "</" could end it
-    before, after = re.match(r"\s*", found[2])[0], re.search(r"\s*$", found[2])[0]
-    return html[: found.start(2)] + before + text + after + html[found.end(2):]
-
-
-def render_header(html: str, data: dict[str, Any]) -> str:
-    """The header slot as one line of text: its template with each ``{{field}}`` (``a.b`` reaches inside)
-    read from ``data``; a field ``data`` does not have is left out. A file with no header slot answers
-    the app's title. Text only -- nothing here is ever run."""
-    reader = _read(html)
-    if reader.header is None:
-        app = read_nano_app(html)
-        return (app.title or app.name) if app is not None else ""
-
-    def value(match: re.Match) -> str:
-        found: Any = data
-        for part in match.group(1).split("."):
-            found = found.get(part) if isinstance(found, dict) else None
-        return "" if found is None else str(found)
-
-    return " ".join(_FIELD.sub(value, reader.header).split())
+__all__ = ["NanoAppData", "NanoAppSpec", "NanoSlot"]

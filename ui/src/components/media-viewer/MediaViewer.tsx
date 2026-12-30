@@ -2,7 +2,7 @@ import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { AssetEditor, downloadFile } from '@sdk';
-import { withStateKey } from '@sdk/page-state';
+import { withStateKey } from '@sdk/apps/page-key';
 import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AlertCircle, Check, Copy, Download, Pencil } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';

@@ -4,7 +4,7 @@ import { Check, Copy, X } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { isImagePath } from '@sdk';
-import { withStateKey } from '@sdk/page-state';
+import { withStateKey } from '@sdk/apps/page-key';
 import { notify } from '@src/notifications';
 
 const VIDEO_EXTS = new Set(['mp4', 'mov', 'm4v', 'webm', 'ogv', 'ogg']);

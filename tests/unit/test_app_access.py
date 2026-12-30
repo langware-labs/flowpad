@@ -10,8 +10,8 @@ import pytest
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import APP_ACCESS
 from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.core.webapp import page_access
 from flow_sdk.notifications import desktop
-from flow_sdk.server import page_access
 from tests.pytest_plugin import async_context
 from tests.unit.test_page_access import clock  # noqa: F401
 

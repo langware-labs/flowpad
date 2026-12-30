@@ -988,10 +988,10 @@ class Project(SetupSkippable, Entity):
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
         if setup:
             # The setup page opens with a key of its own, and a page's key never mints (`may_mint`).
-            from flow_sdk.server import page_state  # noqa: PLC0415
+            from flow_sdk.core.webapp import page_key  # noqa: PLC0415
 
             info = get_current_request_info()
-            if info is None or not page_state.may_mint(info.request, app_shell=True):
+            if info is None or not page_key.may_mint(info.request, app_shell=True):
                 return ApiFailResponse(message="Only Flowpad on this computer may set up a browser.", status_code=403)
         if process_id:
             from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415

@@ -2,7 +2,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { PrefKey } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { usePreference } from '@src/hooks/use-preference';
-import { stateKey } from '@sdk/page-state';
+import { stateKey } from '@sdk/apps/page-key';
 import { probePageKey, vouchedContext } from './probe-page-key';
 import { STATE_KEY_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';

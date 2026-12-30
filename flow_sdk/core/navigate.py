@@ -327,17 +327,17 @@ def with_state_key(target: dict[str, Any], process: Optional["AgenticProcess"]) 
     the app asks first. The caller's own copy of the target stays free of the key.
     """
     from flow_sdk.core.display_target import runs_a_page  # noqa: PLC0415
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
     from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
-    from flow_sdk.server import page_state  # noqa: PLC0415
 
     if not runs_a_page(target) or target.get("state_key"):
         return target
     path = str(target.get("path") or "")
     context = {"process": f"agentic_process-{process.id}"} if process is not None else {}
-    from flow_sdk.builtin.flow_message import opened_on  # noqa: PLC0415
+    from flow_sdk.core.webapp.nano import opened_on  # noqa: PLC0415
 
     context |= opened_on(path)
-    key = page_state.mint(PageState(context=context, title=Path(path).name if path else str(target.get("typeid") or "")))
+    key = page_key.mint(PageState(context=context, title=Path(path).name if path else str(target.get("typeid") or "")))
     return {**target, "state_key": key}
 
 

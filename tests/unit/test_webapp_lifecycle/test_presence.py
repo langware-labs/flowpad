@@ -2,10 +2,9 @@
 
 from datetime import datetime, timezone
 
-from flow_sdk.core.webapp import presence
+from flow_sdk.core.webapp import page_key, presence
 from flow_sdk.schema.data_spec.page_state_spec import PageState
 from flow_sdk.schema.data_spec.webapp_hosted_spec import PagePresence
-from flow_sdk.server import page_state
 
 
 def _page(webapp_id: str, path: str = "/") -> PagePresence:
@@ -25,9 +24,9 @@ def test_a_page_is_listed_while_it_is_held_and_follows_its_path():
 
 
 def test_the_opener_is_the_session_the_state_key_was_minted_for(tmp_path, monkeypatch):
-    monkeypatch.setattr(page_state, "_path", lambda: tmp_path / "page_states.json")
-    page_state.reset_for_tests()
-    key = page_state.mint(PageState(context={"process": "agentic_process-abc"}, title="shop"))
+    monkeypatch.setattr(page_key, "_path", lambda: tmp_path / "page_states.json")
+    page_key.reset_for_tests()
+    key = page_key.mint(PageState(context={"process": "agentic_process-abc"}, title="shop"))
 
     assert presence._opener(key) == "agentic_process-abc"
     assert presence._opener("") == "" and presence._opener("no-such-key-0123456789") == "", "no key: the person"

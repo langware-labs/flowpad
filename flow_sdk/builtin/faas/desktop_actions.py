@@ -9,8 +9,8 @@ import platform
 import sys
 from typing import Optional
 
-from flow_sdk.builtin.faas.system_profile_types import SystemProfile
 from flow_sdk import config as flow_config
+from flow_sdk.builtin.faas.system_profile_types import SystemProfile
 from flow_sdk.flowpad_types.machine_status import ExecutionEnvironmentStatus, MachineStatus
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
@@ -28,16 +28,16 @@ def _app_launcher(path: str, backend: str) -> Optional[str]:
     from pathlib import Path  # noqa: PLC0415
     from urllib.parse import urlencode  # noqa: PLC0415
 
-    from flow_sdk.builtin.flow_message import opened_on  # noqa: PLC0415
     from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
+    from flow_sdk.core.webapp.nano import opened_on  # noqa: PLC0415
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
     from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
-    from flow_sdk.server import page_state  # noqa: PLC0415
 
     context = opened_on(path)
     if not context:
         return None
-    key = page_state.mint(PageState(context=context, title=Path(path).name))
+    key = page_key.mint(PageState(context=context, title=Path(path).name))
     target = f"{Path(path).as_uri()}?{urlencode({'state': key, 'api': backend.rstrip('/')})}"
     launcher = get_instance_settings().instance_dir / "open_in_browser.html"
     atomic_write(launcher, f'<!doctype html><meta http-equiv="refresh" content="0;url={html.escape(target)}">'.encode())

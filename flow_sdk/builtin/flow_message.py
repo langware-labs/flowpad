@@ -23,6 +23,7 @@ from pydantic import (
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core import Entity
+from flow_sdk.core.webapp.nano import APP_FILE
 from flow_sdk.fs_store.origin.cloud_origin import CloudOrigin, CloudOriginLocal
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef, TicketEventRef
@@ -33,7 +34,6 @@ from flow_sdk.schema.data_spec.message_invite_spec import MessageInvite
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
 from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender, SenderKind
-from flow_sdk.schema.data_spec.nano_app_spec import APP_FILE, opens_on_a_value
 from flow_sdk.schema.data_spec.page_state_spec import PageAccessRequest
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.values.items import MessageMarkSpec, UserProfile
@@ -788,23 +788,6 @@ def app_message_at(path: str) -> Optional[str]:
     return str(typeid) if own and Path(own).resolve() == shown else None
 
 
-def opened_on(path: str) -> dict[str, str]:
-    """What the page at ``path`` opens on, as its state key says it: the app message that carries it, or itself, an
-    agent's ``app.html`` with its value beside it. Empty for any other page."""
-    if message := app_message_at(path):
-        return {"message": message}
-    return {"app": path} if opens_on_a_value(path) else {}
-
-
-def app_state_key(message: str) -> str:
-    """The state key a message's nano-app is opened with: it names the message (typeid), so the app reads
-    what it was opened on through it. One message, one key -- whoever opens it."""
-    from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
-    from flow_sdk.server import page_state  # noqa: PLC0415
-
-    return page_state.mint(PageState(context={"message": message}, title=APP_FILE))
-
-
 def _local_file(storage, data: str) -> Optional[str]:
     """A message file's path on this machine, or None when its bytes are not here."""
     resolved = storage.get_storage_path(data) if data else None
@@ -1073,7 +1056,7 @@ class FlowMessage(Entity):
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)
     # A page on this computer that asked to use Flowpad (the App access channel): its last request and what became of
     # it. One message per page, updated in place. History only -- who has access is what the server holds
-    # (``server/page_access.py``). PRIVATE: it never leaves this machine.
+    # (``core/webapp/page_access.py``). PRIVATE: it never leaves this machine.
     page_access: Optional[PageAccessRequest] = APIField(None, sharing=Sharing.PRIVATE)
 
     is_read: bool = APIField(default=False, sharing=Sharing.HUB_WRITE)

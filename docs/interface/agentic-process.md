@@ -167,7 +167,7 @@ A page shown in the display can report its live state to the agent beside it
   then does `import(api + '/sdk/flowpad-sdk.js')`, `initSdk()`, and loads its
   `AgenticProcess`.
 * **State key.** On a local install the server answers a page's calls only when they carry a key this machine
-  minted (`flow_sdk/server/page_state.py`; `flow_sdk/server/middleware/state_key_middleware.py`). There is ONE
+  minted (`flow_sdk/core/webapp/page_key.py`; `flow_sdk/server/middleware/state_key_middleware.py`). There is ONE
   key in normal use: the app's own, minted at startup, which every navigation made inside the app carries
   (`NavigationActions.openDock`) and every page and app frame runs with. Nothing mints per navigation, and the UI
   never mints. An agent that opens a page (`flow show`) MAY give it a key of its own, to hand it a context —

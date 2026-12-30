@@ -122,7 +122,7 @@ def _attachment_only_body(payload: dict) -> str:
 def _carries_nano_app(attachments: Any) -> bool:
     """True iff ``attachments`` carry a nano-app (``app.html``): the conversation draws it in place of the text, so its
     bytes are pulled on arrival rather than behind a Download button."""
-    from flow_sdk.builtin.flow_message import APP_FILE  # noqa: PLC0415
+    from flow_sdk.core.webapp.nano import APP_FILE  # noqa: PLC0415
 
     for att in attachments or []:
         att_type = att.get("attachment_type") if isinstance(att, dict) else getattr(att, "attachment_type", None)

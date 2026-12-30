@@ -178,7 +178,7 @@ async def test_a_review_message_needs_review_until_its_conversations_carry_a_tag
 
 
 def test_the_review_app_is_a_nano_app_whose_header_says_what_the_run_proposes():
-    from flow_sdk.schema.data_spec.nano_app_spec import read_nano_app, render_header
+    from flow_sdk.core.webapp.nano import read_nano_app, render_header
 
     page = classification.review_app().read_text(encoding="utf-8")
     app = read_nano_app(page)

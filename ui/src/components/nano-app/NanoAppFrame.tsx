@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlowMessage, fsManager } from '@sdk';
-import { withStateKey } from '@sdk/page-state';
+import { withStateKey } from '@sdk/apps/page-key';
 import { dockPointerForLocalFile } from '@src/components/conversation/attachment-url';
 import { STATE_KEY_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';

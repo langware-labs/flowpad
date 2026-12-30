@@ -3,8 +3,8 @@
 Runs right after the cookie gate (which already admitted the request as coming from this machine).
 Machine callers — the CLI, workers, Electron's main process — present the gate token as a header and
 pass; everything else that reaches ``/api/*`` or any WebSocket, including the app's own windows and
-every page they show, must carry a state key (``flow_sdk/server/page_state.py``). Two calls need none: a page
-Flowpad did not open asking the user for one, and waiting for the answer (``flow_sdk/server/page_access.py``).
+every page they show, must carry a state key (``flow_sdk/core/webapp/page_key.py``). Two calls need none: a page
+Flowpad did not open asking the user for one, and waiting for the answer (``flow_sdk/core/webapp/page_access.py``).
 
 What is guarded is what a page can USE the API for: requests it makes from script (`fetch`, XHR, a
 WebSocket — `Sec-Fetch-Mode: cors|websocket`) and anything that is not a plain read. A browser's own
@@ -28,8 +28,8 @@ from __future__ import annotations
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from flow_sdk.core.webapp import page_access, page_key
 from flow_sdk.instance_settings import cookie_gate
-from flow_sdk.server import page_access, page_state
 from flow_sdk.utils.networking import is_loopback
 
 from .cookie_gate_middleware import deny
@@ -59,7 +59,7 @@ class StateKeyMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         guarded = scope["type"] == "websocket" or (scope["type"] == "http" and scope["path"].startswith("/api/"))
-        if not guarded or not page_state.enforced():
+        if not guarded or not page_key.enforced():
             await self.app(scope, receive, send)
             return
 
@@ -70,8 +70,8 @@ class StateKeyMiddleware:
 
         # A key that is there is noted either way: a page's own relative link (a plain navigation) still
         # tells `serve_app_bytes` which key to hand the next page.
-        key = page_state.presented_key(conn)
-        state = page_state.lookup(key)
+        key = page_key.presented_key(conn)
+        state = page_key.lookup(key)
         if state is not None:
             scope.setdefault("state", {}).update(page_state=state, page_state_key=key)
             if state.grant == "approved":
@@ -107,7 +107,7 @@ def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -
 
     async def held_receive():
         message = await receive()
-        if message["type"] == "websocket.receive" and page_state.lookup(key) is None:
+        if message["type"] == "websocket.receive" and page_key.lookup(key) is None:
             await end(_CLOSE)
             return {"type": "websocket.disconnect", "code": _CLOSE["code"]}
         return message
@@ -116,7 +116,7 @@ def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -
         nonlocal ended, sized
         if ended:
             return
-        gone = page_state.lookup(key) is None
+        gone = page_key.lookup(key) is None
         if message["type"] == "http.response.start":
             if gone:
                 ended = True

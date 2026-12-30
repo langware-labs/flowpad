@@ -8,7 +8,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { type AppRuntime } from '@src/navigation/app-dock';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { probePageKey, vouchedContext } from '@src/components/page-allow/probe-page-key';
-import { stateKey as appPageKey, withStateKey } from '@sdk/page-state';
+import { stateKey as appPageKey, withStateKey } from '@sdk/apps/page-key';
 import { useContext } from '@src/hooks/useContext';
 import { guestNavigation } from '@src/navigation/guest-navigation';
 import { Trans, useLingui } from '@lingui/react/macro';

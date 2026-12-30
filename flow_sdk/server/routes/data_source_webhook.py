@@ -212,7 +212,7 @@ def _from_the_hub(request: Request) -> bool:
     relay on a desktop, the hub itself on a box). A page's key and a visitor's grant pass the gates too, and
     neither may post a message as one the hub verified. With the gate switched off, nothing is held."""
     from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
-    from flow_sdk.server.middleware.cookie_gate_middleware import OFF_SWITCH_ENV  # noqa: PLC0415
+    from flow_sdk.instance_settings.cookie_gate import OFF_SWITCH_ENV  # noqa: PLC0415
 
     return os.environ.get(OFF_SWITCH_ENV) == "off" or cookie_gate.verify_machine(request)
 

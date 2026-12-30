@@ -130,9 +130,9 @@ async def _browser(user_agent: str, embedded: bool, href: str) -> Browser:
 
 def _opener(state_key: str) -> str:
     """The session that showed the page: the one its state key was minted for (``navigate.with_state_key``)."""
-    from flow_sdk.server import page_state  # noqa: PLC0415
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
 
-    state = page_state.lookup(state_key)
+    state = page_key.lookup(state_key)
     return str(state.context.get("process") or "") if state is not None else ""
 
 

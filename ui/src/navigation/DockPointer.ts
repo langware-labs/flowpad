@@ -35,7 +35,7 @@ import {
   type WorldViewProjection as WorldViewProjectionName,
 } from '@sdk';
 import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
-import { stateKey } from '@sdk/page-state';
+import { stateKey } from '@sdk/apps/page-key';
 import { appDockAddress } from './app-dock';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
@@ -321,7 +321,7 @@ export const WORKSPACE_PARAM = 'workspace';
 export const WORKSPACE_ENTRY_PARAM = 'workspaceEntry';
 
 /**
- * URL query-param key carrying the STATE KEY a page runs with (`flow_sdk/server/page_state.py`). Normally
+ * URL query-param key carrying the STATE KEY a page runs with (`flow_sdk/core/webapp/page_key.py`). Normally
  * the app's own key, minted once at startup: every navigation made inside the app carries it
  * (`NavigationActions.openDock`), so a dock WITHOUT a known key is one a link from outside named, and it
  * asks the user before it runs a page. An agent that opens a page may give it a key of its own, to hand

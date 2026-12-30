@@ -249,9 +249,9 @@ async def credentials_action() -> ApiResponse:
                 # Answers VALUES, so only to a caller on this machine: `flow secrets run` asks the backend to read,
                 # because the backend holds the manager's access (``credential_service.vault_read``). The rest: names.
                 if sub_path == "vault-read":
-                    from flow_sdk.server import page_state  # noqa: PLC0415
+                    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
 
-                    if not page_state.machine_only(request_info.request):
+                    if not page_key.machine_only(request_info.request):
                         return ApiFailResponse(message="A page cannot read a secret's value.", status_code=403)
                     return ApiSuccessResponse(
                         data=await svc.vault_read(pid, list(payload.get("names") or []), payload.get("given"))

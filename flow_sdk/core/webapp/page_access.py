@@ -1,6 +1,6 @@
 """Page access — how a page Flowpad did not open gets the user's permission to use it.
 
-Such a page (a dev server's, say) holds no state key, so the API refuses it (``page_state.py``). It may
+Such a page (a dev server's, say) holds no state key, so the API refuses it (``page_key.py``). It may
 then do two things without one: **ask**, and **wait** for the answer. Asking writes the page's one message in the
 App access conversation (``conversation_channel.APP_ACCESS``), whose arrival is the notification; there the user
 sees every page that asked, and Approve gives the page a key of its own, Reject says so in the page.
@@ -25,8 +25,8 @@ from starlette.requests import HTTPConnection
 from starlette.types import Scope
 
 from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.core.webapp import page_key
 from flow_sdk.schema.data_spec.page_state_spec import PageAccessAnswer, PageAccessRequest, PageState
-from flow_sdk.server import page_state
 from flow_sdk.utils.loopback import LOOPBACK_ORIGIN
 
 ASK_PATH = "/api/v1/page-access/ask"
@@ -99,7 +99,7 @@ def needs_no_key(scope: Scope, conn: HTTPConnection) -> bool:
 def asking_origin(conn: HTTPConnection) -> Optional[str]:
     """The origin of a page that may ask, or None: a page on this computer that Flowpad does not serve itself."""
     origin = conn.headers.get("origin") or ""
-    if not page_state.enforced() or not re.fullmatch(LOOPBACK_ORIGIN, origin) or _is_own_origin(conn):
+    if not page_key.enforced() or not re.fullmatch(LOOPBACK_ORIGIN, origin) or _is_own_origin(conn):
         return None
     return origin
 
@@ -107,7 +107,7 @@ def asking_origin(conn: HTTPConnection) -> Optional[str]:
 def may_decide(conn: HTTPConnection) -> bool:
     """Only Flowpad's own window answers a request: not the page that asks, not an approved one, and not the
     CLI or an agent -- a machine caller passes the gate on its header, so it is noted with no key at all."""
-    held = page_state.state_of(conn)
+    held = page_key.state_of(conn)
     return held is not None and held.grant == "app" and _is_own_origin(conn)
 
 
@@ -151,7 +151,7 @@ def wait(origin: str, ticket: str) -> PageAccessAnswer:
     status = request.status
     if status == "approved":
         if request.key is None:
-            request.key = page_state.mint(PageState(grant="approved", title=origin))
+            request.key = page_key.mint(PageState(grant="approved", title=origin))
         return PageAccessAnswer(status="approved", key=request.key)
     if status in ("rejected", "removed"):
         return PageAccessAnswer(status="blocked" if _rejects[origin] >= MAX_REJECTS else "declined")
@@ -200,7 +200,7 @@ def _take_back(origin: str) -> None:
         if request.origin == origin and request.status == "approved":
             request.decided = "removed"
             if request.key:
-                page_state.forget(request.key)
+                page_key.forget(request.key)
     _rejects[origin] += 1
 
 

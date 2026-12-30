@@ -66,7 +66,6 @@ TAG_LAYERS = {
 #: What these files imported from above before tags had layers, none of it about tags. May only shrink.
 TAG_LAYERS_OLD = {
     "flow_sdk/builtin/flow_message.py -> flow_sdk.app.actions.flow_message_action",
-    "flow_sdk/builtin/flow_message.py -> flow_sdk.server.page_state",
     "flow_sdk/core/entity/entity_model.py -> flow_sdk.cli.auth.credentials",
     "flow_sdk/stream_inbox/message_tags.py -> flow_sdk.cli.app_config",
     "flow_sdk/tags/ws_forward.py -> flow_sdk.app.actions.watch_registry",

@@ -40,19 +40,12 @@ def icon_field(entity: "Entity") -> str:
     return info.icon_field
 
 
-def _write_nano_app(page: Path, said: dict[str, str]) -> None:
-    from flow_sdk.capsules.atomic import atomic_write, capsule_lock  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.nano_app_spec import with_manifest_keys  # noqa: PLC0415
-
-    with capsule_lock(page):
-        atomic_write(page, with_manifest_keys(page.read_text(encoding="utf-8"), said).encode("utf-8"))
-
-
 async def set_icon(entity: "Entity", icon: Optional[str], *, pack: str = "") -> None:
     """Make ``icon`` the entity's own icon, in its file when it has one; without ``icon`` it shows its type's again.
     ``pack`` is the pack of an icon that is not here (its typeid); an icon that is here says its own."""
     from flow_sdk.assets.document import DocumentPatch, update_document  # noqa: PLC0415
     from flow_sdk.builtin.file import nano_app_file  # noqa: PLC0415
+    from flow_sdk.core.webapp import nano  # noqa: PLC0415
     from flow_sdk.fs_store.reindex import reparse_entity  # noqa: PLC0415
 
     field = icon_field(entity)
@@ -60,7 +53,7 @@ async def set_icon(entity: "Entity", icon: Optional[str], *, pack: str = "") -> 
     here = icons.pack_id(icon) if icon else ""
     said = {field: icon or "", PACK_FIELD: f"{FAMILY}-{here}" if here else pack}
     if entity.get_type() == "file":
-        await asyncio.to_thread(_write_nano_app, Path(entity.abs_path), said)
+        await asyncio.to_thread(nano.write_manifest, Path(entity.abs_path), said)
         await nano_app_file(entity.abs_path)
         return
     if getattr(entity, "asset_ref", None):  # its file says it

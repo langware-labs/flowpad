@@ -20,7 +20,7 @@
 import type { IActionSpec } from '../models/ChannelSpec';
 import type { ItReplyMeta, ItRequestMeta } from '../entities/agent';
 import type { IMessageMark, IssueReplyMeta } from '../entities/flow-message';
-import type { PageAccessRequest } from '../page-access';
+import type { PageAccessRequest } from './page-access';
 import type { NanoApp } from './nano-core';
 import type { NanoSlot } from './nano-protocol';
 

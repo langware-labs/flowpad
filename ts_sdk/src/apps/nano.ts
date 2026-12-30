@@ -1,5 +1,5 @@
 /**
- * A nano-app's start: ONE `.html` file that is a whole app (`flow_sdk/schema/data_spec/nano_app_spec.py`).
+ * A nano-app's start: ONE `.html` file that is a whole app (`flow_sdk/core/webapp/nano.py`).
  *
  * The file declares its slots and the host says which one it wants in `?slot=`:
  *
@@ -22,8 +22,9 @@
 import { sdkConfig } from '../config/index';
 import { FlowMessage } from '../entities/flow-message';
 import { initSdk } from '../main';
-import { askForAccess } from '../page-access';
-import { showPageStateError, stateKey } from '../page-state';
+import { askForAccess } from './page-access';
+import { stateKey } from './page-key';
+import { showPageStateError } from './page-notice';
 import { readValue } from '../viewers/kinds';
 import { appOption, applyHostTheme } from './host';
 import { mountSlot, nanoApp, type NanoApp } from './nano-core';

@@ -172,9 +172,9 @@ async def oauth_main() -> ApiResponse:
         account = str(asked.get("account") or "")
 
         if oauth_action_str == OAuthAction.Token:
-            from flow_sdk.server import page_state  # noqa: PLC0415
+            from flow_sdk.core.webapp import page_key  # noqa: PLC0415
 
-            if not page_state.machine_only(request_info.request):
+            if not page_key.machine_only(request_info.request):
                 return ApiFailResponse(message="A page cannot read a connection's token.", status_code=403)
             from flow_sdk.core.connections.specs import _list_connection_specs_local, match_provider  # noqa: PLC0415
             from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415

@@ -3,8 +3,9 @@ import { ApiFailResponse, ApiWarning } from './ApiResponse';
 import { alert } from './alert';
 import { APIStats } from './apiStats';
 import config from './config';
-import { askForAccess } from './page-access';
-import { STATE_HEADER, callAnswered, callUnanswered, showPageStateError, stateKey, stateRefusal } from './page-state';
+import { askForAccess } from './apps/page-access';
+import { STATE_HEADER, stateKey, stateRefusal } from './apps/page-key';
+import { callAnswered, callUnanswered, showPageStateError } from './apps/page-notice';
 import { API_PREFIX } from './config/SDKConfig';
 
 //@ts-ignore

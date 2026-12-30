@@ -4,8 +4,8 @@ import pytest
 
 from flow_sdk.builtin.conversation import APP_ROLE, Conversation
 from flow_sdk.builtin.conversation_channel import channel_spec
+from flow_sdk.core.webapp.nano import read_nano_app
 from flow_sdk.db.drivers.db_base_record import TypeId
-from flow_sdk.schema.data_spec.nano_app_spec import read_nano_app
 
 CONV_ID = "11111111-aaaa-4bbb-9ccc-000000000010"
 APP, OTHER = (TypeId(f"micro_app-11111111-aaaa-4bbb-9ccc-0000000000{n}") for n in (20, 21))

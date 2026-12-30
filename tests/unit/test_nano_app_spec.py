@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec, read_nano_app, render_header
+from flow_sdk.core.webapp.nano import read_nano_app, render_header
+from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec
 
 APP = """<!doctype html><html><head>
 <script type="application/json" id="nano-app">{"name": "review", "title": "Review", "input": "crm.lead", "vendor": 1}</script>
@@ -54,12 +55,12 @@ async def test_an_app_an_agent_shows_opens_on_the_value_beside_it(tmp_path):
     from flow_sdk.builtin.faas.desktop_actions import _app_launcher
     from flow_sdk.core.display_target import resolve_display_target
     from flow_sdk.core.navigate import with_state_key
-    from flow_sdk.schema.data_spec.nano_app_spec import read_app_data, save_app_data
-    from flow_sdk.server import page_state
+    from flow_sdk.core.webapp import page_key
+    from flow_sdk.core.webapp.nano import read_app_data, save_app_data
 
     page = tmp_path / "app.html"
     page.write_text(APP, encoding="utf-8")
-    shown = lambda path: page_state.lookup(with_state_key({"kind": "vfs", "path": str(path)}, None)["state_key"]).context  # noqa: E731
+    shown = lambda path: page_key.lookup(with_state_key({"kind": "vfs", "path": str(path)}, None)["state_key"]).context  # noqa: E731
     assert shown(page) == {}, "no value beside it: an ordinary page"
 
     (tmp_path / "crm.lead.value.json").write_text(json.dumps({"spec_kind": "crm.lead", "name": "Dana"}), encoding="utf-8")

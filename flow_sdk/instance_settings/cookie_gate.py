@@ -49,6 +49,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Set to ``off``, both gates are off, and so are page keys (``core/webapp/page_key.py``). Read on every request.
+OFF_SWITCH_ENV = "FLOWPAD_COOKIE_GATE"
+
 # Machine callers present the token in this header.
 _HEADER_NAME = "x-cookie-gate"
 # A browser's first, cookie-less contact presents it in this query param.

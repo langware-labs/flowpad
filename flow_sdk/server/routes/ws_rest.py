@@ -45,11 +45,11 @@ def _caller_headers(websocket: WebSocket | None) -> list[tuple[bytes, bytes]]:
     of them a worker passed for a person's click."""
     if websocket is None:
         return []
-    from flow_sdk.server import page_state  # noqa: PLC0415
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
 
     headers = [h for h in websocket.scope["headers"] if h[0] not in (b"content-type", b"content-length")]
-    key = page_state.presented_key(websocket)
-    return [*headers, (page_state.HEADER.encode(), key.encode())] if key else headers
+    key = page_key.presented_key(websocket)
+    return [*headers, (page_key.HEADER.encode(), key.encode())] if key else headers
 
 
 async def setup_rest_context(connection_id: str, message_json: dict, websocket: WebSocket | None = None) -> ExecutionContext:

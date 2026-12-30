@@ -20,11 +20,12 @@ import uuid
 from pathlib import Path, PurePosixPath
 
 from flow_sdk.api.api_types.api_field import APIField
+from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.own_icon import OwnIcon
-from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.core.webapp.nano import nano_app_at
 from flow_sdk.fs_store.path_utils import canonical_posix_path
-from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec, nano_app_at
+from flow_sdk.schema.data_spec.nano_app_spec import NanoAppSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.utils.git import find_project_root, git_remote_url
 from flow_sdk.utils.git_identity import canonical_git_origin_repo_key, parse_git_origin_url

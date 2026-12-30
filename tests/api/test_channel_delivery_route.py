@@ -73,8 +73,8 @@ async def test_only_the_hubs_hop_delivers_a_page_with_a_key_is_refused(app, loca
     instance's gate secret as the machine header — may call it. A page's key opens ``/api`` and is not that."""
     import httpx
 
+    from flow_sdk.core.webapp import page_key
     from flow_sdk.instance_settings import cookie_gate
-    from flow_sdk.server import page_state
 
     local_gate.parent.mkdir(parents=True)
     local_gate.write_text("t" * 43, encoding="utf-8")
@@ -84,7 +84,7 @@ async def test_only_the_hubs_hop_delivers_a_page_with_a_key_is_refused(app, loca
         url = f"/api/v1/data_source/{source.id}/webhook"
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
             key = (await c.post("/api/v1/page-state", json={"title": "a page"}, headers=hub_hop)).json()["data"]["key"]
-            page = {page_state.HEADER: key, "content-type": "application/json"}
+            page = {page_key.HEADER: key, "content-type": "application/json"}
             forged = await c.post(url, content=_meta({"from": PHONE, "id": "wamid.PAGE", "timestamp": "100", "type": "text", "text": {"body": "forged"}}), headers=page)
             real = await c.post(url, content=_meta({"from": PHONE, "id": "wamid.HUB", "timestamp": "100", "type": "text", "text": {"body": "hi"}}), headers=hub_hop)
 
