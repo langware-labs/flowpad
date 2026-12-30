@@ -112,9 +112,10 @@
         await read();
       }
 
+      const TONE = { approve: 'good', reject: 'bad' };
       const button = (page, decision, label) => {
-        const approves = decision === 'approve';
-        return h('button', { class: approves ? '' : 'quiet', 'data-does': decision, disabled: approves, onclick: () => decide(page, decision) }, label);
+        const look = TONE[decision] ? { 'data-tone': TONE[decision] } : { class: 'quiet' };
+        return h('button', { ...look, 'data-does': decision, disabled: decision === 'approve', onclick: () => decide(page, decision) }, label);
       };
       const buttons = (page) => {
         if (!page.answers) return [];

@@ -1,5 +1,5 @@
-import { CHANNEL_ACT, type ActionDone, type AppAction, type AppCall, type AppShown } from '@sdk/apps/conversation-app';
-import type { IActionSpec } from '@sdk/models/ChannelSpec';
+import { CHANNEL_ACT, type AppAction, type AppCall, type AppShown } from '@sdk/apps/conversation-app';
+import { ACTION_TONES, type ActionDone, type IActionSpec } from '@sdk/models/ChannelSpec';
 import { mayDo } from './actions';
 
 /** What an app's word is checked against. */
@@ -50,6 +50,7 @@ function readAction(value: unknown, rules: ShownRules, verbs: readonly IActionSp
     confirm: words(value.confirm, 300),
     needs_text: value.needs_text === true,
     destructive: value.destructive === true,
+    tone: ACTION_TONES.find((tone) => tone === value.tone),
     when: value.when === 'ended' || value.when === 'open' ? value.when : 'any',
     done_mark: words(value.done_mark, 60),
     ...(act ? { act } : {}),

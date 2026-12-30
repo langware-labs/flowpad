@@ -78,6 +78,8 @@ describe('what an app may show', () => {
 
   it('offers a full page only when the app says so, and draws a button whose work is done', () => {
     expect([readShown({}, rules)!.page, readShown({ page: 'yes' }, rules)!.page, readShown({ page: true }, rules)!.page]).toEqual([false, false, true]);
+    const tone = (value: unknown) => readShown({ toolbar: [{ id: 'a', label: 'A', tone: value }] }, rules)!.toolbar![0].tone;
+    expect([tone('good'), tone('red'), tone({}), tone(undefined)]).toEqual(['good', undefined, undefined, undefined]);
     const done = (value: unknown) => readShown({ actions: { m1: [{ id: 'r', label: 'Resolve', done: value }] } }, rules)!.actions!.m1[0].done;
     expect(done({ label: 'Resolved', at: '2026-01-02T00:00:00Z' })).toEqual({ label: 'Resolved', at: '2026-01-02T00:00:00Z' });
     expect(done({ label: 'Resolved', at: 'yesterday' })).toEqual({ label: 'Resolved', at: undefined });

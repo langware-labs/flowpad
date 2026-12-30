@@ -69,7 +69,7 @@ import { useValueKind } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { MessageRunStatus } from './MessageRunStatus';
 import { RequestDiagnosisStatus } from './RequestDiagnosisStatus';
-import { ActionButtons } from './ConversationActions';
+import { ActionButtons } from '@src/components/action-buttons/ActionButtons';
 import type { AppAction } from '@sdk/apps/conversation-app';
 import { AttachmentChip, AttachmentChipState } from './AttachmentChip';
 import { MessageAttachmentsChip } from './MessageAttachmentsChip';

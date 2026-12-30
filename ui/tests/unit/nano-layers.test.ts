@@ -1,4 +1,4 @@
-/** Nano-app → conversation app → shipped apps: each layer may import only what is under it. */
+/** A button as data → nano-app → conversation app → shipped apps: each layer may import only what is under it. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,6 +17,12 @@ describe('the layers of a conversation app', () => {
     expect(imports(join(APPS, 'conversation-app.ts'))).toEqual([]);
     expect(imports(join(APPS, 'guest.ts')).sort()).toEqual(['../utils/duration', '../viewers/dom', './conversation-app', './nano-core', './nano-protocol']);
     for (const file of ['../viewers/dom.ts', '../utils/duration.ts']) expect(imports(join(APPS, file))).toEqual([]);
+  });
+
+  it('a button is data and its look: it knows no app and no screen', () => {
+    expect(imports(join(APPS, '../models/ChannelSpec.ts'))).toEqual([]);
+    for (const path of folder('action-buttons'))
+      for (const from of imports(path)) expect(from, `${path} imports ${from}`).not.toMatch(/conversation|nano|apps\/|entities|^@sdk$/);
   });
 
   it('the frame of a nano-app knows no message and no conversation', () => {

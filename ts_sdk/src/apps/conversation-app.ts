@@ -17,7 +17,7 @@
  *
  * Built on a nano-app and nothing else (`nano-core.ts`): this file reaches no backend.
  */
-import type { IActionSpec } from '../models/ChannelSpec';
+import type { ActionButton, IActionSpec } from '../models/ChannelSpec';
 import type { ItReplyMeta, ItRequestMeta } from '../entities/agent';
 import type { IMessageMark, IssueReplyMeta } from '../entities/flow-message';
 import type { PageAccessRequest } from './page-access';
@@ -84,14 +84,7 @@ export interface AppCall {
 
 /** A button Flowpad draws for the app: the channel's own shape, so both are drawn by one toolbar. With `act`
  *  Flowpad does that itself on the press, and the app hears the press (`onAction`) once it is done. */
-export type AppAction = IActionSpec & { act?: AppCall; done?: ActionDone };
-
-/** A button whose work is done is drawn as this and takes no press: "✓ Resolved · 5m ago". */
-export interface ActionDone {
-  label: string;
-  /** When (ISO). */
-  at?: string;
-}
+export type AppAction = ActionButton & { act?: AppCall };
 
 /** What the app wants shown for this conversation and the message the person is on: it decides per slot, and what it
  *  leaves out is not drawn. */

@@ -6,6 +6,7 @@ const TOKENS = [
   'primary', 'primary-foreground', 'primary-text', 'secondary', 'secondary-foreground',
   'muted', 'muted-foreground', 'accent', 'accent-foreground',
   'destructive', 'destructive-foreground', 'destructive-text', 'border', 'input', 'ring', 'radius',
+  'tone-good', 'tone-warn', 'tone-bad', 'tone-info',
 ].map((name) => `--${name}`);
 
 /** The look of this window now, as its own page draws it. */

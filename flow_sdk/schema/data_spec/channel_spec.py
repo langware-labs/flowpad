@@ -46,6 +46,8 @@ class ActionSpec(DataSpec):
     needs_text: bool = False
     #: Drawn as a destructive action (closes, rejects).
     destructive: bool = False
+    #: Its colour, drawn as a tint and an edge. Empty is a plain button, and a destructive one is ``bad``.
+    tone: Literal["", "good", "warn", "bad", "info"] = ""
     #: Which conversations offer it: an open one (approve), an ended one (reopen), or ``any``.
     when: Literal["open", "ended", "any"] = "open"
     #: It ends the conversation (a call: hang up). ``Conversation.close`` runs a channel's only one; of several (merge
