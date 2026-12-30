@@ -32,6 +32,7 @@ export function runLockedApp(frame: HTMLIFrameElement): Document {
       }),
   };
   Object.defineProperty(realm, 'parent', { value: parent, configurable: true });
+  realm.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   const watched = new Set<Element>();
   Object.defineProperty(realm, 'IntersectionObserver', {
     configurable: true,

@@ -76,24 +76,27 @@ throws (read `e.response?.data?.message`, or `sdk.errorText(e)`). It sends the p
 
 ## Nano-app — one `.html` file with slots
 
-A nano-app is a page that says what it is and can be shown in several places. The file carries its manifest and its
-slots; the host asks for one with `?slot=`:
+A nano-app is a page that says what it is and can be shown in several places. A place is a **slot**; what the file puts
+in it is its **widget**. The file carries its manifest and its widgets; the host asks for a slot with `?slot=`, or for
+several in order (`?slot=notification,block`: the first the file has). A slot it does not have shows its page.
 
 ```html
+<!doctype html>
 <script type="application/json" id="nano-app">{"name": "review", "title": "Review", "input": "crm.lead"}</script>
 <template data-slot="header">{{status}} · {{summary}}</template>   <!-- one line of TEXT, filled by the backend; no scripts -->
-<template data-slot="block">…</template>                           <!-- inside a message or a section -->
-<template data-slot="panel">…</template>                           <!-- beside what it is about -->
-<main data-slot="page">…</main>                                     <!-- a tab: the default, and what a bare browser shows -->
+<template data-slot="block"><p>The block</p><button>Open</button></template>   <!-- inside a message or a section -->
+<template data-slot="panel"><p>The panel</p></template>            <!-- beside what it is about -->
+<main data-slot="page"><p>The page</p></main>                      <!-- a tab: the default, and what a bare browser shows -->
 <script type="module">
   // Served by Flowpad there is no `api`, so this is `/sdk/…`; as a file in a browser its opener names the backend.
   const sdk = await import((new URLSearchParams(location.search).get('api') ?? '') + '/sdk/flowpad-sdk.js');
   const app = await sdk.nano.start();   // theme, the slot mounted, initSdk, its data read, its height reported
-  app.slot;                             // 'block' | 'page'
+  app.slot;                             // the slot mounted: 'block', 'panel', 'page'
   app.input;                            // {kind, value}: what its STATE KEY names carries for it, or null
   app.saved;                            // what the app saved on an earlier visit, or null
-  await app.save({rejected: [...]});    // keep plain JSON there: a reload and the other slot read it
-  app.open('page');                     // ask the host for the full page
+  await app.save({ rejected: [] });     // keep plain JSON there: a reload and the other slot read it
+  const open = document.querySelector('button');
+  if (open) open.onclick = () => app.open('page');   // ask the host for the full page
 </script>
 ```
 
@@ -109,8 +112,8 @@ Decisions a person makes in the app go through `app.save`, not page memory; work
 the SDK (`dataManager`, an entity's action).
 
 `sdk.nano.start()` replaces `applyHostTheme()` + `initSdk()` — call it once, first. Write each slot as a whole:
-the block's markup lives in its `<template>`, so query it only after `start()`. Keep the block short (the host
-caps its height and it scrolls inside). Python reads the same file: `read_nano_app(html)`, `render_header(html, data)`
+the block's markup lives in its `<template>`, so query it only after `start()`. Keep the block short (its frame is as
+tall as what is in it, up to a cap, then it scrolls inside) and size nothing in it by the window (`100vh`). Python reads the same file: `read_nano_app(html)`, `render_header(html, data)`
 (`flow_sdk.core.webapp.nano`).
 
 A nano-app from someone else runs **locked**: scripts and nothing else, with no key and no Flowpad API. It is handed its

@@ -9,7 +9,7 @@
  *   <main data-slot="page">…</main>             a tab; the default, and what a bare browser shows
  *
  * `const app = await nano.start()` — theme, the slot mounted, the SDK started, the value it was opened
- * on read, and (in the block slot) its height reported so the host sizes the frame.
+ * on read, and its height reported so a host can fit its frame to it.
  *
  * The STATE KEY is the one thing an opener hands the file (`?state=<key>`): it names what the app was opened
  * on, and the value and what the app saved come from the backend through it. So the same file

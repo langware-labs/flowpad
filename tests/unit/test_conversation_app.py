@@ -4,7 +4,6 @@ import pytest
 
 from flow_sdk.builtin.conversation import APP_ROLE, Conversation
 from flow_sdk.builtin.conversation_channel import channel_spec
-from flow_sdk.core.webapp.nano import read_nano_app
 from flow_sdk.db.drivers.db_base_record import TypeId
 
 CONV_ID = "11111111-aaaa-4bbb-9ccc-000000000010"
@@ -52,7 +51,5 @@ async def test_the_choice_never_leaves_this_computer(stored):
     assert "private_context_entity_data" in Conversation.fields_not_sent_to_hub()
 
 
-def test_a_nano_app_may_declare_a_panel_and_a_plain_channel_has_no_app():
-    page = '<script type="application/json" id="nano-app">{"name": "n"}</script><template data-slot="panel">p</template>'
-    assert read_nano_app(page).slots == ["panel", "page"]
+def test_a_plain_channel_has_no_app():
     assert channel_spec(None).app == ""

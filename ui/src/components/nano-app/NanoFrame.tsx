@@ -19,7 +19,7 @@ import { PREVIEW_SANDBOX } from '@src/components/html-preview/sandbox';
 import { lockedDocument } from './locked-document';
 import { hostBrand, hostSkin, onHostSkin } from './skin';
 
-/** A block grows with its content up to this, then scrolls inside. An app keeps its own long lists shorter
+/** A frame that fits its app grows with it up to this, then scrolls inside. An app keeps its own long lists shorter
  *  (the review table scrolls after about 8 rows), so this is the ceiling, not the usual height. */
 export const NANO_BLOCK_MAX_HEIGHT = 800;
 
@@ -34,12 +34,14 @@ export interface NanoFrameHandle {
 
 export interface NanoFrameProps {
   source: NanoSource;
-  /** A `block` is as tall as the app says it is; every other slot fills the place it is put in. */
-  slot: NanoSlot;
+  /** The slot whose widget is shown, or several: the first the app declares. */
+  slot: NanoOpened['slot'];
+  /** `content`: as tall as the app says it is. `fill` (default): as tall as the place it is put in. */
+  fit?: 'content' | 'fill';
   title: string;
   /** What a locked app opens on; an app of this computer reads it through its key. */
   opened?: Partial<Pick<NanoOpened, 'input' | 'saved'>>;
-  /** The height of a block that has not said its own. */
+  /** With `fit: 'content'`: the height until the app says its own. */
   height?: number;
   testId?: string;
   className?: string;
@@ -62,7 +64,8 @@ export interface NanoFrameProps {
  * document is listened to.
  */
 export const NanoFrame = forwardRef<NanoFrameHandle, NanoFrameProps>(function NanoFrame(props, handle) {
-  const { source, slot, title, testId, className } = props;
+  const { source, title, testId, className } = props;
+  const fits = props.fit === 'content';
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(props.height ?? 0);
   const html = source.mode === 'locked' ? source.html : null;
@@ -125,8 +128,8 @@ export const NanoFrame = forwardRef<NanoFrameHandle, NanoFrameProps>(function Na
       // Locked: no same origin either, so the page reaches no cookie or storage of this person's.
       sandbox={source.mode === 'locked' ? 'allow-scripts' : PREVIEW_SANDBOX}
       data-testid={testId}
-      className={cn('block w-full bg-background', slot !== 'block' && 'h-full', className)}
-      style={slot === 'block' ? { height: Math.min(height, NANO_BLOCK_MAX_HEIGHT) } : undefined}
+      className={cn('block w-full bg-background', !fits && 'h-full', className)}
+      style={fits ? { height: Math.min(height, NANO_BLOCK_MAX_HEIGHT) } : undefined}
     />
   );
 });

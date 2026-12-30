@@ -10,7 +10,6 @@ import {
   type AppActionEvent,
   type AppShown,
 } from '@sdk/apps/conversation-app';
-import type { NanoSlot } from '@sdk/apps/nano-protocol';
 import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
 import { NanoFrame, type NanoFrameHandle } from '@src/components/nano-app/NanoFrame';
@@ -30,7 +29,7 @@ export interface ConversationAppHandle {
 interface ConversationAppFrameProps {
   app: ActiveApp;
   html: string;
-  slot: Extract<NanoSlot, 'panel' | 'page'>;
+  slot: 'panel' | 'page';
   conversation: Conversation;
   messages: readonly FlowMessage[];
   /** The message the person clicked; without one they are on the newest. */

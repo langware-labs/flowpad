@@ -37,6 +37,7 @@ export function NanoAppFrame({ path, messageId, title }: { path: string; message
     <NanoFrame
       source={{ mode: 'own', src }}
       slot="block"
+      fit="content"
       title={title ?? 'App'}
       testId="nano-app-frame"
       className="rounded-md border border-border"

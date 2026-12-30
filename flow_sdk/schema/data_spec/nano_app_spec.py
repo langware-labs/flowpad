@@ -4,15 +4,13 @@ is handed when it opens (``NanoAppData``). What is done with one is in ``flow_sd
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Literal, Optional
+from typing import Any, ClassVar, Optional
 
 from flow_sdk.schema.data_spec.spec import DataSpec
 
-NanoSlot = Literal["header", "block", "panel", "page"]
-
 
 class NanoAppSpec(DataSpec):
-    """What a nano-app says about itself, plus the slots its file declares."""
+    """What a nano-app says about itself."""
 
     spec_kind: ClassVar[str] = "nano_app"
 
@@ -27,8 +25,6 @@ class NanoAppSpec(DataSpec):
     description: str = ""
     #: The kind of the value the app opens on; None when it opens on nothing.
     input: Optional[str] = None
-    #: The slots the file declares (``data-slot``); ``page`` is always one.
-    slots: list[NanoSlot] = ["page"]
 
 
 class NanoAppData(DataSpec):
@@ -40,4 +36,4 @@ class NanoAppData(DataSpec):
     saved: Any = None
 
 
-__all__ = ["NanoAppData", "NanoAppSpec", "NanoSlot"]
+__all__ = ["NanoAppData", "NanoAppSpec"]

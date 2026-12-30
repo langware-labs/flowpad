@@ -49,11 +49,10 @@ describe('nano.start() inside the file', () => {
     expect(post).toHaveBeenCalledWith({ type: NANO_OPEN_MESSAGE, slot: 'page' }, '*');
   });
 
-  it('shows the page when no slot is asked for, and reports no size', async () => {
+  it('shows the page when no slot is asked for', async () => {
     const app = await nano.start();
     expect(app.slot).toBe('page');
     expect(document.querySelector<HTMLElement>('[data-slot="page"]')!.hidden).toBe(false);
-    expect(post.mock.calls.some(([message]) => message.type === NANO_SIZE_MESSAGE)).toBe(false);
     expect([app.input, app.saved], 'a key that names no message opens the app on nothing').toEqual([null, null]);
   });
 

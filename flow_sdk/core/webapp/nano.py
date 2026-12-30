@@ -53,12 +53,11 @@ _MAKING = asyncio.Lock()
 
 
 class _Reader(HTMLParser):
-    """One pass over the file: the manifest's text, the slots, and the header template's text."""
+    """One pass over the file: the manifest's text and the header template's text."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.manifest: Optional[str] = None
-        self.slots: list[str] = []
         self.header: Optional[str] = None
         self._into: Optional[str] = None   # "manifest" | "header" while inside that element
 
@@ -66,10 +65,7 @@ class _Reader(HTMLParser):
         found = dict(attrs)
         if tag == "script" and found.get("id") == MANIFEST_ID:
             self._into, self.manifest = "manifest", ""
-        slot = found.get("data-slot")
-        if slot and slot not in self.slots:
-            self.slots.append(slot)
-        if tag == "template" and slot == "header":
+        if tag == "template" and found.get("data-slot") == "header":
             self._into, self.header = "header", ""
 
     def handle_endtag(self, tag: str) -> None:
@@ -104,10 +100,9 @@ def read_nano_app(html: str) -> Optional[NanoAppSpec]:
         raise ValueError(f"the nano-app manifest is not JSON: {exc}") from exc
     if not isinstance(said, dict) or not isinstance(said.get("name"), str) or not said["name"]:
         raise ValueError("the nano-app manifest is an object with a name")
-    slots = [slot for slot in ("header", "block", "panel") if slot in reader.slots] + ["page"]
     # Field by field: a key the manifest carries that this schema does not model is dropped, not refused.
     return NanoAppSpec(
-        name=said["name"], slots=slots, input=said.get("input") or None,
+        name=said["name"], input=said.get("input") or None,
         **{key: str(said.get(key) or "") for key in ("id", "title", "icon", "icon_pack", "description")},
     )
 

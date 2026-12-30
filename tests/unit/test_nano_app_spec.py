@@ -1,4 +1,4 @@
-"""A nano-app is one ``.html`` file: its manifest and slots are read from the file, its header is text."""
+"""A nano-app is one ``.html`` file: its manifest is read from the file, its header is text."""
 import asyncio
 import json
 from pathlib import Path
@@ -30,9 +30,9 @@ APP = """<!doctype html><html><head>
 </body></html>"""
 
 
-def test_the_file_says_what_it_is_and_which_slots_it_has():
+def test_the_file_says_what_it_is():
     app = read_nano_app(APP)
-    assert app == NanoAppSpec(name="review", title="Review", input="crm.lead", slots=["header", "block", "page"])
+    assert app == NanoAppSpec(name="review", title="Review", input="crm.lead")
 
 
 def test_an_ordinary_page_is_not_a_nano_app():
@@ -51,7 +51,6 @@ def test_the_header_is_one_line_of_text_filled_from_the_data():
 
 def test_a_file_with_no_header_slot_answers_its_title():
     page = '<script type="application/json" id="nano-app">{"name": "review", "title": "Review"}</script><main>x</main>'
-    assert read_nano_app(page).slots == ["page"]
     assert render_header(page, {}) == "Review"
 
 

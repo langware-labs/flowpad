@@ -684,11 +684,11 @@ export function FlowMessageBubble({
   // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block slot
   // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
   const appPath = fm.app ? localFile((name) => name === APP_FILE) : null;
-  // The value the app opens on, for the ⋮ menu's "Open the value" only: the app itself reads it through its key.
   // A nano-app another person sent: its bytes are here, but it was not posted on this machine, so it is foreign
   // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
   const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
-  const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
+  // The value the app opens on: handed to a received app; one of this machine reads it through its key.
+  const appValuePath = (appPath ?? receivedAppPath) ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
   const isHelpRequest = messageKind(fm) === FlowMessageKind.HELP_REQUEST;
   // A help request sent before its diagnosis ended: the line saying so is drawn live (RequestDiagnosisStatus).
   const requestText = textBeforeDiagnosis(fm);
@@ -978,7 +978,12 @@ export function FlowMessageBubble({
       {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} foreign={!postedHere} />}
       {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
       {receivedAppPath && fm.conversation_id && (
-        <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
+        <ReceivedNanoAppFrame
+          path={receivedAppPath}
+          valuePath={appValuePath}
+          conversationId={fm.conversation_id}
+          title={fm.text ?? undefined}
+        />
       )}
       {appActions && (
         <ActionButtons actions={appActions.actions} run={appActions.press} testId="message-action" className="mt-1.5" />

@@ -9,6 +9,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const sendReply = vi.fn((..._args: unknown[]) => Promise.resolve({ id: 'm2' }));
+vi.mock('@src/components/value-viewer/value-file', () => ({
+  valueAt: async (path: string) => ({ kind: 'crm.lead', value: { from: path } }),
+}));
 vi.mock('@sdk', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -18,6 +21,7 @@ vi.mock('@sdk', async (importOriginal) => {
   };
 });
 
+import { runAppIn } from '../support/locked-app';
 import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
 
 afterEach(() => {
@@ -26,12 +30,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mounted() {
+async function mounted(html = '<button>Slack</button>') {
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => Promise.resolve(new Response('<button>Slack</button>'))),
+    vi.fn(() => Promise.resolve(new Response(html))),
   );
-  render(<ReceivedNanoAppFrame path="/x/app.html" conversationId="c1" />);
+  render(<ReceivedNanoAppFrame path="/x/app.html" valuePath="/x/crm.lead.value.json" conversationId="c1" />);
   const frame = await screen.findByTestId<HTMLIFrameElement>('received-nano-app-frame');
   return frame;
 }
@@ -41,6 +45,15 @@ describe('ReceivedNanoAppFrame', () => {
     const frame = await mounted();
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
     expect(frame.getAttribute('srcdoc')).toContain('Slack');
+  });
+
+  it('opens on the value it was sent with, and its own page is the full-size view', async () => {
+    const app = `<main data-slot="page"><script type="module">import { nano } from '/sdk/flowpad-sdk.js';
+      const app = await nano.start(); document.body.dataset.input = JSON.stringify(app.input); app.open('page');</script></main>`;
+    await mounted(app);
+    const page = await runAppIn('received-nano-app-frame');
+    await screen.findByRole('dialog');
+    expect(JSON.parse(page.body.dataset.input!)).toEqual({ kind: 'crm.lead', value: { from: '/x/crm.lead.value.json' } });
   });
 
   it('a proposed reply is sent only by the person', async () => {
