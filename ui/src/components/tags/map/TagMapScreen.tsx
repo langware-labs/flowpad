@@ -8,12 +8,11 @@ import { useFollowRows, useTags } from '@sdk/react/hooks';
 import { movedTag, tagIsWithin } from '@sdk/tags/grammar';
 import type { GraphNodePayload, GraphPayload } from '@src/components/graph-view/graph/loadDepGraph';
 import { fetchSubgraph } from '@src/components/graph-view/graph/fetchSubgraph';
-import { Switch } from '@src/components/ui/switch';
 import type { ValueScreenProps } from '@src/components/value-viewer/ValueViewer';
 import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { TagError } from '../quick/TagError';
-import { renameTag, type TagDraft } from '../quick/TagEditForm';
+import { renameTag, TagMark, type TagDraft } from '../quick/TagEditForm';
 import { TagStatusBadge } from '../quick/TagStatusBadge';
 import { TagCard } from '../TagCard';
 import { ItemRows } from '../TagItemRows';
@@ -147,7 +146,7 @@ function LaidTags({
   const [failed, setFailed] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TagBranch | null>(null);
-  /** The tags being approved or taken back: their toggles are where they will be. */
+  /** The tags being approved or taken back: their marks are as they will be. */
   const [turning, setTurning] = useState<{ names: ReadonlySet<string>; on: boolean } | null>(null);
 
   const main = useRef<HTMLElement>(null);
@@ -266,23 +265,25 @@ function LaidTags({
     select(name);
     void save(names);
   };
-  /** In the place of a tag's mark: on approves a new one, off takes back one approved here. Those under it are not touched. */
+  /** A tag's mark as a toggle: dashed, a click approves it; full, a click takes that back. Those under it are not touched. */
   const quick = (name: string) => {
     const back = approved.get(name);
     const turns = !!turning?.names.has(name);
     if (!isNew(name) && !back && !turns) return null;
     const on = turns ? turning!.on : !isNew(name);
     return (
-      <Switch
-        size="sm"
+      <button
+        role="switch"
         className="tag-quick"
-        checked={on}
+        aria-checked={on}
         disabled={!!busy || !!turning}
         aria-label={t`Approve`}
         title={on ? t`Undo approve` : t`Approve`}
         data-testid="tag-map-toggle"
-        onCheckedChange={(next) => (next ? approveAt(name, [name]) : back && void undo(back))}
-      />
+        onClick={() => (back ? void undo(back) : approveAt(name, [name]))}
+      >
+        <TagMark tag={index.tags.get(name === root ? '' : name)!} />
+      </button>
     );
   };
 

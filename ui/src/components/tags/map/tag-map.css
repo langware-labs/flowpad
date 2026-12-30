@@ -17,16 +17,14 @@
   & > footer {min-height:38px; padding-inline:18px}
 
   & .tag-map-new.basis-badge {color:var(--tb-active); border:1px dashed color-mix(in srgb,var(--tb-active) 70%,transparent)}
-  & [data-status=new] .tag-mark svg:not(.tag-mark-badge) {stroke-dasharray:3.4 2.8}
-  & .tag-map-dim > button:first-child > :not(small) {opacity:.5}
+  & :is([data-status=new] > form,[aria-checked=false]) .tag-mark svg:not(.tag-mark-badge) {stroke-dasharray:3.4 2.8}
+  & .tag-map-dim :is(.tag-mark,button:first-child > :not(small)) {opacity:.5}
 
-  /* Approve, in the place of a tag's mark: quiet until the pointer is on the tag. */
-  & .tag-quick.tag-quick[role=switch] {
-    padding:0; opacity:.6; transition:opacity .15s,box-shadow .15s;
-    background:hsl(var(--muted-foreground) / .5);
-    &[aria-checked=true] {background:hsl(var(--primary))}
-    &:focus-visible, :is(.tag-card,.tag-tree-row):hover &:enabled {opacity:1}
-    &:enabled:hover {box-shadow:0 0 0 4px hsl(var(--primary) / .25)}
+  /* A mark that is a toggle takes the room of a plain one, and lights up under the pointer. */
+  & .tag-quick {
+    padding:4px; margin:-4px; border-radius:7px;
+    &:disabled {opacity:1}
+    &:enabled:hover {background:hsl(var(--primary) / .2); box-shadow:0 0 0 1px hsl(var(--primary) / .6)}
   }
 
   & .tag-map-body {

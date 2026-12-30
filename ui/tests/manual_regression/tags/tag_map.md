@@ -39,9 +39,9 @@ The project has `leftover.missing.test` on `Gift cards`, and the two tags above 
    Back. **Expect** `copy` still selected. Reload. **Expect** no `guess`.
 7. **Drag** `date` onto `missing`. **Expect** it there in the map's file, with no question, and drag it back. Drag `auto-test` onto
    `leftover`. **Expect** the question "Move tag", and after **Move** the new name in the document's file.
-8. Turn on the toggle in the place of the new group `leftover.weak`'s icon. **Expect** only it in the project, as
+8. Click the dashed icon of the new group `leftover.weak`. **Expect** it full, and only it in the project, as
    `stated`, and the tags under it still `new`. The same on `copy`. **Expect** it in the project and in both files, and `date` nowhere.
-   Turn the toggle off on `leftover.weak`. **Expect** only it `new` again. The same on `copy`. **Expect** the project, the
+   Click the full icon of `leftover.weak`. **Expect** only it dashed and `new` again. The same on `copy`. **Expect** the project, the
    documents and the map as they were.
 9. **Delete** the new group `leftover.weak`. **Expect** the tags under it still there, and its place only a name, with no status. Give it a
    description with **Edit**. **Expect** it `new` again, and not in the project.
