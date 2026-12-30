@@ -29,6 +29,10 @@ _DATA_OP_WIRE_SEQUENCE = count(1)
 # for these: a client told "this was shown" must already hold the row that says so.
 _UNSENT_UPDATES: dict[str, set[asyncio.Task]] = {}
 
+# Rows every window lists and counts (the inbox, "Needs you", a page that waits) without watching each one. A window
+# that opens one must not be the only one that hears of it.
+_LISTED_EVERYWHERE = frozenset({"conversation", "flow_message"})
+
 
 def _extract_entity_parts(to_entity: Any) -> tuple[str | None, str | None, str | None]:
     """Normalize to_entity into (type, id, type-id string)."""
@@ -83,13 +87,16 @@ def _resolve_recipients(
 ) -> set[str]:
     """Resolve recipient connection ids for a notification.
 
-    For CREATE operations, broadcasts to all connections.
-    For UPDATE/DELETE, sends to explicit watchers first.
+    For CREATE operations, broadcasts to all connections, and so are the
+    changes of what every window lists (``_LISTED_EVERYWHERE``).
+    For any other UPDATE/DELETE, sends to explicit watchers first.
     If no explicit watchers are found (common for webhook-originated
     operations with no user session), falls back to all local connections
     so the frontend still receives entity updates in desktop mode.
     """
     if op == "create" or not entity_type or not entity_id:
+        return set(active_connections.keys())
+    if op in ("update", "delete") and entity_type in _LISTED_EVERYWHERE:
         return set(active_connections.keys())
 
     # UPDATE/DELETE should be sent to explicit watchers.
