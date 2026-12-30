@@ -72,9 +72,11 @@ class StateKeyMiddleware:
         # tells `serve_app_bytes` which key to hand the next page.
         key = page_key.presented_key(conn)
         state = page_key.lookup(key)
+        if state is not None and state.grant == "approved" and not await page_access.key_holds(key):
+            state = None
         if state is not None:
             scope.setdefault("state", {}).update(page_state=state, page_state_key=key)
-            if state.grant == "approved":
+            if state.grant == "approved" or "webapp" in state.context:  # a person let it in, and can take it back
                 receive, send = _while_the_key_holds(key, scope, receive, send)
         elif not _is_plain_read(scope, conn) and not page_access.needs_no_key(scope, conn):
             await deny(scope, receive, send, _MESSAGE, details={"state": "missing" if not key else "unknown"})

@@ -6,6 +6,8 @@ says and does: ``test_app_access.py``.
 
 from __future__ import annotations
 
+import os
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -43,6 +45,8 @@ def written(monkeypatch, tmp_path):
         patch.object(page_access, "_write_message", write),
         patch.object(page_access, "_bring_up", AsyncMock()),
         patch.object(page_access, "_keep", AsyncMock()),
+        patch.object(page_access, "_apps", AsyncMock(return_value=[])),
+        patch.object(page_access, "_app_on", AsyncMock(return_value=None)),
         patch("flow_sdk.notifications.notify_message_arrival", AsyncMock()),
     ):
         yield write
@@ -249,6 +253,24 @@ def test_removing_access_ends_what_is_still_being_answered(client, written, path
     assert answer.text == text if text else "state=unknown" in answer.headers["x-flowpad-gate"]
 
 
+def test_a_key_ends_when_another_program_takes_the_apps_port(client, written, monkeypatch):
+    app = SimpleNamespace(id="a", typeid="micro_app-a", title="Desk", name="desk", project_id=None)
+    on = page_access._Holder(app, 5099, pid=os.getpid(), started=0)  # that process has ended
+    page_access._app_on.return_value = on
+    monkeypatch.setattr(page_access, "_remember", AsyncMock())
+    monkeypatch.setattr(page_access.app_ports, "port_open", lambda _port: False)
+    key = _approved_key(client, written)
+    calls = {"origin": PAGE, page_key.HEADER: key}
+    assert client.post("/api/v1/thing", headers=calls).status_code == 200, "nobody took the port: the tab is still the app's"
+
+    monkeypatch.setattr(page_access.app_ports, "port_open", lambda _port: True)
+    assert client.post("/api/v1/thing", headers=calls).status_code == 200, "the app itself came back"
+    page_access._app_on.return_value = None
+    refused = client.post("/api/v1/thing", headers=calls)
+    assert refused.status_code == 403 and "state=unknown" in refused.headers["x-flowpad-gate"]
+    assert _ask(client).json()["data"]["status"] == "waiting", "and what is there now asks for itself"
+
+
 def test_a_page_is_listed_once_and_says_who_has_access_now(client, written, clock):
     _approved_key(client, written)
     _ask(client, "http://localhost:7000")
@@ -326,6 +348,8 @@ def test_only_flowpads_own_window_answers(client, written):
     ):
         assert _decide(client, request_id, "approve", refused).status_code == 403, refused
         assert client.get("/api/v1/page-access", headers=refused).status_code == 403, refused
+        file = {"path": "/tmp/a.html", "allow": "always"}
+        assert client.post("/api/v1/page-access/open", json=file, headers=refused).status_code == 403, refused
     assert _status(client, ticket)["status"] == "waiting"
 
 

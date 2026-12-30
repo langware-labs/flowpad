@@ -45,7 +45,7 @@ async def set_icon(entity: "Entity", icon: Optional[str], *, pack: str = "") -> 
     """Make ``icon`` the entity's own icon, in its file when it has one; without ``icon`` it shows its type's again.
     ``pack`` is the pack of an icon that is not here (its typeid); an icon that is here says its own."""
     from flow_sdk.assets.document import DocumentPatch, update_document  # noqa: PLC0415
-    from flow_sdk.core.webapp import nano  # noqa: PLC0415
+    from flow_sdk.core.webapp import nano, page_access  # noqa: PLC0415
     from flow_sdk.fs_store.reindex import reparse_entity  # noqa: PLC0415
 
     field = icon_field(entity)
@@ -53,7 +53,8 @@ async def set_icon(entity: "Entity", icon: Optional[str], *, pack: str = "") -> 
     here = icons.pack_id(icon) if icon else ""
     said = {field: icon or "", PACK_FIELD: f"{FAMILY}-{here}" if here else pack}
     if page := getattr(entity, "page", ""):  # a nano-app: its page says it, and from now on which app it is
-        await asyncio.to_thread(nano.write_manifest, Path(page), {"id": entity.id, **said})
+        before, after = await asyncio.to_thread(nano.write_manifest, Path(page), {"id": entity.id, **said})
+        await page_access.follow_content(entity, before, after)
         await nano.app_at(page)
         return
     if getattr(entity, "asset_ref", None):  # its file says it

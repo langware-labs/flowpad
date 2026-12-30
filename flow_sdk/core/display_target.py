@@ -28,12 +28,14 @@ import asyncio
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.utils.loopback import is_loopback
 from flow_sdk.values import title_of
 
 
@@ -57,9 +59,11 @@ class DisplayTargetNotFound(LookupError):
 
 
 def runs_a_page(target: dict) -> bool:
-    """Web editors, apps and HTML files run a page with the showing session's state key."""
+    """Web editors, apps, HTML files and pages on this computer run with the showing session's state key."""
     path = str(target.get("path") or "").lower()
     kind = target.get("kind")
+    if kind == DisplayTargetKind.URL:
+        return is_loopback(urlsplit(str(target.get("url") or "")).hostname)
     return bool(target.get("editor_typeid")) or kind == DisplayTargetKind.APP or (
         kind == DisplayTargetKind.VFS and path.endswith((".html", ".htm"))
     )

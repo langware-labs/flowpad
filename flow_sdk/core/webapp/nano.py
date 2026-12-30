@@ -22,6 +22,7 @@ value it opens on (``<input kind>.value.json``) and what it keeps (``app.saved.j
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 from functools import lru_cache
@@ -129,8 +130,9 @@ async def app_at(path: str | Path) -> Optional[tuple["WebApp", NanoAppSpec]]:
     return (await row_of(page, said), said) if said is not None else None
 
 
-async def row_of(page: Path, said: Optional[NanoAppSpec]) -> "WebApp":
-    """The row of the page at ``page`` (a canonical path) that says ``said`` of itself.
+async def row_of(page: Path, said: Optional[NanoAppSpec], *, make: bool = True) -> Optional["WebApp"]:
+    """The row of the page at ``page`` (a canonical path) that says ``said`` of itself; None when there is none and
+    ``make`` is off.
 
     A valid ``id`` in the file names it, so every copy of the file is one app: its row stays with the first copy that
     is still there, and moves here when that one is gone. A page with no id is found by its path. The file is only
@@ -157,6 +159,8 @@ async def row_of(page: Path, said: Optional[NanoAppSpec]) -> "WebApp":
                 await row.delete()
         if app is not None and app.page != here and app.on_disk():
             return app
+        if app is None and not make:
+            return None
         app = app or WebApp(id=named or mint_uuid(), name=page.name, kind=NANO_KIND)
         now = {
             "page": here,
@@ -233,12 +237,21 @@ def render_header(html: str, data: dict[str, Any]) -> str:
     return " ".join(_FIELD.sub(value, reader.header).split())
 
 
-def write_manifest(page: Path, keys: dict[str, str]) -> None:
-    """Set these keys of the manifest of the nano-app at ``page``, in its file; an empty one is removed."""
+def digest(content: bytes) -> str:
+    """What tells one content of a page from another."""
+    return hashlib.sha256(content).hexdigest()
+
+
+def write_manifest(page: Path, keys: dict[str, str]) -> tuple[str, str]:
+    """Set these keys of the manifest of the nano-app at ``page``, in its file; an empty one is removed. Answers the
+    file's ``digest`` before and after."""
     from flow_sdk.capsules.atomic import atomic_write, capsule_lock  # noqa: PLC0415
 
     with capsule_lock(page):
-        atomic_write(page, with_manifest_keys(page.read_text(encoding="utf-8"), keys).encode("utf-8"))
+        before = page.read_bytes()
+        after = with_manifest_keys(before.decode("utf-8"), keys).encode("utf-8")
+        atomic_write(page, after)
+    return digest(before), digest(after)
 
 
 def opened_on(path: str) -> dict[str, str]:

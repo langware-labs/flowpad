@@ -4348,7 +4348,9 @@ class AgenticProcess(Entity):
             if link:
                 # A link clicked in this process's text: resolved where the process
                 # lives, exactly as the same click opening a tab would be.
-                return await self._show_answer(await resolve_display_target(link=link, source=self, discover=True))
+                target = await resolve_display_target(link=link, source=self, discover=True)
+                # An address was opened by the person who clicked it, not by this session: its page asks for itself.
+                return await self._show_answer({**target, "state_key": None} if target.get("kind") == "url" else target)
             url = str(body.get("url") or "").strip()
             if url:
                 # A web page, not a link to anything local: the link resolver

@@ -138,6 +138,18 @@ async def test_show_url_opens_a_web_page_in_the_display(bootstrapped_client, use
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("how, keyed", [("url", True), ("link", False)])
+async def test_a_page_on_this_computer_gets_a_key_from_the_agent_that_shows_it_not_from_a_click(
+    bootstrapped_client, user, how, keyed
+):
+    process = await AgenticProcess(name="shows a dev server").save(user.typeid)
+    url = "http://localhost:59987/"
+    await bootstrapped_client.post(f"/api/v1/graph/agentic_process/{process.id}/show", json={how: url})
+    shown = (await AgenticProcess.get_by_id(process.id)).context_data["last_shown"]
+    assert (shown["url"], bool(shown.get("state_key"))) == (url, keyed)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("url", ["ftp://example.com/x", "/etc/passwd", "https://"])
 async def test_show_url_refuses_what_is_not_a_web_page(bootstrapped_client, user, url):
     pid = await create_agentic_process(bootstrapped_client, visible=False, pty_mode=False)

@@ -171,6 +171,27 @@ def listeners(port: Optional[int] = None) -> list[Listener]:
     return found
 
 
+def started_at(pid: int) -> Optional[float]:
+    """When the process started: with its pid, what tells it from a later one. None when it is gone."""
+    import psutil  # noqa: PLC0415
+
+    try:
+        return psutil.Process(pid).create_time()
+    except psutil.Error:
+        return None
+
+
+def holds(pid: int, started: float, port: int) -> bool:
+    """Whether the process that listened on ``port`` still does. Reads that one process, not the table."""
+    import psutil  # noqa: PLC0415
+
+    try:
+        process = psutil.Process(pid)
+        return process.create_time() == started and port in _listening(process)
+    except (psutil.Error, OSError):
+        return False
+
+
 def _parents() -> dict[int, int]:
     """``pid -> parent pid`` for every process, or empty when it cannot be read."""
     try:

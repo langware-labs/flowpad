@@ -99,7 +99,18 @@ async def wait(body: WaitBody, origin: str = Depends(_origin)):
 
 @router.get("/api/v1/page-access", dependencies=[Depends(_the_user)])
 async def pages():
-    return ApiSuccessResponse(data=[page.model_dump(mode="json") for page in page_access.pages()])
+    return ApiSuccessResponse(data=[page.model_dump(mode="json") for page in await page_access.pages()])
+
+
+class OpenBody(DataSpec):
+    path: str
+    allow: page_access.Allow | None = None
+
+
+@router.post("/api/v1/page-access/open", dependencies=[Depends(_the_user)])
+async def open_page(body: OpenBody):
+    """The key an ``.html`` file a link named runs with; null when the person has to be asked (``page_access.open_page``)."""
+    return ApiSuccessResponse(data={"key": await page_access.open_page(body.path, body.allow)})
 
 
 @router.post("/api/v1/page-access/{request_id}", dependencies=[Depends(_the_user)])

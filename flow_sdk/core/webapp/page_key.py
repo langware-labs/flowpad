@@ -117,6 +117,15 @@ def forget(key: str) -> None:
         _save()
 
 
+def forget_app(webapp: str) -> None:
+    """Take back every key of an app (typeid) a person let in."""
+    with _lock:
+        _load()
+        for key in [k for k, v in _states.items() if v.context.get("webapp") == webapp]:
+            del _states[key]
+        _save()
+
+
 def machine_only(conn: Optional[HTTPConnection]) -> bool:
     """Whether this caller may be answered a secret value: the CLI, the SDK or an agent on this machine. Never a
     key's holder, the app's window included: every page the app shows runs with a key ``/api`` accepts."""
@@ -171,4 +180,4 @@ def state_of(conn: HTTPConnection) -> Optional[PageState]:
     return (conn.scope.get("state") or {}).get("page_state")
 
 
-__all__ = ["HEADER", "KEY_PATTERN", "QUERY", "app_key", "enforced", "forget", "key_of", "lookup", "machine_only", "may_mint", "mint", "presented_key", "state_of"]
+__all__ = ["HEADER", "KEY_PATTERN", "QUERY", "app_key", "enforced", "forget", "forget_app", "key_of", "lookup", "machine_only", "may_mint", "mint", "presented_key", "state_of"]

@@ -1,33 +1,48 @@
-"""Page access — how a page Flowpad did not open gets the user's permission to use it.
+"""Page access — how a page Flowpad did not open gets the user's permission to use it, and who remembers it.
 
-Such a page (a dev server's, say) holds no state key, so the API refuses it (``page_key.py``). It may
+A page on another port (a dev server's, say) holds no state key, so the API refuses it (``page_key.py``). It may
 then do two things without one: **ask**, and **wait** for the answer. Asking writes the page's one message in the
-App access conversation (``conversation_channel.APP_ACCESS``), whose arrival is the notification; there the user
-sees every page that asked, and Approve gives the page a key of its own, Reject says so in the page.
+App access conversation (``conversation_channel.APP_ACCESS``), whose arrival is the notification. The user answers
+there or in the page's place, and Approve gives the page a key of its own. An ``.html`` file a link names is asked
+about in its own place too (``open_page``).
 
-Requests and approvals are in memory: a restart closes every request and ends every approval. The messages stay,
-as the history of who asked. The rules that keep this from
-being a way in, and what an approval gives away: ``docs/cookie-gate.md``, "page access".
+**The yes is to an app, and its record keeps it** (``WebappLifecycleSpec.page_allowed``), so it outlives a restart:
+
+* a page on a port is the app whose folder the program on that port runs in, looked up as it is NOW -- another
+  program there asks for itself, and ends the keys the app's page had;
+* a one-file app is its content: a file that changed asks again. The id in it names it and proves nothing.
+
+A port no app owns is let in until Flowpad restarts. Requests are in memory. The rules that keep this from being a
+way in, and what a yes gives away: ``docs/webapp-pages.md``.
 """
 
 from __future__ import annotations
 
+import asyncio
+import os
 import re
 import secrets
 import time
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Literal, Optional
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Optional
 from urllib.parse import urlsplit
 
 from starlette.requests import HTTPConnection
 from starlette.types import Scope
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.core.webapp import page_key
+from flow_sdk.core import app_ports
+from flow_sdk.core.webapp import nano, page_key, record
+from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.schema.data_spec.page_state_spec import PageAccessAnswer, PageAccessRequest, PageState
+from flow_sdk.schema.data_spec.webapp_lifecycle_spec import PageAllowedSpec
 from flow_sdk.utils.loopback import LOOPBACK_ORIGIN
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.faas.micro_app import WebApp
 
 ASK_PATH = "/api/v1/page-access/ask"
 WAIT_PATH = "/api/v1/page-access/wait"
@@ -45,6 +60,22 @@ _MAX_TICKETS = 20
 _MAX_KEPT = 200
 
 Decision = Literal["approve", "reject", "remove"]
+#: How a person lets a file run: this once, or until it changes.
+Allow = Literal["once", "always"]
+
+
+@dataclass(frozen=True)
+class _Holder:
+    """The app that answers on a port, and the process that does."""
+
+    app: "WebApp"
+    port: int
+    pid: int
+    started: float
+
+    @property
+    def there(self) -> bool:
+        return app_ports.holds(self.pid, self.started, self.port)
 
 
 @dataclass
@@ -56,8 +87,10 @@ class _Request:
     asked_on: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     #: How many times this page has asked, this one included: counted on from what its message says.
     times: int = 1
+    #: The app that asks, when the port is one's: who a yes is remembered for.
+    holder: Optional[_Holder] = None
     #: The user's answer, once there is one.
-    decided: Optional[Literal["approved", "rejected", "removed"]] = None
+    decided: Optional[Literal["approved", "rejected", "removed", "ended"]] = None
     #: The page loads that wait on this request: a refresh and a second tab each hold their own.
     tickets: deque[str] = field(default_factory=lambda: deque(maxlen=_MAX_TICKETS))
     key: Optional[str] = None
@@ -81,6 +114,10 @@ class _Request:
 
 _now = time.monotonic
 _requests: dict[str, _Request] = {}
+#: Two windows answering at once are one answer after the other.
+_DECIDING = asyncio.Lock()
+#: One look at who took a port over serves every call that waits on it.
+_LOOKING = asyncio.Lock()
 #: Rejects per origin since its last approval. Any at all: its pages no longer ask by themselves.
 _rejects: Counter[str] = Counter()
 
@@ -123,8 +160,10 @@ def _is_own_origin(conn: HTTPConnection) -> bool:
 
 async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
     """A page asks. It joins its origin's open request; else, unless the user already said no, it opens one.
-    ``again``: the person pressed the page's button, which may ask after a reject."""
-    request = next((r for r in _requests.values() if r.origin == origin and r.joinable), None)
+    ``again``: the person pressed the page's button, which may ask after a reject. An app that was let in before is
+    answered at once, and nobody is asked."""
+    remembered = await _let_in_before(origin, path) if _joinable(origin) is None else None
+    request = _joinable(origin) or remembered  # another tab may have asked while this one looked
     if request is None:
         if _rejects[origin] >= MAX_REJECTS:
             return PageAccessAnswer(status="blocked")
@@ -132,7 +171,7 @@ async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
             return PageAccessAnswer(status="declined")
         if sum(r.status == "open" for r in _requests.values()) >= MAX_OPEN:
             return PageAccessAnswer(status="busy")
-        known = any(r.origin == origin for r in _requests.values())
+        known = any(r.origin == origin and r.status != "ended" for r in _requests.values())
         request = await _open(origin, path)
         if again or not known:  # a page that was announced asks again in silence, unless its button was pressed
             await _announce(request)
@@ -140,7 +179,13 @@ async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
         await _remind(request)
     ticket = secrets.token_urlsafe(24)
     request.tickets.append(ticket)
+    if request is remembered:
+        return wait(origin, ticket).model_copy(update={"ticket": ticket})
     return PageAccessAnswer(status="waiting", ticket=ticket)
+
+
+def _joinable(origin: str) -> Optional[_Request]:
+    return next((r for r in _requests.values() if r.origin == origin and r.joinable), None)
 
 
 def wait(origin: str, ticket: str) -> PageAccessAnswer:
@@ -151,16 +196,21 @@ def wait(origin: str, ticket: str) -> PageAccessAnswer:
     status = request.status
     if status == "approved":
         if request.key is None:
-            request.key = page_key.mint(PageState(grant="approved", title=origin))
+            names = {"webapp": str(request.holder.app.typeid)} if request.holder else {}
+            request.key = page_key.mint(PageState(grant="approved", title=origin, context=names))
         return PageAccessAnswer(status="approved", key=request.key)
     if status in ("rejected", "removed"):
         return PageAccessAnswer(status="blocked" if _rejects[origin] >= MAX_REJECTS else "declined")
-    return PageAccessAnswer(status="expired" if status == "expired" else "waiting")
+    return PageAccessAnswer(status={"expired": "expired", "ended": "unknown"}.get(status, "waiting"))
 
 
-def pages() -> list[PageAccessRequest]:
-    """Every page that asked since Flowpad started, each once, as it stands now."""
-    return [_page(origin) for origin in dict.fromkeys(r.origin for r in _requests.values())]
+async def pages() -> list[PageAccessRequest]:
+    """Every page that asked since Flowpad started, each once, as it stands now, and every app let in before."""
+    holding = {r.holder.app.id for r in _requests.values() if r.holder and r.status == "approved"}
+    return [_page(origin) for origin in dict.fromkeys(r.origin for r in _requests.values())] + [
+        _remembered(app, yes, "approved")
+        for app in await _apps() if app.id not in holding and (yes := record.read(str(app.id)).page_allowed)
+    ]
 
 
 def _page(origin: str) -> PageAccessRequest:
@@ -171,37 +221,193 @@ def _page(origin: str) -> PageAccessRequest:
     stands = next((r for status in ("open", "approved") for r in asked if r.status == status), last)
     return PageAccessRequest(
         id=stands.id, origin=origin, path=last.path, status=stands.status, asked_at=last.asked_on, times=last.times,
+        app=_title(stands.holder.app) if stands.holder else "",
         closes_at=stands.asked_on + timedelta(seconds=OPEN_FOR_S) if stands.status == "open" else None,
     )
 
 
+def _title(app: "WebApp") -> str:
+    return (app.title or "").strip() or app.name
+
+
+def _remembered(app: "WebApp", yes: PageAllowedSpec, status: Literal["approved", "removed"]) -> PageAccessRequest:
+    """An app let in before, as its line in App access: its own id is the request's."""
+    return PageAccessRequest(id=app.id, origin=yes.origin, path=app.page, app=_title(app), status=status, asked_at=yes.at)
+
+
 async def decide(request_id: str, decision: Decision) -> Optional[PageAccessRequest]:
-    """The user's answer; where its page then stands. A request that no longer waits for this answer stays as it is."""
-    request = _requests.get(request_id)
-    if request is None:
-        return None
-    status = request.status
-    if status == "open" and decision == "approve":
-        request.decided = "approved"
-        del _rejects[request.origin]
-    elif status == "open" and decision == "reject":
-        request.decided = "rejected"
-        _rejects[request.origin] += 1
-    elif status == "approved" and decision == "remove":
-        _take_back(request.origin)
+    """The user's answer; where its page then stands. A request that no longer waits for this answer stays as it is.
+    An app let in before is named by its own id, and can only lose its access."""
+    async with _DECIDING:
+        request = _requests.get(request_id)
+        if request is None:
+            return await _remove_app(request_id) if decision == "remove" else None
+        if request.status == "open" and decision == "approve":
+            if not await _still_its(request):
+                request.decided = "ended"  # the person was shown an app, and another program answers there now
+            elif request.status == "open":
+                if request.holder:
+                    await _remember(request.holder.app, PageAllowedSpec(at=datetime.now(timezone.utc), origin=request.origin))
+                request.decided = "approved"
+                del _rejects[request.origin]
+        elif request.status == "open" and decision == "reject":
+            request.decided = "rejected"
+            _rejects[request.origin] += 1
+        elif request.status == "approved" and decision == "remove":
+            await _take_back(request.origin, request.holder.app if request.holder else None)
     await _keep(request)
     return _page(request.origin)
 
 
-def _take_back(origin: str) -> None:
-    """End every approval of ``origin``. Its keys stop working, on the sockets it holds open too
-    (``state_key_middleware.py``)."""
+async def _remove_app(webapp_id: str) -> Optional[PageAccessRequest]:
+    app = next((app for app in await _apps() if app.id == webapp_id), None)
+    yes = record.read(webapp_id).page_allowed if app else None
+    if yes is None:
+        return None
+    await _take_back(yes.origin, app)
+    return _remembered(app, yes, "removed")
+
+
+async def _take_back(origin: str, app: Optional["WebApp"]) -> None:
+    """End every approval of ``origin``, and of ``app`` wherever it answers. Its keys stop working, on the sockets it
+    holds open too (``state_key_middleware.py``)."""
+    if app is not None:
+        await _remember(app, None)  # first, so a tab that asks meanwhile is not let in by it
+        page_key.forget_app(str(app.typeid))
     for request in _requests.values():
-        if request.origin == origin and request.status == "approved":
-            request.decided = "removed"
-            if request.key:
-                page_key.forget(request.key)
-    _rejects[origin] += 1
+        same = request.origin == origin or (app is not None and request.holder and request.holder.app.id == app.id)
+        if same and request.status == "approved":
+            _end(request, "removed")
+    if origin:
+        _rejects[origin] += 1
+
+
+def _end(request: _Request, why: Literal["removed", "ended"]) -> None:
+    request.decided = why
+    if request.key:
+        page_key.forget(request.key)
+
+
+# ── the app a page is ────────────────────────────────────────────────────
+
+
+async def _remember(app: "WebApp", yes: Optional[PageAllowedSpec]) -> None:
+    await record.change(str(app.id), project_id=str(app.project_id or ""), push=False, page_allowed=yes)
+
+
+async def _apps() -> list["WebApp"]:
+    """Every app that is on this machine, whatever its project."""
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+    from flow_sdk.core import QueryFilter  # noqa: PLC0415
+
+    rows = await WebApp.get_all(QueryFilter.by_type(WebApp.get_type()))
+    return [app for app in rows if (app.asset_ref or app.page) and app.on_disk()]
+
+
+async def _app_on(origin: str) -> Optional[_Holder]:
+    """The app that answers at ``origin``: every program listening there runs inside its folder, and in no other app's
+    inside that one. None for a port that is no app's."""
+    port = _port(origin)
+    found = await asyncio.to_thread(app_ports.listeners, port)
+    if not found:
+        return None
+    homes = [(os.path.realpath(app.asset_ref), app) for app in await _apps() if app.asset_ref]
+    inside = [(len(home), app.id, app) for home, app in homes if len(app_ports.of_app(found, Path(home), "")) == len(found)]
+    if not inside or (started := app_ports.started_at(found[0].pid)) is None:
+        return None
+    return _Holder(max(inside, key=lambda one: one[:2])[2], port, found[0].pid, started)
+
+
+def _port(origin: str) -> int:
+    parts = urlsplit(origin)
+    return parts.port or (443 if parts.scheme == "https" else 80)
+
+
+async def _let_in_before(origin: str, path: str) -> Optional[_Request]:
+    """A request already answered: the app that answers at ``origin`` was let in before. One per app and address,
+    however many of its tabs ask."""
+    if not any(record.read(str(app.id)).page_allowed for app in await _apps()):
+        return None
+    holder = await _app_on(origin)
+    if holder is None or record.read(str(holder.app.id)).page_allowed is None:
+        return None
+    held = next(
+        (r for r in _requests.values() if r.origin == origin and r.status == "approved" and r.holder
+         and r.holder.app.id == holder.app.id), None,
+    )
+    if held is None:
+        held = _Request(origin=origin, path=path, decided="approved")
+        _requests[held.id] = held
+    held.holder = holder
+    return held
+
+
+async def _still_its(request: _Request) -> bool:
+    """Whether the app a request is of still answers there. So does an app that stopped, until something else starts:
+    the page its tab shows was loaded from it."""
+    if request.holder is None or request.holder.there:
+        return True
+    async with _LOOKING:
+        if request.holder.there:
+            return True
+        if not await asyncio.to_thread(app_ports.port_open, request.holder.port):
+            return True
+        now = await _app_on(request.origin)
+        if now is None or now.app.id != request.holder.app.id:
+            return False
+        request.holder = now
+        return True
+
+
+async def key_holds(key: str) -> bool:
+    """Whether the key of a page that was let in still speaks for it. Its address carries the key, so a program that
+    takes the port over would be handed it by the next reload."""
+    request = next((r for r in _requests.values() if r.key == key), None)
+    if request is None or await _still_its(request):
+        return True
+    for other in _requests.values():
+        if other.origin == request.origin and other.holder and other.status == "approved":
+            _end(other, "ended")
+    await _keep(request)
+    return False
+
+
+# ── an ``.html`` file a link names ───────────────────────────────────────
+
+
+async def open_page(path: str, allow: Optional[Allow]) -> Optional[str]:
+    """The key the file at ``path`` runs with: the person allows it now (``allow``), or let this very content run
+    before. None: ask them. The key is the page's own, so it opens nothing else and can be taken back."""
+    page = Path(canonical_posix_path(path))
+    content, said = await asyncio.to_thread(_read_page, page)
+    app = await nano.row_of(page, said, make=said is not None or allow == "always") if content else None
+    if allow == "always" and app is not None:
+        await _remember(app, PageAllowedSpec(at=datetime.now(timezone.utc), content=content))
+    elif allow is None:
+        yes = record.read(str(app.id)).page_allowed if app is not None else None
+        if yes is None or yes.content != content:
+            return None
+    context = {"webapp": str(app.typeid)} if app is not None else {"page": str(page)}
+    return page_key.mint(PageState(context=context, title=page.name))
+
+
+def _read_page(page: Path):
+    """The file's digest and what it says of itself, of one read; empty for a file that is not there."""
+    try:
+        content = page.read_bytes()
+    except OSError:
+        return "", None
+    return nano.digest(content), nano.read_nano_app(content.decode("utf-8", errors="replace"))
+
+
+async def follow_content(app: "WebApp", before: str, after: str) -> None:
+    """Flowpad itself changed the app's file (its icon): a yes to what it was is one to what it is."""
+    yes = record.read(str(app.id)).page_allowed
+    if yes is not None and yes.content == before:
+        await _remember(app, yes.model_copy(update={"content": after}))
+
+
+# ── the request's message ────────────────────────────────────────────────
 
 
 async def _open(origin: str, path: str) -> _Request:
@@ -210,6 +416,7 @@ async def _open(origin: str, path: str) -> _Request:
     request = _Request(origin=origin, path=path)
     _requests[request.id] = request  # before the message is written, so a second tab joins it meanwhile
     try:
+        request.holder = await _app_on(origin)
         request.message = await _write_message(request)
     except BaseException:
         del _requests[request.id]
@@ -314,5 +521,6 @@ def reset_for_tests() -> None:
 
 
 __all__ = [
-    "ASK_PATH", "WAIT_PATH", "ask", "asking_origin", "decide", "may_decide", "needs_no_key", "pages", "wait",
+    "ASK_PATH", "Allow", "Decision", "WAIT_PATH", "ask", "asking_origin", "decide", "follow_content", "key_holds",
+    "may_decide", "needs_no_key", "open_page", "pages", "wait",
 ]

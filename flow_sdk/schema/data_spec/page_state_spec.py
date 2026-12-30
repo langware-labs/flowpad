@@ -4,7 +4,8 @@ A page that runs in Flowpad (a shown HTML file, a mock, an MCP UI, a served app)
 key on every call it makes to the local server; the key names this value. ``context`` is what the
 page was opened about: ``process`` (the session it was shown beside, ``agentic_process-<id>``), and for a nano-app
 what it opens on: ``message`` (the app message that carries it, ``flow_message-<id>``) or ``app`` (the path of the
-``app.html`` an agent showed). ``grant`` is ``app`` for the app's own shell (the only holder that may mint more
+``app.html`` an agent showed). A page a person let in names the app it is (``webapp``, ``micro_app-<id>``), so taking
+its access back ends its keys. ``grant`` is ``app`` for the app's own shell (the only holder that may mint more
 keys), ``page`` for everything it opens, and ``approved`` for a page Flowpad did not open that the user let in
 (``flow_sdk/core/webapp/page_access.py``).
 
@@ -42,7 +43,10 @@ class PageAccessRequest(DataSpec):
     origin: str
     #: The page's own path. The page says it, so it is shown as plain text and decides nothing.
     path: str = ""
-    status: Literal["open", "approved", "rejected", "expired", "removed"] = "open"
+    #: The app that answers there, by its title: a yes to it is remembered. Empty for a page that is no app's.
+    app: str = ""
+    #: ``ended``: it was let in, and another program answers there now.
+    status: Literal["open", "approved", "rejected", "expired", "removed", "ended"] = "open"
     #: When the page last asked, and how many times it has.
     asked_at: Optional[datetime] = None
     times: int = 1
@@ -51,7 +55,7 @@ class PageAccessRequest(DataSpec):
 
 
 class PageAccessAnswer(DataSpec):
-    """What a page is told. ``allowed``: it holds a key already. ``busy``: too many pages wait for an answer.
+    """What a page is told. ``allowed``: it holds a key already. ``approved``: here is one. ``busy``: too many pages wait for an answer.
     ``unknown``: this server never heard of its ticket (it restarted), so the page may ask again."""
 
     status: Literal["allowed", "waiting", "approved", "declined", "blocked", "busy", "expired", "unknown"]
