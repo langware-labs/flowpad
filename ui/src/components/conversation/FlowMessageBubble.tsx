@@ -48,7 +48,7 @@ import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useStagedMessageReview } from '@src/components/conversation/StagedMessageReview';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { type ITask, TaskKind } from '@sdk/entities/task';
 import type { ConversationMessage, ConversationParticipant } from '@sdk/entities/conversation';
 import {
@@ -84,8 +84,7 @@ import { chipStateFor } from './useMessageAttachments';
 import { useLocalProject } from './asset-review/ProjectInstallAction';
 import { AssetReviewDialog } from './asset-review/AssetReviewDialog';
 import { MessageValueCard } from './MessageValueCard';
-import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
-import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
+import { MessageWidget } from './MessageWidget';
 import type { MessageMenuExtra } from './MessageActionsMenu';
 import { byContextOrder, contextFile, useFileLook } from './context-files';
 import { namesOfMentioned } from './mentions';
@@ -271,8 +270,12 @@ interface FlowMessageBubbleProps {
   deskName?: string | null;
   /** The parent conversation's title — names a new conversation this message is forwarded into. */
   conversationTitle?: string | null;
-  /** The buttons the conversation's app puts under this message, and what a press does. */
-  appActions?: { actions: readonly AppAction[]; press: (action: AppAction, words: string) => Promise<void> } | null;
+  /** What the conversation's app puts under this message: its buttons, what a press does, and what it draws itself. */
+  appWidget?: {
+    buttons: readonly AppAction[];
+    press: (action: AppAction, words: string) => Promise<void>;
+    view: ReactNode;
+  } | null;
   /** The viewer's hub user id. A hub-mirrored row names its sender by hub
    *  id while a locally written row names the local user, so "this is me"
    *  has to accept both — otherwise my own replies wear two names. */
@@ -377,7 +380,7 @@ export function FlowMessageBubble({
   requesterId = null,
   deskName = null,
   conversationTitle,
-  appActions = null,
+  appWidget = null,
   viewerCloudUserId = null,
   attachmentProjectId,
   messageAttachments,
@@ -681,14 +684,15 @@ export function FlowMessageBubble({
       ? (attachmentItems.find((i) => match(i.filename) && !!i.localPath)?.localPath ?? null)
       : null;
   const cardPath = localFile((name) => name === CARD_FILE);
-  // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block slot
-  // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
+  // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block
+  // (MessageWidget), opened with the message's own state key; its text — the app's header as text — stays the fallback.
   const appPath = fm.app ? localFile((name) => name === APP_FILE) : null;
   // A nano-app another person sent: its bytes are here, but it was not posted on this machine, so it is foreign
-  // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
+  // HTML — shown scripts-only, never with this person's API.
   const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
+  const messageApp = appPath ?? receivedAppPath;
   // The value the app opens on: handed to a received app; one of this machine reads it through its key.
-  const appValuePath = (appPath ?? receivedAppPath) ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
+  const appValuePath = messageApp ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
   const isHelpRequest = messageKind(fm) === FlowMessageKind.HELP_REQUEST;
   // A help request sent before its diagnosis ended: the line saying so is drawn live (RequestDiagnosisStatus).
   const requestText = textBeforeDiagnosis(fm);
@@ -976,20 +980,22 @@ export function FlowMessageBubble({
         />
       )}
       {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} foreign={!postedHere} />}
-      {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
-      {receivedAppPath && fm.conversation_id && (
-        <ReceivedNanoAppFrame
-          path={receivedAppPath}
-          valuePath={appValuePath}
+      {messageApp && fm.id && fm.conversation_id && (
+        <MessageWidget
+          path={messageApp}
+          messageId={fm.id}
           conversationId={fm.conversation_id}
           title={fm.text ?? undefined}
+          received={!appPath}
+          valuePath={appValuePath}
         />
       )}
-      {appActions && (
-        <ActionButtons actions={appActions.actions} run={appActions.press} testId="message-action" className="mt-1.5" />
+      {appWidget?.view && <div className="mt-1.5">{appWidget.view}</div>}
+      {!!appWidget?.buttons.length && (
+        <ActionButtons actions={appWidget.buttons} run={appWidget.press} testId="message-action" className="mt-1.5" />
       )}
       {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
-      {!appPath && !receivedAppPath && attachmentFooter}
+      {!messageApp && attachmentFooter}
       {lostChannelFiles.map((a) => (
         <p
           key={a.data}

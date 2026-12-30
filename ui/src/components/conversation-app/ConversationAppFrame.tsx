@@ -8,34 +8,35 @@ import {
   APP_REPLY,
   APP_SHOW,
   type AppActionEvent,
-  type AppShown,
 } from '@sdk/apps/conversation-app';
 import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
-import { NanoFrame, type NanoFrameHandle } from '@src/components/nano-app/NanoFrame';
-import { proposedText } from '@src/components/nano-app/ProposedReply';
+import type { NanoSlot } from '@sdk/apps/nano-protocol';
+import { NanoFrame, type NanoFrameHandle, type NanoFrameProps } from '@src/components/nano-app/NanoFrame';
 import { errorMessage } from '@src/lib/error-message';
 import type { ActiveApp } from './active-app';
 import look from './app-look.css?raw';
 import { AppFeed, type Viewer } from './feed';
 import { shippedWords } from './shipped-words';
-import { readShown } from './shown';
+import { proposedText } from './ProposedReply';
+import { readShown, type Shown } from './shown';
 
 export interface ConversationAppHandle {
   /** The person pressed one of the app's own buttons. */
   press: (event: AppActionEvent) => void;
 }
 
-interface ConversationAppFrameProps {
+export interface ConversationAppFrameProps {
   app: ActiveApp;
   html: string;
-  slot: 'panel' | 'page';
+  slot: NanoSlot;
+  fit?: NanoFrameProps['fit'];
   conversation: Conversation;
   messages: readonly FlowMessage[];
   /** The message the person clicked; without one they are on the newest. */
   selected?: string | null;
   viewer: Viewer;
-  onShown?: (shown: AppShown) => void;
+  onShown?: (shown: Shown) => void;
   onReply: (text: string) => void;
   onOpenPage: () => void;
   /** Do what the app asks by name, or throw why not. */
@@ -64,7 +65,7 @@ const readSaved = (key: string): unknown => {
  */
 export const ConversationAppFrame = forwardRef<ConversationAppHandle, ConversationAppFrameProps>(
   function ConversationAppFrame(props, handle) {
-    const { app, html, slot, conversation, messages, selected, viewer, onShown, onReply, onOpenPage, onCall, onActionFailed, onSaved, onStopped } = props;
+    const { app, html, slot, fit, conversation, messages, selected, viewer, onShown, onReply, onOpenPage, onCall, onActionFailed, onSaved, onStopped } = props;
     const frame = useRef<NanoFrameHandle>(null);
     const [feed] = useState(() => new AppFeed());
     // How many times the app's document loaded; 0: it has not, and hears nothing yet.
@@ -110,10 +111,11 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
         ref={frame}
         source={{ mode: 'locked', html: page }}
         slot={slot}
+        fit={fit}
         title={app.key}
         opened={opened}
         testId={`conversation-app-${slot}`}
-        className="min-h-0 flex-1"
+        className={fit === 'content' ? 'rounded-md border border-border' : 'min-h-0 flex-1'}
         onReady={() => {
           feed.reset();
           setLoads((n) => n + 1);

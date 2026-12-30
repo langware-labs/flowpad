@@ -4,12 +4,22 @@ id: 8f5e35ec-b890-4752-b7c7-6404d7be8a87
 # Conversation apps — a conversation shown through an app
 
 A conversation app is one `.html` file that works with the conversation it is shown beside. It hears the messages and
-answers with **data**: buttons, a panel, a page, messages to fold. Flowpad checks that data, draws the buttons and the
-fold line, and does what a button names. The app draws only its own panel and page.
+answers with **data**: a widget for each slot, and messages to fold. Flowpad checks that data, draws the buttons and the
+fold line, and does what a button names. The app draws only its own views.
+
+A **slot** is a place on the screen. A **widget** is the piece of the app shown in it: buttons (data, drawn by Flowpad),
+a view (the app itself, in its own locked frame), or both.
+
+| slot | where | buttons | view |
+|---|---|---|---|
+| `toolbar` | above the messages | yes | |
+| `actions[messageId]` | under one message | yes | yes, the newest five |
+| `panel` | a tab beside the chat | | yes |
+| `page` | in place of the chat | | yes |
 
 ```text
 Shipped apps       automations · channel actions · monitoring · diagnosis · IT · app access
-Conversation app   messages in → toolbar, buttons, panel, page, fold out      ts_sdk/src/apps/conversation-app.ts
+Conversation app   messages in → a widget for each slot out, and fold         ts_sdk/src/apps/conversation-app.ts
 Nano-app           one .html file, slots, a locked frame, events in and out   ts_sdk/src/apps/nano-core.ts
 ```
 
@@ -59,6 +69,14 @@ This file is run as written by `ui/tests/unit/conversation-app-screen.test.tsx`.
 say: no `panel`, no tab; no `page: true`, no Open for its full page. A button whose work is done says so instead of
 going away: `{ id: 'resolve', label: 'Resolve', done: { label: 'Resolved', at: iso } }` is drawn as "✓ Resolved · 5m ago"
 and takes no press. Flowpad draws what is left after its own check (`shown.ts`).
+
+**A view under a message.** A list of buttons is short for `{ buttons: [...] }`; `{ buttons, view: true }` also draws the
+app under that message: its `<template data-slot="block">`, else its page, as tall as what is in it. There
+`current` is that message.
+
+```js
+app.show({ actions: { [message.id]: { buttons: [{ id: 'fix', label: 'Fix' }], view: true } } });
+```
 
 `h(tag, attributes, ...children)` builds elements, and what people wrote goes in as text; `humanizeSeconds(200)` says
 `3m 20s`. The look (`.card`, `.row`,

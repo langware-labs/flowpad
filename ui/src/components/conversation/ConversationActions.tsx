@@ -48,7 +48,7 @@ export function ConversationActions({
 }) {
   const ended = !!conversation.ended_at;
   const toolbar = app?.shown?.toolbar;
-  const offers: AppAction[] = (toolbar ?? conversation.channel_spec?.actions ?? []).filter((a) => offered(a, ended));
+  const offers: AppAction[] = (toolbar?.buttons ?? conversation.channel_spec?.actions ?? []).filter((a) => offered(a, ended));
   if (offers.length === 0 && !app?.failure) return null;
   const ours = newestOurs(messages, selfIds);
   const mark = ours?.mark;

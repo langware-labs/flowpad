@@ -1,10 +1,27 @@
-import { CHANNEL_ACT, type AppAction, type AppCall, type AppShown } from '@sdk/apps/conversation-app';
+import { CHANNEL_ACT, type AppAction, type AppCall } from '@sdk/apps/conversation-app';
 import { ACTION_TONES, type ActionDone, type IActionSpec } from '@sdk/models/ChannelSpec';
 import { mayDo } from './actions';
 
+/** What an app puts in one slot, checked: buttons Flowpad draws, and whether the app itself is drawn there too. */
+export interface Widget {
+  buttons: AppAction[];
+  view: boolean;
+}
+
+/** What an app shows (`AppShown`), checked. A host draws the slots it has a place for. */
+export interface Shown {
+  /** Absent: the channel's own buttons. */
+  toolbar?: Widget;
+  /** By message id: only messages it put something under. */
+  actions: Record<string, Widget>;
+  panel: { title: string; badge?: number } | null;
+  page: boolean;
+  fold: string[];
+}
+
 /** What an app's word is checked against. */
 export interface ShownRules {
-  /** The messages the app was sent. */
+  /** The messages the app was sent, oldest first. */
   messages: ReadonlySet<string>;
   /** Shipped with Flowpad: its buttons may do what `actions.ts` lists. */
   shipped: boolean;
@@ -14,6 +31,8 @@ export interface ShownRules {
 
 /** More buttons than this is a mistake, not a toolbar. */
 const MAX_BUTTONS = 8;
+/** A view is a page of its own, so only the newest messages have one. */
+const MAX_VIEWS = 5;
 const words = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -68,23 +87,34 @@ function readActions(value: unknown, rules: ShownRules, verbs: readonly IActionS
     .slice(0, MAX_BUTTONS);
 }
 
+function readWidget(value: unknown, rules: ShownRules, verbs?: readonly IActionSpec[]): Widget {
+  const said = Array.isArray(value) ? { buttons: value } : isObject(value) ? value : {};
+  return { buttons: readActions(said.buttons, rules, verbs), view: said.view === true };
+}
+
+function readUnder(value: unknown, rules: ShownRules): Record<string, Widget> {
+  const said = isObject(value) ? value : {};
+  const under = [...rules.messages].filter((id) => Object.hasOwn(said, id)).map((id) => [id, readWidget(said[id], rules)] as const);
+  const views = new Set(under.filter(([, widget]) => widget.view).slice(-MAX_VIEWS).map(([id]) => id));
+  return Object.fromEntries(
+    under
+      .map(([id, widget]) => [id, { ...widget, view: views.has(id) }] as const)
+      .filter(([, widget]) => widget.buttons.length || widget.view),
+  );
+}
+
 /**
  * What the app asked to be shown, as far as it may be. An app's word is data from a page nobody vouches for: a
  * field of the wrong shape is dropped, a message it does not have is dropped, and null means it said nothing usable.
  */
-export function readShown(raw: unknown, rules: ShownRules): AppShown | null {
+export function readShown(raw: unknown, rules: ShownRules): Shown | null {
   if (!isObject(raw)) return null;
   const known = (id: unknown): id is string => typeof id === 'string' && rules.messages.has(id);
   const title = isObject(raw.panel) ? words(raw.panel.title, 40) : '';
   const badge = isObject(raw.panel) ? raw.panel.badge : undefined;
   return {
-    toolbar: raw.toolbar === undefined ? undefined : readActions(raw.toolbar, rules, rules.channelActions),
-    actions: Object.fromEntries(
-      Object.entries(isObject(raw.actions) ? raw.actions : {})
-        .filter(([id]) => known(id))
-        .map(([id, list]) => [id, readActions(list, rules)] as const)
-        .filter(([, list]) => list.length),
-    ),
+    toolbar: raw.toolbar === undefined ? undefined : readWidget(raw.toolbar, rules, rules.channelActions),
+    actions: readUnder(raw.actions, rules),
     panel: title ? { title, badge: typeof badge === 'number' && badge > 0 ? Math.floor(badge) : undefined } : null,
     page: raw.page === true,
     fold: Array.isArray(raw.fold) ? [...new Set(raw.fold.filter(known))] : [],

@@ -7,7 +7,7 @@
  * const app = await conversationApp.start();
  * app.onMessages(({ all, changed, removed, current }) => app.show({
  *   toolbar: [{ id: 'close', label: 'Close' }],            // buttons on the whole conversation
- *   actions: { [messageId]: [{ id: 'rerun', label: 'Run again' }] },   // buttons under one message
+ *   actions: { [messageId]: [{ id: 'rerun', label: 'Run again' }] },   // under one message: buttons, or a widget
  *   panel: { title: 'Findings', badge: 3 },                // or null: nothing to show beside the chat
  *   page: true,                                            // it has a full page for this conversation
  *   fold: [messageId2],                                    // drawn as one line that opens in place
@@ -86,13 +86,20 @@ export interface AppCall {
  *  Flowpad does that itself on the press, and the app hears the press (`onAction`) once it is done. */
 export type AppAction = ActionButton & { act?: AppCall };
 
+/** What an app puts in a slot: buttons, as data that Flowpad draws; a view, the app itself in a frame there; or both. */
+export interface AppWidget {
+  buttons?: AppAction[];
+  /** Draw the app's template for the slot (its `block` under a message). */
+  view?: boolean;
+}
+
 /** What the app wants shown for this conversation and the message the person is on: it decides per slot, and what it
- *  leaves out is not drawn. */
+ *  leaves out is not drawn. Where buttons may stand, a list is short for `{ buttons: [...] }`. */
 export interface AppShown {
   /** Buttons on the whole conversation. Left out: the channel's own. */
-  toolbar?: AppAction[];
-  /** Buttons under a message, by its id. */
-  actions?: Record<string, AppAction[]>;
+  toolbar?: AppAction[] | AppWidget;
+  /** Under a message, by its id. Its view is the app with that message as `current`; the newest few have one. */
+  actions?: Record<string, AppAction[] | AppWidget>;
   /** The app's tab beside the chat; null while there is nothing to show. */
   panel?: { title: string; badge?: number } | null;
   /** It has something to show on its full page here, so the person is offered to open it. */

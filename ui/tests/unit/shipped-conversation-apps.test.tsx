@@ -3,6 +3,7 @@ import { cleanup, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SHIPPED_APPS } from '@src/components/conversation-app/shipped';
 import { shippedWords } from '@src/components/conversation-app/shipped-words';
+import type { Widget } from '@src/components/conversation-app/shown';
 import { conformsAsConversationApp, openApp, type AppUnderTest } from '../support/conversation-app-kit';
 import { ME, message, OTHER, uuid } from '../support/conversation-screen';
 import { bringIntoView } from '../support/locked-app';
@@ -16,7 +17,7 @@ const underTest = ({ app, conversation, answers = {} }: ConversationType, over: 
   conversation,
   onCall: (name) => Promise.resolve({ ...answers, ...over }[name] ?? null),
 });
-const labels = (actions?: { label: string }[]) => actions?.map((a) => a.label);
+const labels = (widget?: Widget) => widget?.buttons.map((a) => a.label);
 
 describe('the files of the shipped apps', () => {
   it('say only words that have a translation, and none is translated for nothing', () => {
@@ -39,11 +40,11 @@ describe('Automations', () => {
     await waitFor(() => expect(app.page.body.textContent).toContain('14 today'));
     expect([...app.page.querySelectorAll('.line')]).toHaveLength(1);
     expect(app.calls.filter((c) => c.name === 'automation.state'), 'one question for all of them').toHaveLength(1);
-    expect(app.shown().actions).toEqual({ [uuid(101)]: [expect.objectContaining({ label: 'Ask about this' })] });
+    expect(app.shown().actions).toEqual({ [uuid(101)]: { buttons: [expect.objectContaining({ label: 'Ask about this' })], view: false } });
   });
   it('goes back to the session a result was already asked about in', async () => {
     const app = await openApp(underTest(AUTOMATIONS, { 'automation.state': { asked: [`spec-${uuid(92)}`] } }), AUTOMATIONS.messages());
-    await waitFor(() => expect(labels(app.shown().actions?.[uuid(101)])).toEqual(['Back to the session']));
+    await waitFor(() => expect(labels(app.shown().actions[uuid(101)])).toEqual(['Back to the session']));
   });
 });
 
@@ -63,9 +64,9 @@ describe('Decisions', () => {
 describe('Monitoring', () => {
   it('moves an issue when Flowpad did what the button says, and until the hub says otherwise', async () => {
     const app = await openApp(underTest(MONITORING), MONITORING.messages());
-    expect(labels(app.shown().actions?.[uuid(401)])).toEqual(['Refill', 'Mark in progress', 'Close']);
+    expect(labels(app.shown().actions[uuid(401)])).toEqual(['Refill', 'Mark in progress', 'Close']);
     app.press({ id: 'close', messageId: uuid(401) });
-    await waitFor(() => expect(labels(app.shown().actions?.[uuid(401)])).toEqual(['Reopen']));
+    await waitFor(() => expect(labels(app.shown().actions[uuid(401)])).toEqual(['Reopen']));
     expect(app.shown().panel).toEqual({ title: 'Issues', badge: undefined });
   });
 });
@@ -139,7 +140,7 @@ describe('App access', () => {
 describe('Diagnosis', () => {
   it('shares what the person did not leave out', async () => {
     const app = await openApp(underTest(DIAGNOSIS), DIAGNOSIS.messages());
-    const share = () => app.shown().actions?.[uuid(501)]?.find((a) => a.id === 'share')?.act;
+    const share = () => app.shown().actions[uuid(501)]?.buttons.find((a) => a.id === 'share')?.act;
     await waitFor(() => expect(share()?.args).toEqual({ left_out: [] }));
     app.page.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     await waitFor(() => expect(share()?.args).toEqual({ left_out: ['server.log'] }));
@@ -155,7 +156,7 @@ describe('Diagnosis', () => {
   const said = async (state: object) => {
     const app = await openApp(underTest(DIAGNOSIS, { 'help.state': { ...DIAGNOSIS_STATE, ...state } }), DIAGNOSIS.messages());
     await waitFor(() => expect(app.page.body.textContent).toContain('Issue'));
-    return { text: app.page.body.textContent, offered: labels(app.shown().actions?.[uuid(501)]) };
+    return { text: app.page.body.textContent, offered: labels(app.shown().actions[uuid(501)]) };
   };
   it('says where it stands, and offers only what applies there', async () => {
     const asked = await said({ state: 'help_requested', reported: true });
@@ -185,7 +186,7 @@ describe('Diagnosis', () => {
   });
   it('takes no press while it runs', async () => {
     const app = await openApp(underTest(DIAGNOSIS, { 'help.state': { ...DIAGNOSIS_STATE, state: 'fixing' } }), DIAGNOSIS.messages());
-    await waitFor(() => expect(labels(app.shown().actions?.[uuid(501)])).toEqual(['Share']));
+    await waitFor(() => expect(labels(app.shown().actions[uuid(501)])).toEqual(['Share']));
   });
 });
 
@@ -194,7 +195,7 @@ describe('IT', () => {
     const [ask, , off] = IT.messages();
     const app = await openApp(underTest(IT), [ask, { ...off, sender_id: OTHER }]);
     expect(app.shown().fold).toEqual([]);
-    expect(app.shown().actions?.[uuid(601)]).toBeUndefined();
+    expect(app.shown().actions[uuid(601)]).toBeUndefined();
   });
   it('shows a machine once, by its latest answer', async () => {
     const [ask, , off] = IT.messages();

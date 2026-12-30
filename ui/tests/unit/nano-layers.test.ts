@@ -26,9 +26,8 @@ describe('the layers of a conversation app', () => {
   });
 
   it('the frame of a nano-app knows no message and no conversation', () => {
-    for (const file of ['NanoFrame.tsx', 'locked-document.ts', 'skin.ts'])
-      for (const from of imports(join(UI, 'components/nano-app', file)))
-        expect(from, `${file} imports ${from}`).not.toMatch(/conversation|entities|^@sdk$/);
+    for (const path of folder('nano-app'))
+      for (const from of imports(path)) expect(from, `${path} imports ${from}`).not.toMatch(/conversation|entities|^@sdk$/);
   });
 
   it('a conversation app knows no screen that shows it, and only one file names the shipped ones', () => {

@@ -1118,7 +1118,7 @@ export function ConversationView({
           requesterId={conversation?.initiated_by ?? null}
           deskName={deskName}
           conversationTitle={conversation?.title}
-          appActions={appActionsOf(id)}
+          appWidget={appWidgetOf(id)}
           viewerCloudUserId={cloudUserId}
           attachmentProjectId={attachmentProjectId}
           messageAttachments={attachmentsByMessage.get(id)}
@@ -1378,9 +1378,11 @@ export function ConversationView({
       ),
     showMessage: (id) => onSelectMessage?.(id),
   });
-  const appActionsOf = (id: string) => {
-    const actions = app.shown?.actions?.[id];
-    return actions ? { actions, press: (action: AppAction, words: string) => app.press(action, words, id) } : null;
+  const appWidgetOf = (id: string) => {
+    const buttons = app.shown?.actions[id]?.buttons;
+    return buttons
+      ? { buttons, view: app.viewUnder(id), press: (action: AppAction, words: string) => app.press(action, words, id) }
+      : null;
   };
   // The messages the app folded and Flowpad lets it: drawn as one line where they are, opened in place.
   const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());

@@ -62,6 +62,9 @@ describe('a conversation with an app', () => {
     fireEvent.click(folded()!);
     await shows('finding: a leak', 'finding: a race');
     expect(isOffered('Check again'), 'the button under the message it folded').toBe(true);
+    const under = await runAppIn('conversation-app-block');
+    await waitFor(() => expect(under.querySelector('.on')?.textContent, 'and its view, on that message').toBe('finding: a race'));
+    expect(document.querySelectorAll('[data-testid="conversation-app-block"]').length).toBe(1);
     fireEvent.click(folded()!);
     await waitFor(() => expect(timesShown('finding: a leak')).toBe(0));
   });
