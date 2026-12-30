@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ACTION_TONES, type ActionButton } from '@sdk/models/ChannelSpec';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -25,6 +25,7 @@ export function ActionButtons<A extends ActionButton>({
   actions,
   run,
   failure: said = null,
+  onHeld,
   testId = 'conversation-action',
   className,
 }: {
@@ -32,6 +33,8 @@ export function ActionButtons<A extends ActionButton>({
   run: (action: A, words: string) => Promise<void>;
   /** A failure that came later than the press. */
   failure?: string | null;
+  /** The person is in the middle of one: it runs, or it asks them something. */
+  onHeld?: (held: boolean) => void;
   testId?: string;
   className?: string;
 }) {
@@ -40,6 +43,11 @@ export function ActionButtons<A extends ActionButton>({
   const [refused, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState<{ action: A; mode: 'confirm' | 'text' } | null>(null);
   const failure = refused ?? said;
+  const held = busy !== null || pending !== null;
+  useEffect(() => {
+    onHeld?.(held);
+    return () => onHeld?.(false);
+  }, [held, onHeld]);
 
   const start = async (action: A, words = '') => {
     setBusy(action.id);

@@ -90,6 +90,17 @@ describe('App access', () => {
     expect(app.page.body.textContent).toContain('35 times');
     expect(app.shown().panel).toEqual({ title: 'Pages', badge: 1 });
   });
+  it('puts both answers in the notice of the page that asked, and for one that waits no more what it has', async () => {
+    const at = (row: number) => openApp(underTest(APP_ACCESS), [APP_ACCESS.messages()[row]]).then((app) => app.shown().notification);
+    const rows = APP_ACCESS.messages().map((row) => (row.page_access as { origin: string }).origin);
+    const waits = (await at(rows.indexOf('http://localhost:5172')))!;
+    expect(waits.buttons.map((b) => [b.label, b.tone, b.act])).toEqual([
+      ['Approve', 'good', { name: 'page_access.decide', args: { request: uuid(982), decision: 'approve' } }],
+      ['Reject', 'bad', { name: 'page_access.decide', args: { request: uuid(982), decision: 'reject' } }],
+    ]);
+    cleanup();
+    expect(await at(rows.indexOf('http://localhost:5171'))).toEqual({ text: 'Has access · Until Flowpad restarts', buttons: [], view: false });
+  });
   it('lists a page whose message was deleted: it may still have access', async () => {
     const app = await openApp(underTest(APP_ACCESS), APP_ACCESS.messages().slice(3));
     expect(table(app.page).map(([page]) => page)).toContain('localhost:5171');

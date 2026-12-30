@@ -17,6 +17,8 @@ export interface Shown {
   panel: { title: string; badge?: number } | null;
   page: boolean;
   fold: string[];
+  /** In the notice of the current message's arrival. Null: a plain notice. */
+  notification: (Widget & { text: string }) | null;
 }
 
 /** What an app's word is checked against. */
@@ -77,7 +79,7 @@ function readAction(value: unknown, rules: ShownRules, verbs: readonly IActionSp
   };
 }
 
-/** `verbs`: what of its channel an app may put here. They act on the whole conversation, so only on the toolbar. */
+/** `verbs`: what of its channel an app may put here. They act on the whole conversation, so never under a message. */
 function readActions(value: unknown, rules: ShownRules, verbs: readonly IActionSpec[] = []): AppAction[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
@@ -103,6 +105,12 @@ function readUnder(value: unknown, rules: ShownRules): Record<string, Widget> {
   );
 }
 
+/** A line, buttons and a view; with none of them there is nothing to add to the notice. */
+function readNotification(value: unknown, rules: ShownRules): Shown['notification'] {
+  const widget = { text: isObject(value) ? words(value.text, 300) : '', ...readWidget(value, rules, rules.channelActions) };
+  return widget.text || widget.buttons.length || widget.view ? widget : null;
+}
+
 /**
  * What the app asked to be shown, as far as it may be. An app's word is data from a page nobody vouches for: a
  * field of the wrong shape is dropped, a message it does not have is dropped, and null means it said nothing usable.
@@ -118,5 +126,6 @@ export function readShown(raw: unknown, rules: ShownRules): Shown | null {
     panel: title ? { title, badge: typeof badge === 'number' && badge > 0 ? Math.floor(badge) : undefined } : null,
     page: raw.page === true,
     fold: Array.isArray(raw.fold) ? [...new Set(raw.fold.filter(known))] : [],
+    notification: readNotification(raw.notification, rules),
   };
 }

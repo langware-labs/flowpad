@@ -1,7 +1,7 @@
 /**
  * A conversation app: a nano-app that works with the conversation it is shown beside. It is handed the messages,
  * and it answers with DATA; Flowpad draws the buttons, the fold line and the tab, and the app draws only its own
- * panel and page.
+ * views.
  *
  * ```js
  * const app = await conversationApp.start();
@@ -11,6 +11,7 @@
  *   panel: { title: 'Findings', badge: 3 },                // or null: nothing to show beside the chat
  *   page: true,                                            // it has a full page for this conversation
  *   fold: [messageId2],                                    // drawn as one line that opens in place
+ *   notification: { buttons: [{ id: 'later', label: 'Later' }] },      // in the notice of the current message
  * }));
  * app.onAction(({ id, messageId }) => app.proposeReply('…'));        // the person presses Send
  * ```
@@ -104,6 +105,9 @@ export interface AppShown {
   panel?: { title: string; badge?: number } | null;
   /** It has something to show on its full page here, so the person is offered to open it. */
   page?: boolean;
+  /** In the notice that says the current message arrived. There the app is handed that message alone, and its view is
+   *  the `notification` template, else the `block`. */
+  notification?: ({ text?: string } & AppWidget) | null;
   /** Messages drawn as one line. The person opens it in place; nothing is removed. */
   fold?: string[];
 }
@@ -126,7 +130,8 @@ export const APP_REPLY = 'conversation.reply';
 export const APP_CALL = 'conversation.call';
 export const APP_CALL_DONE = 'conversation.call-done';
 
-/** What Flowpad does for any app: a verb of the conversation's channel, on a button of the app's toolbar only. */
+/** What Flowpad does for any app: a verb of the conversation's channel, on a button of the app's
+ *  toolbar or of an arrival's notice. */
 export const CHANNEL_ACT = 'channel.act';
 
 /** The answer to a call: `value`, or why not. */

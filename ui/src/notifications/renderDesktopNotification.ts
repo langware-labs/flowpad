@@ -2,6 +2,7 @@ import { t } from '@lingui/core/macro';
 import { DockPointerData, type ViewType } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { notify } from './notify';
+import type { NotificationAbout } from './types';
 import { APP_NAME } from '@src/constants/app';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 
@@ -37,6 +38,8 @@ export interface NotificationPayload {
   /** Omitted → `info`. `warning` / `error` say something did NOT happen: kept in the footer
    *  warnings list as well as shown. */
   level?: 'info' | 'warning' | 'error';
+  /** What it is about, for the widget drawn in the toast. The OS banner has none: a click on it opens the thing. */
+  about?: NotificationAbout;
 }
 
 interface NotifyBridge {
@@ -92,11 +95,14 @@ export function renderDesktopNotification(payload: NotificationPayload): void {
   const href = pointer ? new DockPointer(pointer).toUrl(window.location.pathname) : undefined;
   const level = payload.level ?? 'info';
   notify({
-    // One popup per thing it opens: an id from the title alone (the sender's name) made a second
-    // conversation from the same person replace the first one's popup.
-    id: payload.click_target
-      ? `desktop:${payload.click_target.view_type}:${payload.click_target.pointer ?? ''}`
-      : undefined,
+    // One popup per thing it is about, else per thing it opens: an id from the title alone (the sender's name) made
+    // a second conversation from the same person replace the first one's popup.
+    id: payload.about
+      ? `desktop:${Object.values(payload.about).join(':')}`
+      : payload.click_target
+        ? `desktop:${payload.click_target.view_type}:${payload.click_target.pointer ?? ''}`
+        : undefined,
+    about: payload.about,
     level,
     title,
     message: body,

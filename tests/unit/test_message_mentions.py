@@ -99,6 +99,7 @@ async def test_the_arrival_says_when_it_tags_you(monkeypatch, mentioned, title):
 
     assert raised.await_args.kwargs["title"] == title
     assert raised.await_args.kwargs["click_target"]["pointer"] == f"{conv.id}/message/{fm.id}"
+    assert raised.await_args.kwargs["about"] == {"kind": "conversation.message", "conversation": conv.id, "message": fm.id}
 
 
 @pytest.mark.asyncio

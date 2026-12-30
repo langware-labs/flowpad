@@ -21,6 +21,9 @@ export const useToastStackStore = create<ToastStackState>((set) => ({
   remove: (id) => set((s) => (s.ids.includes(id) ? { ids: s.ids.filter((x) => x !== id) } : s)),
 }));
 
+/** Whether this toast waits behind newer ones, where sonner does not draw it. */
+export const isBehind = (ids: string[], id: string): boolean => ids.slice(0, -VISIBLE_TOASTS).includes(id);
+
 /** The toast drawn at the top of the stack — where "Clear all" sits — or null when the stack is short. */
 export function clearAllHost(ids: string[]): string | null {
   if (ids.length <= CLEAR_ALL_ABOVE) return null;

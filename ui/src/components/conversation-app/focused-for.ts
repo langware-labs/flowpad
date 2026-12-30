@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 const LOOK_EVERY_MS = 100;
 
@@ -32,17 +32,32 @@ export function useFocusedFor(on: boolean): () => number {
   return useCallback(() => (since.current === null ? 0 : performance.now() - since.current), []);
 }
 
-/** Whether a yes on what has just been drawn counts yet: it was on screen, in this window, for `IN_WINDOW_MS`. */
-export function useReadLongEnough(): boolean {
+/** Where it is on screen, or null when something lies over it. */
+function placeOf(element: Element): string | null {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  const top = document.elementFromPoint(x + width / 2, y + height / 2);
+  return top && element.contains(top) ? `${Math.round(x)} ${Math.round(y)}` : null;
+}
+
+/**
+ * Whether a yes on what is drawn counts yet: it was on screen, in this window, for `IN_WINDOW_MS`.
+ * `what`: what it says; other words are read again. `element`: for what moves (a notification slides in under the
+ * pointer, and out from behind another): it also lay in one place all that time, with nothing over it.
+ */
+export function useReadLongEnough(what = '', element?: RefObject<Element>): boolean {
   const focusedFor = useFocusedFor(true);
-  const [ready, setReady] = useState(false);
+  const [read, setRead] = useState<string | null>(null);
   useEffect(() => {
-    const drawn = performance.now();
-    const timer = setInterval(
-      () => setReady(Math.min(focusedFor(), performance.now() - drawn) >= IN_WINDOW_MS),
-      LOOK_EVERY_MS,
-    );
+    let since = performance.now();
+    let place: string | null = null;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const at = element ? element.current && placeOf(element.current) : '';
+      if (at === null || at !== (place ?? at)) since = now;
+      place = at;
+      setRead(Math.min(focusedFor(), now - since) >= IN_WINDOW_MS ? what : null);
+    }, LOOK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [focusedFor]);
-  return ready;
+  }, [focusedFor, what, element]);
+  return read === what;
 }

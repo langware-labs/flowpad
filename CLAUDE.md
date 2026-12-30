@@ -344,6 +344,8 @@ to record a child executor rather than searching by process name or start time.
 **A toast/notification is shown for one thing: a message arriving in a conversation.** Results, status and next
 steps (a diagnosis finished, a fix is ready, "report it") are messages in the conversation, never a custom
 notification with its own buttons. The message's arrival raises the standard new-message notification — that's it.
+Its buttons and view come from that conversation's app (`show({notification})`, `docs/snippets/conversation-apps.md`);
+Flowpad draws the buttons, and nothing else may put one there.
 
 **The one approved exception (2026-12-29, the owner): a meeting reminder.** A calendar event pops up from 15 minutes
 before it starts and again 1 minute before (`ui/src/components/calendar-view/MeetingReminders.tsx`). Automations

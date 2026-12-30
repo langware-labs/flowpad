@@ -11,7 +11,6 @@ import {
 } from '@sdk/apps/conversation-app';
 import type { Conversation } from '@sdk/entities/conversation';
 import type { FlowMessage } from '@sdk/entities/flow-message';
-import type { NanoSlot } from '@sdk/apps/nano-protocol';
 import { NanoFrame, type NanoFrameHandle, type NanoFrameProps } from '@src/components/nano-app/NanoFrame';
 import { errorMessage } from '@src/lib/error-message';
 import type { ActiveApp } from './active-app';
@@ -29,7 +28,7 @@ export interface ConversationAppHandle {
 export interface ConversationAppFrameProps {
   app: ActiveApp;
   html: string;
-  slot: NanoSlot;
+  slot: NanoFrameProps['slot'];
   fit?: NanoFrameProps['fit'];
   conversation: Conversation;
   messages: readonly FlowMessage[];
@@ -114,7 +113,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
         fit={fit}
         title={app.key}
         opened={opened}
-        testId={`conversation-app-${slot}`}
+        testId={`conversation-app-${[slot].flat()[0]}`}
         className={fit === 'content' ? 'rounded-md border border-border' : 'min-h-0 flex-1'}
         onReady={() => {
           feed.reset();

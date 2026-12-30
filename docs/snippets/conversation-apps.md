@@ -16,6 +16,7 @@ a view (the app itself, in its own locked frame), or both.
 | `actions[messageId]` | under one message | yes | yes, the newest five |
 | `panel` | a tab beside the chat | | yes |
 | `page` | in place of the chat | | yes |
+| `notification` | the notice that a message arrived | yes, and a line of text | yes |
 
 ```text
 Shipped apps       automations · channel actions · monitoring · diagnosis · IT · app access
@@ -57,7 +58,7 @@ This file is run as written by `ui/tests/unit/conversation-app-screen.test.tsx`.
 | `app` | what it is |
 |---|---|
 | `onMessages(({conversation, all, changed, removed, current}) => …)` | everything loaded at once, then every change. `current` is the message the person clicked, else the newest |
-| `show({toolbar, actions, panel, page, fold})` | what to show from now on; it replaces what was shown before |
+| `show({toolbar, actions, panel, page, notification, fold})` | what to show from now on; it replaces what was shown before |
 | `onAction(({id, messageId, text}) => …)` | a button was pressed. What the handler throws is said beside the button |
 | `proposeReply(text)` | puts an answer before the person; only their own Send sends it |
 | `act(name, args)` | asks Flowpad for something by name; it refuses what this app may not do |
@@ -77,6 +78,19 @@ app under that message: its `<template data-slot="block">`, else its page, as ta
 ```js
 app.show({ actions: { [message.id]: { buttons: [{ id: 'fix', label: 'Fix' }], view: true } } });
 ```
+
+**In the notice of an arrival.** The notice appears at once, and what the app puts there joins it. The app is handed the
+message that arrived, alone, as `current`. Its view is `<template data-slot="notification">`, else the `block`.
+
+```js
+app.onMessages(({ current }) => app.show({
+  notification: current && { text: 'Asked by Dana', buttons: [{ id: 'yes', label: 'Yes', icon_name: 'check', tone: 'good' }] },
+}));
+```
+
+With something to press the notice stays 10 seconds, else 6. The time stands still under the pointer, while a press runs
+and while a question is open. A button takes a press once it was in view, in one place, for a second. An app opens its
+page or a message from there only after one of its buttons was pressed. The banner outside Flowpad has no buttons.
 
 `h(tag, attributes, ...children)` builds elements, and what people wrote goes in as text; `humanizeSeconds(200)` says
 `3m 20s`. The look (`.card`, `.row`,
@@ -123,8 +137,8 @@ Pinned by `tests/unit/test_conversation_app.py` and `tests/unit/test_required_ap
 - **It runs locked.** Scripts and nothing else: no key, no Flowpad API, no request, image, font, form, frame, popup or
   navigation. An app that fails says so in its tab, and the conversation goes on as a plain one.
 - **Any app** may read a message's value (`message.value`), show a message (`message.show`), and put one of the
-  channel's own actions on its toolbar (`act: { name: 'channel.act', args: { action } }`). The channel's own label and
-  question are drawn, so a button cannot lie about what it does.
+  channel's own actions (`act: { name: 'channel.act', args: { action } }`) on its toolbar or in the notice of an
+  arrival. The channel's own label and question are drawn, so a button cannot lie about what it does.
 - **An app that comes with Flowpad** may also name what `ui/src/components/conversation-app/shipped-actions.ts` holds
   (`issue.set_status`, `it.enable_and_run` …). Each runs the SDK function the screen always ran.
 - **Fold hides nothing.** Flowpad draws the line and opens it in place. What you wrote, private messages, approvals and

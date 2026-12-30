@@ -49,6 +49,8 @@
       const ENDED = { open: 'expired', approved: 'restarted' };
 
       let messages = [];
+      /** The message the person is on, and in a notice the one that arrived. */
+      let current;
       /** The pages as the server has them: the only ones with buttons. Null where this window may not answer. */
       let live;
       /** What a press failed with, and on which page. */
@@ -128,7 +130,7 @@
         const where = `${page.app ? page.origin.replace(/^https?:\/\//, '') : ''}${page.path === '/' ? '' : page.path}`;
         return h('tr', waits ? { 'data-tone': 'warn' } : {},
           h('td', {}, h('strong', {}, page.name), ' ', where && h('code', { class: 'muted', dir: 'ltr' }, where),
-            waits && h('span', { class: 'small muted' }, t('If you approve, it can do anything you can do here, including running commands on this computer.')),
+            waits && h('span', { class: 'small muted' }, RISK),
             failed?.id === page.id && h('p', { class: 'error', role: 'alert' }, failed.why)),
           h('td', {}, h('span', { class: 'chip', 'data-tone': tone }, label), page.why && h('span', { class: 'small muted' }, page.why)),
           h('td', {}, h('span', { 'data-at': page.asked_at, title: new Date(page.asked_at).toLocaleString() }, ago(page.asked_at)),
@@ -136,9 +138,21 @@
           h('td', {}, h('div', { class: 'acts' }, ...buttons(page))));
       };
 
+      const RISK = t('If you approve, it can do anything you can do here, including running commands on this computer.');
+
+      /** In the notice that a page asked: both answers while it waits, then what became of it. */
+      function notice(all) {
+        const page = all.find((one) => one.origin === current?.page_access?.origin);
+        if (!page || (page.access === 'waiting' && !page.answers)) return null;
+        if (page.access !== 'waiting') return { text: [ACCESS[page.access][1], page.why].filter(Boolean).join(' · ') };
+        const answer = (decision, label, icon_name) =>
+          ({ id: decision, label, icon_name, tone: TONE[decision], act: { name: 'page_access.decide', args: { request: page.id, decision } } });
+        return { text: RISK, buttons: [answer('approve', t('Approve'), 'check'), answer('reject', t('Reject'), 'x')] };
+      }
+
       function draw() {
         const all = pages();
-        const says = JSON.stringify([all, failed, live === null]);
+        const says = JSON.stringify([all, failed, live === null, current?.id]);
         if (says === drawn) {
           for (const at of document.querySelectorAll('[data-at]')) at.textContent = ago(at.dataset.at);
           return;
@@ -157,7 +171,7 @@
         ];
         document.querySelector('.app:not([hidden])').replaceChildren(...parts.filter(Boolean));
         document.querySelectorAll('tr:has([data-does="approve"])').forEach((tr) => inView.observe(tr));
-        app.show({ panel: all.length ? { title: t('Pages'), badge: waiting.length } : null, page: all.length > 0 });
+        app.show({ panel: all.length ? { title: t('Pages'), badge: waiting.length } : null, page: all.length > 0, notification: notice(all) });
       }
 
       /** Ask the server where every page stands, then draw. A request that closes meanwhile is asked about again. */
@@ -173,6 +187,7 @@
       }
       app.onMessages((update) => {
         messages = update.all;
+        current = update.current;
         read();
       });
       setInterval(read, 60_000);

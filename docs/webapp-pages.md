@@ -80,7 +80,8 @@ streaming. It counts as a reject. It stops a page that behaves, not one that alr
 ## A page Flowpad did not open asks
 
 1. Its first refused call asks, once per load (`askForAccess`). An app that was let in before gets its key at once.
-2. Its one message in the **App access** conversation says so, on this computer only; its arrival is the notification.
+2. Its one message in the **App access** conversation says so, on this computer only; its arrival is the notification,
+   which takes the answer: **Approve** and **Reject**.
    A tab of Flowpad that shows the page asks right there.
 3. After a yes the page opens its own address again, unchanged, with its key. After a no its banner says so, and
    **Request again** asks once more.

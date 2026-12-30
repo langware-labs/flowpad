@@ -119,6 +119,24 @@ describe('what an app may show', () => {
   });
 });
 
+describe('what an app may put in the notice of an arrival', () => {
+  const rules = { messages: new Set(['m1']), shipped: false, channelActions: [{ id: 'merge', label: 'Merge', confirm: 'Merge it?' }] as never };
+  const said = (notification: unknown, over = {}) => readShown({ notification }, { ...rules, ...over })!.notification;
+  it('a line, buttons, a view, or nothing at all', () => {
+    expect([undefined, null, 'text', {}, { text: '  ', buttons: 'x', view: 'yes' }].map((one) => said(one))).toEqual([null, null, null, null, null]);
+    expect(said({ text: `${'x'.repeat(400)}`, view: true })).toEqual({ text: 'x'.repeat(300), buttons: [], view: true });
+  });
+  it('with the limits of its toolbar: the verbs of its channel as declared, and nothing only Flowpad does', () => {
+    const buttons = [
+      { id: 'yes', label: 'Yes', act: { name: 'page_access.decide', args: { decision: 'approve' } } },
+      { id: 'more', label: 'Read more', act: { name: 'channel.act', args: { action: 'merge' } } },
+      { id: 'own', label: 'Later' },
+    ];
+    expect(said({ buttons })!.buttons.map((b) => [b.id, b.label, b.confirm])).toEqual([['more', 'Merge', 'Merge it?'], ['own', 'Later', '']]);
+    expect(said({ buttons }, { shipped: true })!.buttons.map((b) => b.id)).toEqual(['yes', 'more', 'own']);
+  });
+});
+
 describe('what may be folded', () => {
   const never = () => false;
   it('what others wrote, and a diagnosis this computer wrote', () => {
