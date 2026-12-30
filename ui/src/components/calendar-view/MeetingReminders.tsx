@@ -14,7 +14,8 @@ import { notify } from '@src/notifications/notify';
 import { desktopBanner } from '@src/notifications/renderDesktopNotification';
 import { remindersDue, timeRange, type CalendarEntry } from './calendar-entries';
 import { markKey, markShown, owed, silence, snooze, useMeetingMarks } from './meeting-marks';
-import { useMeetingsToday } from './use-calendar';
+import { useMeetingsSoon } from './use-calendar';
+import { dayKey } from './week-grid';
 
 /** The meetings a reminder is open for, by mark key: what its buttons act on. */
 const reminded = new Map<string, CalendarEntry>();
@@ -33,7 +34,7 @@ registerCommand('meeting.silence', act(silence));
 export function MeetingReminders() {
   const { t, i18n } = useLingui();
   const { currentDock } = useDockNavigation();
-  const { entries, now } = useMeetingsToday({ enabled: currentDock?.page !== PageId.HUB });
+  const { entries, now } = useMeetingsSoon({ enabled: currentDock?.page !== PageId.HUB });
   const marks = useMeetingMarks();
 
   useEffect(() => {
@@ -45,7 +46,8 @@ export function MeetingReminders() {
       const title = entry.data.title || t`Untitled event`;
       const when = minutes === 1 ? t`In 1 minute` : t`In ${minutes} minutes`;
       const message = `${when} · ${timeRange(entry, i18n.locale)}`;
-      const open = DockPointer.forCalendar(entry.id, { view: 'day' });
+      const options = { view: 'day', date: dayKey(entry.start) } as const;
+      const open = DockPointer.forCalendar(entry.id, options);
       notify({
         id: `meeting:${entry.id}`,
         level: 'info',
@@ -62,7 +64,7 @@ export function MeetingReminders() {
         onDismiss: { label: '', command: 'meeting.silence', args: { key } },
       });
       // Flowpad behind another window: the same words as the system's own notification.
-      if (!document.hasFocus()) desktopBanner(title, message, { view_type: ViewType.CALENDAR, pointer: entry.id, options: { view: 'day' } });
+      if (!document.hasFocus()) desktopBanner(title, message, { view_type: ViewType.CALENDAR, pointer: entry.id, options });
     }
     // `marks`: a snooze that ran out, or a dismissal, changes what is owed.
   }, [entries, now, marks, t, i18n.locale]);

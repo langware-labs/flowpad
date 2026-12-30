@@ -16670,6 +16670,10 @@ msgstr "Events"
 msgid "Events and settings"
 msgstr "Events and settings"
 
+#: src/components/calendar-view/PendingEventsMenu.tsx
+msgid "Events of the next 7 days you have not answered"
+msgstr "Events of the next 7 days you have not answered"
+
 #: src/components/data-sources/SourceMenu.tsx
 msgid "Events on the bus"
 msgstr "Events on the bus"
@@ -43928,10 +43932,6 @@ msgstr "today {hhmm}"
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 msgid "Today's cost"
 msgstr "Today's cost"
-
-#: src/components/calendar-view/PendingEventsMenu.tsx
-msgid "Today's events you have not answered"
-msgstr "Today's events you have not answered"
 
 #: src/components/project-resource-list/resource-meta.ts
 msgid "Todo"

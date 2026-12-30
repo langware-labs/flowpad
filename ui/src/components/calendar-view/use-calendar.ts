@@ -23,8 +23,8 @@ import {
   runningNow,
   toEntry,
   toRun,
-  unansweredToday,
-  todayRequest,
+  soonRequest,
+  unansweredSoon,
   type AutomationRun,
   type CalendarEntry,
 } from './calendar-entries';
@@ -142,19 +142,19 @@ export function useAnswerEvent() {
   );
 }
 
-/** Today's meetings over all the person's calendars, live, from one list (`entries`): how many of them the person
- *  has not answered, and the ones going on at this minute (`now`), the first to end first. */
-export function useMeetingsToday(options?: { enabled?: boolean }) {
+/** The meetings of the next days over all the person's calendars, live, from one list (`entries`): how many of them the
+ *  person has not answered, and the ones going on at this minute (`now`), the first to end first. */
+export function useMeetingsSoon(options?: { enabled?: boolean }) {
   const { sources } = useCalendarSources(options);
   const today = useToday();
   const now = useNow();
-  const requestOf = useCallback((ids: string[]) => todayRequest(ids, today), [today]);
+  const requestOf = useCallback((ids: string[]) => soonRequest(ids, today), [today]);
   const { entries } = useCalendarEntries(sources, requestOf);
   const marks = useMeetingMarks();
   return useMemo(
     () => ({
       entries,
-      unanswered: unansweredToday(entries, today).length,
+      unanswered: unansweredSoon(entries, today).length,
       // One the person dismissed is still on their calendar, and no longer waits for them.
       running: runningNow(entries, now).filter((entry) => !isCleared(entry)),
       now,

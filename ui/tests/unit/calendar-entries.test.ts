@@ -13,7 +13,7 @@ import {
   timeRange,
   toEntry,
   toRun,
-  unansweredToday,
+  unansweredSoon,
   type CalendarEntry,
 } from '@src/components/calendar-view/calendar-entries';
 
@@ -115,8 +115,8 @@ describe('a row', () => {
   });
 });
 
-describe('unanswered today', () => {
-  it('holds what today lists and waits for an answer: nothing cancelled, answered, my own, or of another day', () => {
+describe('unanswered soon', () => {
+  it('holds what waits for an answer in the next 7 days, today included: nothing cancelled, answered, my own, past or later', () => {
     const waits = { my_answer: 'none' } as const;
     const entries = [
       entry('later today', at(16, 15), at(16, 16), waits),
@@ -126,12 +126,16 @@ describe('unanswered today', () => {
       entry('answered', at(16, 15), at(16, 16), { my_answer: 'maybe' }),
       entry('nobody invited me', at(16, 15), at(16, 16)),
       entry('yesterday', at(15, 9), at(15, 10), waits),
+      entry('in seven days', at(23, 0), at(23, 1), waits),
+      entry('the last day', at(22, 23), at(23, 0), waits),
       entry('tomorrow', at(17, 9), at(17, 10), waits),
     ];
-    expect(unansweredToday(entries, NOW).map((e) => e.data.title)).toEqual([
+    expect(unansweredSoon(entries, NOW).map((e) => e.data.title)).toEqual([
       'began yesterday, still on',
       'earlier today',
       'later today',
+      'tomorrow',
+      'the last day',
     ]);
   });
 });
@@ -156,7 +160,6 @@ describe('automation runs', () => {
     ]);
     // The day also holds its runs on their own, in the same order: several are listed as one row.
     expect(today.runs.map((row) => row.run.name)).toEqual(['watch', 'summary', 'deploy check']);
-    expect(unansweredToday(rows, NOW)).toEqual([]);
   });
 
   it("keeps today's runs upcoming and yesterday's past; a run at a time reads as that time alone", () => {

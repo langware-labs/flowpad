@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import { minutesLeft } from '@src/components/calendar-view/calendar-entries';
-import { useMeetingsToday } from '@src/components/calendar-view/use-calendar';
+import { useMeetingsSoon } from '@src/components/calendar-view/use-calendar';
 import { PageId } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -13,7 +13,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 export function NowMeetingIndicator() {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
-  const { running, now } = useMeetingsToday({ enabled: currentDock?.page !== PageId.HUB });
+  const { running, now } = useMeetingsSoon({ enabled: currentDock?.page !== PageId.HUB });
   const [first, ...others] = running;
   if (!first) return null;
   const left = minutesLeft(first, now);

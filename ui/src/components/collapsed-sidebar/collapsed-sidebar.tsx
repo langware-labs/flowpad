@@ -26,7 +26,7 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TAB_LINE_HEIGHT_CLASS } from '@src/components/tabs/TabStrip';
 import { JourneyBadge } from '@src/journey/JourneyBadge';
 import { AMBIENT_JOURNEYS_ENABLED } from '@src/journey/journeys-enabled';
-import { useMeetingsToday } from '@src/components/calendar-view/use-calendar';
+import { useMeetingsSoon } from '@src/components/calendar-view/use-calendar';
 import { formatter } from '@src/components/calendar-view/calendar-entries';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { useLingui } from '@lingui/react/macro';
@@ -100,7 +100,7 @@ function useRailItems(): RailEntry[] {
   // Hub page has its own minimal rail — Home + the browse entries. It bypasses
   // the desk RAIL_ITEMS entirely (those views don't exist on hub).
   const hubMode = currentDock?.page === PageId.HUB;
-  const { unanswered, running } = useMeetingsToday({ enabled: !hubMode });
+  const { unanswered, running } = useMeetingsSoon({ enabled: !hubMode });
   const { t, i18n } = useLingui();
   const first = running[0];
   const firstTitle = first?.data.title || t`Untitled event`;

@@ -2,7 +2,9 @@
  * The Day and Week views' arithmetic: which days a view shows, where a row sits in its day, which rows share a
  * column side by side, and what moment a point on the grid stands for. No React, no DOM.
  */
-import { dayOf } from './calendar-entries';
+import { addDays, dayOf } from './calendar-entries';
+
+export { addDays };
 
 export type GridView = 'day' | 'week';
 export const isGridView = (view: string): view is GridView => view === 'day' || view === 'week';
@@ -20,8 +22,6 @@ export function parseDay(key: string | null | undefined, fallback: Date): Date {
   const day = y ? new Date(Number(y), Number(m) - 1, Number(d)) : null;
   return day && !Number.isNaN(day.getTime()) ? day : dayOf(fallback);
 }
-
-export const addDays = (day: Date, n: number): Date => new Date(day.getFullYear(), day.getMonth(), day.getDate() + n);
 
 /** The day a week starts on where `locale` is spoken (0 = Sunday); Sunday where the browser cannot say. */
 export function firstWeekday(locale: string | undefined): number {

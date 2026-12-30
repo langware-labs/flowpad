@@ -16670,6 +16670,10 @@ msgstr "אירועים"
 msgid "Events and settings"
 msgstr "אירועים והגדרות"
 
+#: src/components/calendar-view/PendingEventsMenu.tsx
+msgid "Events of the next 7 days you have not answered"
+msgstr "אירועים של 7 הימים הקרובים שעדיין לא ענית עליהם"
+
 #: src/components/data-sources/SourceMenu.tsx
 msgid "Events on the bus"
 msgstr "אירועים ב-bus"
@@ -43928,10 +43932,6 @@ msgstr "היום {hhmm}"
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
 msgid "Today's cost"
 msgstr "עלות היום"
-
-#: src/components/calendar-view/PendingEventsMenu.tsx
-msgid "Today's events you have not answered"
-msgstr "אירועים של היום שעדיין לא ענית עליהם"
 
 #: src/components/project-resource-list/resource-meta.ts
 msgid "Todo"
