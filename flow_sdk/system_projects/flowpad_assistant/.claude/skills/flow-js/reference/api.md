@@ -111,7 +111,7 @@ the SDK (`dataManager`, an entity's action).
 `sdk.nano.start()` replaces `applyHostTheme()` + `initSdk()` — call it once, first. Write each slot as a whole:
 the block's markup lives in its `<template>`, so query it only after `start()`. Keep the block short (the host
 caps its height and it scrolls inside). Python reads the same file: `read_nano_app(html)`, `render_header(html, data)`
-(`flow_sdk.schema.data_spec.nano_app_spec`).
+(`flow_sdk.core.webapp.nano`).
 
 A nano-app from someone else runs **locked**: scripts and nothing else, with no key and no Flowpad API. It is handed its
 value, hears its host with `app.on(name, fn)` and answers with `app.emit(name, data)`.

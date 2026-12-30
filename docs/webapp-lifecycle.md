@@ -9,6 +9,8 @@ auto-open, a person pressing **Fix it**. Code: `flow_sdk/core/webapp/`.
 
 ## The record — `webapp.lifecycle`
 
+The record also keeps the person's yes to the app's page (`page_allowed`): [webapp-pages](webapp-pages.md).
+
 `core/webapp/record.py`. One file per app per instance: `<records data root>/micro_app/<id>/lifecycle.json`. It is
 this machine's state, never committed with the app. Written only through `record.change` (a read-modify-write under
 the file's lock), and every change is pushed: the `WebApp` row serializes the record as its computed `lifecycle`

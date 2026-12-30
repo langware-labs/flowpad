@@ -88,6 +88,7 @@ System agents: shipped SubAgent prompt assets, their loading and embedding into 
 - [Desktop <-> Backend Version Compatibility](version-compatibility.md) — Desktop-backend version compatibility contract: min_backend_version in engine-compat.json and min_desktop_version in compat.json, both floors required for a pair.
 - [VFS Path Specification](vfs.md) — The vfs:// URI scheme for addressing files under any entity: the type-id path format, the four accepted id formats, and per-entity storage roots.
 - [View Modes](viewmodes.md) — ViewMode skins, shared terminal and chat rendering, transport-switch exceptions, readiness guards, toolkit slots, context, and common integration mistakes.
+- [Pages: what a page is, its key, and who lets it in](webapp-pages.md) — The nano-app row, the state key every page call carries, and the person's yes: where it is kept, what ends it, and how a page on another port asks.
 - [A web app's lifecycle on this machine](webapp-lifecycle.md) — Web app lifecycle on a machine: webapp.lifecycle record states, readiness rule, and the coordinator in flow_sdk/core/webapp handling bring-up, checks and recovery.
 - [WikiTip](wikitip.md) — WikiTip, the bidirectional link between a home-feed card and a wiki page: a real FeedEntry, its hover preview, and the highlight round-trip back.
 

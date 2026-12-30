@@ -123,4 +123,4 @@ is what every app must pass.
 
 Help desk, remote control and what needs your consent (invitations, sealed values, live sessions) are built in, not
 apps. App access is the one app that takes consent: it is Flowpad's own file, chosen by a channel only Flowpad writes to,
-and Flowpad checks each answer again (`page_access.decide`).
+and Flowpad checks each answer again ([webapp-pages](../webapp-pages.md)).

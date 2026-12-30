@@ -79,7 +79,7 @@ browser SDK under `/sdk/` (below). Every other legitimate caller can present a c
   the key its opener minted (`flow_sdk/core/webapp/page_key.py`) is what it has. An unknown key is refused.
 - A read (`GET`/`HEAD`) under **`/sdk/`**: the browser SDK that page loads. Public code, and its own chunks
   and stylesheet carry no key.
-- `POST /api/v1/page-access/ask` and `/wait`, from a page that may ask for access (below).
+- `POST /api/v1/page-access/ask` and `/wait`, from a page that may ask for access ([webapp-pages](webapp-pages.md)).
 
 **The sandbox gate** takes two credentials, by three transports:
 
@@ -107,38 +107,10 @@ states no `Origin` and passes; the machine header and the ticket are not a page'
 suite, instance_ctl dev instances, docker-compose and CI e2e set it. Hub-launched boxes must not.
 With the switch unset, a token that can be neither read nor created refuses every request.
 
-## A page Flowpad did not open: page access
+## A page's own key
 
-Past this gate, every `/api/*` call and every WebSocket of a page also needs a **state key**
-(`flow_sdk/core/webapp/page_key.py`). A page Flowpad opened has one. A page the user opened themselves on another
-port — a dev server — has none, so it asks for one (`flow_sdk/core/webapp/page_access.py`, `ts_sdk/src/apps/page-access.ts`):
-
-1. Its first refused call asks, once per load. The page's message in the **App access** conversation, on this computer
-   only, says so; its arrival is the notification. The page's banner says it waits.
-2. **Approve** gives the page a key of its own, and the page reloads its own address, unchanged, with `state=<key>`.
-   **Reject** says so in the banner. **Request again** in the banner asks once more.
-3. **Remove access** ends the key, the page's open sockets and any answer still streaming to it, and counts as a reject.
-
-**App access** (`conversation_channel.APP_ACCESS`) is a channel of one conversation with one message per page, from
-Flowpad, updated in place (`FlowMessage.page_access`): a page that asks again adds to its count. It opens on its table of
-who has access (the shipped app `conversation-app-access`, [`conversation-apps.md`](snippets/conversation-apps.md)). A
-page is announced once per Flowpad run, and again when its button is pressed; a repeat it makes by itself stays silent.
-The messages are the history; who has access is only what the server holds. Requests from before this channel are plain
-messages in the "Page access" conversation under Automations.
-
-| Rule | Why |
-|---|---|
-| Who asks is the browser's `Origin` header: `localhost` or `127.0.0.1`, on a port that is not Flowpad's | a website, a sandboxed frame (`null`) and Flowpad's own pages cannot ask. The body's content type proves nothing: `JsonBodyRelabelMiddleware` accepts any |
-| The page holds a ticket, the table a request id | the ticket collects the key, only for the origin that asked; the id only decides |
-| Only a page of Flowpad's own origin that holds the app's key decides | not the asking page, an approved page, the CLI or an agent |
-| One open request per origin, open for 10 minutes; 20 over all origins | a script that asks in a loop writes one message |
-| After a reject only the button asks again; three rejects end it until Flowpad restarts | |
-| An approved key (`grant: approved`) mints no key, is in no file, and ends with the process | |
-| The table has buttons only for what the server lists (`GET /api/v1/page-access`), and is Flowpad's own app: the channel names it, and nobody can choose another | an old or made-up message offers nothing |
-| Approve works after its row was in full view for a second (the app) in a window the person was in for a second (Flowpad, `focused-for.ts`) | a click aimed at something else cannot land on it |
-
-**What an approval means:** the page can do anything the user can do in Flowpad, commands included. It can therefore
-also read this instance's files, so removing access stops a page that behaves, not one that already took something.
+Past this gate, every `/api/*` call and every WebSocket of a page also needs a **state key**: what it is, and how a page
+Flowpad did not open asks for one, is [webapp-pages](webapp-pages.md).
 
 **Keys in logs.** A key rides in addresses (`?state=`, `?stateKey=`, `?cookie-gate=`), and addresses are logged.
 `flow_sdk/log_writer.py:mask_keys` replaces them in every line of the server's logs, in the CLI log and in what a
