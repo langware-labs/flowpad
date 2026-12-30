@@ -211,16 +211,15 @@ conformsAsConversationApp("the guide's example", { html: /```html\n([\s\S]*?)```
 
 describe('a conversation that needs an app', () => {
   const theirs = `micro_app-${uuid(9001)}`;
-  const mine = uuid(9002);
-  /** Dana says what the conversation needs; `local`: what it is on this computer, once installed. */
-  function needs(local: string) {
+  /** Dana says what the conversation needs; `local`: what it is on this computer, and `here` its row once installed. */
+  function needs(local: string, here?: object) {
     const asset = { typeid: theirs, name: 'board', title: 'Board' };
     const talk = { id: uuid(++ids), title: 'Review', required_app: { typeid: theirs, name: 'Board', local } };
     const need = message(uuid(++ids), 'This conversation needs “Board”.', {
       attachment: [{ attachment_type: 'type_id', data: theirs.replace('micro_app', 'asset_need'), prompt_preview: JSON.stringify({ asset }) }],
     });
     const line = {
-      asset, needed: true, message_id: need.id, state: local.endsWith(mine) ? 'available' : 'not_found', local, source: '', source_name: '',
+      asset, needed: true, message_id: need.id, state: here ? 'available' : 'not_found', local, source: '', source_name: '',
       removable: false, requesters: [], sent_to: [], shared_with: [], reason: '',
     };
     vi.spyOn(FSRef.prototype, 'read').mockResolvedValue(html);
@@ -228,8 +227,8 @@ describe('a conversation that needs an app', () => {
       respond: ({ path }) =>
         path.endsWith(`/conversation/${talk.id}/assets`)
           ? [line]
-          : path.endsWith(`/micro_app/${mine}`)
-            ? { id: mine, type: 'micro_app', name: 'board', title: 'Board', asset_ref: '/apps/board', build: '.' }
+          : here && path.endsWith(`/${local.replace('-', '/')}`)
+            ? { id: local.slice('micro_app-'.length), type: 'micro_app', name: 'board', title: 'Board', ...here }
             : undefined,
     });
   }
@@ -241,10 +240,14 @@ describe('a conversation that needs an app', () => {
     expect([drawer(), document.querySelector('iframe'), document.querySelector('[role="alert"]')]).toEqual([null, null, null]);
   });
 
-  it('is shown through it once it is here, and Open is the page it offers', async () => {
-    needs(`micro_app-${mine}`);
+  it.each([
+    ['a folder', { asset_ref: '/apps/board', build: 'dist' }, '/apps/board/dist/index.html'],
+    ['one file', { page: '/w/board.html' }, '/w/board.html'],
+  ])('is shown through it once it is here, %s, and Open is the page it offers', async (_, here, file) => {
+    needs(`micro_app-${uuid(++ids)}`, here);
     const page = await runAppIn('conversation-app-panel');
     await waitFor(() => expect(page.querySelectorAll('[data-slot-mounted] li').length, 'the need is no message of its').toBe(2));
+    expect((vi.mocked(FSRef.prototype.read).mock.contexts.at(-1) as FSRef).path).toBe(file);
     await press('Open');
     await runAppIn('conversation-app-page');
     expect(document.querySelector('[data-testid="conversation-app-full"]')).not.toBeNull();

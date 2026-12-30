@@ -10,6 +10,7 @@ about in its own place too (``open_page``).
 
 * a page on a port is the app whose folder the program on that port runs in, looked up as it is NOW -- another
   program there asks for itself, and ends the keys the app's page had;
+* a page in an app's folder is that app, opened by its file or on its port: one yes, until it is taken back;
 * a one-file app is its content: a file that changed asks again. The id in it names it and proves nothing.
 
 A port no app owns is let in until Flowpad restarts. Requests are in memory. The rules that keep this from being a
@@ -226,18 +227,21 @@ def _page(origin: str) -> PageAccessRequest:
     stands, last = _stands(origin), [r for r in _requests.values() if r.origin == origin][-1]
     return PageAccessRequest(
         id=stands.id, origin=origin, path=last.path, status=stands.status, asked_at=last.asked_on, times=last.times,
-        app=_title(stands.holder.app) if stands.holder else "",
+        app=title_of(stands.holder.app) if stands.holder else "",
         closes_at=stands.asked_on + timedelta(seconds=OPEN_FOR_S) if stands.status == "open" else None,
     )
 
 
-def _title(app: "WebApp") -> str:
+def title_of(app: "WebApp") -> str:
     return (app.title or "").strip() or app.name
 
 
 def _remembered(app: "WebApp", yes: PageAllowedSpec, status: Literal["approved", "removed"]) -> PageAccessRequest:
     """An app let in before, as its line in App access: its own id is the request's."""
-    return PageAccessRequest(id=app.id, origin=yes.origin, path=app.page, app=_title(app), status=status, asked_at=yes.at)
+    return PageAccessRequest(
+        id=app.id, origin=yes.origin, path=app.page or ("" if yes.origin else app.asset_ref), app=title_of(app), status=status,
+        asked_at=yes.at, until_changed=bool(yes.content),
+    )
 
 
 async def decide(request_id: str, decision: Decision) -> Optional[PageAccessRequest]:
@@ -385,18 +389,18 @@ async def key_holds(key: str) -> bool:
 
 
 async def open_page(path: str, allow: Optional[Allow]) -> Optional[str]:
-    """The key the file at ``path`` runs with: the person allows it now (``allow``), or let this very content run
-    before. None: ask them, or there is no such file. The key is the page's own, so it opens nothing else and can be taken back."""
+    """The key the file at ``path`` runs with: the person allows it now (``allow``), or let its app in before: a folder
+    app as it is, a one-file app as this very content. None: ask them, or there is no such file. The key is the page's own, so it opens nothing else and can be taken back."""
     page = Path(canonical_posix_path(path))
     content, said = await asyncio.to_thread(_read_page, page)
     if not content:
         return None
     app = await nano.row_of(page, said, make=said is not None or allow == "always")
     if allow == "always" and app is not None:
-        await _remember(app, PageAllowedSpec(at=datetime.now(timezone.utc), content=content))
+        await _remember(app, PageAllowedSpec(at=datetime.now(timezone.utc), content=content if app.is_nano else ""))
     elif allow is None:
         yes = record.read(str(app.id)).page_allowed if app is not None else None
-        if yes is None or yes.content != content:
+        if yes is None or yes.content not in ("", content):
             return None
     context = {"webapp": str(app.typeid)} if app is not None else {"page": str(page)}
     return page_key.mint(PageState(context=context, title=page.name))
@@ -537,5 +541,5 @@ def reset_for_tests() -> None:
 
 __all__ = [
     "ASK_PATH", "Allow", "Decision", "WAIT_PATH", "ask", "asking_origin", "decide", "follow_content", "key_holds",
-    "may_decide", "needs_no_key", "open_page", "pages", "wait",
+    "may_decide", "needs_no_key", "open_page", "pages", "title_of", "wait",
 ]

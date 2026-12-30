@@ -16,12 +16,14 @@ the value its key names.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 
 from flow_sdk.core.webapp import nano, page_access, page_key
+from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
 from flow_sdk.schema.data_spec.page_state_spec import PageAccessAnswer, PageState
@@ -109,8 +111,11 @@ class OpenBody(DataSpec):
 
 @router.post("/api/v1/page-access/open", dependencies=[Depends(_the_user)])
 async def open_page(body: OpenBody):
-    """The key an ``.html`` file a link named runs with; null when the person has to be asked (``page_access.open_page``)."""
-    return ApiSuccessResponse(data={"key": await page_access.open_page(body.path, body.allow)})
+    """The key an ``.html`` file a link named runs with; null when the person has to be asked (``page_access.open_page``).
+    ``app`` names the folder app the file is of, which is what an Always is then said to."""
+    key = await page_access.open_page(body.path, body.allow)
+    app = None if key else await nano.folder_app_of(Path(canonical_posix_path(body.path)))
+    return ApiSuccessResponse(data={"key": key, "app": page_access.title_of(app) if app else ""})
 
 
 @router.post("/api/v1/page-access/{request_id}", dependencies=[Depends(_the_user)])
@@ -128,8 +133,9 @@ async def get_nano_app(path: str):
     if found is None:
         return ApiSuccessResponse(data=None)
     app, said = found
+    shown = said if app.is_nano else app
     return ApiSuccessResponse(data={
-        "typeid": str(app.typeid), "title": said.title or said.name, "icon": said.icon, "icon_pack": said.icon_pack,
+        "typeid": str(app.typeid), "title": shown.title or shown.name, "icon": shown.icon or "", "icon_pack": shown.icon_pack or "",
     })
 
 

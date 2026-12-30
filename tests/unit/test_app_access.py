@@ -162,6 +162,30 @@ async def test_a_yes_to_an_app_outlives_a_restart_and_is_no_other_programs(shown
 
 
 @async_context
+async def test_a_folder_app_let_in_by_its_file_or_on_its_port_is_one_app_with_one_yes(shown, serve, tmp_path):
+    port, desk = app_ports.free_port(), tmp_path / "desk"
+    origin, page, form = f"http://localhost:{port}", desk / "index.html", desk / "form.html"
+    serve(desk, port)
+    app = await WebApp(name="desk", title="Sales Desk", asset_ref=str(desk)).save()
+    page.write_text("<h1>Sales</h1>"), form.write_text("<h1>Form</h1>")
+    asks = lambda at: page_access.open_page(str(at), None)  # noqa: E731
+
+    assert await asks(page) is None
+    key = await page_access.open_page(str(page), "always")
+    assert page_key.lookup(key).context == {"webapp": str(app.typeid)}
+    page.write_text("<h1>Sales, today</h1>")
+    assert await asks(page) and await asks(form), "the yes is to the app, not to what one file of it says"
+    assert (await page_access.ask(origin, "/", again=False)).status == "approved" and not shown
+    assert not await WebApp.get_all({"match": {"page": canonical_posix_path(page)}}), "no second app"
+    [listed] = [one for one in await page_access.pages() if one.app == "Sales Desk"]
+    assert not listed.until_changed
+
+    await page_access.decide(listed.id, "remove")
+    assert await asks(page) is None and page_key.lookup(key) is None
+    assert (await page_access.ask(origin, "/", again=False)).status == "declined"
+
+
+@async_context
 async def test_a_port_is_the_innermost_apps_and_only_when_nothing_else_is_on_it(tmp_path, monkeypatch):
     (tmp_path / "outer" / "inner").mkdir(parents=True)
     await WebApp(name="outer", asset_ref=str(tmp_path / "outer")).save()
@@ -203,7 +227,7 @@ async def test_a_file_let_in_for_good_runs_until_it_changes(tmp_path):
     await set_icon(app, "Rocket")
     assert await page_access.open_page(page, None) == key, "Flowpad changed the file, not somebody else"
     [listed] = [one for one in await page_access.pages() if one.id == said]
-    assert (listed.app, listed.path, listed.origin) == ("Usage", app.page, "")
+    assert (listed.app, listed.path, listed.origin, listed.until_changed) == ("Usage", app.page, "", True)
     await page_access.decide(said, "remove")
     assert await page_access.open_page(page, None) is None and page_key.lookup(key) is None
 

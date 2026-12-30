@@ -15,6 +15,7 @@ export function PageAllowCard({
   children,
   onAllow,
   onAlways,
+  always,
   onDeny,
 }: {
   title: ReactNode;
@@ -22,6 +23,8 @@ export function PageAllowCard({
   children: ReactNode;
   onAllow: Answer;
   onAlways?: Answer;
+  /** What an Always is said to, when it is more than this page. */
+  always?: ReactNode;
   onDeny?: Answer;
 }) {
   const ready = useReadLongEnough();
@@ -62,7 +65,7 @@ export function PageAllowCard({
               onClick={answer(onAlways)}
               data-testid="page-allow-always"
             >
-              <Trans>Always allow this page</Trans>
+              {always ?? <Trans>Always allow this page</Trans>}
             </Button>
           )}
           {onDeny && (

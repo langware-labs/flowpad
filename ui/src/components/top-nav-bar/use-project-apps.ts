@@ -1,4 +1,4 @@
-import { ARTIFACT_KINDS, NANO_APP_KIND, TypeId, WebApp, kindMatches, type Project } from '@sdk';
+import { ARTIFACT_KINDS, TypeId, WebApp, kindMatches, type Project } from '@sdk';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useCallback, useMemo } from 'react';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
@@ -16,8 +16,8 @@ import { CONSUMER_PROJECT_PARAM, PROVIDER_PROJECT_PARAM } from '@src/project-hom
 const VIEWER_APP_KIND = 'application.web.viewer';
 /** Apps that are drawn beside a conversation (`components/conversation-app/`). */
 const CONVERSATION_APP_KIND = 'application.web.conversation';
-/** The kinds that make an app part of what it edits or shows, or one page, rather than of the project. */
-const ASSET_APP_KINDS = [EDITOR_APP_KIND, VIEWER_APP_KIND, CONVERSATION_APP_KIND, NANO_APP_KIND];
+/** The kinds that make an app part of what it edits or shows, rather than of the project. */
+const ASSET_APP_KINDS = [EDITOR_APP_KIND, VIEWER_APP_KIND, CONVERSATION_APP_KIND];
 
 /** One of a project's apps, and the project that ships it (the project itself, or a dependency). */
 export interface ProjectApp {
@@ -37,7 +37,7 @@ export function pickProjectApps(apps: WebApp[], projectIds: string[]): ProjectAp
   const rank = (app: WebApp) => (app.audience === 'app' ? 0 : 2) + (app.isRoot ? 0 : 1);
   return projectIds.flatMap((providerProjectId) =>
     apps
-      .filter((app) => app.project_id === providerProjectId)
+      .filter((app) => app.project_id === providerProjectId && !app.page) // a page somebody opened is no app of the project
       .filter((app) => !ASSET_APP_KINDS.some((kind) => kindMatches(kind, app.kind || ARTIFACT_KINDS.APPLICATION_WEB)))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
       .map((app) => ({ app, providerProjectId })),

@@ -9,7 +9,7 @@ import pytest
 import flow_sdk.models.entities  # noqa: F401 -- registers the entity classes
 from flow_sdk.api.api_types.identifier import is_valid_entity_id, mint_uuid
 from flow_sdk.builtin.faas.micro_app import WebApp
-from flow_sdk.builtin.faas.webapp_spec import NANO_KIND
+from flow_sdk.builtin.faas.webapp_spec import CONVERSATION_KIND, VIEWER_KIND, WEBAPP_KIND
 from flow_sdk.builtin.skill import Skill
 from flow_sdk.builtin.webapp_placement import prune_delivery_rows
 from flow_sdk.core.display_target import resolve_display_target
@@ -104,12 +104,32 @@ def _page(at, name="usage", **manifest):
 async def test_one_page_is_one_app_however_often_and_at_once_it_is_opened(tmp_path):
     page, before = _page(tmp_path / "a.html", title="Usage"), (tmp_path / "a.html").read_bytes()
     apps = {(await opened)[0].id for opened in asyncio.as_completed([app_at(page) for _ in range(20)])}
-    [app] = await WebApp.get_all({"match": {"kind": NANO_KIND, "page": canonical_posix_path(page)}})
+    [app] = await WebApp.get_all({"match": {"page": canonical_posix_path(page)}})
     assert (apps, app.title, app.asset_ref) == ({app.id}, "Usage", "")
     assert page.read_bytes() == before, "opening a page never writes to it"
     assert (await resolve_display_target(path=str(page)))["kind"] == "vfs", "the path still opens the page"
     assert (await resolve_display_target(typeid=str(app.typeid)))["path"] == app.page, "and so does the app's id"
     assert await prune_delivery_rows() == 0 and await WebApp.get_by_id(app.id), "it is not a row left from before"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("said, kind", [
+    ("application.web.conversation", CONVERSATION_KIND), (None, WEBAPP_KIND), ("workload.job", WEBAPP_KIND), ("No Kind!", WEBAPP_KIND), (7, WEBAPP_KIND),
+])
+async def test_what_a_page_is_for_is_what_its_manifest_says(tmp_path, said, kind):
+    app, _ = await app_at(_page(tmp_path / "a.html", kind=said))
+    assert (app.kind, app.is_nano) == (kind, True)
+    assert (await app_at(_page(tmp_path / "a.html", kind="application.web.viewer")))[0].kind == VIEWER_KIND, "and follows it"
+
+
+@pytest.mark.asyncio
+async def test_a_page_in_an_apps_folder_is_that_app_and_the_innermost_one(tmp_path):
+    before, _ = await app_at(_page(tmp_path / "desk" / "docs" / "help.html"))
+    outer, inner = [await WebApp(name=n, asset_ref=str(tmp_path / at)).save() for n, at in (("desk", "desk"), ("form", "desk/form"))]
+    assert (await app_at(tmp_path / "desk" / "docs" / "help.html"))[0].id == outer.id
+    assert not await WebApp.get_by_id(before.id), "the row it had before the folder was an app is gone"
+    assert (await app_at(_page(tmp_path / "desk" / "form" / "a.html", id=mint_uuid())))[0].id == inner.id
+    assert (await app_at(_page(tmp_path / "desk-2" / "a.html")))[0].is_nano, "a folder whose name starts the same is another"
 
 
 @pytest.mark.asyncio

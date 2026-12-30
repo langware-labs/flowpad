@@ -53,7 +53,7 @@ const answer = (enforced: boolean, probed: { context: Record<string, string> } |
 
 let posted: unknown[];
 /** The local server: what it asks for, which keys it knows, and whether this page was let in for good before. */
-function server(opts: { enforced: boolean; known?: Record<string, Record<string, string>>; remembered?: boolean }) {
+function server(opts: { enforced: boolean; known?: Record<string, Record<string, string>>; remembered?: boolean; app?: string }) {
   vi.spyOn(apiClient, 'get').mockImplementation(async (_url: string, config?: { params?: { probe?: string } }) => {
     const probe = config?.params?.probe;
     const context = probe ? opts.known?.[probe] : undefined;
@@ -61,7 +61,7 @@ function server(opts: { enforced: boolean; known?: Record<string, Record<string,
   });
   vi.spyOn(apiClient, 'post').mockImplementation(async (_url: string, body: unknown) => {
     posted.push(body);
-    return { key: opts.remembered || (body as { allow?: string }).allow ? LET_IN : null };
+    return { key: opts.remembered || (body as { allow?: string }).allow ? LET_IN : null, app: opts.app ?? '' };
   });
 }
 
@@ -116,6 +116,7 @@ describe('PageAllowGate', () => {
     render(ui());
 
     expect(await screen.findByTestId('page-allow-card')).toBeTruthy();
+    expect(screen.getByTestId('page-allow-always').textContent).toBe('Always allow this page');
     expect(screen.getByTestId('page-allow-title').textContent).toContain('page.html');
     expect(screen.queryByTestId('page')).toBeNull();
   });
@@ -152,6 +153,18 @@ describe('PageAllowGate', () => {
     expect(posted).toEqual([{ path: PATH, allow: undefined }, { path: PATH, allow: 'once' }]);
     expect((h.replaced[0] as DockPointer).options?.[STATE_KEY_PARAM]).toBe(LET_IN);
     expect(page.getAttribute('data-key')).toBe(LET_IN);
+  });
+
+  it('says which app an Always is to, when the page is in an app’s folder', async () => {
+    server({ enforced: true, app: 'Sales Desk' });
+    render(ui());
+
+    const always = await screen.findByTestId('page-allow-always');
+    expect(always.textContent).toBe('Always allow “Sales Desk”');
+    expect(screen.getByTestId('page-allow-card').textContent).toContain('until you remove it in App access');
+    fireEvent.click(always);
+    await screen.findByTestId('page');
+    expect(posted.at(-1)).toEqual({ path: PATH, allow: 'always' });
   });
 
   it('takes no yes until the card was read, and says when the server did not take it', async () => {

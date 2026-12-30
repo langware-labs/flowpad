@@ -9,14 +9,14 @@ from flow_sdk.schema.data_spec.webapp_spec import WEBAPP_KIND, WebappManifestSpe
 __all__ = [
     "CONVERSATION_KIND",
     "EDITOR_KIND",
-    "NANO_KIND",
     "VIEWER_KIND",
     "WEBAPP_KIND",
     "WebappManifestSpec",
     "is_conversation_app",
 ]
 
-#: What an app's ``kind`` says it is to whatever contains it. Matched with the
+#: What an app's ``kind`` says it is FOR, to whatever contains it: how the app is written, a folder or one file, is no
+#: part of it. Matched with the
 #: shared dot-path ontology (``kind_matches``), so a descendant kind counts too.
 
 EDITOR_KIND = "application.web.editor"
@@ -25,8 +25,6 @@ VIEWER_KIND = "application.web.viewer"
 #: A conversation app: it is shown a conversation and answers with what to show beside it
 #: (``ts_sdk/src/apps/conversation-app.ts``).
 CONVERSATION_KIND = "application.web.conversation"
-#: An app that is ONE ``.html`` file (``flow_sdk/core/webapp/nano.py``): it has no folder and no ``webapp.json``.
-NANO_KIND = "application.web.nano"
 
 
 def is_conversation_app(kind: object) -> bool:

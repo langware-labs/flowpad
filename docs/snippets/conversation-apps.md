@@ -84,7 +84,8 @@ await conversation.set_app(web_app)   # None: shown plainly again
 await conversation.setApp(webApp);
 ```
 
-`web_app` is a `micro_app` whose page is a conversation app. The choice is private: it is never sent.
+`web_app` is a `micro_app` whose page is a conversation app: a folder with `webapp.json`, or one `.html` file with a
+nano-app manifest, whose row is `(await nano.app_at(path))[0]` (`flow_sdk/core/webapp/nano.py`). The choice is private: it is never sent.
 
 What the conversation needs is said to everyone in it, with the asset exchange (`asset-exchange.md`):
 

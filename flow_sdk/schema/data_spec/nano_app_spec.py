@@ -7,6 +7,8 @@ from __future__ import annotations
 from typing import Any, ClassVar, Optional
 
 from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.schema.data_spec.webapp_spec import WEBAPP_KIND
+from flow_sdk.worldview.ontology import KindStr
 
 
 class NanoAppSpec(DataSpec):
@@ -18,6 +20,8 @@ class NanoAppSpec(DataSpec):
     #: The ``WebApp`` it is, wherever a copy of the file lies. A name and never a proof: anybody can write one.
     id: str = ""
     title: str = ""
+    #: What it is for, as a folder app's ``webapp.json`` says it (``builtin/faas/webapp_spec``).
+    kind: KindStr = WEBAPP_KIND
     #: A lucide icon name or an emoji, as the icon picker stores it.
     icon: str = ""
     #: The icon pack ``icon`` comes from, as ``OwnIconSpec.icon_pack``.

@@ -180,9 +180,6 @@ export interface NanoAppPage {
   icon_pack: string;
 }
 
-/** The kind of an app that is one page. */
-export const NANO_APP_KIND = 'application.web.nano';
-
 export interface IWebApp extends IEntity {
   name: string;
   description?: string | null;
@@ -196,7 +193,7 @@ export interface IWebApp extends IEntity {
   open_in?: 'flowpad' | 'browser' | null;
   /** The app folder on disk, stamped by the indexer (local only). */
   asset_ref?: string;
-  /** A nano-app's `.html` file on this machine; it has no folder. */
+  /** An app that is one `.html` file: that file on this machine. It has no folder, whatever its `kind`. */
   page?: string;
   /** Served subdir inside the app folder. */
   build?: string | null;

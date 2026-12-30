@@ -67,7 +67,7 @@
             const over = live ? !known : page.status === 'open' && new Date(page.closes_at) < new Date();
             const [access, why] = STANDS[(over && ENDED[page.status]) || page.status];
             // A yes to an app is remembered: to one file for as long as it says what it says now.
-            const until = access === 'yes' && page.app ? (page.origin ? t('Until you remove it') : t('Until its file changes')) : why;
+            const until = access === 'yes' && page.app ? (page.until_changed ? t('Until its file changes') : t('Until you remove it')) : why;
             return { ...page, access, why: until, answers: known, name: page.app || page.origin.replace(/^https?:\/\//, '') };
           })
           .sort((a, b) => ORDER.indexOf(a.access) - ORDER.indexOf(b.access) || String(b.asked_at).localeCompare(String(a.asked_at)));

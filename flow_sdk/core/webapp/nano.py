@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
 from functools import lru_cache
 from html.parser import HTMLParser
@@ -33,6 +34,8 @@ from typing import TYPE_CHECKING, Any, Optional
 from flow_sdk.api.api_types.identifier import adopt_entity_id, mint_uuid
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData, NanoAppSpec
+from flow_sdk.schema.data_spec.webapp_spec import WEBAPP_KIND
+from flow_sdk.worldview.ontology import kind_matches
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.faas.micro_app import WebApp
@@ -102,9 +105,18 @@ def read_nano_app(html: str) -> Optional[NanoAppSpec]:
         raise ValueError("the nano-app manifest is an object with a name")
     # Field by field: a key the manifest carries that this schema does not model is dropped, not refused.
     return NanoAppSpec(
-        name=said["name"], input=said.get("input") or None,
+        name=said["name"], input=said.get("input") or None, kind=_kind_of(said),
         **{key: str(said.get(key) or "") for key in ("id", "title", "icon", "icon_pack", "description")},
     )
+
+
+def _kind_of(said: dict) -> str:
+    """What the manifest says the app is for; a web app when it says nothing, or no kind of web app."""
+    kind = said.get("kind")
+    try:
+        return kind if isinstance(kind, str) and kind_matches(WEBAPP_KIND, kind) else WEBAPP_KIND
+    except ValueError:  # not a kind at all
+        return WEBAPP_KIND
 
 
 def nano_app_at(page: Path) -> Optional[NanoAppSpec]:
@@ -118,28 +130,41 @@ def nano_app_at(page: Path) -> Optional[NanoAppSpec]:
 
 
 async def app_at(path: str | Path) -> Optional[tuple["WebApp", NanoAppSpec]]:
-    """The app the page at ``path`` is, made when there is none yet, and what the page says of itself; None for a page
-    with no manifest."""
+    """The app the page at ``path`` is (``row_of``) and what the page says of itself; None for a page with no manifest."""
     page = Path(canonical_posix_path(path))
     said = await asyncio.to_thread(nano_app_at, page)
     return (await row_of(page, said), said) if said is not None else None
 
 
+async def folder_app_of(page: Path) -> Optional["WebApp"]:
+    """The app whose folder the file at ``page`` is in, the innermost one; None for a file that is in no app's."""
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+    from flow_sdk.core import QueryFilter  # noqa: PLC0415
+
+    real = os.path.realpath(page)
+    apps = await WebApp.get_all(QueryFilter.by_type(WebApp.get_type()))
+    homes = [(os.path.realpath(app.asset_ref), app) for app in apps if app.asset_ref]
+    return max(((home, app) for home, app in homes if real.startswith(home + os.sep)), default=(None, None), key=lambda one: len(one[0]))[1]
+
+
 async def row_of(page: Path, said: Optional[NanoAppSpec], *, make: bool = True) -> Optional["WebApp"]:
-    """The row of the page at ``page`` (a canonical path) that says ``said`` of itself; None when there is none and
-    ``make`` is off.
+    """The app the page at ``page`` (a canonical path) is, which says ``said`` of itself; None when there is none and
+    ``make`` is off. A page in an app's folder is that app. Any other is an app of one file, made here.
 
     A valid ``id`` in the file names it, so every copy of the file is one app: its row stays with the first copy that
     is still there, and moves here when that one is gone. A page with no id is found by its path. The file is only
     read: opening a page never writes to it. The row has no ``scope``, which keeps it out of the asset lists."""
     from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
-    from flow_sdk.builtin.faas.webapp_spec import NANO_KIND  # noqa: PLC0415
     from flow_sdk.db import get_db_driver  # noqa: PLC0415
     from flow_sdk.fs_store.indexer.roots import owning_project_id  # noqa: PLC0415
 
     here = str(page)
     async with _MAKING:
-        at_path = await WebApp.get_all({"match": {"kind": NANO_KIND, "page": here}})
+        at_path = await WebApp.get_all({"match": {"page": here}})
+        if home := await folder_app_of(page):
+            for row in at_path:  # what this path was before the folder was an app
+                await row.delete()
+            return home
         named = adopt_entity_id(said.id) if said is not None else None
         # An id is one row's across every type: a page that says the id of something else does not become it.
         if named and await get_db_driver().type_of(named) not in (None, WebApp.get_type()):
@@ -156,11 +181,12 @@ async def row_of(page: Path, said: Optional[NanoAppSpec], *, make: bool = True) 
             return app
         if app is None and not make:
             return None
-        app = app or WebApp(id=named or mint_uuid(), name=page.name, kind=NANO_KIND)
+        app = app or WebApp(id=named or mint_uuid(), name=page.name)
         now = {
             "page": here,
             "name": said.name if said else page.name,
             "title": said.title if said else "",
+            "kind": said.kind if said else WEBAPP_KIND,
             "description": said.description if said else "",
             "icon": said.icon if said else "",
             "icon_pack": said.icon_pack if said else "",

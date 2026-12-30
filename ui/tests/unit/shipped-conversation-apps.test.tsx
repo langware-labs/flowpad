@@ -98,7 +98,7 @@ describe('App access', () => {
     const held = [
       askedPage(1, 'ended'),
       askedPage(2, 'approved', { ...app, id: uuid(990), origin: 'http://localhost:5171', path: '' }),
-      askedPage(3, 'approved', { app: 'Usage', origin: '', path: '/Users/me/usage.html' }),
+      askedPage(3, 'approved', { app: 'Usage', origin: '', path: '/Users/me/usage.html', until_changed: true }),
     ];
     const { page } = await openApp(underTest(APP_ACCESS, { 'page_access.state': held }), []);
     expect(table(page).sort()).toEqual([

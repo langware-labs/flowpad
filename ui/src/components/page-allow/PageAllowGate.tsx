@@ -49,8 +49,9 @@ function usePageAccess(dockKey: string | undefined, enabled: boolean): Access {
  * app carries the app's own key (`NavigationActions.openDock`) and a page an agent opened carries the one
  * it minted, so both open straight away. A link from outside carries none, so THIS asks the user first —
  * in the page's own place, before anything of it mounts, and never as a toast. Allow gives the page a key of
- * its own and writes it into the address, so a reload keeps it. "Always allow this page" is remembered by the
- * app the page is, on the server, for as long as the file says what it says now (`page_access.open_page`).
+ * its own and writes it into the address, so a reload keeps it. An Always is remembered by the app the page is, on
+ * the server: a folder app's until it is removed, a page's own for as long as the file says what it says now
+ * (`page_access.open_page`).
  */
 export function PageAllowGate({
   title,
@@ -66,14 +67,15 @@ export function PageAllowGate({
   const { currentDock, navigation } = useDockNavigation();
   const dockKey = currentDock?.options?.[STATE_KEY_PARAM];
   const [denied, setDenied] = useState(false);
-  const [asks, setAsks] = useState(false);
+  /** The person is asked; `app`: the app whose folder the page is in, '' for a page of its own. */
+  const [asks, setAsks] = useState<{ app: string } | null>(null);
   const access = usePageAccess(dockKey, !!currentDock);
 
   const open = useCallback(
     async (allow?: 'once' | 'always') => {
-      const key = await pageAccess.open(path, allow);
+      const { key, app } = await pageAccess.open(path, allow);
       if (key && currentDock) navigation.replaceDock(currentDock.withOption(STATE_KEY_PARAM, key));
-      return !!key;
+      return key ? null : { app };
     },
     [currentDock, navigation, path],
   );
@@ -84,11 +86,11 @@ export function PageAllowGate({
     if (!askable) return;
     let live = true;
     void open()
-      .catch(() => false)
-      .then((opened) => live && !opened && setAsks(true));
+      .catch(() => ({ app: '' }))
+      .then((ask) => live && setAsks(ask));
     return () => {
       live = false;
-      setAsks(false);
+      setAsks(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per file, not per redraw of its dock
   }, [askable, path]);
@@ -105,6 +107,7 @@ export function PageAllowGate({
       title={<Trans>Allow “{title}” to run in Flowpad?</Trans>}
       onAllow={() => open('once')}
       onAlways={() => open('always')}
+      always={asks.app ? <Trans>Always allow “{asks.app}”</Trans> : undefined}
       onDeny={denied ? undefined : () => setDenied(true)}
     >
       <p>
@@ -117,6 +120,11 @@ export function PageAllowGate({
           </Trans>
         )}
       </p>
+      {asks.app && !denied && (
+        <p>
+          <Trans>It is a page of “{asks.app}”. Always lasts until you remove it in App access.</Trans>
+        </p>
+      )}
     </PageAllowCard>
   );
 }

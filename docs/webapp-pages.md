@@ -17,9 +17,9 @@ All of it is for a local install. The hub and a hub-assigned box ask for no key.
 
 ## A page that is one file: the nano-app
 
-A nano-app is a `WebApp` whose whole app is one `.html` file: kind `application.web.nano`, `page` = the file, no
-folder (`asset_ref` is empty). It is in no asset list and has no setup, port or start, so bringing it up does nothing.
-An address that names it by its id is its file's. What the file says about itself is its manifest,
+A nano-app is a `WebApp` whose whole app is one `.html` file: `page` is the file, and there is no folder (`asset_ref` is
+empty). It is in no asset list and has no setup, port or start, so bringing it up does nothing. An address that names it
+by its id is its file's. What the file says about itself is its manifest,
 `<script type="application/json" id="nano-app">` (`NanoAppSpec`).
 
 - **The row is made when it is needed**, never by a scan: a page with a manifest is opened, or a plain page is let in
@@ -27,6 +27,9 @@ An address that names it by its id is its file's. What the file says about itsel
 - **The id is in the manifest** (`id`, a v4). Flowpad writes it when it creates or saves the app, never when it opens or
   receives one. Copies of one id are one app; the row keeps the first file that is still there.
 - **The id is a name, never the proof.** Anyone can write one, so it names no other row and proves no yes.
+- **`kind` says what an app is for, never that it is one file.** The manifest may say it, with the words `webapp.json`
+  uses (`application.web.conversation`, `application.web.viewer` …); left out, it is `application.web`.
+- **A page in a folder app's folder is that app** (`folder_app_of`, the innermost one), and makes no row of its own.
 
 Its slots, its value and how to write one: the `flow-js` skill, "Nano-app".
 
@@ -61,6 +64,7 @@ and not an agent.
 |---|---|---|
 | a file opened inside Flowpad, or shown by an agent | no: it opens with a key | |
 | a file a link from outside names | in its place (`PageAllowGate`) | **Allow**: this opening. **Always allow this page**: until the file's content changes; the same content again is allowed again |
+| the same, for a file in a folder app's folder | in its place, and the card names the app | **Always allow "<app>"**: until it is removed. It is the app's one yes, for all its pages and for its port |
 | a localhost address an agent shows (`flow show url`) | no: it opens with a key | |
 | a page on a port that is an app's | in its tab (`PageAccessCard`), and in App access | until it is removed |
 | a page on a port no app owns | the same | until Flowpad restarts: a port says nothing about what runs on it |

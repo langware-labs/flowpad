@@ -782,12 +782,11 @@ async def test_only_an_app_whose_folder_is_here_is_set_up_or_reserves_a_port(tmp
 
     from flow_sdk.api.api_types.identifier import mint_uuid
     from flow_sdk.builtin.faas.micro_app import WebApp
-    from flow_sdk.builtin.faas.webapp_spec import NANO_KIND
 
     project, page = mint_uuid(), tmp_path / "page.html"
     page.write_text("x")
     for name, where in (("live", {"asset_ref": str(tmp_path / "live")}), ("ghost", {"asset_ref": str(tmp_path / "ghost")}),
-                        ("nano", {"page": str(page), "kind": NANO_KIND})):
+                        ("nano", {"page": str(page)})):
         (tmp_path / name).mkdir()
         await WebApp(name=name, project_id=project, **where).save()
     shutil.rmtree(tmp_path / "ghost")

@@ -73,7 +73,7 @@ export function useConversationApp(input: ConversationAppInput): ConversationApp
   const focusedFor = useFocusedFor(found?.key === 'conversation-app-access');
   const { data: webApp = null } = useEntity<WebApp>(found?.webApp ?? null, { watch: true });
   // One that is not on this computer (not installed yet, or removed) draws nothing: the conversation is a plain one.
-  const here = found && (!found.webApp || !!webApp?.folder) ? found : null;
+  const here = found && (!found.webApp || !!(webApp?.page || webApp?.folder)) ? found : null;
   const key = here?.key ?? null;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `here` is made anew each render; its key is which app it is
   const app = useMemo(() => here, [key]);

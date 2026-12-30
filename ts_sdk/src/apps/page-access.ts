@@ -25,6 +25,8 @@ export interface PageAccessRequest {
   times: number;
   /** When an open request stops waiting for an answer. */
   closes_at: string | null;
+  /** An approved one: the yes ends when its one file changes. */
+  until_changed: boolean;
 }
 
 interface Answer {
@@ -138,10 +140,10 @@ export const pageAccess = {
     return (await apiClient.post(`/api/v1/page-access/${id}`, { decision })) as PageAccessRequest;
   },
   /** The key the `.html` file at `path` runs with, now that the person allows it (`allow`) or because they did before;
-   *  null: ask them. */
-  async open(path: string, allow?: 'once' | 'always'): Promise<string | null> {
+   *  null: ask them. `app` is then the name of the app whose folder it is in, '' for a page of its own. */
+  async open(path: string, allow?: 'once' | 'always'): Promise<{ key: string | null; app: string }> {
     const { apiClient } = await import('../client');
-    return ((await apiClient.post('/api/v1/page-access/open', { path, allow })) as { key: string | null }).key;
+    return (await apiClient.post('/api/v1/page-access/open', { path, allow })) as { key: string | null; app: string };
   },
 };
 

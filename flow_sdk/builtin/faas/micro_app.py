@@ -9,7 +9,7 @@ gives it a ``static`` route on its project's local placement
 (``webapp_placement.place_webapp_locally``); that route is how the app is displayed
 and reached.
 
-An app can also be ONE ``.html`` file (``kind`` is ``NANO_KIND``, ``page`` names the file): a row of its own with no
+An app can also be ONE ``.html`` file (``page`` names it), whatever it is for (``kind``): a row of its own with no
 folder, made when somebody opens the page (``core/webapp/nano.app_at``), never by the indexer and never placed.
 """
 
@@ -20,7 +20,6 @@ from typing import ClassVar, List, Literal, Optional
 from pydantic import computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Sharing
-from flow_sdk.builtin.faas.webapp_spec import NANO_KIND
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
@@ -98,7 +97,8 @@ class WebApp(SetupSkippable, Entity):
 
     @property
     def is_nano(self) -> bool:
-        return self.kind == NANO_KIND
+        """It is one ``.html`` file, not a folder."""
+        return bool(self.page)
 
     def on_disk(self) -> bool:
         """An app whose folder (a nano-app: whose file) is gone is a stale row -- never offered, never set up."""

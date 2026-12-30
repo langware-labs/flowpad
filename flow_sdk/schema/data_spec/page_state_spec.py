@@ -52,6 +52,8 @@ class PageAccessRequest(DataSpec):
     times: int = 1
     #: When an open request stops waiting for an answer.
     closes_at: Optional[datetime] = None
+    #: An approved one: the yes is to what its one file says now, so it ends when the file changes.
+    until_changed: bool = False
 
 
 class PageAccessAnswer(DataSpec):
