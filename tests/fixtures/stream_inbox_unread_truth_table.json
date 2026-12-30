@@ -5,7 +5,9 @@
     "cloud_user_id": "me-cloud",
     "local_user_id": "me-local",
     "trusted": [
-      "alice"
+      "alice",
+      "no-reply@acme.test",
+      "support@acme.test"
     ]
   },
   "now": "2026-07-15T12:00:00+00:00",
@@ -993,6 +995,70 @@
         "isInvitation": false,
         "unreadCount": 1,
         "needsYou": ""
+      }
+    },
+    {
+      "name": "mail nobody writes does not need the user, its sender trusted or not",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "channel": "gmail",
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "gmail:no-reply@acme.test"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": ""
+      }
+    },
+    {
+      "name": "a shared mailbox the user trusts may have a person behind it",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "channel": "gmail",
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "gmail:support@acme.test"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": "m1"
       }
     }
   ]

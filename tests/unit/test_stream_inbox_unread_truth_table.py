@@ -66,7 +66,7 @@ def _message(mid: str, row: dict) -> SimpleNamespace:
 
 
 def _trusts(sender) -> bool:
-    return sender.id in TABLE["viewer"]["trusted"]
+    return (sender.id or sender.address) in TABLE["viewer"]["trusted"]
 
 
 def _invitation(row: dict) -> SimpleNamespace:

@@ -27,6 +27,8 @@ stored as `Conversation.needs_you_message` by the same recount that stores `is_u
 - In a room (a group, a channel) only a message that **tags** the person waits, however much was said after it
   (`FlowMessage.mentions`).
 - Never: what Flowpad writes itself (automations, App access), an agent's message, a channel's own notice.
+- Nor mail from an address nobody writes from (`no-reply@`, `acme-notifications@`: `MessageSender.is_automatic`), trusted
+  or not. A shared mailbox (`info@`, `support@`) may have a person behind it, so it counts.
 
 The cases are rows of `tests/fixtures/stream_inbox_unread_truth_table.json` (`facets.needsYou`).
 

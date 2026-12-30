@@ -157,7 +157,7 @@ def message_needing_you(
     A pending invitation waits. Else a conversation of the user's own stream inbox waits when its newest unread
     message is from a person they trust (``trusts(sender)``); in a room (a group, a channel) the newest one that
     tags them, however much was said after it. Never what Flowpad writes itself (automations, App access), an
-    agent's message, or a channel's own notice."""
+    agent's message, a channel's own notice, or mail from an address nobody writes from (``is_automatic``)."""
     if conv.id in pending_conv_ids:
         newest = conv.latest_message_ref()
         return newest.id if newest is not None else conv.id
@@ -165,7 +165,8 @@ def message_needing_you(
         return ""
     for message in _unread_received(conv, fm_by_id, self_ids):
         if conv.room is None or self_ids.intersection(message.mentions or []):
-            return message.id if message.sender.names_someone and trusts(message.sender) else ""
+            sender = message.sender
+            return message.id if sender.names_someone and not sender.is_automatic and trusts(sender) else ""
     return ""
 
 
