@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import { GroupChoice } from '@src/components/data-sources/GroupChoice';
-import type { SourceChoice } from '@src/components/data-sources/use-source-specs';
+import { type SourceChoice, wayKey, waysOf } from '@src/components/data-sources/use-source-specs';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@src/components/ui/dialog';
 import { errorMessage } from '@src/lib/error-message';
@@ -52,7 +52,8 @@ export function AgentConnectDialog({
   const { t } = useLingui();
   const title = choice.label;
   const Glyph = lucideByName(choice.iconName);
-  const [way, setWay] = useState(bot);
+  const ways = [bot, ...own].flatMap(waysOf);
+  const [way, setWay] = useState(ways[0]);
   const [ownOpen, setOwnOpen] = useState(false);
   const [shown, setShown] = useState<Shown | null>(null);
   const [busy, setBusy] = useState(false);
@@ -124,7 +125,7 @@ export function AgentConnectDialog({
         open
         onOpenChange={(open) => !open && onClose()}
         owner={agent.typeId}
-        initial={{ ...choice, spec: way, picked: true }}
+        initial={{ ...choice, spec: way.driver, offer: way.offer, picked: true }}
         variant="channel"
       />
     );
@@ -144,7 +145,7 @@ export function AgentConnectDialog({
           </span>
         </nav>
         <DialogTitle className="text-base font-semibold">
-          <Trans>Connect {title}</Trans>
+          {shown ? <Trans>Connect {title}</Trans> : <Trans>How should it connect to {title}?</Trans>}
         </DialogTitle>
         <DialogDescription className="sr-only">
           <Trans>People who write to it on {title} reach this agent.</Trans>
@@ -165,18 +166,18 @@ export function AgentConnectDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <GroupChoice group={title} members={[bot, ...own]} selected={way.name ?? ''} onPick={setWay} />
+            <GroupChoice ways={ways} selected={wayKey(way)} onPick={setWay} />
             <div className="flex items-center gap-2">
               <Button variant="secondary" onClick={onClose} data-testid="agent-connect-back">
                 ← <Trans>Back</Trans>
               </Button>
               <Button
                 disabled={busy}
-                onClick={() => (way === bot ? void connect() : setOwnOpen(true))}
+                onClick={() => (way.driver === bot ? void connect() : setOwnOpen(true))}
                 data-testid="agent-connect-go"
               >
                 {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-                {way === bot ? <Trans>Connect Flow to {title}</Trans> : <Trans>Next</Trans>}
+                {way.driver === bot ? <Trans>Connect Flow to {title}</Trans> : <Trans>Next</Trans>}
               </Button>
             </div>
           </div>

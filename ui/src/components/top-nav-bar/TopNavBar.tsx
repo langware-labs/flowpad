@@ -22,7 +22,7 @@ import { StalePageIndicator } from './StalePageIndicator';
 import { UpdateReadyIndicator } from './UpdateReadyIndicator';
 import { MeetingReminders } from '@src/components/calendar-view/MeetingReminders';
 import { NowMeetingIndicator } from './NowMeetingIndicator';
-import { TopBarAskForHelp } from './TopBarAskForHelp';
+import { ScreenAskForHelp } from '@src/components/help/ScreenAskForHelp';
 import { useEntityBreadcrumbs } from './use-entity-breadcrumbs';
 import { NewWorkspaceDialogHost } from '@src/components/workspace/workspace-switcher';
 import { useActiveWorkspace } from '@src/hooks/use-workspaces';
@@ -34,7 +34,14 @@ import { useActiveWorkspace } from '@src/hooks/use-workspaces';
 function usePlaces(navigation: NavigationActions) {
   const { t } = useLingui();
   return [
-    { key: 'home', id: 'home', title: t`Home`, icon: Home, view: ViewType.HOME, open: () => navigation.goHome({ homePage: true }) },
+    {
+      key: 'home',
+      id: 'home',
+      title: t`Home`,
+      icon: Home,
+      view: ViewType.HOME,
+      open: () => navigation.goHome({ homePage: true }),
+    },
     {
       key: 'files',
       id: 'files',
@@ -74,7 +81,7 @@ const MemoStalePageIndicator = memo(StalePageIndicator);
 const MemoUpdateReadyIndicator = memo(UpdateReadyIndicator);
 const MemoNowMeetingIndicator = memo(NowMeetingIndicator);
 const MemoMeetingReminders = memo(MeetingReminders);
-const MemoTopBarAskForHelp = memo(TopBarAskForHelp);
+const MemoScreenAskForHelp = memo(ScreenAskForHelp);
 
 const TopBarHistoryControls = memo(function TopBarHistoryControls() {
   const { t } = useLingui();
@@ -112,7 +119,7 @@ const TopBarPlaceButtons = memo(function TopBarPlaceButtons({ projectId }: { pro
     <>
       <NavIconButton icon={home.icon} label={home.title} onClick={home.open} testId="top-nav-home" />
       {/* Right after Home, where it is found, rather than at the far edge of the bar. */}
-      <MemoTopBarAskForHelp projectId={projectId} />
+      <MemoScreenAskForHelp projectId={projectId} origin="top_bar" />
       <NavIconButton icon={files.icon} label={files.title} onClick={files.open} testId="top-nav-files" />
     </>
   );

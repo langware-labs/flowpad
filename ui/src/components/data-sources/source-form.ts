@@ -192,7 +192,7 @@ export function pickedIn(draft: SourceDraft, key: string, field: SpecConfigField
 const storedChoice = (c: DataSourceChoice): string | { id: string; name: string } =>
   c.name && c.name !== c.id ? { id: c.id, name: c.name } : c.id;
 
-const splitLines = (raw: string): string[] =>
+export const splitLines = (raw: string): string[] =>
   raw
     .split('\n')
     .map((s) => s.trim())

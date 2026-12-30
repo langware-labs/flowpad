@@ -142,10 +142,16 @@ export function useTaskItems(marks: Marks, now: Date) {
         line: task.recap?.recap.summary || [from, statusLabel(task.status)].filter(Boolean).join(' · '),
         when: formatTimeAgoShort(task.updated_date),
         openTitle: t`Open this task`,
-        open: () => navigation.openDock(DockPointer.forTasks(task.id)),
+        // The hub keeps no task file, so its task page is empty: there it opens the conversation.
+        open: () =>
+          navigation.openDock(
+            !dataContext.caps.localFiles && conversationId
+              ? DockPointer.forConversation(conversationId)
+              : DockPointer.forTasks(task.id),
+          ),
         answers: answersTo(waits),
         reply: conversationId ? (text) => say(conversationId, text) : undefined,
-        ...putOff(target, basis),
+        ...(dataContext.caps.localFiles ? putOff(target, basis) : {}),
       };
     });
   }, [shown, me, people, say, navigation, t]);

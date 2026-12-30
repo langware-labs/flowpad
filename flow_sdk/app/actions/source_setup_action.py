@@ -1,5 +1,6 @@
-"""``data_source/<id>/setup`` and ``…/setup-run`` — one source's setup run. Setup is the layer above the
-source (docs/data-management/data-source-layers.md), so the routes live here and the source imports none of it."""
+"""``data_source/<id>/setup`` and ``…/setup-run`` — one source's setup run — and ``data_source/sign_in``, asked before
+there is a source. Setup is the layer above the source (docs/data-management/data-source-layers.md), so the routes live
+here and the source imports none of it."""
 
 from __future__ import annotations
 
@@ -41,3 +42,24 @@ async def setup_run_action(self: DataSource) -> ApiResponse:
     if project is None and not await self._signs_in():
         return ApiSuccessResponse(data={"run": "", "running": False, "tree": None})
     return ApiSuccessResponse(data=source_setup_run(self, project))
+
+
+@action.post(action_name="sign_in", types=["data_source"])
+async def sign_in_action(cls) -> ApiResponse:
+    """POST /api/v1/graph/data_source/sign_in — what the add form asks before its fields, so they can be picked
+    from what the sign-in sees: ``{"provider", "offer", "owner", "answer"?}`` → ``SignInQuestionSpec``. An
+    ``answer`` (a way's own, ``one_of_answer`` a line) is stored first. The body carries it, never a URL."""
+    from flow_sdk.builtin.credential_service import CredentialError  # noqa: PLC0415
+    from flow_sdk.builtin.project_setup import source_sign_in  # noqa: PLC0415
+
+    body = await DataSource._body()
+    try:
+        question = await source_sign_in(
+            str(body.get("provider") or ""),
+            str(body.get("offer") or ""),
+            body.get("owner") or None,
+            str(body.get("answer") or ""),
+        )
+    except CredentialError as exc:
+        return ApiFailResponse(message=str(exc))
+    return ApiSuccessResponse(data=question.model_dump(mode="json"))

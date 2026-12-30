@@ -29,6 +29,7 @@ vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
     },
   };
 });
+vi.mock('@src/hooks/use-cloud-authed', () => ({ useCloudAuthed: () => true }));
 vi.mock('@src/hooks/use-cloud-login-gate', () => ({ useCloudLoginGate: () => () => Promise.resolve({ ok: true }) }));
 vi.mock('@src/services/privacy-guard', () => ({ guardCloudAction: () => true }));
 // The annotator is a popup; markup is its own concern — here it hands the image back as-is.
@@ -40,7 +41,9 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useNavigationActions: () => ({ openDock: h.openDock }),
 }));
 
-import { dataManager, Task, TaskKind } from '@sdk';
+import { dataContext, dataManager, RuntimeKind, Task, TaskKind } from '@sdk';
+import { queryClient } from '@sdk/lazy';
+import { runtimeCaps } from '@sdk/utils/runtime';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { AskForHelpButton } from '@src/components/help/AskForHelpButton';
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
@@ -53,6 +56,7 @@ afterEach(() => {
   h.conversations = [];
   h.openDock.mockReset();
   h.openPage.mockReset();
+  queryClient.clear();
   vi.restoreAllMocks();
 });
 
@@ -134,7 +138,11 @@ describe('AskForHelpDialog — one screen', () => {
     render(<AskForHelpDialog open onOpenChange={() => {}} projectId={null} origin="vibe" />);
     const shot = png('pasted.png', 16);
     fireEvent.paste(screen.getByTestId('vibe-assign-notes'), {
-      clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => shot }], files: [shot], getData: () => '' },
+      clipboardData: {
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => shot }],
+        files: [shot],
+        getData: () => '',
+      },
     });
     expect(await screen.findByText('pasted.png')).toBeInTheDocument();
   });
@@ -191,6 +199,52 @@ describe('AskForHelpButton — the current task button', () => {
     expect(await screen.findByTestId('needs-you-empty')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('needs-you-expand'));
     expect(h.openPage).toHaveBeenCalledWith('desk', 'my-tasks');
+  });
+
+  it('on the hub, which keeps no task file, both lists open the conversation, and nothing is put off', async () => {
+    vi.spyOn(dataContext, 'caps', 'get').mockReturnValue(runtimeCaps(RuntimeKind.HUB));
+    const mine = helpTask();
+    const asked = helpTask({ title: 'asked of me', reporter: null, assignee: ME });
+    h.tasks = [mine, asked];
+    render(
+      <NeedsYouProvider>
+        <AskForHelpButton projectId={P1} sessionTypeId={null} origin="top_bar" />
+      </NeedsYouProvider>,
+    );
+    expect(screen.getByTestId('vibe-help-count')).toHaveTextContent('1');
+    fireEvent.click(screen.getByTestId('vibe-assign-task'));
+    expect(await screen.findByTestId('vibe-help-tasks')).toHaveTextContent('asked of me');
+    expect(screen.queryByTestId('needs-you-dismiss')).toBeNull();
+    fireEvent.click(screen.getByTestId('needs-you-open'));
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain(`conversation/${asked.conversationId}`);
+
+    cleanup();
+    render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="footer" asText />);
+    fireEvent.click(screen.getByTestId('footer-ask-for-help'));
+    fireEvent.click(await screen.findByTestId(`my-open-request-${mine.id}`));
+    expect(h.openDock.mock.calls[1][0].toUrl()).toContain(`conversation/${mine.conversationId}`);
+  });
+
+  it("the footer's words open the same dialog, and a request asked there raises the number at once", async () => {
+    const ticket = { conversation_id: 'ticket-1', kind: 'desk', title: 'Login fails', status: 'open', unread: 0 };
+    let requests: unknown[] = [];
+    vi.spyOn(dataManager, 'callAction').mockImplementation(((action: { name: string }) =>
+      Promise.resolve(
+        action.name === 'help-requests' ? { requests } : { desks: [], default_state: 'known' },
+      )) as never);
+    render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="footer" asText />);
+
+    const words = screen.getByTestId('footer-ask-for-help');
+    expect(words).toHaveTextContent(/^Ask for help$/);
+    fireEvent.click(words);
+    expect(await screen.findByTestId('ask-for-help-form')).toBeInTheDocument();
+    requests = [ticket];
+    fireEvent.click(screen.getByText('Cancel')); // the dialog closes the same way after a request is sent
+
+    expect(await screen.findByTestId('footer-help-count')).toHaveTextContent('1');
+    // The number is the length of the list behind it.
+    fireEvent.click(screen.getByTestId('footer-ask-for-help'));
+    expect(await screen.findByTestId('my-open-requests')).toHaveTextContent('Login fails');
   });
 
   it('keeps asking anew from the list', async () => {
@@ -303,18 +357,34 @@ describe('AskForHelpDialog — asking again', () => {
     vi.spyOn(dataManager, 'callAction').mockImplementation(async (info) => {
       if (info.name === 'ask-for-help') {
         calls.push(info.bodyParameters as Record<string, unknown>);
-        return { conversation_id: 'c', task_id: null, message_id: 'm', delivery: { header: 'sent', body: null, failure: null } };
+        return {
+          conversation_id: 'c',
+          task_id: null,
+          message_id: 'm',
+          delivery: { header: 'sent', body: null, failure: null },
+        };
       }
       if (info.name === 'help-request-preview') return { title: 'Hub down', items: [] };
       return { desks: [{ kind: 'desk', desk_project_id: 'd1', name: 'Support' }], default_state: 'known' };
     });
     render(
-      <AskForHelpDialog open onOpenChange={() => {}} projectId={P1} origin="footer" diagnosisId="diag-1" initialTitle="Hub down" />,
+      <AskForHelpDialog
+        open
+        onOpenChange={() => {}}
+        projectId={P1}
+        origin="footer"
+        diagnosisId="diag-1"
+        initialTitle="Hub down"
+      />,
     );
     await screen.findByTestId('ask-for-help-desks');
     fireEvent.click(screen.getByTestId('vibe-assign-submit'));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toMatchObject({ diagnosis_id: 'diag-1', diagnose: false, recipients: [{ kind: 'desk', desk_project_id: 'd1' }] });
+    expect(calls[0]).toMatchObject({
+      diagnosis_id: 'diag-1',
+      diagnose: false,
+      recipients: [{ kind: 'desk', desk_project_id: 'd1' }],
+    });
   });
 
   it('a file picked with "+" rides with the request', async () => {

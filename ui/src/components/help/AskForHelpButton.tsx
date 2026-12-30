@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import { useLingui } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { type HelpOrigin, PageId, type TypeId } from '@sdk';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
@@ -7,52 +7,82 @@ import { NeedsYouList } from '@src/components/needs-you/NeedsYouList';
 import { useNeedsYou } from '@src/components/needs-you/use-needs-you';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { useMyRequests } from '@src/hooks/use-my-requests';
+import { rereadMyRequests, useMyRequests } from '@src/hooks/use-my-requests';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { ViewType } from '@src/types/ViewType';
+import { OpenRequests } from './OpenRequests';
 
 const AskForHelpDialog = lazy(() => import('./AskForHelpDialog').then((m) => ({ default: m.AskForHelpDialog })));
 
 /**
- * "Count me in" — the app's SINGLE get-help affordance, in the top bar, marked by
- * the raised-hand figure (the collaborate glyph this replaces; there is no
- * second button beside it). One click, one simple dialog: it creates a TASK,
+ * "Count me in" — the app's get-help affordance: the raised-hand figure in the top bar and the words "Ask for
+ * help" in the footer (`asText`), one button in two looks. One click, one simple dialog: it creates a TASK,
  * assigns it (so the work lands on the other person's board), and sends them a
  * message carrying the issue plus the task chips and the session transcript.
  *
  * It is also the tasks' "needs you" button: it counts the tasks that wait on me, and while any task of
  * mine is open a click lists those, with "New request" and the way to My tasks beside them.
+ *
+ * `asText` is the footer's: the same dialog behind words. Its number is how many requests of mine are open, so it
+ * goes up with every request asked, and a click lists those (`OpenRequests`).
  */
 export function AskForHelpButton({
   projectId,
   sessionTypeId,
   origin,
+  asText = false,
 }: {
   projectId: string | null;
   /** The session on screen — what the diagnostic says the person was in. */
   sessionTypeId: TypeId | null;
   /** Where the ask is made from. */
   origin: HelpOrigin;
+  /** The footer's look: words and my open requests, instead of the icon and what waits on me. */
+  asText?: boolean;
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const { tasks } = useNeedsYou();
-  const { rows, needs, openCount } = useMyRequests();
-  // With nothing on the list, My tasks is still reached from it while a task is open.
-  const hasList = needs.length + openCount > 0;
-  // "ask someone for help" (smart navigation): the same dialog the button opens.
-  useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
+  const { rows, needs, tickets, openCount } = useMyRequests();
+  const asked = rows.length + tickets.length;
+  // With nothing on the icon's list, My tasks is still reached from it while a task is open.
+  const hasList = asText ? asked > 0 : needs.length + openCount > 0;
+  // "ask someone for help" (smart navigation): the same dialog the button opens, from the one that is always there.
+  useUiActionRequest(asText ? [] : ['ask-for-help-dialog'], () => setDialogOpen(true));
+  const onDialogOpenChange = (open: boolean) => {
+    setDialogOpen(open);
+    if (!open) void rereadMyRequests();
+  };
+  const myTasksPage = isHubOnly() ? PageId.HUB : PageId.DESK;
 
+  const askAnew = hasList ? undefined : () => setDialogOpen(true);
   const glyph = 'flowpad.person-raised-hand';
-  const button = (
+  const button = asText ? (
     <button
       type="button"
-      onClick={hasList ? undefined : () => setDialogOpen(true)}
+      onClick={askAnew}
+      title={hasList ? t`Your help requests` : t`Ask someone for help`}
+      className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[10px] text-foreground/75 hover:bg-accent hover:text-foreground"
+      data-testid="footer-ask-for-help"
+    >
+      <Trans>Ask for help</Trans>
+      <NavBadge
+        count={asked}
+        glowOnIncrease
+        className="static bg-primary text-primary-foreground"
+        testId="footer-help-count"
+      />
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={askAnew}
       title={hasList ? t`Your help requests` : t`Ask someone for help`}
       className={cn(chromeEntityActionClassName, 'relative', hasList && 'text-primary')}
       data-testid="vibe-assign-task"
@@ -72,17 +102,27 @@ export function AskForHelpButton({
             align="end"
             className="flex max-h-[70vh] w-auto max-w-[calc(100vw-16px)] flex-col border-2 border-muted-foreground/60 p-0"
             onOpenAutoFocus={(e) => e.preventDefault()}
-            data-testid="vibe-help-tasks"
+            data-testid={asText ? 'my-open-requests' : 'vibe-help-tasks'}
           >
-            <NeedsYouList
-              kind="tasks"
-              icon={<FlowIcon icon={glyph} className="h-4 w-4" />}
-              items={tasks}
-              onLeave={() => setListOpen(false)}
-              onExpand={() => navigation.openPage(PageId.DESK, ViewType.MY_TASKS)}
-              onNew={() => setDialogOpen(true)}
-              clicked
-            />
+            {asText ? (
+              <OpenRequests
+                rows={rows}
+                tickets={tickets}
+                onLeave={() => setListOpen(false)}
+                onExpand={() => navigation.openPage(myTasksPage, ViewType.MY_TASKS, 'open')}
+                onNew={() => setDialogOpen(true)}
+              />
+            ) : (
+              <NeedsYouList
+                kind="tasks"
+                icon={<FlowIcon icon={glyph} className="h-4 w-4" />}
+                items={tasks}
+                onLeave={() => setListOpen(false)}
+                onExpand={() => navigation.openPage(myTasksPage, ViewType.MY_TASKS)}
+                onNew={() => setDialogOpen(true)}
+                clicked
+              />
+            )}
           </PopoverContent>
         </Popover>
       ) : (
@@ -93,7 +133,7 @@ export function AskForHelpButton({
         <Suspense fallback={null}>
           <AskForHelpDialog
             open={dialogOpen}
-            onOpenChange={setDialogOpen}
+            onOpenChange={onDialogOpenChange}
             projectId={projectId}
             sessionTypeId={sessionTypeId}
             origin={origin}

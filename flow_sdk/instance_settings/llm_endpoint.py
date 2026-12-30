@@ -96,8 +96,16 @@ def _config_stamp() -> tuple[int, int] | None:
 
 
 def _validated(
-    endpoint_typeid, invoke_path, provider="", name="", public=False, hub_origin="", models_allow=(), tiers=None,
-    default_model=None, effective_default_model=None,
+    endpoint_typeid,
+    invoke_path,
+    provider="",
+    name="",
+    public=False,
+    hub_origin="",
+    models_allow=(),
+    tiers=None,
+    default_model=None,
+    effective_default_model=None,
 ) -> HubLLMEndpoint:
     """The ONE rule for a usable binding: a non-empty id and a hub-relative path.
     Raises ``ValueError`` -- callers decide whether that is a 400 or "unbound"."""
@@ -175,8 +183,18 @@ def set_hub_llm_endpoint(
     Raises ``ValueError`` on an empty id or a path that is not hub-relative. The
     sole writer is the ``llm-endpoint`` box action, which only the hub calls.
     """
-    bound = _validated(endpoint_typeid, invoke_path, provider, name, public, hub_origin, models_allow, tiers,
-                       default_model, effective_default_model)
+    bound = _validated(
+        endpoint_typeid,
+        invoke_path,
+        provider,
+        name,
+        public,
+        hub_origin,
+        models_allow,
+        tiers,
+        default_model,
+        effective_default_model,
+    )
     app_config.set_config(_CONFIG_KEY, bound.to_dict())
     instance = get_instance_settings().instance_name
     _cache[instance] = bound
@@ -324,12 +342,17 @@ def _row_tiers(row: dict) -> dict[str, str]:
 
 
 async def fetch_model_config(endpoint_typeid: str, *, public: bool = False, model: str | None = None):
-    """Fresh narrow metadata, never the stale inventory cache; concrete old-hub calls remain usable."""
+    """Fresh narrow metadata, never the stale inventory cache; concrete old-hub calls remain usable.
+
+    A hub that did not answer is ``LLMTimeout``, which passes; one that refused is ``LLMError``.
+    """
     from flow_sdk.builtin.llm_endpoint import PUBLIC_ENDPOINT_TOKEN
     from flow_sdk.cloud_client.hub_proxy import HubProxy, _unwrap
-    from flow_sdk.external_apis.llm.errors import LLMError
+    from flow_sdk.cloud_client.shared.errors import HubError
+    from flow_sdk.external_apis.llm.errors import LLMError, LLMTimeout
     from flow_sdk.external_apis.llm.model_selection import TEXT_TIERS, EndpointModelConfig
     from flow_sdk.fs_store.type_id import TypeId
+    from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind
     from flow_sdk.schema.types import EntityType
 
     parsed = TypeId(endpoint_typeid)
@@ -338,20 +361,27 @@ async def fetch_model_config(endpoint_typeid: str, *, public: bool = False, mode
     url = f"{hub_origin(endpoint_typeid)}/api/v1/graph/llm_endpoint/{parsed.id}/model-config"
     try:
         response = await HubProxy.send(
-            "GET", url, anonymous=public, quiet=True,
+            "GET",
+            url,
+            anonymous=public,
+            quiet=True,
             headers={"Authorization": f"Bearer {PUBLIC_ENDPOINT_TOKEN}"} if public else None,
         )
         # Only a missing/unsupported route on an older hub permits bypassing
         # metadata. Authorization, transport and malformed success responses
         # are real failures, even when a concrete model was supplied.
         if response.status_code in (404, 405, 501) and model and model not in TEXT_TIERS and model != "embedding":
-            return EndpointModelConfig(endpoint_typeid=endpoint_typeid, tiers={}, default_model=None,
-                                       effective_default_model=None)
+            return EndpointModelConfig(
+                endpoint_typeid=endpoint_typeid, tiers={}, default_model=None, effective_default_model=None
+            )
         config = EndpointModelConfig.model_validate(_unwrap(response, strict=True))
         if str(TypeId(config.endpoint_typeid)) != str(parsed):
             raise ValueError("endpoint identity mismatch")
         return config
     except Exception as exc:
+        silent = isinstance(exc, HubError) and exc.kind in (HubFailureKind.OFFLINE, HubFailureKind.SERVER_ERROR)
+        if silent and exc.status_code != 501:  # 501: an older hub without this route
+            raise LLMTimeout("Flowpad did not answer in time; try again in a moment") from exc
         raise LLMError("Cannot read this endpoint's model configuration; restore hub access or update the hub") from exc
 
 
@@ -501,7 +531,9 @@ async def _read_hub_listing(name: str, stale: list["LLMEndpoint"]) -> list["LLME
             # The model each size runs, inherited down the hub chain.
             payload["tiers"] = _row_tiers(row)
             expansion = row.get("expand") or {}
-            payload["effective_default_model"] = expansion.get("effective_default_model", row.get("effective_default_model"))
+            payload["effective_default_model"] = expansion.get(
+                "effective_default_model", row.get("effective_default_model")
+            )
             endpoints.append(LLMEndpoint(**payload))
             if row_id:
                 seen.add(row_id)

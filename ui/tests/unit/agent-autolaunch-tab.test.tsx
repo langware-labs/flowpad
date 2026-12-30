@@ -288,6 +288,31 @@ describe('AgentAutoLaunchTab', () => {
     expect(await screen.findByTestId('share-keys-notice')).toHaveTextContent('OWN_KEY');
   });
 
+  it.each([true, false])("on the owner's own machine what is open (%s) is only closed", async (open) => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    const settings = { ...PAYLOAD.settings, allow_visitor_deployment: open, deployment_id: id };
+    vi.spyOn(dataManager, 'callAction').mockImplementation((info) =>
+      Promise.resolve(
+        info.fullActionUrl.endsWith('/public_deployments')
+          ? { settings, codes: PAYLOAD.codes.slice(2), deployments: [] }
+          : { audience: 'visitor', roles: ['runner'] },
+      ),
+    );
+    const deployment = new Deployment({
+      id,
+      name: 'mine',
+      agent_mode: AgentMode.Shared,
+      target: { provider: 'user_machine', scope: 'machine' },
+    } as never);
+    render(<AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />);
+
+    expect(await screen.findByTestId('agent-invite-unused')).toBeInTheDocument();
+    expect(screen.queryAllByTestId('agent-autolaunch-allow')).toHaveLength(open ? 1 : 0);
+    expect(screen.getByTestId('agent-autolaunch-consent')).toHaveTextContent('It is your own machine');
+    for (const gone of ['agent-autolaunch-codes', 'agent-invite-edit-settings'])
+      expect(screen.queryByTestId(gone)).toBeNull();
+  });
+
   it('an unused code has only Revoke to offer', async () => {
     render(tab());
     const unused = await screen.findByTestId('agent-invite-unused');

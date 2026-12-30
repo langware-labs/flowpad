@@ -22,6 +22,15 @@ export type HelpRecipient = {
   name?: string | null;
 };
 
+/** The page the person asked from, as it says itself: all the hub knows of their screen. */
+export type HelpScreen = {
+  title: string;
+  address: string;
+  /** What is open on it (a TypeId). */
+  entity: string;
+  browser: string;
+};
+
 /** What Ask does once the request is written: send it, or keep it here until the person shares it. */
 export type HelpSend = 'when_diagnosed' | 'review_first';
 
@@ -51,6 +60,8 @@ export type AskForHelpRequest = {
   process?: string | null;
   /** The window asked from (its socket's id): what the context says was on screen. */
   connection_id?: string | null;
+  /** That window's page, for a server that keeps no window of its own (the hub). */
+  screen?: HelpScreen | null;
   /** `repair` fixes what it safely can (Diagnose & fix); `report` only describes (the default). */
   purpose?: 'report' | 'repair';
 };

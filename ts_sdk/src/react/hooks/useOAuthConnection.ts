@@ -18,6 +18,7 @@ import {
 } from '../../services/oauth/oauth-service';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
+import { lazyAssets, LazyAsset } from '../../lazy';
 import { iconAssetUrl, isIconPath } from '../../utils/icon-asset';
 import { useOAuthFlowComplete } from './useOAuthFlowComplete';
 import { entityEnvQueryKey, entityEnvQueryKeyRoot, useEntityEnv } from './useEntityEnv';
@@ -175,6 +176,16 @@ export const useOAuthConnection = ({
   const [currentOAuthFlow, setCurrentOAuthFlow] = useState<{ connectionId: string; provider: string } | null>(null);
   const queryClient = useQueryClient();
 
+  /** A sign-in came or went. Every project's env table and the connection list (a row per account) say so. */
+  const refreshGrants = useCallback(
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot }),
+        lazyAssets.invalidate(LazyAsset.Connections),
+      ]),
+    [queryClient],
+  );
+
   // Use the unified hook to get user's env vars table data ONCE to determine available providers
   const userTypeId = dataContext.userTypeId;
   const { table: userTable } = useEntityEnv({
@@ -257,7 +268,7 @@ export const useOAuthConnection = ({
       // derived from — invalidating only the project key left it cached, so a
       // provider read "Not connected" until a reload, and with no project
       // selected the key holds nothing at all and the refresh was a no-op.
-      void queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot });
+      void refreshGrants();
 
       // Call the appropriate callback based on the operation result
       if (data.attachSuccess === true) {
@@ -401,7 +412,7 @@ export const useOAuthConnection = ({
         // Every project that borrowed this credential now resolves differently,
         // and the caller does not know which those are — invalidate the whole
         // env-table family by prefix rather than the two keys we happen to hold.
-        await queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot });
+        await refreshGrants();
 
         // Call the callback to update the connection status
         // Disconnect always results in 0 remaining attachments
@@ -411,7 +422,7 @@ export const useOAuthConnection = ({
         throw error;
       }
     },
-    [getProviderName, onConnectionDisconnect, queryClient],
+    [getProviderName, onConnectionDisconnect, refreshGrants],
   );
 
   const getConnectionStatus = useCallback(

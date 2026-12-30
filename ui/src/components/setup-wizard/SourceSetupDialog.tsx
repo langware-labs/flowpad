@@ -144,7 +144,7 @@ export function SourceSetupPanel({
   };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="source-setup-panel">
+    <div className="flex min-h-full flex-col gap-4" data-testid="source-setup-panel">
       {lead && (
         <p className="text-sm text-foreground" data-testid="source-setup-lead">
           {signIn ? (
@@ -167,7 +167,9 @@ export function SourceSetupPanel({
                 {signIn.why ? (
                   <Trans>{signIn.why} You stay signed in.</Trans>
                 ) : (
-                  <Trans>So {name} can use your {signIn.title} account. You stay signed in.</Trans>
+                  <Trans>
+                    So {name} can use your {signIn.title} account. You stay signed in.
+                  </Trans>
                 )}
               </p>
             </div>
@@ -214,16 +216,6 @@ export function SourceSetupPanel({
           </div>
         </div>
       )}
-      {(running || setup.starting) && (
-        // Clipped: the turning icon's corners reach past the row, which made the dialog body scrollable on and off.
-        <div
-          className="flex items-center gap-2 overflow-hidden text-sm text-muted-foreground"
-          data-testid="source-setup-running"
-        >
-          <Loader2 className="size-4 animate-spin" />
-          {checking ? <Trans>Checking the sign-in…</Trans> : <Trans>Setting things up</Trans>}
-        </div>
-      )}
       {refused && (
         <p
           className="rounded border-l-2 border-red-500 bg-red-500/15 px-3 py-2 text-sm text-foreground"
@@ -243,11 +235,24 @@ export function SourceSetupPanel({
         </div>
       )}
       {showTree && <SetupTreeView tree={tree} waiting={signIn?.nodeId ?? ''} />}
-      {(stopped || refused) && !signIn && (
-        <div>
-          <Button data-testid="source-setup-retry" onClick={begin}>
-            <Trans>Set up again</Trans>
-          </Button>
+      {!signIn && (
+        // Always there and held at the bottom, so nothing moves when a run starts or ends.
+        <div className="mt-auto flex items-center gap-3">
+          {!setup.questionId && (
+            <Button data-testid="source-setup-retry" onClick={begin} disabled={!stopped && !refused}>
+              <Trans>Set up again</Trans>
+            </Button>
+          )}
+          {(running || setup.starting) && (
+            // Clipped: the turning icon's corners reach past the row, which made the dialog body scrollable on and off.
+            <div
+              className="flex items-center gap-2 overflow-hidden text-sm text-muted-foreground"
+              data-testid="source-setup-running"
+            >
+              <Loader2 className="size-4 animate-spin" />
+              {checking ? <Trans>Checking the sign-in…</Trans> : <Trans>Setting things up</Trans>}
+            </div>
+          )}
         </div>
       )}
     </div>

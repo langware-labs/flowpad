@@ -6887,6 +6887,7 @@ msgstr "اطلب من Flowpad Assistant تغيير التعليمات…"
 #: src/components/account/system-diagnoses.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Ask for help"
@@ -6901,6 +6902,7 @@ msgstr ""
 msgid "Ask its owner to share the project with {0}."
 msgstr "يُرجى طلب مشاركة المشروع مع {0} من مالكه."
 
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 msgid "Ask someone for help"
 msgstr "طلب المساعدة من شخص آخر"
@@ -20169,7 +20171,7 @@ msgstr "ساعات"
 msgid "Hover over a tag to edit it"
 msgstr ""
 
-#: src/components/ask/AskForm.tsx
+#: src/components/ask/AskGuide.tsx
 msgid "How do I get it?"
 msgstr "كيف أحصل عليه؟"
 
@@ -20221,8 +20223,9 @@ msgstr "كيفية عمل أوضاع الخصوصية"
 msgid "How should it connect to {0}?"
 msgstr "كيف ينبغي أن يتصل بـ {0}؟"
 
-#~ msgid "How should it connect to {title}?"
-#~ msgstr "كيف تريد ربطه بـ {title}؟"
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "How should it connect to {title}?"
+msgstr "كيف تريد ربطه بـ {title}؟"
 
 #: src/components/data-sources/source-parts.tsx
 msgid "How to finish setup"
@@ -21561,7 +21564,7 @@ msgstr "تظهر الآن على {on}."
 msgid "It is on GitHub"
 msgstr "موجودة على GitHub"
 
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "It is your own machine: they can use its files and terminal as you do."
 msgstr "هذا جهازك الخاص: يمكنهم استخدام ملفاته وطرفيته كما تفعل أنت."
 
@@ -21816,8 +21819,8 @@ msgid "its project"
 msgstr "مشروعه"
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
-msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
-msgstr "رابطه العام أو رموز الدعوة الخاصة به مفتوحة. إن أبقيتها، فكل من لديه أحدها يدخل إلى جهازك ويمكنه استخدام ملفاته وطرفيته مثلك. وإن ألغيتها، فستتوقف عن العمل؛ ويمكنك مشاركة رموز جديدة لاحقًا."
+msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working. No new ones can be made there."
+msgstr "رابطه العام أو رموز الدعوة الخاصة به مفتوحة. إن أبقيتها، فكل من لديه أحدها يدخل إلى جهازك ويمكنه استخدام ملفاته وطرفيته مثلك. وإن ألغيتها، فستتوقف عن العمل. ولا يمكن إنشاء رموز جديدة هناك."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
@@ -23329,6 +23332,7 @@ msgstr "جاري التحميل..."
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ConversationView.tsx
 #: src/components/data-sources/ChoiceField.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/file-preview/FilePreviewSheet.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
@@ -25447,6 +25451,7 @@ msgstr "رد جديد"
 msgid "New repo"
 msgstr "مستودع جديد"
 
+#: src/components/help/OpenRequests.tsx
 #: src/components/needs-you/NeedsYouList.tsx
 msgid "New request"
 msgstr "طلب جديد"
@@ -25807,9 +25812,9 @@ msgstr "لا توجد أصول متاحة."
 msgid "No assets match those filters."
 msgstr "لا توجد موارد تطابق هذه المرشحات."
 
-#: src/components/help/AskForHelpButton.tsx
-#~ msgid "No assignee"
-#~ msgstr ""
+#: src/components/help/OpenRequests.tsx
+msgid "No assignee"
+msgstr ""
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No assistance requests yet"
@@ -29609,6 +29614,7 @@ msgstr "فتح الرسالة"
 msgid "Open my project"
 msgstr "فتح مشروعي"
 
+#: src/components/help/OpenRequests.tsx
 #: src/components/needs-you/NeedsYouList.tsx
 msgid "Open My tasks"
 msgstr "فتح مهامي"
@@ -31238,6 +31244,10 @@ msgstr "اختر تدفقًا من القائمة اليسرى، أو أنشئ �
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Pick a group in any conversation to add all its members at once."
 msgstr "يمكن اختيار مجموعة في أي محادثة لإضافة جميع أعضائها دفعة واحدة."
+
+#: src/components/help/AskForHelpDialog.tsx
+msgid "Pick a help desk to send it to."
+msgstr "اختر مكتب مساعدة لإرساله إليه."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Pick a main agent first."
@@ -37295,6 +37305,7 @@ msgstr "يُرسَل…"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/conversation/SendProgressNotice.tsx
+#: src/components/help/AskForHelpDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/task-bar/SharedTaskView.tsx
 msgid "Sending…"
@@ -38692,6 +38703,10 @@ msgstr "يُرجى تسجيل الدخول إلى {0} أولًا ثم الحفظ
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Sign in to {name}"
 msgstr "تسجيل الدخول إلى {name}"
+
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Sign in to {title} again"
+msgstr "تسجيل الدخول إلى {title} مرة أخرى"
 
 #: src/components/login-required-dialog.tsx
 msgid "Sign in to access your flow and unlock Flowpad AI agent."
@@ -42093,6 +42108,10 @@ msgstr "يثبّت الآخرون منه"
 msgid "The page loads and reports its errors; each is matched against the handlings below."
 msgstr "تُحمَّل الصفحة وتبلّغ عن أخطائها؛ وتُطابَق كل منها مع المعالجات أدناه."
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "The page you are on and your browser"
+msgstr "الصفحة التي أنت فيها ومتصفحك"
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The part before the @. Permanent once created."
 msgstr "الجزء قبل @. دائم بعد الإنشاء."
@@ -42350,6 +42369,8 @@ msgid "The shared standard has no subagents."
 msgstr "لا توجد وكلاء فرعيون في المعيار المشترك."
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/data-sources/ChoiceField.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
 msgstr "لم يكتمل تسجيل الدخول."
@@ -42630,10 +42651,6 @@ msgstr ""
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
 msgid "They are still in the list — Execute to try again."
 msgstr "ما زالت في القائمة — يمكن الضغط على «تنفيذ» للمحاولة مرة أخرى."
-
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "They can change the project and publish new versions. Your deployments of it then run those versions, with your keys."
-msgstr "يمكنهم تغيير المشروع ونشر إصدارات جديدة. عمليات النشر الخاصة بك ستشغّل هذه الإصدارات، بمفاتيحك."
 
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 msgid "They can no longer view this agent. To give access again, share one of its deployments."
@@ -45021,6 +45038,7 @@ msgid "Untitled event"
 msgstr "حدث بلا عنوان"
 
 #: src/components/help/MyHelpRequests.tsx
+#: src/components/help/OpenRequests.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/needs-you/task-items.tsx
 msgid "Untitled request"
@@ -46953,6 +46971,10 @@ msgstr "من حصل على كم، ومن منحه"
 msgid "Who's spending"
 msgstr "من يستهلك الميزانية؟"
 
+#: src/components/conversation/EditorAccessNote.tsx
+msgid "Whoever can edit the project can also publish new versions. Your deployments of it then run them with your keys, on your own computer too."
+msgstr "من يمكنه تعديل المشروع يمكنه أيضًا نشر إصدارات جديدة. ستشغّلها عمليات النشر الخاصة بك بمفاتيحك، حتى على جهازك."
+
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Whoever runs it can change it"
 msgstr "يمكن لمن يشغّله تغييره"
@@ -47709,6 +47731,10 @@ msgstr "تمت دعوتكم إلى محادثة"
 msgid "Your {0} API key"
 msgstr "مفتاح API الخاص بك لدى {0}"
 
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Your {title} sign-in does not let Flowpad show this list."
+msgstr "تسجيل دخولكم إلى {title} لا يسمح لـ Flowpad بعرض هذه القائمة."
+
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "your account"
 msgstr "حسابكم"
@@ -47819,6 +47845,8 @@ msgid "Your group status report is ready"
 msgstr "تقرير حالة المجموعة جاهز"
 
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/help/AskForHelpButton.tsx
+#: src/components/help/OpenRequests.tsx
 msgid "Your help requests"
 msgstr "طلبات المساعدة الخاصة بكم"
 

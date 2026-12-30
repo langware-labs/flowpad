@@ -106,6 +106,24 @@ const groupIconName = (specs: DataDriver[], group: string): string =>
 export const offeredSpecs = (specs: DataDriver[], forAgent: boolean): DataDriver[] =>
   specs.filter((s) => s.listed && (!s.provisioned || forAgent));
 
+/** One way to connect a channel: a driver, or one of the ways it offers for its own channel (`DriverOffer`). */
+export interface ConnectWay {
+  driver: DataDriver;
+  offer?: DriverOffer;
+}
+
+/** An offer that is a channel of its own, a tile; any other is a way to connect its driver's channel. */
+export const isChannelOffer = (offer: DriverOffer): boolean => Object.keys(offer.preset ?? {}).length > 0;
+
+/** The ways to connect `driver`'s own channel: each it offers, else the driver itself. */
+export const waysOf = (driver: DataDriver): ConnectWay[] => {
+  const offers = (driver.offers ?? []).filter((offer) => !isChannelOffer(offer));
+  return offers.length ? offers.map((offer) => ({ driver, offer })) : [{ driver }];
+};
+
+export const wayKey = ({ driver, offer }: ConnectWay): string =>
+  offer ? `${driver.name}:${offer.key}` : (driver.name ?? '');
+
 /** One choice a person makes when adding a source: a group ("Slack") or a driver on its own. */
 export interface SourceChoice {
   /** The group, else the driver's name. */
@@ -117,7 +135,7 @@ export interface SourceChoice {
   badgeName?: string;
   /** What picking it opens on: the group's first member stands for the group. */
   spec: DataDriver;
-  /** Set when the choice is one channel a driver offers (`DataDriver.offers`), not the driver itself. */
+  /** Set when the choice is one a driver offers (`DataDriver.offers`), not the driver itself. */
   offer?: DriverOffer;
   /** `spec` is the way already picked among its group's: the dialog opens on its form, not on the ways. */
   picked?: boolean;
@@ -128,10 +146,9 @@ export const offerOf = (
   spec: DataDriver | undefined,
   config: Record<string, string | undefined>,
 ): DriverOffer | undefined =>
-  spec?.offers?.find((o) => {
-    const preset = Object.entries(o.preset ?? {});
-    return preset.length > 0 && preset.every(([key, value]) => (config[key] ?? '') === value);
-  });
+  spec?.offers?.find(
+    (o) => isChannelOffer(o) && Object.entries(o.preset ?? {}).every(([key, value]) => (config[key] ?? '') === value),
+  );
 
 export const choiceKey = (s: DataDriver): string => s.group || s.name || '';
 
@@ -148,7 +165,7 @@ export function sourceChoices(specs: DataDriver[]): SourceChoice[] {
       spec,
     }));
   const offers = specs.flatMap((spec) =>
-    (spec.offers ?? []).map((offer) => ({
+    (spec.offers ?? []).filter(isChannelOffer).map((offer) => ({
       key: `${spec.name}:${offer.key}`,
       label: offer.title,
       iconName: sourceIconName(spec, offer.channel),

@@ -149,6 +149,7 @@ _WHY = {
     "refused": "the AI model it runs on declined the request",
     **dict.fromkeys(("not_installed", "cli_crashed", "cli_outdated"), "the program it runs on is missing or broken"),
     **dict.fromkeys(("model_unavailable", "pinned_source_unavailable"), "the AI model it is set to is unavailable"),
+    "timeout": "the service it runs on did not answer in time",
 }
 
 

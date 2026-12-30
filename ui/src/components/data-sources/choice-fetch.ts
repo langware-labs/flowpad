@@ -1,4 +1,4 @@
-import type { DataSourceChoice, DataSourceChoiceSet } from '@sdk';
+import type { DataSourceChoice, DataSourceChoiceSet, SetupNeed } from '@sdk';
 import { errorMessage } from '@src/lib/error-message';
 
 /**
@@ -19,8 +19,8 @@ export type ChoiceFetch =
    *  pair: no reader ever needed to tell a provider's polite no from a failed request —
    *  both hand the field back to typing and print `detail` — and keeping them apart
    *  invited a future reader to render the "error" one as a failure, which is exactly
-   *  the mistake this module exists to prevent. */
-  | { status: 'unpickable'; detail: string };
+   *  the mistake this module exists to prevent. `signIn`: the connection that gets the list once signed in to again. */
+  | { status: 'unpickable'; detail: string; signIn?: SetupNeed };
 
 /** The provider's answer → what the field should draw. */
 export function nextFetch(answer: DataSourceChoiceSet | null | undefined): ChoiceFetch {
@@ -31,6 +31,7 @@ export function nextFetch(answer: DataSourceChoiceSet | null | undefined): Choic
   return {
     status: 'unpickable',
     detail: answer?.detail || 'Nothing to pick here — type the value instead.',
+    signIn: answer?.need?.kind === 'connection' && answer.need.name ? answer.need : undefined,
   };
 }
 

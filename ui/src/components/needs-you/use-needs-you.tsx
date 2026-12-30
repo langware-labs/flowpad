@@ -2,12 +2,13 @@ import { createContext, memo, type ReactNode, useContext, useEffect, useState } 
 import { dataContext } from '@sdk';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import type { CalendarEntry } from '@src/components/calendar-view/calendar-entries';
+import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useChatItems } from './chat-items';
 import { useEventItems } from './event-items';
 import type { NeedsYouItem, NeedsYouKind } from './item';
 import { useMessageItems } from './message-items';
 import { useTaskItems } from './task-items';
-import { useMarks } from './use-marks';
+import { type Marks, useMarks } from './use-marks';
 
 /** The four lists of what needs the person. A counter is the length of its list, never a number of its own. */
 export type NeedsYou = Record<NeedsYouKind, NeedsYouItem[]> & {
@@ -25,14 +26,17 @@ export const useNeedsYou = (): NeedsYou => useContext(NeedsYouContext);
 
 /**
  * Computes the four lists ONCE for the window, beside the page and after what the page itself needs. The hub shows
- * none of them, so nothing is read there.
+ * only the tasks (its "Ask for help"), to whoever is signed in, so nothing else is read there.
  */
 export function NeedsYouProvider({ children }: { children: ReactNode }) {
   const [lists, publish] = useState(NOTHING);
   const started = useAfterPrimaryContent();
+  const signedIn = useCloudAuthed();
+  const onHub = !dataContext.caps.localFiles;
   return (
     <NeedsYouContext.Provider value={lists}>
-      {started && dataContext.caps.localFiles && <Lists publish={publish} />}
+      {started && !onHub && <Lists publish={publish} />}
+      {started && onHub && signedIn && <HubLists publish={publish} />}
       {children}
     </NeedsYouContext.Provider>
   );
@@ -60,5 +64,15 @@ const Lists = memo(function Lists({ publish }: { publish: (lists: NeedsYou) => v
   useEffect(() => {
     (window as unknown as { electronAPI?: { setBadge?: (n: number) => void } }).electronAPI?.setBadge?.(total);
   }, [total]);
+  return null;
+});
+
+const NO_MARKS: Marks = new Map();
+const LOADED_AT = new Date();
+
+/** The hub keeps nothing that was put off, so its tasks are all that wait on the person. */
+const HubLists = memo(function HubLists({ publish }: { publish: (lists: NeedsYou) => void }) {
+  const { items } = useTaskItems(NO_MARKS, LOADED_AT);
+  useEffect(() => publish({ ...NOTHING, tasks: items }), [publish, items]);
   return null;
 });

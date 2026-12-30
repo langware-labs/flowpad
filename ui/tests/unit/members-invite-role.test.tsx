@@ -1,4 +1,4 @@
-import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypeId } from '@sdk';
@@ -9,6 +9,7 @@ const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: MemoryRouter
 
 const addMembers = vi.fn();
 let myRole = 'owner';
+let ariRole = 'admin';
 
 vi.mock('@sdk/react/hooks', () => ({
   useAuth: () => ({ cloudUser: { id: 'me-id', email: 'me@example.com' }, currentUser: null }),
@@ -21,7 +22,7 @@ vi.mock('@src/hooks/use-members', () => ({
     members: [
       { user_id: 'me-id', email: 'me@example.com', name: 'Me', roles: [myRole] },
       { user_id: 'dana-id', email: 'dana@example.com', name: 'Dana', roles: ['reader'] },
-      { user_id: 'ari-id', email: 'ari@example.com', name: 'Ari', roles: ['admin'] },
+      { user_id: 'ari-id', email: 'ari@example.com', name: 'Ari', roles: [ariRole] },
     ],
     addMembers,
     removeMember: vi.fn(),
@@ -150,6 +151,25 @@ describe('invite form — pick a role, pick who from the address bar, Apply', ()
       openInvite(PROJECT_ROLES);
 
       expect(screen.queryByTestId('members-invite-form')).toBeNull();
+    });
+
+    it('tells the owner, and nobody else, what whoever edits the project can do, once somebody does', () => {
+      const told = () => screen.queryByTestId('members-editor-access') !== null;
+      ariRole = 'reader';
+      openInvite(PROJECT_ROLES);
+      const seen = [told()];
+      chooseRole('admin');
+      seen.push(told());
+      cleanup();
+
+      ariRole = 'admin'; // on the roster already
+      openInvite(PROJECT_ROLES);
+      seen.push(told());
+      cleanup();
+
+      myRole = 'admin';
+      openInvite(PROJECT_ROLES);
+      expect([...seen, told()]).toEqual([false, true, true, false]);
     });
 
     it('renders no role selector when the surface passes no roles', () => {
@@ -394,8 +414,7 @@ describe('roster — remove (✕) follows the hub ladder', () => {
 describe('roster — change-role dropdown offers the backend share roles', () => {
   /** The backend's `share-roles` answer, as ProjectHome passes it. */
   const SHARE_ROLES = ['editor', 'reader', 'admin'];
-  const rowOptions = (name: string) =>
-    options(screen.getByLabelText(`Change role of ${name}`));
+  const rowOptions = (name: string) => options(screen.getByLabelText(`Change role of ${name}`));
 
   function openRoster(inviteRoles?: readonly string[]) {
     render(<MembersAvatarStack typeId={PROJECT} inviteRoles={inviteRoles} />);

@@ -11,7 +11,7 @@ its list**, never a number of its own. The app's Dock icon shows the four added 
 | Chats | the rail's Chats | a session whose backend flag `needs_you` is on ([statuses](agent/agentic_process_statuses.md)) | the person answers or dismisses it, or its status moves on |
 | Messages | the rail's Stream Inbox | a conversation whose `needs_you_message` names a message (below) | that message is read or answered |
 | Events | the rail's Calendar, red while a meeting is on | a meeting on now, and every invitation with no answer that is not over, however far ahead | it is answered, or over |
-| Tasks | the raised hand in the top bar | what waits on the person: `waitsOn(...).needs` ([ask for help](collab/ask-for-help.md)) | they answer, hand it on, or it is done |
+| Tasks | the raised hand in the top bar, on the hub's pages too | what waits on the person: `waitsOn(...).needs` ([ask for help](collab/ask-for-help.md)) | they answer, hand it on, or it is done |
 
 One thing is on one list: a conversation that belongs to a task or an event on its own list is not under Messages too,
 nor is the mail that brought an event's invitation.
@@ -42,7 +42,8 @@ On a session these are its own (`AgenticProcess.dismiss` / `remind`). On the res
 event's hours, the task's status, owner and message count), for good or until a time. Something new brings it back.
 Nothing else changes: a dismissed message is still unread, a dismissed task is still on My tasks.
 
-The marks are this computer's own. The hub shows none of these lists, so it reads nothing for them.
+The marks are this computer's own. The hub shows only the Tasks list, with no Dismiss or Later, and reads nothing for
+the others.
 
 ## A task's recap
 

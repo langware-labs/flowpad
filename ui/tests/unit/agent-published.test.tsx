@@ -204,6 +204,14 @@ describe('Share a shared deployment', () => {
     vi.unstubAllGlobals();
   });
 
+  it("is not offered on the owner's own machine", async () => {
+    const own = deployment(AgentMode.Shared);
+    own.target.provider = 'user_machine';
+    show(own);
+    expect(await screen.findByTestId('hub-items-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('item-action-share')).toBeNull();
+  });
+
   it('is not offered to someone who may not add people to it', async () => {
     const theirs = deployment(AgentMode.Shared);
     Object.assign(theirs, { expand: { roles: ['runner'], allowed_actions: ['read', 'use'] } });

@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { usePeople } from '@src/components/contacts/person';
 import { ContactName } from '@src/components/contacts/ContactName';
+import { EditorAccessNote } from './EditorAccessNote';
 import { RolesPicker } from './RolesPicker';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Link as LinkIcon, Loader2, UserPlus, X } from 'lucide-react';
@@ -219,6 +220,14 @@ export function MembersAvatarStack({
   const roleOf = (invite: PendingInvite) =>
     invite.role?.filter((role) => offeredRoles.includes(role)) ?? effectiveInviteRole;
 
+  // The project's owner is told what an editor of it can do once somebody is one, or is about to be.
+  const ownsProject = typeId.type === Project.type && (me === null || iAmOwner);
+  const editors = [
+    effectiveInviteRole,
+    ...pending.map(roleOf),
+    ...members.filter((m) => m !== me).map(participantRoles),
+  ].some((roles) => roles?.includes('editor') || roles?.includes('admin'));
+
   // The address bar is on screen only while the form is (every conversation header renders this stack).
   const formOpen = open && mayInvite && available && !stale;
   // Whole teams on a project or a conversation; an agent (a deployment) on a conversation.
@@ -304,7 +313,9 @@ export function MembersAvatarStack({
       // A team joins a conversation as a person does; on a project it gets the team role.
       setPendingPrincipals((prev) => [
         ...prev,
-        ...newPrincipals.map((p) => (isConversation && contactFromParticipant(p).kind === 'team' ? { ...p, roles: [...CONVERSATION_ROLES] } : p)),
+        ...newPrincipals.map((p) =>
+          isConversation && contactFromParticipant(p).kind === 'team' ? { ...p, roles: [...CONVERSATION_ROLES] } : p,
+        ),
       ]);
     }
     setInviteError(null);
@@ -451,14 +462,16 @@ export function MembersAvatarStack({
               <AgentIcon className="h-3.5 w-3.5" aria-hidden />
             </AvatarFallback>
           ) : (
-            <AvatarFallback
-              className={`text-[10px] text-white ${avatarColorForParticipant(p, known(p).isMe)}`}
-            >
+            <AvatarFallback className={`text-[10px] text-white ${avatarColorForParticipant(p, known(p).isMe)}`}>
               {participantInitials(p)}
             </AvatarFallback>
           )}
         </Avatar>
-        <NameWithSubtitle name={contact.kind === 'person' ? known(p).name : participantLabel(p)} subtitle={participantSubtitle(p)} contact={contact} />
+        <NameWithSubtitle
+          name={contact.kind === 'person' ? known(p).name : participantLabel(p)}
+          subtitle={participantSubtitle(p)}
+          contact={contact}
+        />
       </>
     );
     return (
@@ -564,7 +577,10 @@ export function MembersAvatarStack({
                 </span>
               ) : (
                 inline.map((p, i) => (
-                  <Avatar key={memberPrincipalOf(contactFromMember(p)) || p.email || i} className="h-6 w-6 ring-2 ring-background">
+                  <Avatar
+                    key={memberPrincipalOf(contactFromMember(p)) || p.email || i}
+                    className="h-6 w-6 ring-2 ring-background"
+                  >
                     {isGroupPrincipal(contactFromMember(p)) ? (
                       <AvatarFallback className="bg-muted text-muted-foreground">
                         <TeamIcon className="h-3.5 w-3.5" aria-hidden />
@@ -622,7 +638,9 @@ export function MembersAvatarStack({
                 <ul className="flex flex-col gap-1.5">
                   {roster.top.map((p, i) => {
                     const key = memberPrincipalOf(contactFromMember(p)) || p.email || String(i);
-                    const children = isGroupPrincipal(contactFromMember(p)) ? (roster.childrenOf.get(memberPrincipalOf(contactFromMember(p)) ?? '') ?? []) : [];
+                    const children = isGroupPrincipal(contactFromMember(p))
+                      ? (roster.childrenOf.get(memberPrincipalOf(contactFromMember(p)) ?? '') ?? [])
+                      : [];
                     return (
                       <Fragment key={key}>
                         {renderMember(p, i, key, false)}
@@ -697,6 +715,11 @@ export function MembersAvatarStack({
                         />
                       )}
                     </div>
+                    {ownsProject && editors && (
+                      <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="members-editor-access">
+                        <EditorAccessNote />
+                      </p>
+                    )}
                     {inviteError && (
                       <div className="mt-1.5 text-[11px] text-destructive" role="alert">
                         {inviteError}
@@ -788,7 +811,9 @@ export function MembersAvatarStack({
                                 type="button"
                                 aria-label={t`Remove ${label} from the list`}
                                 disabled={inviting}
-                                onClick={() => setPendingPrincipals((prev) => prev.filter((x) => participantKey(x) !== key))}
+                                onClick={() =>
+                                  setPendingPrincipals((prev) => prev.filter((x) => participantKey(x) !== key))
+                                }
                                 className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
                                 data-testid={`members-invite-remove-${key}`}
                               >
