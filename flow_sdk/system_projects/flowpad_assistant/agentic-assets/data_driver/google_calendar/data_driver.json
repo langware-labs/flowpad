@@ -12,7 +12,8 @@
         "provider": "google",
         "group": "calendar",
         "scopes": [
-          "https://www.googleapis.com/auth/calendar"
+          "https://www.googleapis.com/auth/calendar.events",
+          "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
         ]
       }
     }
@@ -21,14 +22,15 @@
     "permission.google.calendar.read": {
       "mechanism": "oauth",
       "oauth_scopes": [
-        "https://www.googleapis.com/auth/calendar"
+        "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
       ],
       "why": "See the events on your calendar."
     },
     "permission.google.calendar.write": {
       "mechanism": "oauth",
       "oauth_scopes": [
-        "https://www.googleapis.com/auth/calendar"
+        "https://www.googleapis.com/auth/calendar.events"
       ],
       "writes": true,
       "why": "Answer the invitations you get, when you press Yes, No or Maybe. Nothing else is changed."
