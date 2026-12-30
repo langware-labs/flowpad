@@ -162,8 +162,8 @@ async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
     """A page asks. It joins its origin's open request; else, unless the user already said no, it opens one.
     ``again``: the person pressed the page's button, which may ask after a reject. An app that was let in before is
     answered at once, and nobody is asked."""
-    remembered = await _let_in_before(origin, path) if _joinable(origin) is None else None
-    request = _joinable(origin) or remembered  # another tab may have asked while this one looked
+    remembered = await _let_in_before(origin, path)
+    request = remembered or _joinable(origin)
     if request is None:
         if _rejects[origin] >= MAX_REJECTS:
             return PageAccessAnswer(status="blocked")
@@ -206,19 +206,24 @@ def wait(origin: str, ticket: str) -> PageAccessAnswer:
 
 async def pages() -> list[PageAccessRequest]:
     """Every page that asked since Flowpad started, each once, as it stands now, and every app let in before."""
-    holding = {r.holder.app.id for r in _requests.values() if r.holder and r.status == "approved"}
-    return [_page(origin) for origin in dict.fromkeys(r.origin for r in _requests.values())] + [
+    origins = list(dict.fromkeys(r.origin for r in _requests.values()))
+    shown = {r.holder.app.id for r in map(_stands, origins) if r.holder and r.status == "approved"}
+    return [_page(origin) for origin in origins] + [
         _remembered(app, yes, "approved")
-        for app in await _apps() if app.id not in holding and (yes := record.read(str(app.id)).page_allowed)
+        for app in await _apps() if app.id not in shown and (yes := record.read(str(app.id)).page_allowed)
     ]
+
+
+def _stands(origin: str) -> _Request:
+    """The request that says where a page stands: one that waits, else one that has access, else its last."""
+    asked = [r for r in _requests.values() if r.origin == origin]
+    return next((r for status in ("open", "approved") for r in asked if r.status == status), asked[-1])
 
 
 def _page(origin: str) -> PageAccessRequest:
     """Where a page stands: it waits, else it has access, else what became of its last request. A second tab asks
     for itself, so a page can hold access through an earlier request than its last one."""
-    asked = [r for r in _requests.values() if r.origin == origin]
-    last = asked[-1]
-    stands = next((r for status in ("open", "approved") for r in asked if r.status == status), last)
+    stands, last = _stands(origin), [r for r in _requests.values() if r.origin == origin][-1]
     return PageAccessRequest(
         id=stands.id, origin=origin, path=last.path, status=stands.status, asked_at=last.asked_on, times=last.times,
         app=_title(stands.holder.app) if stands.holder else "",
@@ -339,6 +344,10 @@ async def _let_in_before(origin: str, path: str) -> Optional[_Request]:
         held = _Request(origin=origin, path=path, decided="approved")
         _requests[held.id] = held
     held.holder = holder
+    left = next((r for r in _requests.values() if r.origin == origin and r.status == "open"), None)
+    if left is not None:  # another program asked here, and is gone
+        _end(left, "ended")
+        await _keep(left)
     return held
 
 
@@ -377,10 +386,12 @@ async def key_holds(key: str) -> bool:
 
 async def open_page(path: str, allow: Optional[Allow]) -> Optional[str]:
     """The key the file at ``path`` runs with: the person allows it now (``allow``), or let this very content run
-    before. None: ask them. The key is the page's own, so it opens nothing else and can be taken back."""
+    before. None: ask them, or there is no such file. The key is the page's own, so it opens nothing else and can be taken back."""
     page = Path(canonical_posix_path(path))
     content, said = await asyncio.to_thread(_read_page, page)
-    app = await nano.row_of(page, said, make=said is not None or allow == "always") if content else None
+    if not content:
+        return None
+    app = await nano.row_of(page, said, make=said is not None or allow == "always")
     if allow == "always" and app is not None:
         await _remember(app, PageAllowedSpec(at=datetime.now(timezone.utc), content=content))
     elif allow is None:
@@ -392,12 +403,16 @@ async def open_page(path: str, allow: Optional[Allow]) -> Optional[str]:
 
 
 def _read_page(page: Path):
-    """The file's digest and what it says of itself, of one read; empty for a file that is not there."""
+    """The file's digest and what it says of itself, of one read; empty for a file that is not there. A page whose
+    manifest has a mistake says nothing."""
     try:
         content = page.read_bytes()
     except OSError:
         return "", None
-    return nano.digest(content), nano.read_nano_app(content.decode("utf-8", errors="replace"))
+    try:
+        return nano.digest(content), nano.read_nano_app(content.decode("utf-8", errors="replace"))
+    except ValueError:
+        return nano.digest(content), None
 
 
 async def follow_content(app: "WebApp", before: str, after: str) -> None:

@@ -273,6 +273,14 @@ it('rejects malformed tag names and clears the shared tab error on a valid impli
   expect(getDockLoadError(tags)).toBeNull();
 });
 
+it.each(['app/', 'assets/editor/app/typeid/'])('dock loader — /dock/%smicro_app-<a nano-app> is its page', async (at) => {
+  recordRequests([fakeTabStore(), noAgentToLaunch, indexedDocument, projectWiki, projectList]);
+  const id = '56565656-5656-4656-8656-565656565656';
+  new WebApp({ id, name: 'usage', kind: 'application.web.nano', page: '/w/p/usage.html' } as never).markAsExpanded();
+  const cold = await runDockLoader(`/dock/${at}micro_app-${id}`);
+  expect(cold.outcome === 'redirect' && cold.location).toMatch(/editor\/html\/vfs\/.*\/w\/p\/usage\.html$/);
+});
+
 describe('dock loader — an Assets document URL is rebased onto its OWN project (rule 2)', () => {
   it.each([
     [WEBAPP, P],

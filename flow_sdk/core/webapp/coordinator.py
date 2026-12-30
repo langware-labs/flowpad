@@ -102,6 +102,8 @@ async def bring_up(app: Any, *, display: str = "", reason: Reason = "open", wait
     key = _bare(app.id)
     project_id = str(app.project_id or "")
     rec = record.read(key, project_id)
+    if getattr(app, "is_nano", False):
+        return rec  # one file: nothing to set up, start or fix
     if reason in ("open", "cli") and failure is None and not running(key):
         from flow_sdk.core.webapp import readiness  # noqa: PLC0415
 

@@ -30,7 +30,7 @@ import { ProjectLoadError, loadProject } from './load-project';
 import { describeProcessStartError } from './load-process';
 import { markPerfT0, perfLog, perfTime } from './_perf';
 import { canonicalizeDockUrl } from './canonicalize';
-import { assetDocumentById } from './load-asset';
+import { assetDocumentById, nanoAppPage } from './load-asset';
 import { adoptScopeProject, dockProject, loadDockPointer } from './load-dock-pointer';
 import { processRouteCarry, resolveShellRoute, resolveWorkspaceDock } from './load-shell';
 import { preloadDockModules } from './preload-dock-modules';
@@ -277,7 +277,7 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // A document addressed by path takes its record's id address first, so both
       // identity rewrites leave in ONE redirect (I2).
       const destination = dockForSetup.hostProcessId ? await resolveWorkspaceDock(dockForSetup) : dockForSetup;
-      const documentById = await assetDocumentById(destination);
+      const documentById = (await nanoAppPage(destination)) ?? (await assetDocumentById(destination));
       const ownedDocument = (await assetDocumentAtOwner(documentById ?? destination)) ?? documentById
         ?? (destination !== dockForSetup ? destination : null);
       // eslint-disable-next-line @typescript-eslint/only-throw-error

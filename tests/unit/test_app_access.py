@@ -146,11 +146,16 @@ async def test_a_yes_to_an_app_outlives_a_restart_and_is_no_other_programs(shown
 
     first.kill(), first.wait()
     assert await page_access.key_holds(key)
-    serve(tmp_path / "stranger", port)
-    assert not await page_access.key_holds(key) and page_key.lookup(key) is None
+    other = serve(tmp_path / "stranger", port)
     assert (await page_access.ask(origin, "/", again=False)).status == "waiting"
     stranger, desk = [page for page in await page_access.pages() if page.origin == origin]
     assert (stranger.status, stranger.app, desk.status, desk.app) == ("open", "", "approved", "Sales Desk")
+    assert not await page_access.key_holds(key) and page_key.lookup(key) is None
+
+    other.kill(), other.wait()
+    serve(tmp_path / "desk", port)
+    assert (await page_access.ask(origin, "/", again=False)).status == "approved", "it does not join a stranger's request"
+    assert [(page.status, page.app) for page in await page_access.pages() if page.origin == origin] == [("approved", "Sales Desk")]
 
     assert (await page_access.decide(app.id, "remove")).status == "removed" and await _yes(app) is None
     assert await page_access.decide(app.id, "remove") is None
@@ -204,9 +209,10 @@ async def test_a_file_let_in_for_good_runs_until_it_changes(tmp_path):
 
 
 @async_context
-async def test_a_plain_page_becomes_an_app_only_when_it_is_let_in_for_good(tmp_path):
+@pytest.mark.parametrize("html", ["<h1>hi</h1>", '<script type="application/json" id="nano-app">{"name": oops</script>'])
+async def test_a_plain_page_becomes_an_app_only_when_it_is_let_in_for_good(tmp_path, html):
     page = tmp_path / "plain.html"
-    page.write_text("<h1>hi</h1>")
+    page.write_text(html)
 
     async def rows():
         return await WebApp.get_all({"match": {"page": canonical_posix_path(page)}})
@@ -215,4 +221,4 @@ async def test_a_plain_page_becomes_an_app_only_when_it_is_let_in_for_good(tmp_p
     assert await page_access.open_page(str(page), "once") and not await rows()
     key = await page_access.open_page(str(page), "always")
     assert [app.name for app in await rows()] == ["plain.html"] and await page_access.open_page(str(page), None) == key
-    assert await page_access.open_page(str(tmp_path / "gone.html"), None) is None
+    assert [await page_access.open_page(str(tmp_path / "gone.html"), allow) for allow in (None, "once", "always")] == [None] * 3

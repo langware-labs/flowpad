@@ -2,6 +2,7 @@
 import asyncio
 import json
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -12,6 +13,7 @@ from flow_sdk.builtin.faas.webapp_spec import NANO_KIND
 from flow_sdk.builtin.skill import Skill
 from flow_sdk.builtin.webapp_placement import prune_delivery_rows
 from flow_sdk.core.display_target import resolve_display_target
+from flow_sdk.core.webapp import coordinator
 from flow_sdk.core.webapp.nano import app_at, read_nano_app, render_header
 from flow_sdk.db import get_db_driver
 from flow_sdk.fs_store.path_utils import canonical_posix_path
@@ -154,3 +156,12 @@ async def test_a_page_never_takes_over_something_else_by_saying_its_id(tmp_path,
     app, _ = await app_at(_page(tmp_path / "a.html", id=str(owned.id)))
     assert app.id != owned.id and (await owner.get_by_id(owned.id)).name == "site"
 
+
+@pytest.mark.asyncio
+async def test_a_nano_app_has_nothing_to_set_up_start_or_fix(tmp_path, monkeypatch):
+    ladder = AsyncMock()
+    monkeypatch.setattr(coordinator, "_ladder", ladder)  # what ends in a repair agent
+    app, _ = await app_at(_page(tmp_path / "a.html"))
+    for reason in ("open", "cli", "fix"):
+        assert (await coordinator.bring_up(app, reason=reason, wait=True)).failure is None
+    ladder.assert_not_awaited()
