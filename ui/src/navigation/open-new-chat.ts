@@ -158,12 +158,14 @@ export async function openNewChat(
 export function openNewChatOrExplain(
   navigation: NavigationActions,
   options: OpenNewChatOptions = {},
+  /** The launch-failure card is up and holds the retry: whatever covers it can go. */
+  onFailureCard?: () => void,
 ): Promise<AgenticProcess | null> {
   return openNewChat(navigation, options).catch((err: unknown) => {
     console.error('[openNewChat] new chat failed', err);
     const retry = () => openNewChatOrExplain(navigation, options);
-    if (!handleLaunchFailure(err, retry, options.workerType))
-      notify.error({ title: i18n._(msg`Could not start`), message: errorMessage(err, '') });
+    if (handleLaunchFailure(err, retry, options.workerType)) onFailureCard?.();
+    else notify.error({ title: i18n._(msg`Could not start`), message: errorMessage(err, '') });
     return null;
   });
 }

@@ -307,10 +307,15 @@ export function QuickWorkerButton({
   testId,
   className,
   variant = 'icon',
+  about = 'message',
+  disabled = false,
 }: {
   onLaunch: (worker: WorkerType) => void;
   testId?: string;
   className?: string;
+  /** What the chat is about, as the tooltip names it. */
+  about?: 'message' | 'recording';
+  disabled?: boolean;
   /** `forward`: the worker icon with a forward badge and "Forward to worker". `name`: its icon and its name. */
   variant?: 'icon' | 'forward' | 'name';
 }) {
@@ -318,10 +323,14 @@ export function QuickWorkerButton({
   const { rememberWorker } = useLastWorkerType();
   const worker = usePrimaryWorkerType();
   const { Icon, iconClassName } = providerMetaFor(worker);
-  const label = t`Chat about this message with ${workerLabel(worker)}`;
+  const label =
+    about === 'recording'
+      ? t`Chat about this recording with ${workerLabel(worker)}`
+      : t`Chat about this message with ${workerLabel(worker)}`;
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={(e) => {
         e.stopPropagation();
         rememberWorker(worker);
@@ -342,7 +351,8 @@ export function QuickWorkerButton({
           <span className="relative inline-flex">
             <Icon className={cn('size-3.5', iconClassName)} />
             <span className="absolute -bottom-1 -end-1.5 flex rounded-full bg-foreground p-px text-background ring-1 ring-background">
-              <Forward className="size-2 rtl:-scale-x-100" strokeWidth={3.5} />
+              {/* `!`: a host `Button` style sizes every svg inside it, this badge included. */}
+              <Forward className="!size-2 rtl:-scale-x-100" strokeWidth={3.5} />
             </span>
           </span>
           {/* A phone row has room for one word; the title and aria-label keep the full name. */}

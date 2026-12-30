@@ -2,8 +2,8 @@
  * The recording's presence on the bar, and its dialog. Starting lives in the bar's menu
  * (`top-bar-more-menu.test.tsx`); here: nothing on the bar while idle, a red stop button with
  * the time while recording, and the dialog — mounted from the bar, not the menu — whose Share
- * opens the standard share dialog on the file where it sits, and whose Save moves it through
- * the backend then leaves only Share.
+ * opens the standard share dialog on the file where it sits, whose Save moves it through the
+ * backend, and whose Forward to worker starts a session on the file.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,6 +49,14 @@ vi.mock('@src/navigation/local-file-pointer', () => ({ dockPointerForFile: (p: s
 vi.mock('@src/utils/format-bytes', () => ({ formatBytes: (n: number) => `${n} B` }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('@src/notifications/notify', () => ({ notify: toasts }));
+const launch = vi.hoisted(() => ({ openNewChat: vi.fn() }));
+vi.mock('@src/navigation/open-new-chat', () => ({ openNewChatOrExplain: launch.openNewChat }));
+vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
+vi.mock('@src/components/workers/ContextWorkerToolbar', () => ({
+  QuickWorkerButton: (p: { onLaunch: (w: string) => void; disabled?: boolean; testId?: string }) => (
+    <button data-testid={p.testId} disabled={p.disabled} onClick={() => p.onLaunch('claude_code')} />
+  ),
+}));
 import { RecordingIndicator } from '@src/components/top-nav-bar/RecordScreenButton';
 import { RecordingReadyDialog } from '@src/components/top-nav-bar/RecordingReadyDialog';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -109,7 +117,7 @@ describe('RecordingIndicator', () => {
     expect(share.useFileShareSource.mock.lastCall?.[1]).toBe(RECORDING.absPath);
   });
 
-  it('Save to project moves the file through the backend BY NAME, toasts with Open, and leaves only Share', async () => {
+  it('Save to project moves the file through the backend BY NAME, toasts with Open, and leaves Share and Forward to worker', async () => {
     sdk.callAction.mockResolvedValue({ abs_path: '/proj/recordings/screen-2026-11-02-13-26.webm', compute_node_id: 'compute_node-n1' });
     wrap(<RecordingReadyDialog recording={RECORDING} />);
     fireEvent.click(screen.getByTestId('recording-save-to-project'));
@@ -124,7 +132,36 @@ describe('RecordingIndicator', () => {
     });
     await waitFor(() => expect(screen.queryByTestId('recording-save-to-project')).toBeNull());
     expect(screen.getByTestId('recording-share')).toBeTruthy();
+    expect(screen.getByTestId('recording-forward-to-worker')).toBeTruthy();
     expect(screen.getByTestId('recording-ready-dialog').textContent).toContain('under recordings/');
+  });
+
+  it('Forward to worker starts a session on the file where it sits, then closes', async () => {
+    launch.openNewChat.mockResolvedValue({ id: 'proc-1' });
+    wrap(<RecordingReadyDialog recording={RECORDING} />);
+    fireEvent.click(screen.getByTestId('recording-forward-to-worker'));
+    expect(screen.getByTestId('recording-forward-to-worker')).toHaveProperty('disabled', true);
+    await waitFor(() => expect(rec.dismissRecording).toHaveBeenCalledTimes(1));
+    const [, options] = launch.openNewChat.mock.calls[0];
+    expect(options.workerType).toBe('claude_code');
+    expect(options.prompt).toContain(`File ${RECORDING.file.name} is available here: ${RECORDING.absPath}`);
+    expect(sdk.callAction).not.toHaveBeenCalled();
+  });
+
+  it('a session that could not start keeps the dialog, unless the launch-failure card took over', async () => {
+    launch.openNewChat.mockResolvedValue(null);
+    wrap(<RecordingReadyDialog recording={RECORDING} />);
+    const forward = screen.getByTestId('recording-forward-to-worker');
+    fireEvent.click(forward);
+    await waitFor(() => expect(forward).toHaveProperty('disabled', false));
+    expect(rec.dismissRecording).not.toHaveBeenCalled();
+
+    launch.openNewChat.mockImplementation(async (_navigation, _options, onFailureCard: () => void) => {
+      onFailureCard();
+      return null;
+    });
+    fireEvent.click(forward);
+    await waitFor(() => expect(rec.dismissRecording).toHaveBeenCalledTimes(1));
   });
 
   it('closing the share dialog ends the flow', async () => {
