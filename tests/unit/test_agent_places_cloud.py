@@ -11,8 +11,10 @@ commits the box is behind. The hub is faked at ``hub_http``. No network.
 from __future__ import annotations
 
 import subprocess
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -188,6 +190,36 @@ async def test_a_redeploy_is_adopted_after_the_hubs_row_was_mirrored_onto_this_m
 
     assert (await Deployment.get_by_id(own_id)).parent_type_id == adopted.parent_type_id
     assert (await adopt_deployment(record)).parent_type_id == f"project-{agent.project_id}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ran_on", [None, "compute_node-11111111-2222-4333-8444-555555555555"])
+async def test_a_machine_that_shows_the_hubs_copy_of_a_deployment_still_adopts_it(tmp_path, monkeypatch, ran_on):
+    """Flowpad already ran here as the person who publishes: the plan's row (or, on a move, the row of the
+    machine it ran on) reached it before the adopt did."""
+    agent = await _agent(tmp_path, "adopt-shown")
+    minted = await agent.local_deployment()
+    own_id = str(uuid.uuid4())
+    record = {
+        "id": own_id,
+        "parent_type_id": "project-5b1d7c3e-8a4f-4e2b-9c60-3f7a1d9e8b25",  # the hub's id for the project
+        "project_id": agent.project_id,
+        "main_agent_id": str(agent.typeid),
+    }
+    origin = {"kind": "user_machine", "provider": "user_machine", "external_id": ran_on} if ran_on else None
+    target = {"provider": "user_machine", "scope": record["parent_type_id"]}
+    shown = {**record, "name": "x", "target": target, "origin": origin}
+    assert await Deployment.mirror_hub_row(shown)
+    assert not (await Deployment.get_by_id(own_id)).is_local
+    asked: list = []
+    monkeypatch.setattr(HubProxy, "call", AsyncMock(side_effect=lambda *a, **_: asked.append(a)))
+
+    adopted = await adopt_deployment(record)
+
+    assert (adopted.id, adopted.is_local, adopted.serving) == (own_id, True, True)
+    assert [d.id for d in await agent.deployments()] == [own_id]
+    assert await Deployment.get_by_id(minted.id) is None
+    assert asked == [], "the hub's own row is never deleted from here"
 
 
 # flowpad:capsule tag

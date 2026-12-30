@@ -442,7 +442,10 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     provider = (record.get("target") or {}).get("provider")
     if main and project is not None and provider == ComputeProviderType.USER_MACHINE.value:
         await _require_worker(main, project, record)
-    if existing is not None:
+    # The hub's copy of this placement, held to show it: Flowpad here is signed in as its owner. It says the agent
+    # runs elsewhere (or nowhere yet); the hub now says it runs here, so the copy makes way.
+    shown = existing is not None and existing.remote and not existing.is_local
+    if existing is not None and not shown:
         # The record's own parent counts too: a row holding the hub's project id is this very placement.
         if project is None or existing.parent_type_id not in (str(project.typeid), parent):
             raise PlaceError(f"{deployment_id} places a different project", status_code=409)
@@ -456,6 +459,8 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     else:
         if project is None:
             raise PlaceError(f"project {parent} is not on this machine", status_code=404)
+        if shown:
+            await Deployment.mirror_hub_row({"id": deployment_id}, "delete")
         current = await project.local_deployment()
         adopted = current if str(current.id) == deployment_id else await current.rekey(deployment_id, **changes)
     if env is not None:
