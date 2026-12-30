@@ -1533,7 +1533,7 @@ msgstr "{0} في هذه الجلسة"
 #. placeholder {0}: '{count}'
 #: src/components/conversation-app/shipped-words.ts
 msgid "{0} times"
-msgstr ""
+msgstr "{0} مرات"
 
 #. placeholder {0}: toFix.length
 #: src/components/project-plugins/PluginChecks.tsx
@@ -1885,7 +1885,7 @@ msgstr "{count, plural, zero {لا مشكلات} one {مشكلة واحدة} two
 
 #: src/components/conversation-app/FoldedLine.tsx
 msgid "{count, plural, one {# message} other {# messages}} · in the panel"
-msgstr ""
+msgstr "{count, plural, one {رسالة واحدة} two {رسالتان} few {# رسائل} other {# رسالة}} · في اللوحة"
 
 #: src/components/credentials/use-vault-values.ts
 msgid "{count, plural, one {# value waits} other {# values wait}}"
@@ -2221,7 +2221,7 @@ msgstr "{label} — غير متاح أثناء عمل الوكيل"
 
 #: src/components/conversation-app/FoldedLine.tsx
 msgid "{label} · in the panel"
-msgstr ""
+msgstr "{label} · في اللوحة"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "{label} docs"
@@ -3237,7 +3237,7 @@ msgstr "← رجوع"
 
 #: src/components/conversation-app/useConversationApp.tsx
 msgid "← Back to the conversation"
-msgstr ""
+msgstr "العودة إلى المحادثة"
 
 #: src/components/inbound/InboundView.tsx
 msgid "← Channels"
@@ -5952,7 +5952,7 @@ msgstr "دائمًا"
 #. placeholder {0}: asks.app
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "Always allow “{0}”"
-msgstr ""
+msgstr "السماح لـ “{0}” دائمًا"
 
 #: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
@@ -6254,7 +6254,7 @@ msgstr "أجيبوا عن السؤال بهذا الخيار"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Answer this in Flowpad itself."
-msgstr ""
+msgstr "أجب عن هذا في Flowpad نفسه."
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Answer when a teammate tags @agent."
@@ -6511,7 +6511,7 @@ msgstr "تطبيق · لكم"
 
 #: src/components/conversation/channel-attribution.tsx
 msgid "App access"
-msgstr ""
+msgstr "وصول التطبيقات"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "App access — pages that asked to use Flowpad"
@@ -13959,7 +13959,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Decisions"
-msgstr ""
+msgstr "القرارات"
 
 #: src/components/assets/editor/deck-template/DeckTemplateViewer.tsx
 msgid "Deck template"
@@ -16255,7 +16255,7 @@ msgstr "تفعيل وتشغيل"
 #. placeholder {0}: '{machine}'
 #: src/components/conversation-app/shipped-words.ts
 msgid "Enable and run on {0}"
-msgstr ""
+msgstr "التفعيل والتشغيل على {0}"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "Enable browser automation via Chrome (--chrome)"
@@ -18570,7 +18570,7 @@ msgstr "تصل إليه رسائل Flowpad دائمًا."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Flowpad restarted"
-msgstr ""
+msgstr "أُعيد تشغيل Flowpad"
 
 #: src/components/version-popover/version-popover.tsx
 msgid "FlowPad restarts to apply it."
@@ -18970,7 +18970,7 @@ msgstr "الاسم الكامل"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Full page"
-msgstr ""
+msgstr "صفحة كاملة"
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "Full path to the plan .md file written by the agent"
@@ -19698,7 +19698,7 @@ msgstr "الأطر"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Has access"
-msgstr ""
+msgstr "لديها وصول"
 
 #: src/components/assets/editor/pptx/PptxAssetEditor.tsx
 msgid "Has charts"
@@ -20420,7 +20420,7 @@ msgstr "إذا فشلت"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "If you approve, it can do anything you can do here, including running commands on this computer."
-msgstr ""
+msgstr "إذا وافقت، يمكنها فعل كل ما يمكنك فعله هنا، بما في ذلك تشغيل الأوامر على هذا الكمبيوتر."
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "If your browser asks, choose Open. FlowPad then carries on from here."
@@ -21543,7 +21543,7 @@ msgstr "يجب أن تكون مُعدّة لوكيل واحد على الأقل"
 #. placeholder {0}: asks.app
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "It is a page of “{0}”. Always lasts until you remove it in App access."
-msgstr ""
+msgstr "هذه صفحة من “{0}”. يبقى السماح الدائم ساريًا حتى تزيله في وصول التطبيقات."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "IT is disabled on this machine"
@@ -21886,7 +21886,7 @@ msgstr "الآن"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Just now"
-msgstr ""
+msgstr "الآن"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Justify"
@@ -22212,7 +22212,7 @@ msgstr "آخر 7 أيام"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Last asked"
-msgstr ""
+msgstr "آخر طلب"
 
 #: src/components/conversation/AttachmentDownloadWarning.tsx
 msgid "Last attempt"
@@ -22348,7 +22348,7 @@ msgstr "الأحدث على PyPI"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Latest result"
-msgstr ""
+msgstr "أحدث نتيجة"
 
 #: src/components/project-home/ProjectHome.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -24448,7 +24448,7 @@ msgstr "أخطاء توجيه ×{0}: ردّت الوجهة بالخطأ 404 — 
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Missed"
-msgstr ""
+msgstr "فائتة"
 
 #: src/components/assets/DependencyChips.tsx
 #: src/components/credentials-view/CredentialView.tsx
@@ -26700,7 +26700,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "No page asked to use Flowpad."
-msgstr ""
+msgstr "لم تطلب أي صفحة استخدام Flowpad."
 
 #: src/components/assets/editor/WikiResolveView.tsx
 msgid "No page exists with this name yet."
@@ -27413,7 +27413,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Nobody answered"
-msgstr ""
+msgstr "لم يُجب أحد"
 
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Nobody can log in to this sandbox, including its owner."
@@ -30529,7 +30529,7 @@ msgstr "المخرجات"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Over"
-msgstr ""
+msgstr "انتهى"
 
 #: src/components/search-calibration/SearchCalibrationPanel.tsx
 msgid "Overfetch"
@@ -30671,11 +30671,11 @@ msgstr "الصفحة {page} من {totalPages}"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Pages"
-msgstr ""
+msgstr "الصفحات"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Pages on this computer that asked to use Flowpad."
-msgstr ""
+msgstr "صفحات على هذا الكمبيوتر طلبت استخدام Flowpad."
 
 #: src/components/ui/pagination.tsx
 msgid "pagination"
@@ -32961,7 +32961,7 @@ msgstr "اقرأ الموجّه كاملاً"
 
 #: src/components/conversation-app/shipped-actions.ts
 msgid "Read the request first, then approve it."
-msgstr ""
+msgstr "اقرأ الطلب أولًا، ثم وافق عليه."
 
 #: src/pages/entry/DiagnosisRequestLanding.tsx
 msgid "Read the result in FlowPad"
@@ -34383,7 +34383,7 @@ msgstr "الرد على المرسل…"
 
 #: src/components/conversation-app/ProposedReply.tsx
 msgid "Reply:"
-msgstr ""
+msgstr "الرد:"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/needs-you/NeedsYouList.tsx
@@ -43350,7 +43350,7 @@ msgstr "فُتحت هذه الصفحة من رابط وليس من Flowpad. بع
 
 #: src/components/conversation-app/useConversationApp.tsx
 msgid "This panel stopped working. The conversation still works."
-msgstr ""
+msgstr "توقفت هذه اللوحة عن العمل. ما زالت المحادثة تعمل."
 
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "This passkey is already one of your access keys."
@@ -44990,7 +44990,7 @@ msgstr "حتى {0}"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until Flowpad restarts"
-msgstr ""
+msgstr "حتى إعادة تشغيل Flowpad"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until its file changes"
@@ -47654,7 +47654,7 @@ msgstr "وصلتكم مهمة جديدة من <0>{senderName}</0>."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "You rejected it"
-msgstr ""
+msgstr "لقد رفضتها"
 
 #: src/components/conversation/PageAccessCard.tsx
 #~ msgid "You rejected the request of {who} to use Flowpad."
@@ -47662,7 +47662,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "You removed it"
-msgstr ""
+msgstr "لقد أزلتها"
 
 #: src/components/connections-manager.tsx
 msgid "You type a short code into the provider's site"

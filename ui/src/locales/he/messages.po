@@ -1533,7 +1533,7 @@ msgstr "{0} בסשן הזה"
 #. placeholder {0}: '{count}'
 #: src/components/conversation-app/shipped-words.ts
 msgid "{0} times"
-msgstr ""
+msgstr "{0} פעמים"
 
 #. placeholder {0}: toFix.length
 #: src/components/project-plugins/PluginChecks.tsx
@@ -1885,7 +1885,7 @@ msgstr "{count, plural, one {בעיה אחת} other {# בעיות}}"
 
 #: src/components/conversation-app/FoldedLine.tsx
 msgid "{count, plural, one {# message} other {# messages}} · in the panel"
-msgstr ""
+msgstr "{count, plural, one {הודעה אחת} other {# הודעות}} · בחלונית"
 
 #: src/components/credentials/use-vault-values.ts
 msgid "{count, plural, one {# value waits} other {# values wait}}"
@@ -2221,7 +2221,7 @@ msgstr "{label} — לא בזמן שהסוכן עובד"
 
 #: src/components/conversation-app/FoldedLine.tsx
 msgid "{label} · in the panel"
-msgstr ""
+msgstr "{label} · בחלונית"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "{label} docs"
@@ -3237,7 +3237,7 @@ msgstr "← חזרה"
 
 #: src/components/conversation-app/useConversationApp.tsx
 msgid "← Back to the conversation"
-msgstr ""
+msgstr "חזרה לשיחה"
 
 #: src/components/inbound/InboundView.tsx
 msgid "← Channels"
@@ -5952,7 +5952,7 @@ msgstr "תמיד"
 #. placeholder {0}: asks.app
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "Always allow “{0}”"
-msgstr ""
+msgstr "לאפשר תמיד את “{0}”"
 
 #: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
@@ -6254,7 +6254,7 @@ msgstr "ענו על השאלה בתשובה הזו"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Answer this in Flowpad itself."
-msgstr ""
+msgstr "ענו על כך ב-Flowpad עצמו."
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Answer when a teammate tags @agent."
@@ -6511,7 +6511,7 @@ msgstr "אפליקציה · שלכם"
 
 #: src/components/conversation/channel-attribution.tsx
 msgid "App access"
-msgstr ""
+msgstr "גישת אפליקציות"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "App access — pages that asked to use Flowpad"
@@ -13959,7 +13959,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Decisions"
-msgstr ""
+msgstr "החלטות"
 
 #: src/components/assets/editor/deck-template/DeckTemplateViewer.tsx
 msgid "Deck template"
@@ -16255,7 +16255,7 @@ msgstr "הפעלה והרצה"
 #. placeholder {0}: '{machine}'
 #: src/components/conversation-app/shipped-words.ts
 msgid "Enable and run on {0}"
-msgstr ""
+msgstr "הפעלה והרצה על {0}"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
 msgid "Enable browser automation via Chrome (--chrome)"
@@ -18570,7 +18570,7 @@ msgstr "הודעות Flowpad תמיד מגיעות אליו."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Flowpad restarted"
-msgstr ""
+msgstr "Flowpad הופעל מחדש"
 
 #: src/components/version-popover/version-popover.tsx
 msgid "FlowPad restarts to apply it."
@@ -18970,7 +18970,7 @@ msgstr "שם מלא"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Full page"
-msgstr ""
+msgstr "עמוד מלא"
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 msgid "Full path to the plan .md file written by the agent"
@@ -19698,7 +19698,7 @@ msgstr "רתמות"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Has access"
-msgstr ""
+msgstr "יש גישה"
 
 #: src/components/assets/editor/pptx/PptxAssetEditor.tsx
 msgid "Has charts"
@@ -20420,7 +20420,7 @@ msgstr "אם זה נכשל"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "If you approve, it can do anything you can do here, including running commands on this computer."
-msgstr ""
+msgstr "אם תאשרו, הדף יוכל לעשות כל מה שאתם יכולים לעשות כאן, כולל הרצת פקודות במחשב הזה."
 
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "If your browser asks, choose Open. FlowPad then carries on from here."
@@ -21543,7 +21543,7 @@ msgstr "הוא חייב להיות מיועד לסוכן אחד לפחות"
 #. placeholder {0}: asks.app
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "It is a page of “{0}”. Always lasts until you remove it in App access."
-msgstr ""
+msgstr "זה דף של “{0}”. ״תמיד״ תקף עד שתסירו אותו בגישת אפליקציות."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "IT is disabled on this machine"
@@ -21886,7 +21886,7 @@ msgstr "הרגע"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Just now"
-msgstr ""
+msgstr "ממש עכשיו"
 
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Justify"
@@ -22212,7 +22212,7 @@ msgstr "7 הימים האחרונים"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Last asked"
-msgstr ""
+msgstr "ביקשה לאחרונה"
 
 #: src/components/conversation/AttachmentDownloadWarning.tsx
 msgid "Last attempt"
@@ -22348,7 +22348,7 @@ msgstr "האחרון ב-PyPI"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Latest result"
-msgstr ""
+msgstr "התוצאה האחרונה"
 
 #: src/components/project-home/ProjectHome.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -24448,7 +24448,7 @@ msgstr "ניתובים שגויים ×{0}: המקום החזיר 404 — הער�
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Missed"
-msgstr ""
+msgstr "הוחמצה"
 
 #: src/components/assets/DependencyChips.tsx
 #: src/components/credentials-view/CredentialView.tsx
@@ -26700,7 +26700,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "No page asked to use Flowpad."
-msgstr ""
+msgstr "אף דף לא ביקש להשתמש ב-Flowpad."
 
 #: src/components/assets/editor/WikiResolveView.tsx
 msgid "No page exists with this name yet."
@@ -27413,7 +27413,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Nobody answered"
-msgstr ""
+msgstr "לא התקבלה תשובה"
 
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Nobody can log in to this sandbox, including its owner."
@@ -30529,7 +30529,7 @@ msgstr "פלטים"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Over"
-msgstr ""
+msgstr "הסתיים"
 
 #: src/components/search-calibration/SearchCalibrationPanel.tsx
 msgid "Overfetch"
@@ -30671,11 +30671,11 @@ msgstr "עמוד {page} מתוך {totalPages}"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Pages"
-msgstr ""
+msgstr "דפים"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Pages on this computer that asked to use Flowpad."
-msgstr ""
+msgstr "דפים במחשב הזה שביקשו להשתמש ב-Flowpad."
 
 #: src/components/ui/pagination.tsx
 msgid "pagination"
@@ -32961,7 +32961,7 @@ msgstr "קראו את הפרומפט המלא"
 
 #: src/components/conversation-app/shipped-actions.ts
 msgid "Read the request first, then approve it."
-msgstr ""
+msgstr "קראו קודם את הבקשה, ואז אשרו אותה."
 
 #: src/pages/entry/DiagnosisRequestLanding.tsx
 msgid "Read the result in FlowPad"
@@ -34383,7 +34383,7 @@ msgstr "הגיבו למשלח…"
 
 #: src/components/conversation-app/ProposedReply.tsx
 msgid "Reply:"
-msgstr ""
+msgstr "תשובה:"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/needs-you/NeedsYouList.tsx
@@ -43350,7 +43350,7 @@ msgstr "הדף הזה נפתח מקישור ולא על ידי Flowpad. לאחר
 
 #: src/components/conversation-app/useConversationApp.tsx
 msgid "This panel stopped working. The conversation still works."
-msgstr ""
+msgstr "החלונית הזאת הפסיקה לעבוד. השיחה עדיין עובדת."
 
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "This passkey is already one of your access keys."
@@ -44990,7 +44990,7 @@ msgstr "עד {0}"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until Flowpad restarts"
-msgstr ""
+msgstr "עד ש-Flowpad יופעל מחדש"
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until its file changes"
@@ -47654,7 +47654,7 @@ msgstr "קיבלתם משימה חדשה מ-<0>{senderName}</0>."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "You rejected it"
-msgstr ""
+msgstr "דחיתם אותה"
 
 #: src/components/conversation/PageAccessCard.tsx
 #~ msgid "You rejected the request of {who} to use Flowpad."
@@ -47662,7 +47662,7 @@ msgstr ""
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "You removed it"
-msgstr ""
+msgstr "הסרתם אותה"
 
 #: src/components/connections-manager.tsx
 msgid "You type a short code into the provider's site"

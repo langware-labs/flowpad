@@ -131,11 +131,16 @@ value, hears its host with `app.on(name, fn)` and answers with `app.emit(name, d
     actions: { [all.at(-1)?.id]: [{ id: 'rerun', label: 'Run again' }] },
     panel: { title: 'Findings', badge: 3 },                   // or null; draw it in the page yourself, with `h`
     page: true,                                               // it has a full page here: the person is offered Open
+    notification: current && { text: 'Needs you', buttons: [{ id: 'yes', label: 'Yes', icon_name: 'check', tone: 'good' }] },
     fold: [],                                                 // ids drawn as one line
   }));
   app.onAction(({ id, messageId }) => app.proposeReply('…')); // only the person's own Send sends it
 </script>
 ```
+
+A button is data: `icon_name`, `tone` (`good` | `warn` | `bad` | `info`), `confirm`, `done`. `notification` is the notice that
+the current message arrived; there the app is handed that message alone. `view: true` beside `buttons` (in `actions[id]` and
+in `notification`) also draws the app there. `app.save(data)` / `app.saved` keeps something for the next visit.
 
 Save it as a web app and choose it for a conversation with `await conversation.setApp(webApp)` (Python:
 `await conversation.set_app(web_app)`); it is chosen for this computer only. `await conversation.assets.need(webApp)` says
