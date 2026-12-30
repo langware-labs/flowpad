@@ -269,6 +269,7 @@ decided it, or why there is none). Python code reads the list through `flow_sdk.
 | `flow browser use <browser>` | select the browser this computer's sessions use |
 | `flow browser select <browser\|none>` | the person's order for this session: its tab's page opens there now, its tools follow at its next launch |
 | `flow browser setup [<browser>]` | open a browser on its setup page; with no id, the one used last that is not set up |
+| `flow browser front [<address>]` | show the person a page (a sign-in) in this session's browser; no address: the session's own tab. The person's own browser needs the address; in Flowpad's own, a page already open on that site is shown instead of a second one |
 | `flow browser verify` | print the page that tells which browser a tab is in, for this session |
 | `flow browser error <browser> <message>` | report a failing browser: its row shows the message until the browser is selected again or proven |
 | `flow browser window <start\|status\|front\|stop>` | the internal browser's window, its one entry point |

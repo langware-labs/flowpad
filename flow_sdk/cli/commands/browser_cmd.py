@@ -13,7 +13,7 @@ The list an agent reads here is the one a person sees: both come from the projec
     flow browser setup [<browser>]          open a browser so the user can set it up (name it)
     flow browser error <browser> <message>  report a failing browser; then stop and ask the user
     flow browser control [on|off]           browser control on this computer: off, sessions get no browser
-    flow browser front                      bring this session's browser, on its tab, in front of the user
+    flow browser front [<address>]          show the user a page in this session's browser; no address: its own tab
     flow browser verify                     the page that tells which browser a tab is really in
     flow browser window <change>            Flowpad's internal browser window: start | status | front | stop
 
@@ -166,9 +166,12 @@ def control_browser(
     _do(process, "browser-control", {"on": change == "on"})
 
 
-@browser_app.command("front", help="Bring this session's browser in front of the user, on the session's tab when it has one. Use it to hand the user a page you opened (a sign-in).")
-def front_browser(process: ProcessOpt = None) -> None:
-    _do(process, "browser-open", {"front": True}, needs_session=True)
+@browser_app.command("front", help="Show the user a page (a sign-in) in this session's browser, in front of them. With no address: the session's own tab. The user's own browser needs the address.")
+def front_browser(
+    address: Annotated[str, typer.Argument(help="The page to show (http or https), in quotes.")] = "",
+    process: ProcessOpt = None,
+) -> None:
+    _do(process, "browser-open", {"url": address}, needs_session=True)
 
 
 @browser_app.command("setup", help="Open a browser on its setup page so the user can name it; naming the first one selects it. With no id: the browser used last that is not set up yet.")
