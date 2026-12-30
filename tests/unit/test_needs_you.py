@@ -1,5 +1,6 @@
 """Dismiss and the "needs you" flag: one writer, the saved row decides, a new turn brings it back."""
 
+import json
 import uuid
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
-from flow_sdk.flowpad_types.enums import ProcessKind
+from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
 
 
 async def _session(**kwargs) -> AgenticProcess:
@@ -213,3 +214,40 @@ async def test_one_reminder_per_session_and_it_can_be_removed(initialize_test_db
     assert await Trigger.reminder_of(await AgenticProcess.get_by_id(proc.id)) is None
     with pytest.raises(ValueError, match="future"):
         await Trigger.remind(proc, datetime.now(timezone.utc) - timedelta(minutes=1))
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_compacts_does_not_need_you(initialize_test_db, monkeypatch):
+    """Claude compacts by itself in the middle of a long turn; the session goes on working."""
+    from flow_sdk.builtin.agentic_process.transcript_subscriber import _route_to_ap
+    from flow_sdk.instance_settings import get_instance_settings
+    from tests.utils.session_status import live_worker
+
+    from .conftest import settle_transcript_flushes
+
+    monkeypatch.setattr(AgenticProcess, "_DEBOUNCE_SECONDS", 0)
+    session_id = str(uuid.uuid4())
+    path = get_instance_settings().claude_projects_dir / "-tmp-compacts" / f"{session_id}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+    proc = AgenticProcess(
+        id=str(uuid.uuid4()), pty_mode=True, visible=True, session_id=session_id, worker_type=WorkerType.CLAUDE_CODE
+    )
+    live_worker(proc)
+    await proc.save(notify=False)
+
+    async def write(*rows: dict) -> tuple[str, bool]:
+        with path.open("a") as f:
+            f.writelines(json.dumps(row) + "\n" for row in rows)
+        await _route_to_ap(session_id, path, [])
+        await settle_transcript_flushes()
+        stored = await AgenticProcess.get_by_id(proc.id)
+        return stored.status, stored.needs_you
+
+    result = [{"type": "tool_result", "content": "ok"}]
+    assert await write({"type": "user", "message": {"content": result}}) == (ss.WORKING, False)
+    assert await write(
+        {"type": "system", "subtype": "compact_boundary"},
+        {"type": "user", "isCompactSummary": True, "message": {"content": "summary"}},
+    ) == (ss.WORKING, False)
+    assert await write({"type": "assistant", "message": {"stop_reason": "end_turn"}}) == (ss.READY_DONE, True)

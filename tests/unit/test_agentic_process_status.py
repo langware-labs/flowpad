@@ -33,6 +33,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     _TAIL_BYTES,
     _TERMINAL_STATUSES,
     _tail_status,
+    tail_status_detail,
 )
 from tests.utils.session_status import live_worker, set_status
 
@@ -1212,20 +1213,46 @@ def test_api_json_serializer_skip_context_suppresses_injection(monkeypatch):
     assert "ready_for_input" not in payload
 
 
-def test_tail_status_a_compaction_summary_is_not_a_prompt_the_agent_owes_an_answer(tmp_path: Path):
-    """A compacted session (here resumed after a restart) ends on Claude's summary row — type ``user``,
-    ``isCompactSummary`` — and ``last-prompt``, with no reply. Read as a prompt it pinned the worker at
-    ``working``, so queued shell commands (a clicked terminal link) never drained."""
+def _user(content) -> dict:
+    return {"type": "user", "message": {"role": "user", "content": content}}
+
+
+def _compaction() -> list[dict]:
+    """The rows of one, with a summary longer than the first tail read."""
+    return [{"type": "system", "subtype": "compact_boundary"}, {**_user("summary " * 2000), "isCompactSummary": True}]
+
+
+@pytest.mark.parametrize(
+    ("before", "status"),
+    [
+        (_answered_turn(), WorkerStatus.COMPLETE),
+        ([_user([{"type": "tool_result", "content": "ok"}])], WorkerStatus.WORKING),
+        ([*_answered_turn(), _user("next")], WorkerStatus.WORKING),
+        ([_user("[Request interrupted by user]")], WorkerStatus.INTERRUPTED),
+        ([], WorkerStatus.COMPLETE),
+    ],
+    ids=["finished", "after-a-tool", "after-a-prompt", "interrupted", "a-fork-starts-with-it"],
+)
+@pytest.mark.parametrize("after", [[], [{"type": "last-prompt"}]], ids=["live", "resumed"])
+def test_tail_status_a_compaction_leaves_the_turn_as_it_was(tmp_path: Path, before, status, after):
+    """Claude compacts a finished session, and by itself one in the middle of a turn. Its summary is a ``user``
+    row nobody answers: read as a prompt, an idle session was ``working`` for good; read as the turn's end,
+    a working one was listed under "Chats need you"."""
     f = tmp_path / "session.jsonl"
-    _write_jsonl(
-        f,
-        [
-            *_answered_turn(),
-            {"type": "user", "isCompactSummary": True, "message": {"role": "user", "content": "summary"}},
-            {"type": "last-prompt"},
-        ],
-    )
-    assert _tail_status(f) == WorkerStatus.COMPLETE
+    _write_jsonl(f, [*before, *_compaction(), *after])
+    assert _tail_status(f) == status
+
+
+def test_a_failed_turn_keeps_its_words_through_a_compaction(tmp_path: Path):
+    f = tmp_path / "session.jsonl"
+    failed = {
+        "type": "assistant",
+        "isApiErrorMessage": True,
+        "message": {"stop_reason": "stop_sequence", "content": "You've hit your session limit"},
+    }
+    _write_jsonl(f, [_user("go"), failed, *_compaction()])
+    assert _tail_status(f) == WorkerStatus.ERROR
+    assert tail_status_detail(f).text == "You've hit your session limit"
 
 
 def test_resume_bookkeeping_rows_are_not_a_turn_by_the_new_worker(tmp_path: Path):
