@@ -5721,10 +5721,15 @@ msgid "Allocation saved"
 msgstr "ההקצאה נשמרה"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow"
 msgstr "אפשרו"
+
+#. placeholder {0}: request.app || address
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "Allow “{0}” to use Flowpad?"
+msgstr "לאפשר ל־“{0}” להשתמש ב־Flowpad?"
 
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "Allow “{title}” to run in Flowpad?"
@@ -5932,7 +5937,7 @@ msgstr "גם אל"
 msgid "Always"
 msgstr "תמיד"
 
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
 msgstr "לאפשר תמיד את הדף הזה"
 
@@ -6188,6 +6193,10 @@ msgstr "שם אחר…"
 #: src/components/session-taken-over-overlay.tsx
 msgid "Another person signed in to this shared machine, so you were signed out. Sign back in to take it back."
 msgstr "אדם אחר התחבר למחשב המשותף הזה, ולכן נותקתם. היכנסו שוב כדי לחזור אליו."
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Another program runs there now"
+msgstr "תוכנה אחרת רצה שם עכשיו"
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "another project"
@@ -15370,7 +15379,7 @@ msgid "Domains accessible from sandbox"
 msgstr "דומיינים נגישים מהסביבה המבודדת"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 msgid "Don’t allow"
 msgstr "לא לאפשר"
 
@@ -18454,6 +18463,10 @@ msgstr "Flowpad לא נפתח. ב-{machineName} יש לפתוח את Flowpad, ו
 msgid "Flowpad did not open. Open Flowpad on {machine}, then press Open Flowpad here again."
 msgstr "Flowpad לא נפתח. יש לפתוח את Flowpad ב-{machine}, ואז ללחוץ כאן שוב על ״פתיחת Flowpad״."
 
+#: src/components/page-allow/PageAllowCard.tsx
+msgid "Flowpad did not take your answer. Try again."
+msgstr "Flowpad לא קיבל את התשובה. נסו שוב."
+
 #: src/pages/entry/OpenInFlowpadActions.tsx
 msgid "FlowPad didn't open? Install it, then come back to this page."
 msgstr "FlowPad לא נפתח? התקינו אותו וחזרו לדף הזה."
@@ -21349,6 +21362,10 @@ msgstr "הוא יכול רק להעביר פניות לצוות, לסיים את
 msgid "It can read your Slack channels."
 msgstr "הוא יכול לקרוא את ערוצי ה-Slack שלכם."
 
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "It can then do anything you can do here, including running commands on this computer. Allow it only if you trust it."
+msgstr "הדף יוכל לעשות כל מה שאתם יכולים לעשות כאן, כולל הרצת פקודות במחשב הזה. אפשרו רק אם אתם סומכים עליו."
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "It cannot answer new messages: {reason}"
 msgstr "אין אפשרות לענות להודעות חדשות: {reason}"
@@ -21548,6 +21565,10 @@ msgstr "הוא רץ אחרי כל כלי."
 
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "הסוכן יופעל שוב בפעם הבאה שהפרויקט ייפתח."
+
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "It runs at {address}. Flowpad remembers your answer until you remove it in App access."
+msgstr "רץ בכתובת {address}. Flowpad זוכר את התשובה עד שתסירו אותה ב־App access."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It runs before {tool}."
@@ -43018,6 +43039,10 @@ msgstr "המפתח הזה נראה קטוע. ודאו שהערך הועתק במ
 msgid "This key will be uploaded to the Flowpad hub and used on the other person's computer — up to the cap and until it expires. They never see the key itself."
 msgstr "המפתח יועלה ל-Hub של Flowpad וישמש במחשב של האדם השני — עד התקרה ועד שתוקפו פג. הם אף פעם לא רואים את המפתח עצמו."
 
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "This lasts until Flowpad restarts."
+msgstr "בתוקף עד להפעלה מחדש של Flowpad."
+
 #: src/pages/entry/OpenSandboxLanding.tsx
 msgid "This link does not point at a sandbox."
 msgstr "הקישור הזה אינו מפנה ל-Sandbox."
@@ -44826,6 +44851,14 @@ msgstr "לא ברור"
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until Flowpad restarts"
 msgstr ""
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Until its file changes"
+msgstr "עד שהקובץ שלו ישתנה"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Until you remove it"
+msgstr "עד שתסירו את הגישה"
 
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx

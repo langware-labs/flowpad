@@ -5721,10 +5721,15 @@ msgid "Allocation saved"
 msgstr "Allocation saved"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow"
 msgstr "Allow"
+
+#. placeholder {0}: request.app || address
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "Allow “{0}” to use Flowpad?"
+msgstr "Allow “{0}” to use Flowpad?"
 
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "Allow “{title}” to run in Flowpad?"
@@ -5932,7 +5937,7 @@ msgstr "Also to"
 msgid "Always"
 msgstr "Always"
 
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
 msgstr "Always allow this page"
 
@@ -6188,6 +6193,10 @@ msgstr "Another name…"
 #: src/components/session-taken-over-overlay.tsx
 msgid "Another person signed in to this shared machine, so you were signed out. Sign back in to take it back."
 msgstr "Another person signed in to this shared machine, so you were signed out. Sign back in to take it back."
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Another program runs there now"
+msgstr "Another program runs there now"
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "another project"
@@ -15370,7 +15379,7 @@ msgid "Domains accessible from sandbox"
 msgstr "Domains accessible from sandbox"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 msgid "Don’t allow"
 msgstr "Don’t allow"
 
@@ -18454,6 +18463,10 @@ msgstr "Flowpad did not open. On {machineName}, open Flowpad, then the menu at t
 msgid "Flowpad did not open. Open Flowpad on {machine}, then press Open Flowpad here again."
 msgstr "Flowpad did not open. Open Flowpad on {machine}, then press Open Flowpad here again."
 
+#: src/components/page-allow/PageAllowCard.tsx
+msgid "Flowpad did not take your answer. Try again."
+msgstr "Flowpad did not take your answer. Try again."
+
 #: src/pages/entry/OpenInFlowpadActions.tsx
 msgid "FlowPad didn't open? Install it, then come back to this page."
 msgstr "FlowPad didn't open? Install it, then come back to this page."
@@ -21349,6 +21362,10 @@ msgstr "It can only pass requests to the team, end its ticket and read the files
 msgid "It can read your Slack channels."
 msgstr "It can read your Slack channels."
 
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "It can then do anything you can do here, including running commands on this computer. Allow it only if you trust it."
+msgstr "It can then do anything you can do here, including running commands on this computer. Allow it only if you trust it."
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "It cannot answer new messages: {reason}"
 msgstr "It cannot answer new messages: {reason}"
@@ -21548,6 +21565,10 @@ msgstr "It runs after every tool."
 
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "It runs again the next time the project opens."
+
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "It runs at {address}. Flowpad remembers your answer until you remove it in App access."
+msgstr "It runs at {address}. Flowpad remembers your answer until you remove it in App access."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It runs before {tool}."
@@ -43018,6 +43039,10 @@ msgstr "This key looks cut short. Check the whole value was copied."
 msgid "This key will be uploaded to the Flowpad hub and used on the other person's computer — up to the cap and until it expires. They never see the key itself."
 msgstr "This key will be uploaded to the Flowpad hub and used on the other person's computer — up to the cap and until it expires. They never see the key itself."
 
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "This lasts until Flowpad restarts."
+msgstr "This lasts until Flowpad restarts."
+
 #: src/pages/entry/OpenSandboxLanding.tsx
 msgid "This link does not point at a sandbox."
 msgstr "This link does not point at a sandbox."
@@ -44826,6 +44851,14 @@ msgstr "Unsure"
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until Flowpad restarts"
 msgstr "Until Flowpad restarts"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Until its file changes"
+msgstr "Until its file changes"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Until you remove it"
+msgstr "Until you remove it"
 
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx

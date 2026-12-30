@@ -5721,10 +5721,15 @@ msgid "Allocation saved"
 msgstr "تم حفظ التخصيص"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 #: src/components/settings-view/settings-utils.ts
 msgid "Allow"
 msgstr "السماح"
+
+#. placeholder {0}: request.app || address
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "Allow “{0}” to use Flowpad?"
+msgstr "هل تسمحون لـ “{0}” باستخدام Flowpad؟"
 
 #: src/components/page-allow/PageAllowGate.tsx
 msgid "Allow “{title}” to run in Flowpad?"
@@ -5932,7 +5937,7 @@ msgstr "أيضاً إلى"
 msgid "Always"
 msgstr "دائمًا"
 
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 msgid "Always allow this page"
 msgstr "السماح بهذه الصفحة دائمًا"
 
@@ -6188,6 +6193,10 @@ msgstr "اسم آخر…"
 #: src/components/session-taken-over-overlay.tsx
 msgid "Another person signed in to this shared machine, so you were signed out. Sign back in to take it back."
 msgstr "سجّل شخص آخر الدخول إلى هذا الجهاز المشترك، لذا تم تسجيل خروجك. سجّل الدخول مجددًا لاستعادته."
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Another program runs there now"
+msgstr "يعمل برنامج آخر هناك الآن"
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "another project"
@@ -15370,7 +15379,7 @@ msgid "Domains accessible from sandbox"
 msgstr "النطاقات التي يمكن الوصول إليها من البيئة المعزولة"
 
 #: src/components/page-allow/LinkAllowDialog.tsx
-#: src/components/page-allow/PageAllowGate.tsx
+#: src/components/page-allow/PageAllowCard.tsx
 msgid "Don’t allow"
 msgstr "عدم السماح"
 
@@ -18454,6 +18463,10 @@ msgstr "لم يُفتح Flowpad. على {machineName}، يلزم فتح Flowpad 
 msgid "Flowpad did not open. Open Flowpad on {machine}, then press Open Flowpad here again."
 msgstr "لم يُفتح Flowpad. يلزم فتح Flowpad على {machine}، ثم الضغط على «فتح Flowpad» هنا مجددًا."
 
+#: src/components/page-allow/PageAllowCard.tsx
+msgid "Flowpad did not take your answer. Try again."
+msgstr "لم يستلم Flowpad إجابتكم. حاولوا مرة أخرى."
+
 #: src/pages/entry/OpenInFlowpadActions.tsx
 msgid "FlowPad didn't open? Install it, then come back to this page."
 msgstr "لم يُفتح FlowPad؟ ثبّتوه ثم عودوا إلى هذه الصفحة."
@@ -21349,6 +21362,10 @@ msgstr "يمكنه فقط تمرير الطلبات إلى الفريق وإنه
 msgid "It can read your Slack channels."
 msgstr "يمكنه قراءة قنوات Slack الخاصة بكم."
 
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "It can then do anything you can do here, including running commands on this computer. Allow it only if you trust it."
+msgstr "ستتمكن الصفحة عندها من فعل كل ما يمكنكم فعله هنا، بما في ذلك تشغيل الأوامر على هذا الكمبيوتر. اسمحوا بها فقط إذا كنتم تثقون بها."
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "It cannot answer new messages: {reason}"
 msgstr "لا يمكنه الرد على الرسائل الجديدة: {reason}"
@@ -21548,6 +21565,10 @@ msgstr "يعمل بعد كل أداة."
 
 #~ msgid "It runs again the next time the project opens."
 #~ msgstr "سيُشغَّل مجدداً في المرة القادمة التي يُفتح فيها المشروع."
+
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "It runs at {address}. Flowpad remembers your answer until you remove it in App access."
+msgstr "يعمل على {address}. يتذكر Flowpad إجابتكم حتى تزيلوها من App access."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It runs before {tool}."
@@ -43018,6 +43039,10 @@ msgstr "يبدو هذا المفتاح مقطوعًا. تأكدوا من نسخ 
 msgid "This key will be uploaded to the Flowpad hub and used on the other person's computer — up to the cap and until it expires. They never see the key itself."
 msgstr "سيُرفع هذا المفتاح إلى Hub الخاص بـ Flowpad ويُستخدم على حاسوب الشخص الآخر — حتى الحد الأقصى وإلى أن تنتهي صلاحيته. لن يرى المفتاح نفسه أبداً."
 
+#: src/components/page-allow/PageAccessCard.tsx
+msgid "This lasts until Flowpad restarts."
+msgstr "يسري هذا حتى إعادة تشغيل Flowpad."
+
 #: src/pages/entry/OpenSandboxLanding.tsx
 msgid "This link does not point at a sandbox."
 msgstr "هذا الرابط لا يشير إلى بيئة معزولة."
@@ -44826,6 +44851,14 @@ msgstr "غير مؤكد"
 #: src/components/conversation-app/shipped-words.ts
 msgid "Until Flowpad restarts"
 msgstr ""
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Until its file changes"
+msgstr "حتى يتغير ملفه"
+
+#: src/components/conversation-app/shipped-words.ts
+msgid "Until you remove it"
+msgstr "حتى تزيلوا الوصول"
 
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarEntryList.tsx
