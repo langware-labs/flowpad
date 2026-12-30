@@ -973,6 +973,11 @@ msgstr "{0} בקשות ענן נכשלו מאז הפעלת Flowpad"
 msgid "{0} fallback paths"
 msgstr "{0} מסלולי גיבוי"
 
+#. placeholder {0}: files.length
+#: src/components/links/FileChoiceMenu.tsx
+msgid "{0} files named {name}"
+msgstr "{0} קבצים בשם {name}"
+
 #. placeholder {0}: tooBig.length
 #. placeholder {1}: tooBig.join(', ')
 #: src/components/conversation/MessageComposer.tsx
@@ -24727,6 +24732,11 @@ msgstr "יותר מנכס קריא אחד מתאים למילה זו. יש לק�
 #: src/components/workers/ContextWorkerToolbar.tsx
 msgid "More…"
 msgstr "עוד…"
+
+#. placeholder {0}: files.length - rows.length
+#: src/components/links/FileChoiceMenu.tsx
+msgid "More… ({0})"
+msgstr "עוד… ({0})"
 
 #: src/components/automations/KindGallery.tsx
 msgid "Morning briefing"

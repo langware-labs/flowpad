@@ -57,6 +57,7 @@ import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
 import { opensOutsideWorkspace } from './open-active-display';
+import { SeveralFiles } from './NavigationError';
 import { withHomePage } from '@src/project-home-page/home-page-state';
 import { makeVibeTab, openAsLastTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
@@ -65,9 +66,9 @@ import { highlightTab } from '@src/tabs/tab-highlight';
 import { resumeDock } from '@src/tabs/project-entry';
 import { openExternal } from '@src/lib/open-external';
 import { browserProfileManager } from '@src/lib/browser-profiles';
-import { appLinkPath, bareWebUrl, isWebUrl, localWebUrl } from '@src/lib/link-kind';
+import { appLinkPath, bareWebUrl, isWebUrl, linkKind, localWebUrl, positionOf } from '@src/lib/link-kind';
 import { errorMessage } from '@src/lib/error-message';
-import type { LinkSource } from '@src/components/links/link-events';
+import { resolveLink, type LinkSource } from '@src/components/links/link-events';
 import { notify } from '@src/notifications/notify';
 import { askNotification } from '@src/notifications/ask';
 import { t } from '@lingui/core/macro';
@@ -253,6 +254,7 @@ function workspaceFailure(title: string, error: unknown): void {
 /** A link that cannot be opened says why — the backend's sentence, not the HTTP status — once,
  *  as a toast that times out. It is about this click, so it never becomes a standing warning. */
 function notifyLinkError(error: unknown): void {
+  if (error instanceof SeveralFiles) throw error; // a question for the click (`runLinkAction`), not a failure
   notify.error({ title: t`Could not open link`, message: errorMessage(error, t`Unknown error`), transient: true });
 }
 
@@ -926,7 +928,7 @@ export class NavigationActions {
     link = localWebUrl(link) ?? link;
     // An app URL copied from this browser is an internal address, not an iframe.
     link = appLinkPath(link, window.location.origin) ?? link;
-    const dock = dockForDisplayTarget(await source.resolveDisplayTarget(link));
+    const dock = dockForDisplayTarget(await resolveLink(link, source));
     if (!dock) throw new Error(t`This link has no available viewer`);
     return dock;
   }
@@ -959,8 +961,11 @@ export class NavigationActions {
   async showLinkInDisplay(link: string, process: AgenticProcess): Promise<void> {
     try {
       const target = appLinkPath(link, window.location.origin) ?? link;
-      await process.show({ link: target });
-      const dock = dockForDisplayTarget(await process.resolveDisplayTarget(target));
+      const found = await resolveLink(target, process);
+      // A file goes by the path just found, so the show does not search for it again.
+      const path = linkKind(target, window.location.origin) === 'file' && found?.path;
+      await process.show({ link: path ? path + positionOf(target) : target });
+      const dock = dockForDisplayTarget(found);
       if (dock && opensOutsideWorkspace(dock)) this.openDock(dock);
     } catch (error) {
       notifyLinkError(error);
@@ -1024,7 +1029,7 @@ export class NavigationActions {
       // The plain dock: the loader rebases a document onto its own project (rule 2).
       return this.getDockUrl(await this.resolveLinkDock(link, source));
     } catch (error) {
-      if (web) return web.url;
+      if (web && !(error instanceof SeveralFiles)) return web.url;
       throw error;
     }
   }

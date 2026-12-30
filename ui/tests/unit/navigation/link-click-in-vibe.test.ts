@@ -5,6 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess, type ShowTarget } from '@sdk';
 import { NavigationActions } from '@src/navigation/NavigationActions';
+import { SeveralFiles } from '@src/navigation/NavigationError';
+import { notify } from '@src/notifications/notify';
 import { ViewType } from '@src/types/ViewType';
 
 const PROJECT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -46,8 +48,26 @@ describe('a link clicked in a Vibe chat', () => {
   });
 
   it('leaves a file to the Display', async () => {
-    const { shown, paths } = await clickInVibe('notes.txt', { kind: 'vfs', path: '/w/p/notes.txt' });
-    expect(shown).toEqual([{ link: 'notes.txt' }]);
+    const { shown, paths } = await clickInVibe('notes.txt:3', { kind: 'vfs', path: '/w/p/notes.txt', line: 3 });
+    expect(shown).toEqual([{ link: '/w/p/notes.txt:3' }]); // the path it found: one lookup, not two
     expect(paths).toEqual([]);
+  });
+
+  it('a name several files have is a question on every way to open it: nothing shown, no error, no web page', async () => {
+    const process = new AgenticProcess({ id: PROC, visible: true } as never);
+    const show = vi.spyOn(process, 'show').mockResolvedValue();
+    const files = ['a', 'b'].map((d) => ({ path: `/w/${d}/README.md`, folder: `w/${d}` }));
+    vi.spyOn(process, 'resolveDisplayTarget').mockResolvedValue({ kind: 'files', files });
+    const error = vi.spyOn(notify, 'error');
+    const navigation = new NavigationActions(vi.fn());
+    for (const open of [
+      () => navigation.showLinkInDisplay('README.md', process),
+      () => navigation.openLink('README.md', process),
+      () => navigation.openLinkInBrowser('README.md', process),
+      () => navigation.enterVibe({ link: 'README.md', source: process, host: process }),
+    ])
+      await expect(open()).rejects.toBeInstanceOf(SeveralFiles);
+    expect(show).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 });

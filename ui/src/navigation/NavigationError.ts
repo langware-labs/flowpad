@@ -1,3 +1,5 @@
+import type { FileChoice } from '@sdk';
+
 /**
  * Navigation error types for dock-based URL routing
  */
@@ -18,5 +20,13 @@ export class NavigationError extends Error {
   ) {
     super(message);
     this.name = 'NavigationError';
+  }
+}
+
+/** A clicked file name that several files have. Not a failure: whoever ran the click asks which. */
+export class SeveralFiles extends Error {
+  constructor(readonly files: FileChoice[]) {
+    super('Several files have this name');
+    this.name = 'SeveralFiles';
   }
 }

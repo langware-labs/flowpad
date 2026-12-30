@@ -80,8 +80,14 @@ file-link provider. Detection examines only the hovered logical line, with a
 bounded scan for wrapped output; it makes no backend requests. Activation calls
 the source entity's `resolve-display-target` action, which interprets the link
 and reuses `resolve_display_target` for file discovery and entity resolution.
-Relative files resolve against the shell's configured workdir, then its project;
-live shell `cd` tracking and remote-machine file resolution are not supported.
+Relative files resolve against the source's `link_roots()`: the shell's live folder,
+its configured workdir, then its project. An agent that moves to another folder does not
+move its process, so a name it prints from there is not at any root. A relative file that
+no root has is therefore **searched by name** below the roots, nearest root first
+(`_find_by_name`, `flow_sdk/core/display_link.py`): one match opens; several come back as
+`{kind: "files"}`, and the click lists them, newest first (`FileChoiceMenu.tsx`). Folders in the
+link must match too. Dependency and build folders are skipped, gitignored files are not, and
+the home folder is never searched. Remote-machine file resolution is not supported.
 
 The resolved target passes through `dockForDisplayTarget` and `presentDockTab`,
 the same tab placement and highlight path used by agent shows. User clicks then

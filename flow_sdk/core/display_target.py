@@ -35,6 +35,7 @@ from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.file_choices_spec import FileChoices
 from flow_sdk.utils.loopback import is_loopback
 from flow_sdk.values import title_of
 
@@ -56,6 +57,14 @@ class InvalidDisplayTarget(ValueError):
 
 class DisplayTargetNotFound(LookupError):
     """A well-formed typeid that resolves to no entity."""
+
+
+class SeveralFiles(DisplayTargetNotFound):
+    """A file link more than one file answers. Not found, unless the caller can ask which (``choices``)."""
+
+    def __init__(self, name: str, choices: FileChoices):
+        super().__init__(f"{len(choices.files)} files are named {name}")
+        self.choices = choices
 
 
 def runs_a_page(target: dict) -> bool:

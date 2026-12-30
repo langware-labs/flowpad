@@ -973,6 +973,11 @@ msgstr "{0} failed cloud requests since Flowpad started"
 msgid "{0} fallback paths"
 msgstr "{0} fallback paths"
 
+#. placeholder {0}: files.length
+#: src/components/links/FileChoiceMenu.tsx
+msgid "{0} files named {name}"
+msgstr "{0} files named {name}"
+
 #. placeholder {0}: tooBig.length
 #. placeholder {1}: tooBig.join(', ')
 #: src/components/conversation/MessageComposer.tsx
@@ -24727,6 +24732,11 @@ msgstr "More than one readable asset matches this word. Bind it to a specific as
 #: src/components/workers/ContextWorkerToolbar.tsx
 msgid "More…"
 msgstr "More…"
+
+#. placeholder {0}: files.length - rows.length
+#: src/components/links/FileChoiceMenu.tsx
+msgid "More… ({0})"
+msgstr "More… ({0})"
 
 #: src/components/automations/KindGallery.tsx
 msgid "Morning briefing"

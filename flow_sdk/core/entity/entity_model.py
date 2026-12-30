@@ -4237,6 +4237,7 @@ from flow_sdk.actions.action_registry import action as _action_registry  # noqa:
 async def _http_resolve_display_target(self: Entity):
     from flow_sdk.core.display_target import (
         DisplayTargetNotFound,
+        SeveralFiles,
         resolve_display_target,
     )
     from flow_sdk.request_context.methods import get_current_request_info
@@ -4249,6 +4250,8 @@ async def _http_resolve_display_target(self: Entity):
     try:
         target = await resolve_display_target(link=link, source=self, discover=True)
         return ApiSuccessResponse(data=target)
+    except SeveralFiles as several:
+        return ApiSuccessResponse(data=several.choices.model_dump())
     except DisplayTargetNotFound as error:
         return ApiFailResponse(message=str(error), status_code=404)
     except (ValueError, OSError) as error:

@@ -18,7 +18,7 @@ import { DataManager, Manageable } from './FlowSync/store';
 import { FlowData, FlowDataStream, FlowElementTypes } from './flow_processing';
 import { defaultEntityType, IEntity } from './IEntity';
 import { DockPointerData, type IDockPointer } from './models/DockPointer';
-import type { ShowTarget } from './models/ShowTarget';
+import type { FileChoices, ShowTarget } from './models/ShowTarget';
 import { editorForType } from './models/asset-editor';
 import { TypeId } from './models/TypeId';
 import { ViewType } from './utils/ui/view-types';
@@ -1355,10 +1355,10 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   }
 
   /** Resolve a reference relative to this entity through the shared backend resolver. */
-  public async resolveDisplayTarget(link: string): Promise<ShowTarget | null> {
+  public async resolveDisplayTarget(link: string): Promise<ShowTarget | FileChoices | null> {
     const info = new ActionInfo('resolve-display-target', this.typeId.type, this.typeId.id, 'POST');
     info.bodyParameters = { link };
-    return (await dataManager.callAction<unknown, ShowTarget>(info)) ?? null;
+    return (await dataManager.callAction<unknown, ShowTarget | FileChoices>(info)) ?? null;
   }
 
   /**
