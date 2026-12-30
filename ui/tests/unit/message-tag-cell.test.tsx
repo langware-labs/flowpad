@@ -306,7 +306,7 @@ describe('AutomationRunList', () => {
     render(<AutomationRunList entries={[row, { ...row, id: 'e2', trigger_id: 't2', status: 'queued' }]} context={{}} onRun={run} />);
     expect(screen.getByText('Sum it up')).toBeTruthy();
     expect(screen.getByTestId('conversation-automation-m1:t1').textContent).toContain('Not run');
-    expect(screen.getByText('archive the conversation').title).toBe('Archive later');
+    expect(screen.getByText('archive the conversation').closest<HTMLElement>('[title]')?.title).toBe('Archive later');
     fireEvent.click(screen.getByTestId('automation-run'));
     expect(run).toHaveBeenCalledTimes(1);
   });
