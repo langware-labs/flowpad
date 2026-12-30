@@ -27992,6 +27992,10 @@ msgstr "Note for you"
 msgid "Note to team"
 msgstr "Note to team"
 
+#: src/components/conversation/PrivateMessageFrame.tsx
+msgid "NOTE:"
+msgstr "NOTE:"
+
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 msgid "Note: File is missing"
 msgstr "Note: File is missing"

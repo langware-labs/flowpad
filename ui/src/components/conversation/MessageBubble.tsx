@@ -23,6 +23,7 @@ import { avatarColorForMessage } from './avatar-color';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { useLocaleInfo } from '@src/contexts/locale-context';
 import { directionOfText } from '@src/lib/text-direction';
+import { cn } from '@src/lib/utils';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessageMarkChip, QuotedMessage, ReactionChips } from './ChannelMessageExtras';
@@ -288,26 +289,25 @@ function HtmlMessageBody({ html }: { html: string }) {
   );
 }
 
-/**
- * The message body text. `whitespace-pre-wrap` is the single source of truth for
- * preserving authored newlines — keeping it here (rather than on each call-site
- * div) stops the agent-quote and plain-text branches from drifting apart, which
- * is exactly how newlines got dropped from one branch before.
- */
 const NO_NAMES: string[] = [];
 
+/** The message body text. Only plain text needs `whitespace-pre-wrap` to keep its newlines; the rest is markdown or HTML. */
 function MessageBody({
   content,
   isBot,
+  isNote,
   links,
   mentionedNames,
 }: {
   content: string;
   isBot: boolean;
+  /** A private message: its text is in the colour of the NOTE: box around it (`PrivateMessageFrame`). */
+  isNote: boolean;
   links: LinkHandlers | null;
   mentionedNames: string[];
 }) {
-  const bodyClass = `whitespace-pre-wrap break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`;
+  const tone = isNote ? 'text-amber-900 dark:text-amber-100' : isBot ? 'text-foreground/70' : 'text-foreground/90';
+  const bodyClass = cn('break-words text-sm', isBot && 'italic', tone);
   const claudeQuote = parseClaudeQuote(content);
   if (claudeQuote) {
     // The executed reply renders as real Markdown (bold, lists, code fences,
@@ -315,9 +315,9 @@ function MessageBody({
     // italic quote. The muted "Prompt response:" label still flags it as an
     // unedited draft.
     return (
-      <div className={`text-sm ${isBot ? 'text-foreground/70' : 'text-foreground/90'}`}>
+      <div className={cn('text-sm', tone)}>
         <span className="font-medium text-muted-foreground">{claudeQuote.prefix}</span>
-        <div className="mt-1 break-words text-foreground/85">
+        <div className={cn('mt-1 break-words', !isNote && 'text-foreground/85')}>
           <MarkdownView value={claudeQuote.quoted} compact links={links} />
         </div>
       </div>
@@ -325,9 +325,9 @@ function MessageBody({
   }
   if (HTML_DOC.test(content)) return <HtmlMessageBody html={content} />;
   // Without a message to resolve against, a link could only fail — keep it text.
-  if (!links) return <div className={bodyClass}>{content}</div>;
+  if (!links) return <div className={cn('whitespace-pre-wrap', bodyClass)}>{content}</div>;
   return (
-    <div className={`break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`}>
+    <div className={bodyClass}>
       <MarkdownView
         value={withHardBreaks(labelLinks(highlightMentions(content, mentionedNames)))}
         compact
@@ -628,6 +628,7 @@ export function MessageBubble({
           <MessageBody
             content={message.content}
             isBot={isBot}
+            isNote={!!flowMessage?.is_private}
             links={flowMessage ? links.handlers : null}
             mentionedNames={mentionedNames}
           />

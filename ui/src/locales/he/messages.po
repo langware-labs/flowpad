@@ -27992,6 +27992,10 @@ msgstr "הערה עבורכם"
 msgid "Note to team"
 msgstr "הערה לצוות"
 
+#: src/components/conversation/PrivateMessageFrame.tsx
+msgid "NOTE:"
+msgstr "הערה:"
+
 #: src/components/assets/editor/markdown/MarkdownEditor.tsx
 msgid "Note: File is missing"
 msgstr "הערה: הקובץ חסר"
