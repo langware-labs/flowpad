@@ -16,22 +16,19 @@
  * The controller is kept ONLY for the surrounding controls: the trailing
  * opener toolbar, the new-tab menu, spawn modals, and the close-shortcut label.
  */
-import { closeFromUI } from '@src/tabs/close-running-tabs';
 import { setTabFullScreen } from '@src/tabs/tab-full-screen';
-import { AgenticProcess, Conversation, dataManager, Project, tabKey, tabManager, Tab, TypeId } from '@sdk';
+import { AgenticProcess, Conversation, Project, tabKey, Tab } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TabStrip } from '@src/components/tabs/TabStrip';
-import { isTypeIdLikeName } from '@src/components/terminal/rename-rules';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { NavigationActions } from '@src/navigation/NavigationActions';
 import { landAfterClose } from '@src/tabs/project-entry';
-import { useTabCloser } from '@src/tabs/tab-close-request';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useNeedsYouSessions } from '@src/store/session-queries';
 import { useStripTabs } from '@src/tabs/tab-row-item';
 import { EntityBatchHydrator } from '@src/components/entity-batch/EntityBatchHydrator';
 import { useSyncContentTabNames } from '@src/tabs/use-tab-manager';
+import { useTabStripActions } from '@src/tabs/use-tab-strip-actions';
 import { useTerminalStripController } from '@src/tabs/useTerminalStripController';
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigation } from 'react-router';
@@ -163,77 +160,8 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     [tabs, projectId, navigation],
   );
 
-  const handleClose = useCallback(
-    (key: string) => {
-      const tab = tabByKey.get(key);
-      if (!tab) return;
-      void closeFromUI([tab], () => {
-        if (isCurrentTab(key)) navigateAfterClose([tab]);
-      });
-    },
-    [tabByKey, isCurrentTab, navigateAfterClose],
-  );
-
-  const handleCloseMany = useCallback(
-    (keys: string[]) => {
-      const closing = keys.map((k) => tabByKey.get(k)).filter((t): t is Tab => t != null);
-      void closeFromUI(closing, () => {
-        if (!keys.some((k) => isCurrentTab(k))) return undefined;
-        navigateAfterClose(closing);
-        return NavigationActions.whenSettled();
-      }, projectId);
-    },
-    [tabByKey, isCurrentTab, navigateAfterClose, projectId],
-  );
-
-  const handleRename = useCallback(
-    (key: string, newName: string) => {
-      const tab = tabByKey.get(key);
-      if (!tab) return;
-      // Confirming a process name also pins it, even when the text is unchanged
-      // or resembles an identifier. Automatic title filtering is backend-owned.
-      if (tab.target_type !== AgenticProcess.type) {
-        if (isTypeIdLikeName(newName)) return;
-        if (newName === tab.name?.trim()) return;
-      }
-      const target = tab.target_type && tab.target_id ? new TypeId(tab.target_type, tab.target_id) : null;
-      void tabManager.rename(tab.id, newName).then(async () => {
-        const entity = target ? await dataManager.getByTypeId(target).catch(() => null) : null;
-        entity?.markEdit();
-        void tabManager.refresh();
-      });
-    },
-    [tabByKey],
-  );
-
-  // Drag-reorder: optimistically predict in the manager; commit through its
-  // reorder command, then refresh back to canonical order.
-  const handleReorderPreview = useCallback(
-    (reorderKey: string, afterKey: string | null, beforeKey: string | null) => {
-      const id = tabByKey.get(reorderKey)?.id;
-      if (!id) return;
-      tabManager.previewReorder(
-        id,
-        afterKey ? (tabByKey.get(afterKey)?.id ?? null) : null,
-        beforeKey ? (tabByKey.get(beforeKey)?.id ?? null) : null,
-      );
-    },
-    [tabByKey],
-  );
-
-  const handleReorderCommit = useCallback(
-    (reorderKey: string, afterKey: string | null, beforeKey: string | null) => {
-      const id = tabByKey.get(reorderKey)?.id;
-      if (!id) return;
-      const afterId = afterKey ? (tabByKey.get(afterKey)?.id ?? null) : null;
-      const beforeId = beforeKey ? (tabByKey.get(beforeKey)?.id ?? null) : null;
-      void tabManager.reorder(id, afterId, beforeId, projectId).finally(() => void tabManager.refresh());
-    },
-    [tabByKey, projectId],
-  );
-
-  // Content asking to close the tab it is shown in closes it the same way the X does.
-  useTabCloser(tabByKey, handleClose);
+  const actions = useTabStripActions({ tabByKey, projectId, isCurrent: isCurrentTab, leave: navigateAfterClose });
+  const { onClose: handleClose } = actions;
 
   // The on-screen tab closed from OUTSIDE the strip (`flow tab close`, another
   // window): its chip vanishes while the URL still names it. Land where the X would.
@@ -300,18 +228,13 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
       {/* One shape on every tab: pin the desk radius (the Vibe skin's is larger). */}
       <div className="contents" style={STRIP_RADIUS}>
         <TabStrip
+          {...actions}
           items={items}
           activeKey={activeKey}
           onSelect={handleSelect}
-          onClose={handleClose}
-          onCloseMany={handleCloseMany}
-          onRename={handleRename}
           onPopout={handlePopout}
           onFullScreen={handleFullScreen}
           acceptsDraggedOutTabs
-          onReorderPreview={handleReorderPreview}
-          onReorderCommit={handleReorderCommit}
-          onReorderCancel={() => void tabManager.refresh()}
           newTabMenuItems={controller.newTabMenuItems}
           closeShortcutLabel={controller.closeShortcutLabel}
           trailing={controller.trailing}

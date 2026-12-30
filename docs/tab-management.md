@@ -119,7 +119,8 @@ and, on a child's URL, lights the host's chip.
   content's own top-level tab in that gap, and is opened (`tab-drag-out.tsx` →
   `tabManager.moveOut` → the `move_out` action). It is a separate row from the nested
   one, which hides without a teardown, so re-entering Vibe does not take it back;
-  content that already had a top-level tab moves that tab.
+  content that already had a top-level tab moves that tab. Dropped anywhere else, it is
+  reordered among its siblings.
 - **Surface switch:** every session has one Terminal | Chat switch,
   `SessionRunsAsSwitch` (in the bottom ribbon; in the composer of Vibe's chat), and the one Vibe switch
   (`VibeSwitch`: enter / exit) in its session bar. The strip's
@@ -389,7 +390,8 @@ reads this one source and derives its view through SDK selectors:
   close command); rename/reorder go through `TabManager` commands by id.
   Drag-reorder paints an optimistic `tabManager.previewReorder` (using the
   parity-tested `computeReorder`) and commits `tabManager.reorder`; the
-  `tabs_changed` refresh adopts the canonical order.
+  `tabs_changed` refresh adopts the canonical order. The global and the nested strip
+  share close, rename and reorder through `useTabStripActions`.
 - Content tabs also carry runtime-only `target_remote`, resolved by the backend
   in one bulk query per distinct target type. The field is a `NoDBAPIField`: it
   is serialized for the strip but never persisted or denormalized at tab

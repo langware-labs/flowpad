@@ -236,7 +236,8 @@ export interface TabStripProps {
   onReorderPreview?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCommit?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCancel?: () => void;
-  /** A chip of this NESTED strip was dropped on the global strip, in that gap (its chip keys). */
+  /** A chip of this NESTED strip was dropped on the global strip, in that gap (its chip keys).
+   *  Dropped anywhere else, it is a reorder. */
   onDragOut?: (key: string, gap: DropGap) => void;
   /** This strip is where a nested strip's chips can be dropped. */
   acceptsDraggedOutTabs?: boolean;
@@ -489,6 +490,12 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const [dragKey, setDragKey] = useState<string | null>(null);
   const justDraggedRef = useRef(false);
   const showDragOut = useRef<ShowDragOut>(null);
+  // The dragged chip holds the pointer, so the drag goes on over a web app's iframe. Reordering
+  // moves the chip in the DOM, which lets go of it: taken again as soon as the new order is there.
+  const holdPointer = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    holdPointer.current?.();
+  }, [items]);
 
   const anchorsAt = useCallback(
     (clientX: number, draggedKey: string): DropGap => {
@@ -502,50 +509,43 @@ export const TabStrip: React.FC<TabStripProps> = ({
   );
 
   const startDrag = (e: React.PointerEvent, key: string, title: string) => {
-    const endDrag = (moved: boolean) => {
-      setDragKey(null);
-      if (!moved) return;
-      justDraggedRef.current = true;
-      setTimeout(() => (justDraggedRef.current = false), 0);
-    };
-    if (onDragOut) {
-      const chip = e.currentTarget;
-      const { pointerId } = e;
-      trackChipDrag(e, {
-        distance: Math.hypot,
-        onStart: () => {
-          setDragKey(key);
-          // Keeps the moves coming while the pointer is over a web app's iframe.
-          chip.setPointerCapture?.(pointerId);
-        },
-        onMove: ({ clientX: x, clientY: y }) => showDragOut.current?.({ title, x, y, spot: dropSpotAt(x, y, dir) }),
-        onEnd: (ev, dropped) => {
-          showDragOut.current?.(null);
-          const spot = dropped ? dropSpotAt(ev.clientX, ev.clientY, dir) : null;
-          const r = chip.getBoundingClientRect();
-          const onChip =
-            ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-          endDrag(!!spot || !onChip);
-          if (spot) onDragOut(key, spot);
-        },
-      });
-    } else if (onReorderPreview) {
-      const home = anchorsAt(e.clientX, key);
-      trackChipDrag(e, {
-        distance: Math.abs,
-        onStart: () => setDragKey(key),
-        onMove: (ev) => {
-          const { after, before } = anchorsAt(ev.clientX, key);
-          onReorderPreview(key, after, before);
-        },
-        onEnd: (ev, dropped) => {
-          const { after, before } = anchorsAt(ev.clientX, key);
-          if (dropped) onReorderCommit?.(key, after, before);
-          else onReorderCancel?.();
-          endDrag(after !== home.after || before !== home.before);
-        },
-      });
-    }
+    if (!onReorderPreview) return;
+    const chip = e.currentTarget;
+    const { pointerId } = e;
+    const home = anchorsAt(e.clientX, key);
+    const outAt = (ev: PointerEvent) => (onDragOut ? dropSpotAt(ev.clientX, ev.clientY, dir) : null);
+    trackChipDrag(e, {
+      distance: onDragOut ? Math.hypot : Math.abs,
+      onStart: () => {
+        setDragKey(key);
+        holdPointer.current = () => chip.isConnected && chip.setPointerCapture?.(pointerId);
+        holdPointer.current();
+      },
+      onMove: (ev) => {
+        const spot = outAt(ev);
+        showDragOut.current?.(spot && { title, x: ev.clientX, y: ev.clientY, line: spot.line });
+        if (spot) return;
+        const { after, before } = anchorsAt(ev.clientX, key);
+        onReorderPreview(key, after, before);
+      },
+      onEnd: (ev, dropped) => {
+        holdPointer.current = null;
+        setDragKey(null);
+        showDragOut.current?.(null);
+        const spot = dropped ? outAt(ev) : null;
+        const { after, before } = anchorsAt(ev.clientX, key);
+        // A held pointer clicks the chip wherever it is released.
+        const r = chip.getBoundingClientRect();
+        const offChip = ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+        if (offChip || after !== home.after || before !== home.before) {
+          justDraggedRef.current = true;
+          setTimeout(() => (justDraggedRef.current = false), 0);
+        }
+        if (spot) onDragOut?.(key, spot);
+        else if (dropped) onReorderCommit?.(key, after, before);
+        else onReorderCancel?.();
+      },
+    });
   };
 
   const activeIndex = allVisibleItems.findIndex((i) => i.key === activeKey);

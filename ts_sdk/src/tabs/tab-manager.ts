@@ -224,6 +224,8 @@ export class TabManager {
       afterId,
       beforeId,
     );
+    // Asked on every pointer move of a drag; only a new order is worth a render.
+    if (order.every((id, i) => this.snapshot[i]?.id === id)) return;
     this.snapshot = order.map((id) => byId.get(id)).filter((tab): tab is Tab => tab != null);
     this.notify();
   }
