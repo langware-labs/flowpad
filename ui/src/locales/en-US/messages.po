@@ -148,6 +148,10 @@ msgstr "— replies by email to customers who wrote by email"
 msgid "— route by edges —"
 msgstr "— route by edges —"
 
+#: src/components/page-allow/PageAllowGate.tsx
+msgid "Always lasts until its file changes."
+msgstr "Always lasts until its file changes."
+
 #~ msgid "— sends the report to the team's support address"
 #~ msgstr "— sends the report to the team's support address"
 

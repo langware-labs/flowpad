@@ -78,11 +78,12 @@ takes the port over is not let in: the old key ends on its first call and the ne
 stopped keeps its key, since the page in the tab is still its own.
 
 **A folder that is no app** gets a `WebApp` row with the first yes, never with the question. The row only keeps that yes:
-`served_from` is the folder, it has no `asset_ref`, so it is in no list of apps and owns no file there; a page of one file
-in that folder still asks for itself. A folder that is gone takes its row and its yes with it, and one that becomes an app
-hands them to the app. Another folder, one inside it too, asks for itself.
+`served_from` is the folder, it has no `asset_ref`, so it is in no list of apps and in no search, and owns no file there; a
+page of one file in that folder still asks for itself. A folder that is gone takes its row and its yes with it. One that
+becomes an app hands its yes to the app, and any answer about the app ends the folder's row, so a yes that was taken back
+cannot return through it. Another folder, one inside it too, asks for itself.
 
-**Too wide** (`_too_wide`): the folder is or holds the person's home, the workspace, the temp folder or a whole project,
+**Too wide** (`_too_wide`): the folder is or holds the person's home, a workspace, the temp folder or a whole project,
 where programs of many kinds run. The same goes for a program that cannot be read. How long a yes lasts is the server's to
 say (`PageAccessRequest.lasts`: `restart`, `change`, `removed`); the tab, the notification and the table only word it.
 

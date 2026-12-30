@@ -69,7 +69,7 @@ On a local Flowpad every `/api` call must present the key Flowpad minted for the
 | **Flowpad's own app shell** — `/win/…`, `/dock/…` (a process terminal, an editor, a chat) in a frame or new tab | **never inherited** (no page may take the app's reach): the URL must carry `?state=<key>` |
 | a link with `rel=noreferrer`, or a URL you hand outside the page | no Referer: carry `?state=<key>` |
 | a **nano-app file opened in a browser** (`file:///…/app.html`) | not served, so nothing is injected: its opener's URL carries `?state=<key>&api=<backend origin>` — a known key is what the backend answers it for |
-| your **dev server** on another port, opened by the person | none: the SDK asks for them. The request arrives in Flowpad: in the page's own tab, or under App access. Once they allow it, the page reloads its own address with a key. An app of Flowpad (its folder has a `webapp.json`) is remembered; any other server is asked about again after Flowpad restarts. One you show with `flow show url` has a key already |
+| your **dev server** on another port, opened by the person | none: the SDK asks for them. The request arrives in Flowpad: in the page's own tab, or under App access. Once they allow it, the page reloads its own address with a key. The answer is remembered, on any port, for the app (its folder has a `webapp.json`) or else for the folder the server runs from; one that runs from a very wide folder, such as the home or a whole project, is asked about again after Flowpad restarts. One you show with `flow show url` has a key already |
 
 Without it the frame shows *"This page was opened without permission to use Flowpad. Open it again from Flowpad."*
 

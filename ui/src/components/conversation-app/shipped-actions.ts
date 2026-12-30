@@ -133,7 +133,7 @@ export const SHIPPED_APP: Record<string, Action> = {
   'it.open_machine': ({ message }, args) => openMachine(message(args.message)),
   'it.about': () => openWikiModal('IT Enabled'),
 
-  // Every page that asked since Flowpad started, and every app let in before. Null: this window is itself a page that was let in, and only
+  // Every page that asked since Flowpad started, and everything let in before. Null: this window is itself a page that was let in, and only
   // Flowpad's own window answers.
   'page_access.state': () => pageAccess.list(),
   'page_access.decide': ({ focusedFor }, args) => {

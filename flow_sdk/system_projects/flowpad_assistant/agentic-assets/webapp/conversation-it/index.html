@@ -29,8 +29,9 @@
         value && typeof value === 'object' && !Array.isArray(value)
           ? h('div', { class: 'row wrap' }, ...Object.entries(value).map(([k, v]) => h('span', { class: 'chip' }, `${k}: ${short(v)}`)))
           : null;
+      const carried = (m, kind) => (m.value?.kind === kind ? m.value.value : null);
       /** A message with what it carries of this conversation: a machine's answer, or the request the machines answer. */
-      const read = (m) => ({ ...m, reply: m.value?.kind === 'it.reply' ? m.value.value : null, request: m.value?.kind === 'it.request' ? m.value.value : null });
+      const read = (m) => ({ ...m, reply: carried(m, 'it.reply'), request: carried(m, 'it.request') });
       const nameOf = (m) => (m.reply.code_last4 ? `••••${m.reply.code_last4}` : t('machine'));
       /** One button per disabled machine; it is named only where there is more than one. */
       const runs = (rows) => rows.filter((m) => m.reply.state === 'off').map((m, _, off) => ({

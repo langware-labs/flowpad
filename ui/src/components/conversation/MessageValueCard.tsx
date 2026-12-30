@@ -1,9 +1,7 @@
+import { PAGE_ACCESS_KIND } from '@sdk/apps/page-access';
 import { useEffect, useState, type ReactNode } from 'react';
 import { KindValue } from '@src/components/value-viewer/KindValue';
 import { valueAt } from '@src/components/value-viewer/value-file';
-
-/** A page's request to use Flowpad, on a message written before App access held them. */
-const PAGE_ACCESS_REQUEST = 'page.access_request';
 
 /**
  * A message drawn by the value it carries: its `card.value.json` (`CARD_FILE`), shown in place by that
@@ -30,6 +28,6 @@ export function MessageValueCard({
       current = false;
     };
   }, [localPath]);
-  if (!shown || shown.kind === PAGE_ACCESS_REQUEST) return <>{fallback}</>;
+  if (!shown || shown.kind === PAGE_ACCESS_KIND) return <>{fallback}</>;
   return <KindValue kind={shown.kind} value={shown.value} foreign={foreign} testId="message-value-card" />;
 }

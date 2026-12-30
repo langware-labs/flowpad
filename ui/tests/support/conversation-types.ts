@@ -125,9 +125,11 @@ export const askedPage = (n: number, status: string, over: Record<string, unknow
   id: uuid(980 + n), origin: `http://localhost:${5170 + n}`, path: '/', status, asked_at: `2026-01-0${n}T10:00:00Z`, times: 1,
   closes_at: null, app: '', folder: '', lasts: 'restart', ...over,
 });
+/** The same, as the message it is on stores it. */
+export const carriesPage = (...of: Parameters<typeof askedPage>) => ({ value: { spec_kind: 'page.access_request', ...askedPage(...of) } });
 const asks = (n: number, status: string, over: Record<string, unknown> = {}) =>
   message(uuid(700 + n), `localhost:${5170 + n} asks to use Flowpad`, {
-    sender_name: 'Flowpad', sender_id: 'app_access:unknown', value: { spec_kind: 'page.access_request', ...askedPage(n, status, over) },
+    sender_name: 'Flowpad', sender_id: 'app_access:unknown', ...carriesPage(n, status, over),
   });
 export const APP_ACCESS: ConversationType = {
   app: 'conversation-app-access',

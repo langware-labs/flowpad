@@ -7,7 +7,7 @@ import type { Widget } from '@src/components/conversation-app/shown';
 import { conformsAsConversationApp, openApp, type AppUnderTest } from '../support/conversation-app-kit';
 import { ME, message, OTHER, uuid } from '../support/conversation-screen';
 import { bringIntoView } from '../support/locked-app';
-import { APP_ACCESS, askedPage, AUTOMATIONS, CONVERSATION_TYPES, DIAGNOSIS, DIAGNOSIS_STATE, IT, MONITORING, PULL_REQUEST, type ConversationType } from '../support/conversation-types';
+import { APP_ACCESS, askedPage, AUTOMATIONS, carriesPage, CONVERSATION_TYPES, DIAGNOSIS, DIAGNOSIS_STATE, IT, MONITORING, PULL_REQUEST, type ConversationType } from '../support/conversation-types';
 
 const files = Object.fromEntries(
   await Promise.all(Object.entries(SHIPPED_APPS).map(async ([name, load]) => [name, await load()] as const)),
@@ -106,10 +106,9 @@ describe('App access', () => {
     expect(table(app.page).map(([page]) => page)).toContain('localhost:5171');
   });
   it('names the app a yes was given to, says how long it lasts, and what took its place', async () => {
-    const app = { app: 'Sales Desk' };
     const held = [
       askedPage(1, 'ended'),
-      askedPage(2, 'approved', { ...app, id: uuid(990), origin: 'http://localhost:5171', path: '', lasts: 'removed' }),
+      askedPage(2, 'approved', { app: 'Sales Desk', id: uuid(990), origin: 'http://localhost:5171', path: '', lasts: 'removed' }),
       askedPage(3, 'approved', { app: 'Usage', origin: '', path: '/Users/me/usage.html', lasts: 'change' }),
       askedPage(4, 'open', { folder: '~/dev/desk/ui', lasts: 'removed' }),
     ];
@@ -125,7 +124,7 @@ describe('App access', () => {
   });
   it('offers nothing in a window that may not answer, and says where to', async () => {
     const app = await openApp(underTest(APP_ACCESS, { 'page_access.state': null }), [
-      message(uuid(720), 'asks', { value: { spec_kind: 'page.access_request', ...askedPage(2, 'open', { closes_at: '2999-01-01T00:00:00Z' }) } }),
+      message(uuid(720), 'asks', carriesPage(2, 'open', { closes_at: '2999-01-01T00:00:00Z' })),
     ]);
     expect(table(app.page)).toEqual([['localhost:5172', 'Waiting for you', undefined, '']]);
     expect(app.page.body.textContent).toContain('Answer this in Flowpad itself.');

@@ -47,14 +47,14 @@
       const ORDER = Object.keys(ACCESS);
       /** How long a yes lasts, as the server says it (`lasts`). */
       const LASTS = { restart: t('Until Flowpad restarts'), change: t('Until its file changes'), removed: t('Until you remove it') };
-      /** The page's request a message carries: as it was last written. */
-      const requestOf = (message) => (message?.value?.kind === 'page.access_request' ? message.value.value : null);
       const short = (folder) => folder.split(/[\\/]/).slice(-2).join('/');
       /** The same, said before the yes, with what it is given to. */
       const willLast = (page) =>
         page.lasts === 'restart' ? t('It lasts until Flowpad restarts.')
           : page.folder ? t('Remembered for {folder} until you remove it.', { folder: short(page.folder) })
             : t('Remembered until you remove it.');
+      /** The page's request a message carries: as it was last written. */
+      const requestOf = (message) => (message?.value?.kind === 'page.access_request' ? message.value.value : null);
       /** What a message says of a request the server no longer has: nobody answers it, and an approval ended. */
       const ENDED = { open: 'expired', approved: 'restarted' };
 
@@ -69,7 +69,7 @@
       let reads = 0;
       let closing;
 
-      /** Every page once: as the server has it, else as its message left it. An app let in before never asked since. */
+      /** Every page once: as the server has it, else as its message left it. What was let in before may not have asked since. */
       function pages() {
         const now = new Set((live ?? []).map((page) => page.origin));
         const kept = new Map(messages.map(requestOf).filter(Boolean).map((page) => [page.origin, page]));

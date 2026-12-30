@@ -243,7 +243,7 @@ function initApiClient(client: ApiAxiosInstance) {
       // The local server refused the page's key (why rides a header). No answer at all can be a refusal too: a page
       // the browser withholds the gate's cookie from cannot read one.
       const refusal = stateRefusal(error.response?.headers);
-      if (refusal || !error.response) void askForAccess(refusal ?? undefined);
+      if (refusal || !error.response) void askForAccess(refusal);
 
       // Check for network errors (backend unavailable)
       if (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_REFUSED' || !error.response) {

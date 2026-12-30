@@ -1047,8 +1047,7 @@ async def prune_delivery_rows() -> int:
     from flow_sdk.fs_store.path_utils import source_unreachable  # noqa: PLC0415
 
     def stands(app) -> bool:
-        kept_for = app.page or app.served_from
-        return bool(app.asset_ref) or (bool(kept_for) and (app.on_disk() or source_unreachable(kept_for)))
+        return bool(app.asset_ref) or (bool(app.place) and (app.on_disk() or source_unreachable(app.place)))
 
     rows = await WebApp.get_all(QueryFilter.by_type(WebApp.get_type()))
     stale = [app for app in rows if not stands(app)]

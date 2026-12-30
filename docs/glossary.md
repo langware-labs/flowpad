@@ -587,6 +587,10 @@ is what our `SubAgent` mirrors; a Chief of Staff uses it natively for short jobs
 `stream_inbox.message.state`, and to the cookie gate (which keeps unauthorized users off the machine; this keeps a link
 from running something in the user's own app).
 
+**Page access** is how a page that has no key gets one: it asks, and the person answers. The yes (`page_allowed`) belongs
+to a `WebApp` row: the app the page is of, or, for a server of no app, a row that only keeps the yes of the folder it runs
+from (`served_from`). Not `commands_allowed`, which lets Flowpad run an app's own commands.
+
 ## Project setup (2026-09-24)
 
 **Ours.** The wizard is the stock `WizardSpec` + ComputeOps; nothing here mirrors a provider.

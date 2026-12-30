@@ -148,6 +148,10 @@ msgstr "— משיב במייל ללקוחות שפנו במייל"
 msgid "— route by edges —"
 msgstr "— ניתוב לפי קשתות —"
 
+#: src/components/page-allow/PageAllowGate.tsx
+msgid "Always lasts until its file changes."
+msgstr "״תמיד״ תקף עד שהקובץ ישתנה."
+
 #~ msgid "— sends the report to the team's support address"
 #~ msgstr "— שולח את הדוח לכתובת התמיכה של הצוות"
 
@@ -18590,7 +18594,7 @@ msgstr "הודעות Flowpad תמיד מגיעות אליו."
 #. placeholder {0}: request.folder
 #: src/components/page-allow/PageAccessCard.tsx
 msgid "Flowpad remembers your answer for every program that runs from <0>{0}</0>, until you remove it in App access."
-msgstr "Flowpad זוכר את התשובה לכל תוכנה שרצה מהתיקייה <0>{0}</0>, עד שתסירו אותה ב־App access."
+msgstr "Flowpad זוכר את התשובה לכל תוכנה שרצה מהתיקייה <0>{0}</0>, עד שתסירו אותה בגישת אפליקציות."
 
 #: src/components/conversation-app/shipped-words.ts
 msgid "Flowpad restarted"
@@ -21657,7 +21661,7 @@ msgstr "הוא רץ אחרי כל כלי."
 
 #: src/components/page-allow/PageAccessCard.tsx
 msgid "It runs at {address}. Flowpad remembers your answer until you remove it in App access."
-msgstr "רץ בכתובת {address}. Flowpad זוכר את התשובה עד שתסירו אותה ב־App access."
+msgstr "רץ בכתובת {address}. Flowpad זוכר את התשובה עד שתסירו אותה בגישת אפליקציות."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It runs before {tool}."

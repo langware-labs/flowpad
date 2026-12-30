@@ -6,7 +6,8 @@ App access conversation (``conversation_channel.APP_ACCESS``), whose arrival is 
 there or in the page's place, and Approve gives the page a key of its own. An ``.html`` file a link names is asked
 about in its own place too (``open_page``).
 
-**The yes is to an app, and its record keeps it** (``WebappLifecycleSpec.page_allowed``), so it outlives a restart:
+**The yes is to an app or a folder, and the record of its ``WebApp`` row keeps it**
+(``WebappLifecycleSpec.page_allowed``), so it outlives a restart:
 
 * a page on a port is the app whose folder the program on that port runs in, looked up as it is NOW -- another
   program there asks for itself, and ends the keys the app's page had;
@@ -16,14 +17,13 @@ about in its own place too (``open_page``).
 * a one-file app is its content: a file that changed asks again. The id in it names it and proves nothing.
 
 A program that cannot be read, or that runs from a very wide folder (``_too_wide``), is let in until Flowpad restarts.
-Requests are in memory. The rules that keep this from being a
-way in, and what a yes gives away: ``docs/webapp-pages.md``.
+Requests are in memory. The rules that keep this from being a way in, and what a yes gives away:
+``docs/webapp-pages.md``.
 """
 
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import secrets
 import tempfile
@@ -41,7 +41,7 @@ from starlette.types import Scope
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.core import app_ports
 from flow_sdk.core.webapp import nano, page_key, record
-from flow_sdk.fs_store.path_utils import canonical_posix_path
+from flow_sdk.fs_store.path_utils import canonical_posix_path, is_path_under
 from flow_sdk.schema.data_spec.page_state_spec import PageAccessAnswer, PageAccessRequest, PageState
 from flow_sdk.schema.data_spec.webapp_lifecycle_spec import PageAllowedSpec
 from flow_sdk.utils.loopback import LOOPBACK_ORIGIN
@@ -71,20 +71,17 @@ Allow = Literal["once", "always"]
 
 @dataclass(frozen=True)
 class _Holder:
-    """Who answers on a port, which is who a yes is remembered for: an app, or the folder its program runs from. And
-    the process that does."""
+    """Who answers on a port, which is who a yes is remembered for, and the process that does."""
 
-    #: For a folder: the row that keeps its yes, once there is one.
-    app: Optional["WebApp"]
-    #: Empty when an app owns the port.
-    folder: str
+    #: The app, or the row that keeps the yes of the folder its program runs from: not saved before the first yes.
+    app: "WebApp"
     port: int
     pid: int
     started: float
 
     @property
     def who(self) -> str:
-        return self.folder or self.app.id
+        return self.app.served_from or self.app.id
 
     @property
     def there(self) -> bool:
@@ -173,9 +170,12 @@ def _is_own_origin(conn: HTTPConnection) -> bool:
 
 async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
     """A page asks. It joins its origin's open request; else, unless the user already said no, it opens one.
-    ``again``: the person pressed the page's button, which may ask after a reject. An app that was let in before is
-    answered at once, and nobody is asked."""
-    remembered = await _let_in_before(origin, path)
+    ``again``: the person pressed the page's button, which may ask after a reject. Who was let in before is answered
+    at once, and nobody is asked."""
+    apps = await _apps()
+    # Looked up now only when a yes could be found by it.
+    holder = await _who_on(origin, apps) if any(record.read(str(app.id)).page_allowed for app in apps) else None
+    remembered = await _let_in_before(origin, path, holder)
     request = remembered or _joinable(origin)
     if request is None:
         if _rejects[origin] >= MAX_REJECTS:
@@ -185,7 +185,7 @@ async def ask(origin: str, path: str, *, again: bool) -> PageAccessAnswer:
         if sum(r.status == "open" for r in _requests.values()) >= MAX_OPEN:
             return PageAccessAnswer(status="busy")
         known = any(r.origin == origin and r.status != "ended" for r in _requests.values())
-        request = await _open(origin, path)
+        request = await _open(origin, path, holder)
         if again or not known:  # a page that was announced asks again in silence, unless its button was pressed
             await _announce(request)
     elif again:
@@ -209,7 +209,7 @@ def wait(origin: str, ticket: str) -> PageAccessAnswer:
     status = request.status
     if status == "approved":
         if request.key is None:
-            names = {"webapp": str(request.holder.app.typeid)} if request.holder else {}  # approved: it has its row
+            names = {"webapp": str(request.holder.app.typeid)} if request.holder else {}
             request.key = page_key.mint(PageState(grant="approved", title=origin, context=names))
         return PageAccessAnswer(status="approved", key=request.key)
     if status in ("rejected", "removed"):
@@ -218,7 +218,7 @@ def wait(origin: str, ticket: str) -> PageAccessAnswer:
 
 
 async def pages() -> list[PageAccessRequest]:
-    """Every page that asked since Flowpad started, each once, as it stands now, and every app let in before."""
+    """Every page that asked since Flowpad started, each once, as it stands now, and everything let in before."""
     origins = list(dict.fromkeys(r.origin for r in _requests.values()))
     shown = {r.holder.app.id for r in map(_stands, origins) if r.holder and r.status == "approved"}
     return [_page(origin) for origin in origins] + [
@@ -240,8 +240,7 @@ def _page(origin: str) -> PageAccessRequest:
     holder = stands.holder
     return PageAccessRequest(
         id=stands.id, origin=origin, path=last.path, status=stands.status, asked_at=last.asked_on, times=last.times,
-        app=title_of(holder.app) if holder and not holder.folder else "",
-        folder=_said(holder.folder) if holder else "", lasts="removed" if holder else "restart",
+        **(_named(holder.app) if holder else {}), lasts=lasts_of(holder.app) if holder else "restart",
         closes_at=stands.asked_on + timedelta(seconds=OPEN_FOR_S) if stands.status == "open" else None,
     )
 
@@ -250,33 +249,41 @@ def title_of(app: "WebApp") -> str:
     return (app.title or "").strip() or app.name
 
 
-def _said(folder: str) -> str:
-    """A folder as a person reads it."""
-    home = os.path.realpath(Path.home())
-    return f"~{folder[len(home):]}" if folder.startswith(home + os.sep) else folder
+def lasts_of(app: "WebApp") -> Literal["change", "removed"]:
+    """How long a yes to ``app`` lasts: a page of its own is asked about again once its content changed."""
+    return "change" if app.is_nano else "removed"
+
+
+def _named(app: "WebApp") -> dict[str, str]:
+    """Who a yes is to, as a person reads it: the app, or the folder."""
+    if not app.served_from:
+        return {"app": title_of(app)}
+    home = canonical_posix_path(Path.home())
+    inside = app.served_from.startswith(home + "/")
+    return {"folder": f"~{app.served_from[len(home):]}" if inside else app.served_from}
 
 
 def _remembered(app: "WebApp", yes: PageAllowedSpec, status: Literal["approved", "removed"]) -> PageAccessRequest:
-    """An app let in before, as its line in App access: its own id is the request's."""
+    """Who was let in before, as its line in App access: the id of its row is the request's."""
     return PageAccessRequest(
         id=app.id, origin=yes.origin, path=app.page or ("" if yes.origin else app.asset_ref), status=status, asked_at=yes.at,
-        app="" if app.served_from else title_of(app), folder=_said(app.served_from), lasts="change" if yes.content else "removed",
+        **_named(app), lasts=lasts_of(app),
     )
 
 
 async def decide(request_id: str, decision: Decision) -> Optional[PageAccessRequest]:
     """The user's answer; where its page then stands. A request that no longer waits for this answer stays as it is.
-    An app let in before is named by its own id, and can only lose its access."""
+    Who was let in before is named by the id of its row, and can only lose its access."""
     async with _DECIDING:
         request = _requests.get(request_id)
         if request is None:
             return await _remove_app(request_id) if decision == "remove" else None
         if request.status == "open" and decision == "approve":
             if not await _still_its(request):
-                request.decided = "ended"  # the person was shown an app, and another program answers there now
+                request.decided = "ended"  # the person was shown one program, and another answers there now
             elif request.status == "open":
                 if request.holder:
-                    app = request.holder.app or await _row_for(request.holder.folder)
+                    app = await _with_row(request.holder.app)
                     request.holder = replace(request.holder, app=app)
                     await _remember(app, PageAllowedSpec(at=datetime.now(timezone.utc), origin=request.origin))
                 request.decided = "approved"
@@ -324,78 +331,84 @@ def _end(request: _Request, why: Literal["removed", "ended"]) -> None:
 
 
 async def _remember(app: "WebApp", yes: Optional[PageAllowedSpec]) -> None:
+    """Write the person's answer about ``app``. It takes the place of the one its folder had before it was an app."""
     await record.change(str(app.id), project_id=str(app.project_id or ""), push=False, page_allowed=yes)
+    if not app.asset_ref or (before := await _keeper(app.asset_ref)) is None:
+        return
+    for request in _requests.values():
+        if request.holder and request.holder.app.id == before.id:
+            request.holder = replace(request.holder, app=app)
+    await before.delete()
+    record.forget(str(before.id))
 
 
 async def _apps() -> list["WebApp"]:
-    """Every app that is on this machine, whatever its project."""
+    """Every app and let-in folder that is on this machine, whatever its project."""
     from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
     from flow_sdk.core import QueryFilter  # noqa: PLC0415
 
     rows = await WebApp.get_all(QueryFilter.by_type(WebApp.get_type()))
-    return [app for app in rows if (app.asset_ref or app.page or app.served_from) and app.on_disk()]
+    return [app for app in rows if app.place and app.on_disk()]
 
 
-async def _who_on(origin: str) -> Optional[_Holder]:
+async def _keeper(folder: str) -> Optional["WebApp"]:
+    """The row that keeps the yes to ``folder``, if it has one."""
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
+    return next(iter(await WebApp.get_all({"match": {"served_from": canonical_posix_path(folder)}})), None)
+
+
+async def _with_row(app: "WebApp") -> "WebApp":
+    """``app`` as a saved row, which is what keeps a yes: a folder's is made with its first one."""
+    return app if not app.served_from else await _keeper(app.served_from) or await app.save()
+
+
+async def _who_on(origin: str, apps: Optional[list["WebApp"]] = None) -> Optional[_Holder]:
     """Who answers at ``origin``: the app whose folder every program listening there runs inside, and in no other app's
     inside that one; else the one folder they all run from. None for a program that cannot be read, or runs from a folder
-    too wide to say who it is."""
+    too wide to say who it is. ``apps``: what ``_apps`` just answered."""
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
     port = _port(origin)
     found = await asyncio.to_thread(app_ports.listeners, port)
     if not found or (started := app_ports.started_at(found[0].pid)) is None:
         return None
-    apps = await _apps()
-    homes = [(os.path.realpath(app.asset_ref), app) for app in apps if app.asset_ref]
-    inside = [(len(home), app.id, app) for home, app in homes if len(app_ports.of_app(found, Path(home), "")) == len(found)]
+    if not all(one.cwd for one in found):
+        return None
+    folders = {canonical_posix_path(one.cwd) for one in found}
+    apps = await _apps() if apps is None else apps
+    homes = [(canonical_posix_path(app.asset_ref), app) for app in apps if app.asset_ref]
+    inside = [(len(home), app.id, app) for home, app in homes if all(is_path_under(one, home) for one in folders)]
     if inside:
-        return _Holder(max(inside, key=lambda one: one[:2])[2], "", port, found[0].pid, started)
-    folders = {os.path.realpath(one.cwd) if one.cwd else "" for one in found}
+        return _Holder(max(inside, key=lambda one: one[:2])[2], port, found[0].pid, started)
     folder = folders.pop()
-    if folders or not folder:
+    if folders:
         return None
     kept = next((app for app in apps if app.served_from == folder), None)
     # A yes that was given there holds until it is taken back, whatever the folder became since.
     if (kept is None or record.read(str(kept.id)).page_allowed is None) and await _too_wide(folder):
         return None
-    return _Holder(kept, folder, port, found[0].pid, started)
+    # In no project, so it is no app of one.
+    return _Holder(kept or WebApp(name=Path(folder).name, served_from=folder), port, found[0].pid, started)
 
 
 async def _too_wide(folder: str) -> bool:
     """Whether programs of many kinds run from ``folder``, so that a yes to one is no yes to the next: it is or holds the
-    person's home, the workspace, the temp folder or a whole project."""
+    person's home, a workspace, the temp folder or a whole project."""
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
-    from flow_sdk.config import agent_workspace_root  # noqa: PLC0415
+    from flow_sdk.config import all_workspace_roots  # noqa: PLC0415
 
-    projects = [project.fs_storage_mount_path for project in await Project.get_all() if project.fs_storage_mount_path]
-    return any(
-        Path(os.path.realpath(held)).is_relative_to(folder)
-        for held in (Path.home(), agent_workspace_root(), tempfile.gettempdir(), *projects)
-    )
+    shared = (Path.home(), *all_workspace_roots(), tempfile.gettempdir())
+    return any(is_path_under(canonical_posix_path(one), folder) for one in shared) or await Project.any_at_or_under(folder)
 
 
-async def _row_for(folder: str) -> "WebApp":
-    """The row that keeps the yes to ``folder``, made when there is none. In no project, so it is no app of one."""
-    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
-
-    kept = next((app for app in await _apps() if app.served_from == folder), None)
-    return kept or await WebApp(name=Path(folder).name, served_from=folder).save()
-
-
-async def _yes_of(holder: _Holder) -> Optional[PageAllowedSpec]:
-    """The yes ``holder`` has. One its folder was given before it was an app goes to the app."""
-    if holder.app is None:
-        return None
-    if (yes := record.read(str(holder.app.id)).page_allowed) or holder.folder:
-        return yes
-    home = os.path.realpath(holder.app.asset_ref)
-    before = next((app for app in await _apps() if app.served_from == home), None)
-    if before is None:
-        return None
-    yes = record.read(str(before.id)).page_allowed
-    if yes is not None:
-        await _remember(holder.app, yes)
-    await before.delete()
-    record.forget(str(before.id))
+async def _yes_of(app: "WebApp") -> Optional[PageAllowedSpec]:
+    """The yes ``app`` has. One its folder was given before it was an app goes to the app."""
+    yes = record.read(str(app.id)).page_allowed
+    if yes is None and app.asset_ref and (before := await _keeper(app.asset_ref)):
+        yes = record.read(str(before.id)).page_allowed
+        if yes is not None:
+            await _remember(app, yes)
     return yes
 
 
@@ -404,13 +417,10 @@ def _port(origin: str) -> int:
     return parts.port or (443 if parts.scheme == "https" else 80)
 
 
-async def _let_in_before(origin: str, path: str) -> Optional[_Request]:
-    """A request already answered: who answers at ``origin`` was let in before. One for each and its address, however
-    many tabs ask."""
-    if not any(record.read(str(app.id)).page_allowed for app in await _apps()):
-        return None
-    holder = await _who_on(origin)
-    if holder is None or await _yes_of(holder) is None:
+async def _let_in_before(origin: str, path: str, holder: Optional[_Holder]) -> Optional[_Request]:
+    """A request already answered: ``holder``, who answers at ``origin``, was let in before. One for each and its
+    address, however many tabs ask."""
+    if holder is None or await _yes_of(holder.app) is None:
         return None
     held = next(
         (r for r in _requests.values() if r.origin == origin and r.status == "approved" and r.holder
@@ -462,7 +472,8 @@ async def key_holds(key: str) -> bool:
 
 async def open_page(path: str, allow: Optional[Allow]) -> Optional[str]:
     """The key the file at ``path`` runs with: the person allows it now (``allow``), or let its app in before: a folder
-    app as it is, a one-file app as this very content. None: ask them, or there is no such file. The key is the page's own, so it opens nothing else and can be taken back."""
+    app as it is, a one-file app as this very content. None: ask them, or there is no such file. The key is the page's
+    own, so it opens nothing else and can be taken back."""
     page = Path(canonical_posix_path(path))
     content, said = await asyncio.to_thread(_read_page, page)
     if not content:
@@ -501,13 +512,13 @@ async def follow_content(app: "WebApp", before: str, after: str) -> None:
 # ── the request's message ────────────────────────────────────────────────
 
 
-async def _open(origin: str, path: str) -> _Request:
+async def _open(origin: str, path: str, holder: Optional[_Holder]) -> _Request:
     if len(_requests) >= _MAX_KEPT:
         _requests.pop(next((r.id for r in _requests.values() if r.status not in ("open", "approved")), ""), None)
     request = _Request(origin=origin, path=path)
     _requests[request.id] = request  # before the message is written, so a second tab joins it meanwhile
     try:
-        request.holder = await _who_on(origin)
+        request.holder = holder or await _who_on(origin)
         request.message = await _write_message(request)
     except BaseException:
         del _requests[request.id]

@@ -61,7 +61,7 @@ function server(opts: { enforced: boolean; known?: Record<string, Record<string,
   });
   vi.spyOn(apiClient, 'post').mockImplementation(async (_url: string, body: unknown) => {
     posted.push(body);
-    return { key: opts.remembered || (body as { allow?: string }).allow ? LET_IN : null, app: opts.app ?? '' };
+    return { key: opts.remembered || (body as { allow?: string }).allow ? LET_IN : null, app: opts.app ?? '', lasts: opts.app ? 'removed' : 'change' };
   });
 }
 
@@ -118,6 +118,7 @@ describe('PageAllowGate', () => {
     expect(await screen.findByTestId('page-allow-card')).toBeTruthy();
     expect(screen.getByTestId('page-allow-always').textContent).toBe('Always allow this page');
     expect(screen.getByTestId('page-allow-title').textContent).toContain('page.html');
+    expect(screen.getByTestId('page-allow-card').textContent).toContain('Always lasts until its file changes.');
     expect(screen.queryByTestId('page')).toBeNull();
   });
 

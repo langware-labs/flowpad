@@ -34,6 +34,11 @@ export interface PageAccessRequest {
   closes_at: string | null;
 }
 
+/** What a file a link names is answered with: a key, or what the person is asked. */
+export interface OpenedPage extends Pick<PageAccessRequest, 'app' | 'lasts'> {
+  key: string | null;
+}
+
 interface Answer {
   status: 'allowed' | 'waiting' | 'approved' | 'declined' | 'blocked' | 'busy' | 'expired' | 'unknown';
   ticket: string | null;
@@ -59,7 +64,7 @@ let ticket: string | null = null;
  * Ask for permission, once per load: a call was refused (`refused`), or got no answer. Until Flowpad answered the page
  * says nothing: one that was let in before is in again at once. A page that may not ask says why it was refused.
  */
-export async function askForAccess(refused?: Refusal, again = false): Promise<void> {
+export async function askForAccess(refused?: Refusal | null, again = false): Promise<void> {
   const why = () => refused && showPageStateError(refused);
   if (!mayAsk()) return void why();
   if (asked && !again) return;
@@ -70,7 +75,7 @@ export async function askForAccess(refused?: Refusal, again = false): Promise<vo
       asked = false; // this page has a key: the call that failed did so for another reason
       return;
     }
-    if (answer.status === 'approved' && answer.key) return reopenWith(answer.key); // its app was let in before
+    if (answer.status === 'approved' && answer.key) return reopenWith(answer.key); // let in before
     askingAnswered(true);
     const waits = ticket !== null;
     ticket = answer.ticket;
@@ -137,7 +142,7 @@ async function call(what: 'ask' | 'wait', body: object): Promise<Answer> {
 
 /** What Flowpad's own window does about the pages that ask: the server answers these to no page. */
 export const pageAccess = {
-  /** Every page that asked since Flowpad started and every app let in before; null where this window may not answer. */
+  /** Every page that asked since Flowpad started and everything let in before; null where this window may not answer. */
   async list(): Promise<PageAccessRequest[] | null> {
     const { apiClient } = await import('../client');
     return (apiClient.get('/api/v1/page-access') as Promise<PageAccessRequest[]>).catch((error) => {
@@ -150,10 +155,11 @@ export const pageAccess = {
     return (await apiClient.post(`/api/v1/page-access/${id}`, { decision })) as PageAccessRequest;
   },
   /** The key the `.html` file at `path` runs with, now that the person allows it (`allow`) or because they did before;
-   *  null: ask them. `app` is then the name of the app whose folder it is in, '' for a page of its own. */
-  async open(path: string, allow?: 'once' | 'always'): Promise<{ key: string | null; app: string }> {
+   *  null: ask them. `app` is then the name of the app whose folder it is in, '' for a page of its own, and `lasts` how
+   *  long an Always does. */
+  async open(path: string, allow?: 'once' | 'always'): Promise<OpenedPage> {
     const { apiClient } = await import('../client');
-    return (await apiClient.post('/api/v1/page-access/open', { path, allow })) as { key: string | null; app: string };
+    return (await apiClient.post('/api/v1/page-access/open', { path, allow })) as OpenedPage;
   },
 };
 

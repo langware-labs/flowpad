@@ -1932,6 +1932,20 @@ class Project(SetupSkippable, Entity):
         owners = [p for p in matches if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
 
+    @classmethod
+    async def any_at_or_under(cls, path: str) -> bool:
+        """Whether ``path`` (canonical) is a project's folder or holds one: one ranged query, never a scan."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        def mount(op: QueryOp, value: str) -> ExpressionNode:
+            return ExpressionNode(op=op, operands=["fs_storage_mount_path", value])
+
+        at = path.rstrip("/")
+        # "0" is the character after "/": everything under the folder sorts between the two.
+        under = ExpressionNode(op=QueryOp.AND, operands=[mount(QueryOp.GE, f"{at}/"), mount(QueryOp.LT, f"{at}0")])
+        match = ExpressionNode(op=QueryOp.OR, operands=[mount(QueryOp.EQ, at), under])
+        return bool(await cls.get_all(QueryFilter(match=match, limit=1)))
+
     async def find_existing_for_create(self) -> "Project | None":
         """A folder is one project: a create for an owned mount resolves to its owner.
         The validator already canonicalized the mount, so only the indexed query runs."""

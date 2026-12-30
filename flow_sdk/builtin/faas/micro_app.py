@@ -103,12 +103,19 @@ class WebApp(SetupSkippable, Entity):
         """It is one ``.html`` file, not a folder."""
         return bool(self.page)
 
+    @property
+    def place(self) -> str:
+        """Where what the row stands for is: its one file, its folder, or the folder of a server that was let in."""
+        return self.page or self.asset_ref or self.served_from
+
     def on_disk(self) -> bool:
         """An app whose folder (a nano-app: whose file) is gone is a stale row -- never offered, never set up."""
-        if self.is_nano:
-            return Path(self.page).is_file()
-        folder = self.asset_ref or self.served_from
-        return not folder or Path(folder).is_dir()
+        place = Path(self.place)
+        return not self.place or (place.is_file() if self.is_nano else place.is_dir())
+
+    async def _fts_upsert(self, type_name: str, record) -> bool:
+        """Search finds installed apps: the row of a page somebody opened or let in is in no list."""
+        return self.is_file_backed() and await super()._fts_upsert(type_name, record)
 
     @classmethod
     async def with_folder(cls, project_id: Optional[str], name: str = "") -> "List[WebApp]":

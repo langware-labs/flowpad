@@ -140,7 +140,7 @@ def _listening_by_pid() -> Optional[dict[int, list[int]]]:
 
 def listeners(port: Optional[int] = None) -> list[Listener]:
     """Every listening TCP port of a process this user can read — or, given ``port``, only the processes
-    on it (who they are is then read for those alone). A port held by another user's process is absent:
+    on it (who they are is then read for those alone, and what launched them is not). A port held by another user's process is absent:
     ``port_open`` still sees it, which is how ``decide`` knows a holder it cannot name."""
     import psutil  # noqa: PLC0415
 
@@ -155,7 +155,7 @@ def listeners(port: Optional[int] = None) -> list[Listener]:
                 continue
     if port is not None:
         by_pid = {pid: [port] for pid, ports in by_pid.items() if port in ports}
-    parents = _parents() if by_pid else {}
+    parents = _parents() if by_pid and port is None else {}
     found: list[Listener] = []
     for pid, ports in by_pid.items():
         try:

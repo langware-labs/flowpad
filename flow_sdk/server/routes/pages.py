@@ -117,10 +117,11 @@ class OpenBody(DataSpec):
 @router.post("/api/v1/page-access/open", dependencies=[Depends(_the_user)])
 async def open_page(body: OpenBody):
     """The key an ``.html`` file a link named runs with; null when the person has to be asked (``page_access.open_page``).
-    ``app`` names the folder app the file is of, which is what an Always is then said to."""
+    ``app`` names the folder app the file is of, which is what an Always is then said to, and ``lasts`` how long it does."""
     key = await page_access.open_page(body.path, body.allow)
     app = None if key else await nano.folder_app_of(Path(canonical_posix_path(body.path)))
-    return ApiSuccessResponse(data={"key": key, "app": page_access.title_of(app) if app else ""})
+    asked = {"app": page_access.title_of(app), "lasts": page_access.lasts_of(app)} if app else {"app": "", "lasts": "change"}
+    return ApiSuccessResponse(data={"key": key, **asked})
 
 
 @router.post("/api/v1/page-access/{request_id}", dependencies=[Depends(_the_user)])

@@ -1,4 +1,4 @@
-"""What a page's request leaves behind: its one message in the App access conversation, and the yes its app keeps.
+"""What a page's request leaves behind: its one message in the App access conversation, and the yes its app or folder keeps.
 
 Real rows in the test database, real programs on real ports; only the desktop notification is caught. Who may ask and
 answer: ``test_page_access.py``."""
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from flow_sdk import config
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import APP_ACCESS
@@ -24,7 +25,9 @@ from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.webapp_placement import prune_delivery_rows
 from flow_sdk.config import agent_workspace_root
 from flow_sdk.core import app_ports
-from flow_sdk.core.webapp import page_access, page_key, record
+from flow_sdk.core.display_target import resolve_display_target
+from flow_sdk.core.webapp import coordinator, page_access, page_key, record
+from flow_sdk.db import get_db_driver
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.icons.own import set_icon
 from flow_sdk.notifications import desktop
@@ -210,6 +213,11 @@ async def test_a_port_is_the_innermost_apps_and_only_when_nothing_else_is_on_it(
 # ── a page of no app: the yes is its folder's ────────────────────────────
 
 
+async def _found(words: str) -> list[str]:
+    """What Flowpad's search answers for ``words``."""
+    return [str(one.id) for one in await get_db_driver().fts_search(words, limit=100)]
+
+
 async def _kept_for(folder: Path) -> list[WebApp]:
     return await WebApp.get_all({"match": {"served_from": os.path.realpath(folder)}})
 
@@ -227,7 +235,10 @@ async def test_a_yes_to_a_page_of_no_app_is_its_folders_after_a_restart_and_on_a
     await page_access.decide(request.id, "approve")
     [row] = await _kept_for(desk)
     assert (row.asset_ref, row.page, row.project_id) == ("", "", None), "it is no app to list, and owns no file"
-    key = (await ask(port)).key
+    assert str(row.id) not in await _found("desk"), "nor one to find"
+    await coordinator.bring_up(row)
+    assert not coordinator.running(str(row.id)) and record.read(str(row.id)).failure is None, "nor one to start"
+    assert (await resolve_display_target(typeid=str(row.typeid)))["path"] == row.served_from
 
     page_access.reset_for_tests()  # what a restart does to the memory
     asked = len(shown)
@@ -273,20 +284,43 @@ async def test_the_folders_yes_is_one_row_moves_to_an_app_made_there_and_goes_wi
 
 
 @async_context
+async def test_a_removed_access_does_not_come_back_through_the_folder_an_app_was_made_in(shown, serve, tmp_path):
+    port, desk = app_ports.free_port(), tmp_path / "desk"
+    origin = f"http://localhost:{port}"
+    ask = lambda: page_access.ask(origin, "/", again=False)  # noqa: E731
+    serve(desk, port)
+    await ask()
+    await page_access.decide((await _of(origin)).value.id, "approve")
+    first = (await ask()).key
+    app = await WebApp(name="desk", title="Sales Desk", asset_ref=str(desk)).save()
+    assert await page_access.open_page(_file(desk / "usage.html", "Usage"), "always"), "the app has a yes of its own"
+    assert not await _kept_for(desk), "the app's answer took the place of the one its folder had"
+    line = next(page for page in await page_access.pages() if page.origin == origin)
+    assert (line.app, line.folder) == ("Sales Desk", "")
+
+    await page_access.decide(line.id, "remove")
+    assert await _yes(app) is None and page_key.lookup(first) is None
+    page_access.reset_for_tests()
+    assert (await ask()).status == "waiting"
+
+
+@async_context
 async def test_a_folder_many_programs_run_from_is_nobody_to_remember(tmp_path, monkeypatch):
     project = tmp_path / "work" / "site"
     later = tmp_path / "later"
     (project / "web").mkdir(parents=True), later.mkdir()
     await Project(name="site", fs_storage_mount_path=str(project)).save()
     monkeypatch.setattr(app_ports, "started_at", lambda _pid: 1.0)
-    wide = [Path.home(), Path.home().parent, agent_workspace_root(), tempfile.gettempdir(), "/", project, project.parent, ""]
+    monkeypatch.setitem(config._EXTRA_WORKSPACE_ROOTS, "second", str(tmp_path / "second"))
+    workspaces = [agent_workspace_root(), tmp_path / "second"]
+    wide = [Path.home(), Path.home().parent, *workspaces, tempfile.gettempdir(), "/", project, project.parent, ""]
     for folder in map(str, wide):
         monkeypatch.setattr(app_ports, "listeners", lambda _port, cwd=folder: [app_ports.Listener(1, 7000, "node", cwd)])
         assert await page_access._who_on(OTHER) is None, folder
     for folder in (project / "web", later):
         monkeypatch.setattr(app_ports, "listeners", lambda _port, at=folder: [app_ports.Listener(1, 7000, "node", str(at))])
-        assert (await page_access._who_on(OTHER)).folder == os.path.realpath(folder)
-    row = await page_access._row_for(os.path.realpath(later))
+        assert (await page_access._who_on(OTHER)).app.served_from == os.path.realpath(folder)
+    row = await page_access._with_row((await page_access._who_on(OTHER)).app)
     await page_access._remember(row, PageAllowedSpec(at=datetime.now(timezone.utc), origin=OTHER))
     await Project(name="later", fs_storage_mount_path=str(later)).save()
     assert (await page_access._who_on(OTHER)).app.id == row.id, "a yes given before it was a project holds"

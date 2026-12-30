@@ -1,5 +1,5 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { pageAccess } from '@sdk/apps/page-access';
+import { pageAccess, type OpenedPage } from '@sdk/apps/page-access';
 import { probePageKey, vouchedContext } from './probe-page-key';
 import { PageAllowCard } from './PageAllowCard';
 import { STATE_KEY_PARAM } from '@src/navigation/DockPointer';
@@ -68,14 +68,14 @@ export function PageAllowGate({
   const dockKey = currentDock?.options?.[STATE_KEY_PARAM];
   const [denied, setDenied] = useState(false);
   /** The person is asked; `app`: the app whose folder the page is in, '' for a page of its own. */
-  const [asks, setAsks] = useState<{ app: string } | null>(null);
+  const [asks, setAsks] = useState<Pick<OpenedPage, 'app' | 'lasts'> | null>(null);
   const access = usePageAccess(dockKey, !!currentDock);
 
   const open = useCallback(
     async (allow?: 'once' | 'always') => {
-      const { key, app } = await pageAccess.open(path, allow);
+      const { key, app, lasts } = await pageAccess.open(path, allow);
       if (key && currentDock) navigation.replaceDock(currentDock.withOption(STATE_KEY_PARAM, key));
-      return key ? null : { app };
+      return key ? null : { app, lasts };
     },
     [currentDock, navigation, path],
   );
@@ -86,7 +86,7 @@ export function PageAllowGate({
     if (!askable) return;
     let live = true;
     void open()
-      .catch(() => ({ app: '' }))
+      .catch(() => ({ app: '', lasts: 'change' as const }))
       .then((ask) => live && setAsks(ask));
     return () => {
       live = false;
@@ -120,9 +120,13 @@ export function PageAllowGate({
           </Trans>
         )}
       </p>
-      {asks.app && !denied && (
+      {!denied && (
         <p>
-          <Trans>It is a page of “{asks.app}”. Always lasts until you remove it in App access.</Trans>
+          {asks.lasts === 'change' ? (
+            <Trans>Always lasts until its file changes.</Trans>
+          ) : (
+            <Trans>It is a page of “{asks.app}”. Always lasts until you remove it in App access.</Trans>
+          )}
         </p>
       )}
     </PageAllowCard>

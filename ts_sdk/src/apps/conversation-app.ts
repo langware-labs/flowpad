@@ -41,8 +41,7 @@ export interface AppMessage {
   mark: IMessageMark | null;
   /** The typeids it carries. */
   entities: string[];
-  /** What it carries as data, and the kind that says what that is (`it.reply`, `page.access_request`, a kind of your
-   *  own). A value kept in a file is not here: ask for it with `message.value`. */
+  /** What it carries as data, and the kind that says what that is (`acme.lead`). A value kept in a file is not here: ask for it with `message.value`. */
   value: { kind: string; value: unknown } | null;
 }
 

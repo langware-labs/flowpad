@@ -11,15 +11,14 @@ import { renderDesktopNotification } from '@src/notifications/renderDesktopNotif
 import { useToastStackStore } from '@src/notifications/toast-stack-store';
 import { registerWidget } from '@src/notifications/widget-registry';
 import { ME, message, uuid, type Row } from '../support/conversation-screen';
+import { askedPage, carriesPage } from '../support/conversation-types';
 import { runAppIn } from '../support/locked-app';
 import { recordRequests, seedBootstrap } from '../utils/dock-loader-harness';
 
 registerWidget('conversation.message', NotificationWidget);
 
-const page = (over = {}) => ({
-  id: uuid(900), origin: 'http://localhost:5099', path: '/', app: '', status: 'open', times: 1,
-  asked_at: '2026-01-01T09:00:00Z', closes_at: new Date(Date.now() + 600_000).toISOString(), ...over,
-});
+const OF = { id: uuid(900), origin: 'http://localhost:5099', closes_at: new Date(Date.now() + 600_000).toISOString() };
+const page = (over = {}) => askedPage(1, 'open', { ...OF, ...over });
 let ids = 0;
 let live: ReturnType<typeof page>[] | null;
 let at: number;
@@ -27,7 +26,7 @@ let at: number;
 /** A page asked: its message arrived in the App access conversation. */
 async function asks(conversation: Partial<Row> = {}) {
   const talk = { id: uuid(++ids), type: Conversation.type, title: 'App access', channel: 'app_access', channel_spec: { name: 'app_access', app: 'conversation-app-access' }, ...conversation };
-  const row = { ...message(uuid(++ids), 'localhost:5099 asks to use Flowpad', { value: { spec_kind: 'page.access_request', ...page() } }), type: FlowMessage.type, conversation_id: talk.id };
+  const row = { ...message(uuid(++ids), 'localhost:5099 asks to use Flowpad', carriesPage(1, 'open', OF)), type: FlowMessage.type, conversation_id: talk.id };
   recordRequests([
     (req) => {
       if (req.path.endsWith(`/conversation/${talk.id}`)) return talk;

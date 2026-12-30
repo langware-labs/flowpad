@@ -254,8 +254,10 @@ def test_removing_access_ends_what_is_still_being_answered(client, written, path
 
 
 def test_a_key_ends_when_another_program_takes_the_apps_port(client, written, monkeypatch):
-    app = SimpleNamespace(id="a", typeid="micro_app-a", title="Desk", name="desk", project_id=None)
-    on = page_access._Holder(app, "", 5099, pid=os.getpid(), started=0)  # that process has ended
+    app = SimpleNamespace(
+        id="a", typeid="micro_app-a", title="Desk", name="desk", project_id=None, asset_ref="/desk", served_from="", is_nano=False
+    )
+    on = page_access._Holder(app, 5099, pid=os.getpid(), started=0)  # that process has ended
     page_access._who_on.return_value = on
     monkeypatch.setattr(page_access, "_remember", AsyncMock())
     monkeypatch.setattr(page_access.app_ports, "port_open", lambda _port: False)
