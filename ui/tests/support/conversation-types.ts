@@ -123,7 +123,7 @@ export const IT: ConversationType = {
 /** A page that asked to use Flowpad: what its message keeps, and what the server answers while it holds the request. */
 export const askedPage = (n: number, status: string, over: Record<string, unknown> = {}) => ({
   id: uuid(980 + n), origin: `http://localhost:${5170 + n}`, path: '/', status, asked_at: `2026-01-0${n}T10:00:00Z`, times: 1,
-  closes_at: null, ...over,
+  closes_at: null, app: '', folder: '', lasts: 'restart', ...over,
 });
 const asks = (n: number, status: string, over: Record<string, unknown> = {}) =>
   message(uuid(700 + n), `localhost:${5170 + n} asks to use Flowpad`, {

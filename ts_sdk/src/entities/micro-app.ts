@@ -202,6 +202,8 @@ export interface IWebApp extends IEntity {
   asset_ref?: string;
   /** An app that is one `.html` file: that file on this machine. It has no folder, whatever its `kind`. */
   page?: string;
+  /** The folder a server runs from that the person let in, and that is no app's: the row only keeps that yes. */
+  served_from?: string;
   /** Served subdir inside the app folder. */
   build?: string | null;
   /** How the app is served when placed; empty means the `app` audience. */
@@ -238,6 +240,7 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
   report_errors: boolean;
   lifecycle: WebAppLifecycle | null;
   page: string;
+  served_from: string;
 
   constructor(entity: Partial<IWebApp> | IEntity = {}) {
     super(entity);
@@ -251,11 +254,17 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     this.report_errors = app.report_errors ?? true;
     this.lifecycle = app.lifecycle ?? null;
     this.page = app.page ?? '';
+    this.served_from = app.served_from ?? '';
   }
 
   /** An app is labelled by its title ("Sales Desk"); `name` is the folder slug. */
   override getDisplayName(): string | null {
     return this.title?.trim() || null;
+  }
+
+  /** An app to list: not the row of a page somebody opened or let in. */
+  get isInstalled(): boolean {
+    return !this.page && !this.served_from;
   }
 
   /** The app's folder on disk: its primary occurrence, else the path it was indexed at; '' when unknown. */

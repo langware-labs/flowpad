@@ -46,7 +46,7 @@ state=missing|unknown`). `sdk.htmlPage()` answers what the key names: `{context,
 | a shown page's | `page` | an agent that shows a page (`with_state_key`, `core/navigate.py`) | `context.process`, and `context.app` for an `app.html` with its value beside it |
 | a message's app | `page` | the app shell asks for it (`POST /api/v1/nano-app/key`): one message, one key | `context.message` |
 | a page let in by the card | `page` | `POST /api/v1/page-access/open` | `context.webapp`, or `context.page` for a plain file |
-| a page on another port | `approved` | `POST /api/v1/page-access/wait`, after the person's yes | `context.webapp` when the port is an app's |
+| a page on another port | `approved` | `POST /api/v1/page-access/wait`, after the person's yes | `context.webapp`: the app whose port it is, or the row that keeps its folder's yes |
 
 - Keys are kept across a restart (`page_states.json` in the instance's folder), except `approved` ones.
 - A nano-app reads its value and what it saved through its key (`GET` / `POST /api/v1/nano-app/data`), so the same file
@@ -69,19 +69,30 @@ and not an agent.
 | the same, for a file in a folder app's folder | in its place, and the card names the app | **Always allow "<app>"**: until it is removed. It is the app's one yes, for all its pages and for its port |
 | a localhost address an agent shows (`flow show url`) | no: it opens with a key | |
 | a page on a port that is an app's | in its tab (`PageAccessCard`), and in App access | until it is removed |
-| a page on a port no app owns | the same | until Flowpad restarts: a port says nothing about what runs on it |
+| a page on a port no app owns | the same, and the question names the folder | until it is removed: it is the yes of the folder its server runs from, on any port |
+| the same, from a folder too wide to say who runs there | the same | until Flowpad restarts |
 
-**Which app a port is.** Every program that listens there runs inside the app's folder, and in no other app's inside
-that one (`_app_on`). It is checked against the live process, so another program that takes the port over is not let in:
-the old key ends on its first call and the new page asks for itself. An app that only stopped keeps its key, since the
-page in the tab is still the app's.
+**Who is on a port** (`_who_on`): the app whose folder every program listening there runs inside, and in no other app's
+inside that one; else the one folder they all run from. It is checked against the live process, so another program that
+takes the port over is not let in: the old key ends on its first call and the new page asks for itself. One that only
+stopped keeps its key, since the page in the tab is still its own.
+
+**A folder that is no app** gets a `WebApp` row with the first yes, never with the question. The row only keeps that yes:
+`served_from` is the folder, it has no `asset_ref`, so it is in no list of apps and owns no file there; a page of one file
+in that folder still asks for itself. A folder that is gone takes its row and its yes with it, and one that becomes an app
+hands them to the app. Another folder, one inside it too, asks for itself.
+
+**Too wide** (`_too_wide`): the folder is or holds the person's home, the workspace, the temp folder or a whole project,
+where programs of many kinds run. The same goes for a program that cannot be read. How long a yes lasts is the server's to
+say (`PageAccessRequest.lasts`: `restart`, `change`, `removed`); the tab, the notification and the table only word it.
 
 **Remove access**, in App access, takes back the yes and ends the page's keys, open sockets and answers still
 streaming. It counts as a reject. It stops a page that behaves, not one that already took something.
 
 ## A page Flowpad did not open asks
 
-1. Its first refused call asks, once per load (`askForAccess`). An app that was let in before gets its key at once.
+1. Its first refused call asks, once per load (`askForAccess`), and it says nothing until Flowpad answered: one that was
+   let in before gets its key at once.
 2. Its one message in the **App access** conversation says so, on this computer only; its arrival is the notification,
    which takes the answer: **Approve** and **Reject**.
    A tab of Flowpad that shows the page asks right there.
@@ -90,7 +101,7 @@ streaming. It counts as a reject. It stops a page that behaves, not one that alr
 
 **App access** (`conversation_channel.APP_ACCESS`) is a channel of one conversation with one message per page, updated in
 place (`FlowMessage.page_access`). It opens on its table (`conversation-app-access`,
-[conversation apps](snippets/conversation-apps.md)): every page that asked since Flowpad started and every app let in for
+[conversation apps](snippets/conversation-apps.md)): every page that asked since Flowpad started and everything let in for
 good. The messages are the history; who has access is only what the server holds.
 
 | Rule | Why |

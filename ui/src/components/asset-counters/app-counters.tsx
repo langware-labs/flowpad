@@ -27,7 +27,7 @@ function useAppCounters(): AssetCounter<AppRow>[] {
     // An app runs wherever its project is deployed: a deployment places the whole project.
     const byProject = deploymentsByProject(deployments);
     return apps
-      .filter((app) => !app.page) // a page somebody opened is no installed app
+      .filter((app) => app.isInstalled)
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
       .map((app) => ({ app, deployments: (app.project_id && byProject.get(app.project_id)) || [] }));
   }, [apps, deployments]);

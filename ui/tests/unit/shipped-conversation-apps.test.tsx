@@ -109,16 +109,19 @@ describe('App access', () => {
     const app = { app: 'Sales Desk' };
     const held = [
       askedPage(1, 'ended'),
-      askedPage(2, 'approved', { ...app, id: uuid(990), origin: 'http://localhost:5171', path: '' }),
-      askedPage(3, 'approved', { app: 'Usage', origin: '', path: '/Users/me/usage.html', until_changed: true }),
+      askedPage(2, 'approved', { ...app, id: uuid(990), origin: 'http://localhost:5171', path: '', lasts: 'removed' }),
+      askedPage(3, 'approved', { app: 'Usage', origin: '', path: '/Users/me/usage.html', lasts: 'change' }),
+      askedPage(4, 'open', { folder: '~/dev/desk/ui', lasts: 'removed' }),
     ];
     const { page } = await openApp(underTest(APP_ACCESS, { 'page_access.state': held }), []);
     expect(table(page).sort()).toEqual([
       ['Sales Desk', 'Has access', 'Until you remove it', 'Remove access'],
       ['Usage', 'Has access', 'Until its file changes', 'Remove access'],
       ['localhost:5171', 'No access', 'Another program runs there now', ''],
+      ['localhost:5174', 'Waiting for you', undefined, 'Approve,Reject'],
     ]);
-    expect([...page.querySelectorAll('td code')].map((at) => at.textContent).sort()).toEqual(['/Users/me/usage.html', 'localhost:5171']);
+    expect(page.body.textContent, 'what a yes is given to is said before it').toContain('Remembered for desk/ui until you remove it.');
+    expect([...page.querySelectorAll('td code')].map((at) => at.textContent).sort()).toEqual(['/Users/me/usage.html', 'desk/ui', 'localhost:5171']);
   });
   it('offers nothing in a window that may not answer, and says where to', async () => {
     const app = await openApp(underTest(APP_ACCESS, { 'page_access.state': null }), [

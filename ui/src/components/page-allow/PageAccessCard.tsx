@@ -38,10 +38,18 @@ function RequestOf({ origin }: { origin: string }) {
           </Trans>
         </p>
         <p>
-          {request.app ? (
-            <Trans>It runs at {address}. Flowpad remembers your answer until you remove it in App access.</Trans>
-          ) : (
+          {request.lasts === 'restart' ? (
             <Trans>This lasts until Flowpad restarts.</Trans>
+          ) : request.folder ? (
+            <Trans>
+              Flowpad remembers your answer for every program that runs from{' '}
+              <code className="[overflow-wrap:anywhere]" dir="ltr">
+                {request.folder}
+              </code>
+              , until you remove it in App access.
+            </Trans>
+          ) : (
+            <Trans>It runs at {address}. Flowpad remembers your answer until you remove it in App access.</Trans>
           )}
         </p>
       </PageAllowCard>

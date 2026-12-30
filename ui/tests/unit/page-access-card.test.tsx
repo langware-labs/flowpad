@@ -18,6 +18,8 @@ const asks = (over: Partial<PageAccessRequest> = {}) =>
     origin: 'http://localhost:5099',
     path: '/',
     app: '',
+    folder: '',
+    lasts: 'restart',
     status: 'open',
     times: 1,
     closes_at: new Date(Date.now() + 600_000).toISOString(),
@@ -61,10 +63,15 @@ it('asks over the page that asks, and reads the server once however often a page
   expect(card()!.textContent).toContain('“localhost:5099” to use Flowpad');
   expect(card()!.textContent).toContain('until Flowpad restarts');
 
-  held = [asks({ app: 'Sales Desk' })];
+  held = [asks({ app: 'Sales Desk', lasts: 'removed' })];
   await told();
   expect(card()!.textContent).toContain('“Sales Desk” to use Flowpad');
-  expect(card()!.textContent).toContain('remembers your answer');
+  expect(card()!.textContent).toContain('remembers your answer until you remove it');
+
+  held = [asks({ folder: '~/dev/desk', lasts: 'removed' })];
+  await told();
+  expect(card()!.textContent).toContain('“localhost:5099” to use Flowpad');
+  expect(card()!.textContent).toContain('every program that runs from ~/dev/desk');
 });
 
 it.each([

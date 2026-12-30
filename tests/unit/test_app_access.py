@@ -6,8 +6,11 @@ answer: ``test_page_access.py``."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -17,11 +20,15 @@ from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import APP_ACCESS
 from flow_sdk.builtin.faas.micro_app import WebApp
 from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.project import Project
+from flow_sdk.builtin.webapp_placement import prune_delivery_rows
+from flow_sdk.config import agent_workspace_root
 from flow_sdk.core import app_ports
 from flow_sdk.core.webapp import page_access, page_key, record
 from flow_sdk.fs_store.path_utils import canonical_posix_path
 from flow_sdk.icons.own import set_icon
 from flow_sdk.notifications import desktop
+from flow_sdk.schema.data_spec.webapp_lifecycle_spec import PageAllowedSpec
 from tests.pytest_plugin import async_context
 from tests.unit.test_page_access import clock  # noqa: F401
 
@@ -178,7 +185,7 @@ async def test_a_folder_app_let_in_by_its_file_or_on_its_port_is_one_app_with_on
     assert (await page_access.ask(origin, "/", again=False)).status == "approved" and not shown
     assert not await WebApp.get_all({"match": {"page": canonical_posix_path(page)}}), "no second app"
     [listed] = [one for one in await page_access.pages() if one.app == "Sales Desk"]
-    assert not listed.until_changed
+    assert listed.lasts == "removed"
 
     await page_access.decide(listed.id, "remove")
     assert await asks(page) is None and page_key.lookup(key) is None
@@ -194,10 +201,97 @@ async def test_a_port_is_the_innermost_apps_and_only_when_nothing_else_is_on_it(
     stranger = app_ports.Listener(2, 5099, "node", str(tmp_path))
     monkeypatch.setattr(app_ports, "started_at", lambda _pid: 1.0)
     monkeypatch.setattr(app_ports, "listeners", lambda _port: [here])
-    assert (await page_access._app_on(OTHER)).app.id == inner.id
+    assert (await page_access._who_on(OTHER)).app.id == inner.id
     for also in ([here, stranger], []):
         monkeypatch.setattr(app_ports, "listeners", lambda _port, also=also: also)
-        assert await page_access._app_on(OTHER) is None
+        assert await page_access._who_on(OTHER) is None
+
+
+# ── a page of no app: the yes is its folder's ────────────────────────────
+
+
+async def _kept_for(folder: Path) -> list[WebApp]:
+    return await WebApp.get_all({"match": {"served_from": os.path.realpath(folder)}})
+
+
+@async_context
+async def test_a_yes_to_a_page_of_no_app_is_its_folders_after_a_restart_and_on_any_port(shown, serve, tmp_path):
+    port, second, third = (app_ports.free_port() for _ in range(3))
+    origin, desk = f"http://localhost:{port}", tmp_path / "desk"
+    ask = lambda on: page_access.ask(f"http://localhost:{on}", "/", again=False)  # noqa: E731
+    first = serve(desk, port)
+    await ask(port)
+    request = (await _of(origin)).page_access
+    assert (request.app, request.folder, request.lasts) == ("", os.path.realpath(desk), "removed")
+    assert not await _kept_for(desk), "asking makes nothing"
+    await page_access.decide(request.id, "approve")
+    [row] = await _kept_for(desk)
+    assert (row.asset_ref, row.page, row.project_id) == ("", "", None), "it is no app to list, and owns no file"
+    key = (await ask(port)).key
+
+    page_access.reset_for_tests()  # what a restart does to the memory
+    asked = len(shown)
+    serve(desk, second)
+    assert [(await ask(on)).status for on in (port, second)] == ["approved"] * 2 and len(shown) == asked
+    assert {(page.folder, page.lasts) for page in await page_access.pages() if page.folder} == {(os.path.realpath(desk), "removed")}
+    serve(desk / "inside", third)
+    assert (await ask(third)).status == "waiting", "a folder inside it is another one"
+
+    first.kill(), first.wait()
+    key = (await ask(second)).key
+    serve(tmp_path / "stranger", port)
+    assert (await ask(port)).status == "waiting" and await page_access.key_holds(key)
+    await page_access.decide(row.id, "remove")
+    assert (await ask(second)).status in ("waiting", "declined") and page_key.lookup(key) is None
+
+
+@async_context
+async def test_the_folders_yes_is_one_row_moves_to_an_app_made_there_and_goes_with_the_folder(shown, serve, tmp_path):
+    ports, desk, gone = [app_ports.free_port() for _ in range(3)], tmp_path / "desk", tmp_path / "gone"
+    origins = [f"http://localhost:{port}" for port in ports]
+    for port, folder in zip(ports, (desk, desk, gone)):
+        serve(folder, port)
+    for origin in origins:
+        assert (await page_access.ask(origin, "/", again=False)).status == "waiting"
+    for origin in origins:
+        await page_access.decide((await _of(origin)).page_access.id, "approve")
+    [row], [lost] = await _kept_for(desk), await _kept_for(gone)
+
+    page = _file(desk / "usage.html", "Usage")
+    assert await page_access.open_page(page, None) is None, "a file in the folder asks for itself"
+    assert await page_access.open_page(page, "always") and await WebApp.get_all({"match": {"page": page}})
+
+    page_access.reset_for_tests()
+    app = await WebApp(name="desk", title="Sales Desk", asset_ref=str(desk)).save()
+    assert (await page_access.ask(origins[0], "/", again=False)).status == "approved"
+    assert await _yes(app) and not await _kept_for(desk) and await _yes(row) is None
+
+    gone.rmdir()
+    assert lost.id not in {one.id for one in await page_access.pages()}
+    await prune_delivery_rows()
+    assert not await _kept_for(gone) and await _yes(lost) is None
+
+
+@async_context
+async def test_a_folder_many_programs_run_from_is_nobody_to_remember(tmp_path, monkeypatch):
+    project = tmp_path / "work" / "site"
+    later = tmp_path / "later"
+    (project / "web").mkdir(parents=True), later.mkdir()
+    await Project(name="site", fs_storage_mount_path=str(project)).save()
+    monkeypatch.setattr(app_ports, "started_at", lambda _pid: 1.0)
+    wide = [Path.home(), Path.home().parent, agent_workspace_root(), tempfile.gettempdir(), "/", project, project.parent, ""]
+    for folder in map(str, wide):
+        monkeypatch.setattr(app_ports, "listeners", lambda _port, cwd=folder: [app_ports.Listener(1, 7000, "node", cwd)])
+        assert await page_access._who_on(OTHER) is None, folder
+    for folder in (project / "web", later):
+        monkeypatch.setattr(app_ports, "listeners", lambda _port, at=folder: [app_ports.Listener(1, 7000, "node", str(at))])
+        assert (await page_access._who_on(OTHER)).folder == os.path.realpath(folder)
+    row = await page_access._row_for(os.path.realpath(later))
+    await page_access._remember(row, PageAllowedSpec(at=datetime.now(timezone.utc), origin=OTHER))
+    await Project(name="later", fs_storage_mount_path=str(later)).save()
+    assert (await page_access._who_on(OTHER)).app.id == row.id, "a yes given before it was a project holds"
+    await page_access._remember(row, None)
+    assert await page_access._who_on(OTHER) is None
 
 
 def _file(at: Path, title: str, **manifest) -> str:
@@ -227,7 +321,7 @@ async def test_a_file_let_in_for_good_runs_until_it_changes(tmp_path):
     await set_icon(app, "Rocket")
     assert await page_access.open_page(page, None) == key, "Flowpad changed the file, not somebody else"
     [listed] = [one for one in await page_access.pages() if one.id == said]
-    assert (listed.app, listed.path, listed.origin, listed.until_changed) == ("Usage", app.page, "", True)
+    assert (listed.app, listed.path, listed.origin, listed.lasts) == ("Usage", app.page, "", "change")
     await page_access.decide(said, "remove")
     assert await page_access.open_page(page, None) is None and page_key.lookup(key) is None
 

@@ -37,6 +37,9 @@ class WebApp(SetupSkippable, Entity):
     #: A nano-app's ``.html`` file on this machine. Not ``asset_ref``: the row does not own the path, so a page inside
     #: a skill's folder is still that skill's file, and the path still opens as the page it is.
     page: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: The folder a server runs from that the person let in, and that is no app's: the row only keeps that yes
+    #: (``core/webapp/page_access``). Not ``asset_ref``: nothing in the folder is this row's, and it is no app to list.
+    served_from: str = APIField(default="", sharing=Sharing.PRIVATE)
     #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE.
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE)
     description: Optional[str] = APIField(default=None, description="What the app is, for the asset browser")
@@ -104,7 +107,8 @@ class WebApp(SetupSkippable, Entity):
         """An app whose folder (a nano-app: whose file) is gone is a stale row -- never offered, never set up."""
         if self.is_nano:
             return Path(self.page).is_file()
-        return not self.is_file_backed() or Path(self.asset_ref).is_dir()
+        folder = self.asset_ref or self.served_from
+        return not folder or Path(folder).is_dir()
 
     @classmethod
     async def with_folder(cls, project_id: Optional[str], name: str = "") -> "List[WebApp]":

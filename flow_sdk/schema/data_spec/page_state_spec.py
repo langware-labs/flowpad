@@ -43,8 +43,13 @@ class PageAccessRequest(DataSpec):
     origin: str
     #: The page's own path. The page says it, so it is shown as plain text and decides nothing.
     path: str = ""
-    #: The app that answers there, by its title: a yes to it is remembered. Empty for a page that is no app's.
+    #: The app that answers there, by its title. Empty for a page that is no app's.
     app: str = ""
+    #: The folder its server runs from, when a yes goes to that and not to an app (``~/dev/desk``).
+    folder: str = ""
+    #: How long a yes lasts: until Flowpad restarts, until its one file changes, or until it is taken back. The screens
+    #: that ask only put it into words.
+    lasts: Literal["restart", "change", "removed"] = "restart"
     #: ``ended``: it was let in, and another program answers there now.
     status: Literal["open", "approved", "rejected", "expired", "removed", "ended"] = "open"
     #: When the page last asked, and how many times it has.
@@ -52,8 +57,6 @@ class PageAccessRequest(DataSpec):
     times: int = 1
     #: When an open request stops waiting for an answer.
     closes_at: Optional[datetime] = None
-    #: An approved one: the yes is to what its one file says now, so it ends when the file changes.
-    until_changed: bool = False
 
 
 class PageAccessAnswer(DataSpec):

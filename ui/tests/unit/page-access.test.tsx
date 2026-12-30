@@ -134,10 +134,11 @@ describe('the page', () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, origin: 'http://localhost:5099', pathname: '/x', search: '', hash: '', replace });
     await call();
+    expect(notice(), 'nobody refused it: it says nothing while Flowpad answers').toBeNull();
     await vi.advanceTimersByTimeAsync(5000);
     expect(replace.mock.calls).toEqual([[`http://localhost:5099/x?state=${'k'.repeat(32)}`]]);
     expect(calls.filter((c) => c === 'wait')).toEqual([]);
-    expect(notice()?.textContent).not.toContain('Approve it');
+    expect(notice()).toBeNull();
   });
 
   it.each([

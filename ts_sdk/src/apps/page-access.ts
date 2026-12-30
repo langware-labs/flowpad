@@ -8,7 +8,7 @@
  */
 import { backendOrigin } from '../config';
 import { TypeId } from '../models/TypeId';
-import { reopenWith, stateKey } from './page-key';
+import { reopenWith, stateKey, type Refusal } from './page-key';
 import { askingAnswered, MESSAGES, showNotice, showPageStateError } from './page-notice';
 
 /** A page's request as Flowpad has it (`flow_sdk/schema/data_spec/page_state_spec.py`). */
@@ -16,8 +16,12 @@ export interface PageAccessRequest {
   id: string;
   origin: string;
   path: string;
-  /** The app that answers there, by its title: a yes to it is remembered. Empty for a page that is no app's. */
+  /** The app that answers there, by its title. Empty for a page that is no app's. */
   app: string;
+  /** The folder its server runs from, when a yes goes to that and not to an app. */
+  folder: string;
+  /** How long a yes lasts: until Flowpad restarts, until its one file changes, or until it is taken back. */
+  lasts: 'restart' | 'change' | 'removed';
   /** `ended`: it was let in, and another program answers there now. */
   status: 'open' | 'approved' | 'rejected' | 'expired' | 'removed' | 'ended';
   asked_at: string | null;
@@ -25,8 +29,6 @@ export interface PageAccessRequest {
   times: number;
   /** When an open request stops waiting for an answer. */
   closes_at: string | null;
-  /** An approved one: the yes ends when its one file changes. */
-  until_changed: boolean;
 }
 
 interface Answer {
@@ -50,11 +52,15 @@ let asked = false;
 /** What the page shows for the request it waits on; null while it waits on none. */
 let ticket: string | null = null;
 
-/** Ask for permission. Does nothing when this load asked already, or when the page is not one that may ask. */
-export async function askForAccess(again = false): Promise<void> {
+/**
+ * Ask for permission, once per load: a call was refused (`refused`), or got no answer. Until Flowpad answered the page
+ * says nothing: one that was let in before is in again at once. A page that may not ask says why it was refused.
+ */
+export async function askForAccess(refused?: Refusal, again = false): Promise<void> {
+  const why = () => refused && showPageStateError(refused);
+  if (!mayAsk()) return void why();
   if (asked && !again) return;
   asked = true; // before anything is awaited: a page's first calls are refused together
-  if (!mayAsk()) return;
   try {
     const answer = await call('ask', { path: location.pathname.slice(0, 200), again });
     if (answer.status === 'allowed') {
@@ -72,11 +78,12 @@ export async function askForAccess(again = false): Promise<void> {
     if (!status) {
       asked = false; // Flowpad is not running: the next call that fails asks
       if (again) askingAnswered(false);
-    } else if (status !== 403) say('failed'); // 403: a page that may never ask
+    } else if (status === 403) why(); // a page that may never ask
+    else say('failed');
   }
 }
 
-const REQUEST_AGAIN = { label: 'Request again', run: () => void askForAccess(true) };
+const REQUEST_AGAIN = { label: 'Request again', run: () => void askForAccess(undefined, true) };
 
 function say(status: keyof typeof SAYS): void {
   showNotice(SAYS[status] ?? '', status === 'blocked' ? undefined : REQUEST_AGAIN);
@@ -158,7 +165,7 @@ export interface HtmlPage {
 
 /**
  * The one call an HTML page makes to learn what it was opened about. Reads the state its key stands for;
- * a missing or unknown key is said inside the page and rejects.
+ * with a missing or unknown key it rejects, and the page asks for permission or says inside itself why.
  */
 export async function htmlPage(): Promise<HtmlPage> {
   const { apiClient } = await import('../client');
@@ -168,7 +175,7 @@ export async function htmlPage(): Promise<HtmlPage> {
   };
   if (data.enforced && !data.state) {
     const reason = stateKey() ? 'unknown' : 'missing';
-    showPageStateError(reason);
+    void askForAccess(reason);
     throw new Error(MESSAGES[reason]);
   }
   const context = data.state?.context ?? {};

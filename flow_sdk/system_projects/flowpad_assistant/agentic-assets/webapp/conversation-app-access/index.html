@@ -37,7 +37,7 @@
       const ACCESS = { waiting: ['warn', t('Waiting for you')], yes: ['good', t('Has access')], no: ['', t('No access')] };
       const STANDS = {
         open: ['waiting', ''],
-        approved: ['yes', t('Until Flowpad restarts')],
+        approved: ['yes', ''],
         rejected: ['no', t('You rejected it')],
         removed: ['no', t('You removed it')],
         expired: ['no', t('Nobody answered')],
@@ -45,6 +45,14 @@
         restarted: ['no', t('Flowpad restarted')],
       };
       const ORDER = Object.keys(ACCESS);
+      /** How long a yes lasts, as the server says it (`lasts`). */
+      const LASTS = { restart: t('Until Flowpad restarts'), change: t('Until its file changes'), removed: t('Until you remove it') };
+      const short = (folder) => folder.split(/[\\/]/).slice(-2).join('/');
+      /** The same, said before the yes, with what it is given to. */
+      const willLast = (page) =>
+        page.lasts === 'restart' ? t('It lasts until Flowpad restarts.')
+          : page.folder ? t('Remembered for {folder} until you remove it.', { folder: short(page.folder) })
+            : t('Remembered until you remove it.');
       /** What a message says of a request the server no longer has: nobody answers it, and an approval ended. */
       const ENDED = { open: 'expired', approved: 'restarted' };
 
@@ -68,9 +76,7 @@
           .map(([page, known]) => {
             const over = live ? !known : page.status === 'open' && new Date(page.closes_at) < new Date();
             const [access, why] = STANDS[(over && ENDED[page.status]) || page.status];
-            // A yes to an app is remembered: to one file for as long as it says what it says now.
-            const until = access === 'yes' && page.app ? (page.until_changed ? t('Until its file changes') : t('Until you remove it')) : why;
-            return { ...page, access, why: until, answers: known, name: page.app || page.origin.replace(/^https?:\/\//, '') };
+            return { ...page, access, why: access === 'yes' ? LASTS[page.lasts] : why, answers: known, name: page.app || page.origin.replace(/^https?:\/\//, '') };
           })
           .sort((a, b) => ORDER.indexOf(a.access) - ORDER.indexOf(b.access) || String(b.asked_at).localeCompare(String(a.asked_at)));
       }
@@ -128,9 +134,10 @@
         const waits = page.access === 'waiting';
         const [tone, label] = ACCESS[page.access];
         const where = `${page.app ? page.origin.replace(/^https?:\/\//, '') : ''}${page.path === '/' ? '' : page.path}`;
+        const runs = page.folder && h('code', { class: 'muted', dir: 'ltr', title: page.folder }, short(page.folder));
         return h('tr', waits ? { 'data-tone': 'warn' } : {},
-          h('td', {}, h('strong', {}, page.name), ' ', where && h('code', { class: 'muted', dir: 'ltr' }, where),
-            waits && h('span', { class: 'small muted' }, RISK),
+          h('td', {}, h('strong', {}, page.name), ' ', where && h('code', { class: 'muted', dir: 'ltr' }, where), where && runs && ' ', runs,
+            waits && h('span', { class: 'small muted' }, `${RISK} ${willLast(page)}`),
             failed?.id === page.id && h('p', { class: 'error', role: 'alert' }, failed.why)),
           h('td', {}, h('span', { class: 'chip', 'data-tone': tone }, label), page.why && h('span', { class: 'small muted' }, page.why)),
           h('td', {}, h('span', { 'data-at': page.asked_at, title: new Date(page.asked_at).toLocaleString() }, ago(page.asked_at)),
@@ -147,7 +154,7 @@
         if (page.access !== 'waiting') return { text: [ACCESS[page.access][1], page.why].filter(Boolean).join(' · ') };
         const answer = (decision, label, icon_name) =>
           ({ id: decision, label, icon_name, tone: TONE[decision], act: { name: 'page_access.decide', args: { request: page.id, decision } } });
-        return { text: RISK, buttons: [answer('approve', t('Approve'), 'check'), answer('reject', t('Reject'), 'x')] };
+        return { text: `${RISK} ${willLast(page)}`, buttons: [answer('approve', t('Approve'), 'check'), answer('reject', t('Reject'), 'x')] };
       }
 
       function draw() {

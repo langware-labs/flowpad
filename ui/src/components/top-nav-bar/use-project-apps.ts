@@ -37,7 +37,7 @@ export function pickProjectApps(apps: WebApp[], projectIds: string[]): ProjectAp
   const rank = (app: WebApp) => (app.audience === 'app' ? 0 : 2) + (app.isRoot ? 0 : 1);
   return projectIds.flatMap((providerProjectId) =>
     apps
-      .filter((app) => app.project_id === providerProjectId && !app.page) // a page somebody opened is no app of the project
+      .filter((app) => app.project_id === providerProjectId && app.isInstalled)
       .filter((app) => !ASSET_APP_KINDS.some((kind) => kindMatches(kind, app.kind || ARTIFACT_KINDS.APPLICATION_WEB)))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
       .map((app) => ({ app, providerProjectId })),

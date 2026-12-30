@@ -23,7 +23,6 @@ import { WebApp } from '../entities/micro-app';
 import { initSdk } from '../main';
 import { askForAccess } from './page-access';
 import { stateKey } from './page-key';
-import { showPageStateError } from './page-notice';
 import { readValue } from '../viewers/kinds';
 import { appOption, applyHostTheme } from './host';
 import { mountSlot, nanoApp, type NanoApp } from './nano-core';
@@ -38,8 +37,7 @@ function asBareFile(): void {
   if (sdkConfig.apiUrl === location.origin) return;
   for (const sheet of document.querySelectorAll<HTMLLinkElement>('link[href^="/sdk/"]')) sheet.href = `${sdkConfig.apiUrl}${sheet.getAttribute('href')}`;
   if (!stateKey()) {
-    showPageStateError('missing');
-    void askForAccess();
+    void askForAccess('missing');
     throw new Error('This page was opened without a state key.');
   }
 }
