@@ -9,6 +9,7 @@ import { ActivityStatusPill } from '@src/components/footer/ActivityStatusPill';
 import { PoweredBy } from '@src/components/powered-by';
 import { IndexerStatusPill } from '@src/components/search-index/IndexerStatusPill';
 import { StatusBar } from '@src/components/status-bar';
+import { ScreenAskForHelp } from '@src/components/help/ScreenAskForHelp';
 import { FundingChip } from '@src/components/funding-chip/FundingChip';
 import { VersionPopover } from '@src/components/version-popover';
 import { HubReleaseLabel } from '@src/components/version-popover/hub-release-label';
@@ -20,6 +21,7 @@ import { memo, useMemo, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useColorPalette } from '../hooks/useColorPalette';
+import { useContext } from '../hooks/useContext';
 
 const subscribeVersion = (cb: () => void) => {
   dataContext.on(ContextEventType.CONTEXT_CHANGED, cb);
@@ -37,7 +39,6 @@ interface FooterProps {
 // query), not the viewport — viewport breakpoints (md:/lg:) fail to collapse
 // when a sidebar/split-pane makes the footer narrower than the window, which is
 // how the bar used to overrun. Least-important item yields first: Powered-by.
-// (The Help desk button moved into Ask for help's first card.)
 // Essentials (version, language, git, pending) never collapse.
 // Raw @container + !important (rather than Tailwind variants) because no
 // @tailwindcss/container-queries plugin is installed; !important beats the
@@ -56,6 +57,7 @@ const FooterAgentPalette = memo(function FooterAgentPalette() {
 
 export const Footer = memo(function Footer({ className = '' }: FooterProps) {
   const version = useSyncExternalStore(subscribeVersion, getVersion, getVersion);
+  const { project } = useContext();
 
   return (
     <footer
@@ -87,6 +89,9 @@ export const Footer = memo(function Footer({ className = '' }: FooterProps) {
 
         {/* Version + Powered by on the right */}
         <div className="flex w-full min-w-0 items-center justify-end gap-1 overflow-hidden sm:ms-auto sm:w-auto sm:flex-none sm:gap-2">
+          <FooterChip name="ask for help">
+            <ScreenAskForHelp projectId={project?.id ?? null} origin="footer" />
+          </FooterChip>
           <FooterChip name="live sessions" when={!isHubOnly()}>
             <LiveSessionsChip />
           </FooterChip>

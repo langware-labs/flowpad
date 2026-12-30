@@ -209,6 +209,7 @@ def connect(
                 api_key=api_key,
                 on_connected=on_connected,
                 on_activity=on_activity,
+                workspace_port=port,
             )
         )
     except WorkerAuthRejected as exc:

@@ -6726,6 +6726,7 @@ msgstr "Ask Flowpad Assistant to change the instructions…"
 #: src/components/account/system-diagnoses.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Ask for help"
@@ -6740,6 +6741,7 @@ msgstr "Ask for more"
 msgid "Ask its owner to share the project with {0}."
 msgstr "Ask its owner to share the project with {0}."
 
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 msgid "Ask someone for help"
 msgstr "Ask someone for help"
@@ -19839,7 +19841,7 @@ msgstr "hours"
 msgid "Hover over a tag to edit it"
 msgstr "Hover over a tag to edit it"
 
-#: src/components/ask/AskForm.tsx
+#: src/components/ask/AskGuide.tsx
 msgid "How do I get it?"
 msgstr "How do I get it?"
 
@@ -19891,8 +19893,9 @@ msgstr "How privacy modes work"
 msgid "How should it connect to {0}?"
 msgstr "How should it connect to {0}?"
 
-#~ msgid "How should it connect to {title}?"
-#~ msgstr "How should it connect to {title}?"
+#: src/components/assets/editor/agent-profile/AgentConnectDialog.tsx
+msgid "How should it connect to {title}?"
+msgstr "How should it connect to {title}?"
 
 #: src/components/data-sources/source-parts.tsx
 msgid "How to finish setup"
@@ -21202,7 +21205,7 @@ msgstr "It is on {on}."
 msgid "It is on GitHub"
 msgstr "It is on GitHub"
 
-#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "It is your own machine: they can use its files and terminal as you do."
 msgstr "It is your own machine: they can use its files and terminal as you do."
 
@@ -21449,8 +21452,8 @@ msgid "its project"
 msgstr "its project"
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
-msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
-msgstr "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working; you can share new ones later."
+msgid "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working. No new ones can be made there."
+msgstr "Its public link or invite codes are open. Keep them, and whoever has one enters your own machine and can use its files and terminal as you do. Revoke them, and they stop working. No new ones can be made there."
 
 #: src/components/assets/editor/agent-profile/MoveDeployment.tsx
 msgid "Its schedules, stored values and conversations stay. {machine} is cleaned only once the new machine is running."
@@ -22951,6 +22954,7 @@ msgstr "Loading..."
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ConversationView.tsx
 #: src/components/data-sources/ChoiceField.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/file-preview/FilePreviewSheet.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
@@ -30722,6 +30726,10 @@ msgstr "Pick a flow from the left menu, or create one with “+ New flow”."
 msgid "Pick a group in any conversation to add all its members at once."
 msgstr "Pick a group in any conversation to add all its members at once."
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "Pick a help desk to send it to."
+msgstr "Pick a help desk to send it to."
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Pick a main agent first."
 msgstr "Pick a main agent first."
@@ -36703,6 +36711,7 @@ msgstr "sending…"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/conversation/SendProgressNotice.tsx
+#: src/components/help/AskForHelpDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/task-bar/SharedTaskView.tsx
 msgid "Sending…"
@@ -38099,6 +38108,10 @@ msgstr "Sign in to {0} first, then save again."
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Sign in to {name}"
 msgstr "Sign in to {name}"
+
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Sign in to {title} again"
+msgstr "Sign in to {title} again"
 
 #: src/components/login-required-dialog.tsx
 msgid "Sign in to access your flow and unlock Flowpad AI agent."
@@ -41466,6 +41479,10 @@ msgstr "The others install from it"
 msgid "The page loads and reports its errors; each is matched against the handlings below."
 msgstr "The page loads and reports its errors; each is matched against the handlings below."
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "The page you are on and your browser"
+msgstr "The page you are on and your browser"
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The part before the @. Permanent once created."
 msgstr "The part before the @. Permanent once created."
@@ -41717,6 +41734,8 @@ msgid "The shared standard has no subagents."
 msgstr "The shared standard has no subagents."
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/data-sources/ChoiceField.tsx
+#: src/components/data-sources/SignInStep.tsx
 #: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
 msgstr "The sign-in did not finish."
@@ -41997,10 +42016,6 @@ msgstr "They are not: never suggested again"
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
 msgid "They are still in the list — Execute to try again."
 msgstr "They are still in the list — Execute to try again."
-
-#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
-msgid "They can change the project and publish new versions. Your deployments of it then run those versions, with your keys."
-msgstr "They can change the project and publish new versions. Your deployments of it then run those versions, with your keys."
 
 #: src/components/assets/editor/agent-profile/AgentViewers.tsx
 msgid "They can no longer view this agent. To give access again, share one of its deployments."
@@ -46271,6 +46286,10 @@ msgstr "Who was given how much, and by whom"
 msgid "Who's spending"
 msgstr "Who's spending"
 
+#: src/components/conversation/EditorAccessNote.tsx
+msgid "Whoever can edit the project can also publish new versions. Your deployments of it then run them with your keys, on your own computer too."
+msgstr "Whoever can edit the project can also publish new versions. Your deployments of it then run them with your keys, on your own computer too."
+
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Whoever runs it can change it"
 msgstr "Whoever runs it can change it"
@@ -47007,6 +47026,10 @@ msgstr "You've been invited to a conversation"
 msgid "Your {0} API key"
 msgstr "Your {0} API key"
 
+#: src/components/data-sources/ChoiceField.tsx
+msgid "Your {title} sign-in does not let Flowpad show this list."
+msgstr "Your {title} sign-in does not let Flowpad show this list."
+
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "your account"
 msgstr "your account"
@@ -47116,6 +47139,7 @@ msgstr "Your Flowpad budget is used up. Upgrade to keep going — your work is s
 msgid "Your group status report is ready"
 msgstr "Your group status report is ready"
 
+#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 msgid "Your help requests"
 msgstr "Your help requests"

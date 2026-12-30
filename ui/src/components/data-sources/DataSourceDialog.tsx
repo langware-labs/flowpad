@@ -46,12 +46,14 @@ import {
   type SourceDraft,
 } from './source-form';
 import { ChoiceField } from './ChoiceField';
+import { SignInStep } from './SignInStep';
 import { OpenFolderButton } from './OpenFolderButton';
 import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreatePanel';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 import {
   groupMembers,
+  isChannelOffer,
   offeredSpecs,
   offerOf,
   sourceChoices,
@@ -143,8 +145,9 @@ export function DataSourceDialog({
   // A driver group being chosen ("WhatsApp"): its setup phase shows a card per way to connect.
   const [group, setGroup] = useState('');
   // Where the person is: each step REPLACES the body (``SteppedDialogContent``) — the provider grid, a group's
-  // ways to connect, the chosen provider's form — and the setup that follows is one more step after them.
-  const [step, setStep] = useState<'provider' | 'choice' | 'form'>('provider');
+  // ways to connect, a way's own sign-in, the chosen provider's form — and the setup that follows is one more step
+  // after them.
+  const [step, setStep] = useState<'provider' | 'choice' | 'signin' | 'form'>('provider');
   // Nothing is wrong with a form nobody has filled in yet. Problems are shown once the person
   // asks to add the source — before that the red box reads as a broken dialog, not as guidance.
   const [tried, setTried] = useState(false);
@@ -163,16 +166,23 @@ export function DataSourceDialog({
   // A group's tile opens its ways to connect; any other tile, its form. A channel a driver offers on
   // its own opens the driver's form already set to it, under the channel's name.
   const pickTile = (p: DataDriver, offer?: DriverOffer, picked = false) => {
+    // A way to connect the driver's own channel is not told from the config: it is kept as picked.
+    const way = offer && !isChannelOffer(offer) ? offer : undefined;
+    setWay(way);
     const grouped = !!p.group && !offer && !picked;
     const draft = grouped ? emptyDraft() : emptyDraft(p);
     setGroup(grouped ? p.group : '');
     setPlacePick(null);
-    setDraft(offer ? { ...draft, name: offer.title, fields: { ...draft.fields, ...offer.preset } } : draft);
-    setStep(grouped ? 'choice' : 'form');
+    // Named for the channel it is; one more way to the driver's own channel keeps the driver's name.
+    const name = offer && isChannelOffer(offer) ? offer.title : draft.name;
+    setDraft(offer ? { ...draft, name, fields: { ...draft.fields, ...offer.preset } } : draft);
+    // A way with a sign-in of its own asks for it first: the form's lists are read with it.
+    setStep(grouped ? 'choice' : way?.dependencies ? 'signin' : 'form');
     // A channel that only needs a sign-in asks nothing on a form: picking it adds it, and its setup follows.
     setAutoAdd(variant === 'channel' && !p.group && !!p.sign_in_title);
   };
   const [autoAdd, setAutoAdd] = useState(false);
+  const [way, setWay] = useState<DriverOffer>();
   const initialRef = useRef(initial);
   initialRef.current = initial;
   useEffect(() => {
@@ -182,6 +192,7 @@ export function DataSourceDialog({
     else {
       setDraft(editing ? draftFrom(editing, seedRef.current(editing.provider)) : emptyDraft());
       setGroup('');
+      setWay(undefined);
       setStep(editing ? 'form' : 'provider');
     }
     setPlacePick(null);
@@ -195,9 +206,9 @@ export function DataSourceDialog({
   const channelTitle = spec?.title || draft.provider;
   // One tile per driver group (its first member stands for it), one per ungrouped driver.
   const tiles = onlyChoice ? sourceChoices(specs).filter(onlyChoice) : sourceChoices(specs);
-  // The channel this source is one of, when its driver offers it as a choice of its own: the form then
-  // asks only for that channel's fields.
-  const offer = offerOf(spec, draft.fields);
+  // The choice of its driver's this source is made from — a channel it is one of, or the way picked to connect:
+  // the form then asks only for that choice's fields.
+  const offer = way ?? offerOf(spec, draft.fields);
   const asked = ([key, field]: [string, SpecConfigField]) =>
     !field.advanced && (!offer || !!offer.fields?.includes(key));
   // The tile the form is on, by the key `sourceChoices` gave it.
@@ -332,6 +343,7 @@ export function DataSourceDialog({
           provider: draft.provider,
           account_key: account,
           config,
+          ...(offer?.dependencies && { dependencies: offer.dependencies }),
           // 'new' on purpose: the backend resolves it to `setup` or `active`
           // depending on whether the driver has a verification step, and only
           // it knows which drivers do.
@@ -399,12 +411,13 @@ export function DataSourceDialog({
         />
       );
     const { required, pattern, default: startsAs } = fieldRules(spec, key, offer?.fields);
+    const hint = offer?.hints?.[key] || field.hint;
     return (
       <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
-          {/* A field that starts on its own default is never left empty: no star. */}
-          {required && startsAs === undefined && <span className="ms-1 text-destructive">*</span>}
+          {/* A field that starts on its own default is never left empty: no star. An empty default is no start. */}
+          {required && !fieldValue(key, field, { [key]: startsAs }) && <span className="ms-1 text-destructive">*</span>}
         </Label>
         {/* A choosable field hands its own input over as the fallback, so the picker and
             the text box are one decision made in one place rather than two branches here
@@ -415,6 +428,9 @@ export function DataSourceDialog({
             field={field}
             provider={draft.provider}
             config={draftConfig}
+            offer={way?.key}
+            owner={owner?.toString()}
+            source={editing?.id}
             picked={pickedIn(draft, key, field)}
             onPicked={(choices) => setPicked(key, choices)}
             fallback={input}
@@ -425,7 +441,7 @@ export function DataSourceDialog({
         ) : (
           input
         )}
-        {field.hint && <p className="whitespace-pre-line text-xs text-muted-foreground">{field.hint}</p>}
+        {hint && <p className="whitespace-pre-line text-xs text-muted-foreground">{hint}</p>}
       </fieldset>
     );
   };
@@ -439,6 +455,7 @@ export function DataSourceDialog({
   const toProviders = () => {
     setStep('provider');
     setGroup('');
+    setWay(undefined);
     setDraft(emptyDraft());
     setTried(false);
   };
@@ -466,7 +483,8 @@ export function DataSourceDialog({
     crumbs.push({ label: group, onClick: beforeSetup && step === 'form' ? toChoice : undefined });
   // Never an empty crumb: the driver may not be known (yet) — the source's own name stands in.
   const formCrumb = editing ? editing.name : offer?.title || spec?.title || draft.provider || settingUp?.name || '';
-  if ((step === 'form' || settingUp || settingUpSource) && formCrumb) crumbs.push({ label: formCrumb });
+  if ((step === 'form' || step === 'signin' || settingUp || settingUpSource) && formCrumb)
+    crumbs.push({ label: formCrumb });
   if (settingUp) crumbs.push({ label: t`Connect` });
   if (settingUpSource) crumbs.push({ label: t`Setup` });
 
@@ -478,7 +496,7 @@ export function DataSourceDialog({
         onCloseAutoFocus={forgetSetup}
         // The provider grid and the ways-to-connect cards share one fixed height so swapping between them never
         // jumps; the form is a few fields, and the same height leaves it mostly empty — it takes its own size.
-        className={step === 'form' ? 'h-auto max-h-[85vh]' : undefined}
+        className={step === 'form' || step === 'signin' ? 'h-auto max-h-[85vh]' : undefined}
         description={
           step === 'provider' && beforeSetup ? (
             variant === 'channel' ? (
@@ -617,12 +635,19 @@ export function DataSourceDialog({
         ) : step === 'choice' ? (
           <GroupChoice
             group={group}
-            members={groupMembers(specs, group)}
+            ways={groupMembers(specs, group).map((driver) => ({ driver }))}
             selected={draft.provider}
-            onPick={(m, profile) => {
-              setDraft(emptyDraft(m, profile));
+            onPick={({ driver }, profile) => {
+              setDraft(emptyDraft(driver, profile));
               setStep('form');
             }}
+          />
+        ) : step === 'signin' && way ? (
+          <SignInStep
+            provider={draft.provider}
+            offer={way.key}
+            owner={owner?.toString() ?? null}
+            onDone={() => setStep('form')}
           />
         ) : (
           <div className="space-y-4">

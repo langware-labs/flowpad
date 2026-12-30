@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronsUpDown, Loader2, Plus, X } from 'lucide-react';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { DataSource, FieldType, type DataSourceChoice, type SpecConfigField } from '@sdk';
+import { ConnectButton } from '@src/components/oauth/ConnectButton';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { Badge } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@src/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { failedFetch, fallsBackToTyping, mergeChoices, nextFetch, typedChoice, type ChoiceFetch } from './choice-fetch';
+import { splitLines } from './source-form';
 
 /**
  * A config field whose values the provider can list.
@@ -20,7 +23,7 @@ import { failedFetch, fallsBackToTyping, mergeChoices, nextFetch, typedChoice, t
  * project id GCS cannot infer, so "cannot list" is an ordinary outcome rather than a rare
  * one. When it happens the field falls back to the plain input the form has always had,
  * with the reason beside it — and the caller renders that, so the picker and the input can
- * never both be on screen.
+ * never both be on screen. When one more sign-in gets the list, the field offers it there.
  *
  * **A value that is not listed can still be entered**: typed whole into the search, when the field's `pattern`
  * says what a whole one is.
@@ -33,6 +36,9 @@ export function ChoiceField({
   field,
   provider,
   config,
+  offer,
+  owner,
+  source,
   picked,
   onPicked,
   fallback,
@@ -51,6 +57,12 @@ export function ChoiceField({
   provider: string;
   /** The draft config so far — GCS cannot list buckets without its `project`. */
   config: Record<string, unknown>;
+  /** The driver's choice the source is being made from (`DriverOffer.key`): the list is read with its sign-in. */
+  offer?: string;
+  /** Whose the source will be: an agent's list is read with what its project holds. */
+  owner?: string;
+  /** The source being edited: the list is read with its own sign-in. */
+  source?: string;
   picked: DataSourceChoice[];
   onPicked: (choices: DataSourceChoice[]) => void;
   /** The ordinary input this field would have had. Rendered INSTEAD of the picker when
@@ -58,7 +70,10 @@ export function ChoiceField({
    *  can never both appear. */
   fallback: React.ReactNode;
 }) {
+  const { t } = useLingui();
   const [fetch, setFetch] = useState<ChoiceFetch>({ status: 'unfetched' });
+  /** Why the sign-in the refused list needs did not go through. */
+  const [signInProblem, setSignInProblem] = useState('');
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   /** The last list the provider gave, kept while it is asked again: it names the picks that carry only an id. */
@@ -68,13 +83,13 @@ export function ChoiceField({
   const load = useCallback(async () => {
     setFetch({ status: 'loading' });
     try {
-      const next = nextFetch(await DataSource.choices(provider, fieldKey, config));
+      const next = nextFetch(await DataSource.choices(provider, fieldKey, config, offer, owner, source));
       if (next.status === 'ready') setListed(next.choices);
       setFetch(next);
     } catch (error) {
       setFetch(failedFetch(error));
     }
-  }, [provider, fieldKey, config]);
+  }, [provider, fieldKey, config, offer, owner, source]);
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
@@ -114,6 +129,43 @@ export function ChoiceField({
   // Asked, and the answer was no. Hand the field back to typing for the rest of this
   // dialog — re-offering a picker that just refused would only invite the same click.
   if (fallsBackToTyping(fetch)) {
+    const { signIn } = fetch;
+    if (signIn) {
+      const title = signIn.title || signIn.name || '';
+      return (
+        <div className="space-y-1">
+          {fallback}
+          <div className="flex flex-wrap items-center gap-2" data-testid={`ds-choice-sign-in-${fieldKey}`}>
+            <p className="text-xs text-amber-600 dark:text-amber-500">
+              <Trans>Your {title} sign-in does not let Flowpad show this list.</Trans>
+            </p>
+            <ConnectButton
+              provider={signIn.name ?? ''}
+              group={signIn.group}
+              scopes={signIn.scopes}
+              size="sm"
+              variant="outline"
+              label={<Trans>Sign in to {title} again</Trans>}
+              onGranted={() => {
+                setSignInProblem('');
+                // What was typed meanwhile is kept: the picker shows picks, not text.
+                if (!picked.length && value.trim())
+                  onPicked((many ? splitLines(value) : [value.trim()]).map((id) => ({ id, name: id })));
+                void load();
+              }}
+              onError={(e) => setSignInProblem(errorMessage(e, t`The sign-in did not finish.`))}
+              listen
+              testId={`ds-choice-connect-${fieldKey}`}
+            />
+          </div>
+          {signInProblem && (
+            <p className="text-xs text-destructive" role="alert">
+              {signInProblem}
+            </p>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="space-y-1">
         {fallback}
@@ -126,7 +178,8 @@ export function ChoiceField({
 
   return (
     <div className="space-y-1">
-      <Popover open={open} onOpenChange={onOpenChange}>
+      {/* `modal`: a click outside closes this list alone, not the dialog the form is in. */}
+      <Popover modal open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <Button
             variant="outline"

@@ -93,6 +93,50 @@
       "hint": "Your member ID in that workspace, learned by Connect."
     }
   },
+  "offers": [
+    {
+      "key": "bot",
+      "title": "Your own bot",
+      "description": "A Slack app you create. It replies as your bot.",
+      "fields": [
+        "channel",
+        "allowed_senders"
+      ],
+      "hints": {
+        "channel": "The channel your bot answers in. Pick it, or paste its ID (in Slack, open the channel's details: the ID is at the bottom).",
+        "allowed_senders": "Who may write to it from this channel. Someone who is not in the list: paste their Slack member ID (their Slack profile › ⋮ › Copy member ID)."
+      },
+      "dependencies": {
+        "slack_channel": {
+          "credential": "slack_bot",
+          "vars": {
+            "SLACK_BOT_TOKEN": "SLACK_AGENT_BOT_TOKEN"
+          }
+        }
+      }
+    },
+    {
+      "key": "me",
+      "title": "Me agent",
+      "description": "It replies as you, with your Slack login, in one channel.",
+      "fields": [
+        "channel",
+        "allowed_senders"
+      ],
+      "hints": {
+        "channel": "The channel it answers in, as you. Pick it, or paste its ID (in Slack, open the channel's details: the ID is at the bottom).",
+        "allowed_senders": "Who may write to it from this channel. Someone who is not in the list: paste their Slack member ID (their Slack profile › ⋮ › Copy member ID)."
+      },
+      "dependencies": {
+        "slack_channel": {
+          "credential": "slack_me",
+          "vars": {
+            "SLACK_ME_SIGNIN": "SLACK_ME_SIGNIN"
+          }
+        }
+      }
+    }
+  ],
   "webhook": {
     "url_var": "webhook_url",
     "methods": [

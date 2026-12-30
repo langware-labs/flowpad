@@ -84,7 +84,8 @@ async def test_every_shipped_credential_carries_setup_instructions():
     # An oauth credential is obtained by a person's consent click in the browser: no values to describe.
     bare = [m["name"] for m in manifests if m.get("kind") != "oauth" and not str(m.get("setup") or "").strip()]
     assert bare == [], "a credential Flowpad ships must say how to obtain and store its values"
-    for manifest in (m for m in manifests if m.get("kind") != "oauth"):
+    # One that is only a sign-in has no value to pipe either.
+    for manifest in (m for m in manifests if m.get("kind") != "oauth" and m.get("vars")):
         assert f"flow credentials set {manifest['name']} --stdin" in manifest["setup"], (
             f"{manifest['name']}: a value is piped in, never an argument (argv and the agent's transcript both keep it)"
         )

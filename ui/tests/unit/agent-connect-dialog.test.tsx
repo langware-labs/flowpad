@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Agent, DataDriver, DataSource } from '@sdk';
+import { Agent, DataDriver, DataSource, type DriverOffer } from '@sdk';
 import { ExitCode } from '@sdk/models/ReturnedValue';
 import { AgentConnectDialog } from '@src/components/assets/editor/agent-profile/AgentConnectDialog';
 import { TooltipProvider } from '@src/components/ui/tooltip';
@@ -12,9 +12,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const driver = (name: string, title: string) => new DataDriver({ name, title } as never);
+const driver = (name: string, title: string, offers: DriverOffer[] = []) =>
+  new DataDriver({ name, title, offers } as never);
 const bot = driver('our_bot', 'Flow — no setup');
-const own = driver('own_bot', 'Your own bot');
+const own = driver('own', 'Chat', [
+  { key: 'bot', title: 'Your own bot' },
+  { key: 'me', title: 'Me agent' },
+]);
 
 /** Opens the dialog and connects; `linked`: what the hub answers once asked whether the bot is linked. */
 function connect(linked: boolean) {
@@ -42,8 +46,12 @@ function connect(linked: boolean) {
       />
     </TooltipProvider>,
   );
-  // The ways are the drivers' own, Flowpad's bot first and picked.
-  expect(screen.getAllByTestId(/^group-member-(?!icon)/).map((way) => way.textContent)).toEqual([bot.title, own.title]);
+  // The ways are the drivers' own, Flowpad's bot first and picked; a driver connected in several ways has a card each.
+  expect(screen.getAllByTestId(/^group-member-(?!icon)/).map((way) => way.textContent)).toEqual([
+    bot.title,
+    'Your own bot',
+    'Me agent',
+  ]);
   fireEvent.click(screen.getByTestId('agent-connect-go'));
   return { save, remove, step, leave: unmount };
 }

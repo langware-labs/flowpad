@@ -166,8 +166,9 @@ class AuthSpec(DataSpec):
 
 
 class DriverOfferSpec(DataSpec):
-    """One channel a multi-channel driver offers as a choice of its own: a tile in the add picker
-    that opens the driver's form already set (``preset``) and asking only for ``fields``."""
+    """A choice of its own a driver offers: it opens the driver's form already set (``preset``) and asking only
+    for ``fields``. One with a ``preset`` is a tile in the add picker (a multi-channel driver's channel); one with
+    none is a way to connect the driver's own channel, drawn as a card where that is chosen."""
 
     #: Unique within the driver; the tile's key is ``<driver>:<key>``.
     key: str = Field(min_length=1)
@@ -180,6 +181,11 @@ class DriverOfferSpec(DataSpec):
     preset: dict[str, str] = Field(default_factory=dict)
     #: The config fields the form asks for, each required; the driver's other fields stay hidden.
     fields: list[str] = Field(default_factory=list)
+    #: What a field's hint says in this choice, where the driver's own says more than applies to it.
+    hints: dict[str, str] = Field(default_factory=dict)
+    #: What a source made from this choice needs in place of the driver's entry of the same name: its own
+    #: sign-in, apart from the one the project's other sources of this driver use.
+    dependencies: Dependencies = Field(default_factory=dict)
     #: Offered among the message channels (an empty stream inbox, "Add a channel"), as ``featured`` is.
     featured: bool = False
     #: Where a person signs in to this channel, for one read through a browser: what "Sign in" opens there.
@@ -286,8 +292,10 @@ class DataDriverSpec(DataSpec):
         if len(keys) != len(set(keys)):
             raise ValueError(f"offers must have unique keys, got {keys}")
         for offer in self.offers:
-            if unknown := sorted({*offer.preset, *offer.fields} - set(self.config)):
+            if unknown := sorted({*offer.preset, *offer.fields, *offer.hints} - set(self.config)):
                 raise ValueError(f"offer {offer.key!r} names config fields the driver does not declare: {unknown}")
+            if unknown := sorted(set(offer.dependencies) - set(self.dependencies)):
+                raise ValueError(f"offer {offer.key!r} replaces needs the driver does not declare: {unknown}")
         return self
 
     @field_validator("setup_wizards")
@@ -353,7 +361,7 @@ class DataDriverSpec(DataSpec):
             instead = dependencies_of_auth(data["auth"], name=str(data.get("name") or "driver"))
             raise ValueError(
                 "`auth` is no longer written: declare what the driver needs in `dependencies` (its first entry is "
-                f"the one its sources sign in with), e.g. \"dependencies\": {json.dumps(instead)}"
+                f'the one its sources sign in with), e.g. "dependencies": {json.dumps(instead)}'
             )
         return data
 

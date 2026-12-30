@@ -63,6 +63,20 @@ class HelpRecipient(DataSpec):
         return self
 
 
+class HelpScreen(DataSpec):
+    """The page the person asked from, as the page itself says it: all the hub knows of their screen (an app's
+    server reads its own tabs instead, ``flow_sdk/diagnose/context.py``)."""
+
+    spec_kind: ClassVar[str] = "help.screen"
+
+    #: Its name, as the window title shows it, and its address.
+    title: str = ""
+    address: str = ""
+    #: What is open on it (a TypeId), when something is.
+    entity: str = ""
+    browser: str = ""
+
+
 class HelpSend(str, Enum):
     """What Ask does with the request once it is written."""
 
@@ -110,6 +124,8 @@ class AskForHelpRequest(DataSpec):
     purpose: DiagnosePurpose = DiagnosePurpose.REPORT
     #: The browser window asked from (its socket's id): what the diagnosis says was on screen.
     connection_id: Optional[str] = None
+    #: That window's page, for a server that keeps no window of its own (the hub).
+    screen: Optional[HelpScreen] = None
 
     @model_validator(mode="after")
     def _one_recipient_list(self) -> "AskForHelpRequest":

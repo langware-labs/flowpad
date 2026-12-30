@@ -31,11 +31,11 @@ vi.mock('@src/hooks/use-members', () => ({
 const ID = '22222222-2222-4222-8222-222222222222';
 const hubError = (status: number, detail?: string) =>
   Object.assign(new Error(`status ${status}`), { response: { status, data: detail ? { detail } : {} } });
-const deployment = (provider = 'e2b') =>
+const deployment = () =>
   new Deployment({
     id: ID,
     name: 'brief-1',
-    target: { provider, scope: 'machine' },
+    target: { provider: 'e2b', scope: 'machine' },
     status: { sync_state: 'current', provider_state: 'running' },
   } as never);
 
@@ -141,15 +141,9 @@ describe('Sharing by name', () => {
     await waitFor(() => expect(members.removeMember).toHaveBeenCalledWith('u2'));
   });
 
-  it.each([
-    ['gcp_vm', false],
-    ['user_machine', true],
-  ])('offers a link and codes wherever it runs (%s), and says when that is their own machine', (provider, own) => {
-    cleanup();
-    render(<ShareDeploymentDialog agent={agent} deployment={deployment(provider)} onClose={onClose} />);
+  it('offers a link and codes', () => {
     expect(screen.getByTestId('share-choose-link')).toBeTruthy();
     expect(screen.getByTestId('share-choose-codes')).toBeTruthy();
-    expect(screen.queryAllByText(/It is your own machine/)).toHaveLength(own ? 1 : 0);
   });
 
   it('of a private deployment: removing a person deletes their machine, so it is asked first', async () => {

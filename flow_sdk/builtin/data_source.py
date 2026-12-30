@@ -29,7 +29,13 @@ from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
 from flow_sdk.builtin.message_channel_routes import _claims_for
 from flow_sdk.builtin.source_messaging import SourceMessaging
-from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
+from flow_sdk.builtin.source_needs import (  # noqa: F401
+    _declared_sign_in,
+    _read_why,
+    _sign_in_need,
+    connection_need,
+    refused_need,
+)
 from flow_sdk.builtin.source_routing import SourceRouting
 from flow_sdk.builtin.source_setup_steps import SourceSetupSteps
 from flow_sdk.core import Entity
@@ -494,9 +500,16 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         return rows[0]
 
     def _auth(self):
+        """What this source signs in with: its driver's ``auth``, or its own entry in place of it (``sign_in_of``)."""
         stype = self._driver()
         manifest = getattr(stype, "manifest", None) if stype is not None else None
-        return getattr(manifest, "auth", None)
+        auth = getattr(manifest, "auth", None)
+        if auth is None or not self.dependencies:
+            return auth
+        from flow_sdk.dependencies.declared import sign_in_of  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.data_driver_spec import auth_of  # noqa: PLC0415
+
+        return auth_of({"sign_in": sign_in_of(manifest, self)})
 
     @property
     def credentials(self) -> "SecretRequirements":
@@ -1462,12 +1475,12 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     async def choices_action(cls) -> ApiResponse:
         """POST /api/v1/graph/data_source/choices — the picker's data.
 
-        Body: ``{"provider": str, "field": str, "config": dict}``, read off the request
-        context rather than a declared parameter — the dispatcher resolves an annotated
+        Body: ``{"provider": str, "field": str, "config": dict, "offer": str, "owner": str, "source": str}``, read off
+        the request context rather than a declared parameter — the dispatcher resolves an annotated
         `request` by identity, and this module's postponed annotations make that a
         string, so a declared one would 400 on every call while direct-call tests passed.
-        Class-level, with no entity id, because the picker's whole job is to fill a form
-        for a source that does not exist yet.
+        Class-level, with no entity id, because the picker mostly fills a form for a source that does not exist
+        yet; ``source`` names the one being edited.
 
         POST rather than GET though it reads nothing: the in-progress config travels with
         the call, and a draft config is exactly where a secret lives — ``telegram``'s
@@ -1478,14 +1491,32 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         field = str(body.get("field") or "").strip()
         if not provider or not field:
             return ApiFailResponse(message="provider and field are required")
-        picks = await cls.choices_for(provider, field, body.get("config") or {})
+        picks = await cls.choices_for(
+            provider,
+            field,
+            body.get("config") or {},
+            str(body.get("offer") or ""),
+            body.get("owner") or None,
+            str(body.get("source") or ""),
+        )
         if picks is None:
             return ApiFailResponse(message=f"{provider!r} has no config field {field!r} that offers choices")
         return ApiSuccessResponse(data=picks)
 
     @classmethod
-    async def choices_for(cls, provider: str, field: str, config: Optional[dict] = None):
-        """What *provider* can offer for its *field* — a ``ChoiceSet``, or ``None``.
+    async def choices_for(
+        cls,
+        provider: str,
+        field: str,
+        config: Optional[dict] = None,
+        offer: str = "",
+        owner: Any = None,
+        source: str = "",
+    ):
+        """What *provider* can offer for its *field* — a ``ChoiceSet``, or ``None``. *offer*: the driver's choice
+        the source is being made from (``DriverOfferSpec.key``), listed with that choice's own sign-in; *owner*:
+        whose it will be — an agent's reads with what its project holds. *source*: the id of the one being edited,
+        which has a sign-in and an owner of its own already.
 
         ``None`` means the question itself was wrong: no such provider, or a field its
         manifest never marked ``choices``. The form only asks about fields the manifest
@@ -1514,11 +1545,14 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             logger.warning("[ingest] %s declares choices on %r but its driver offers none", provider, field)
             return ChoiceSet(detail="This provider can't list options here — type the value directly.")
 
-        draft = cls(provider=provider, config=stype.coerce_config(dict(config or {})))
+        draft = cls._draft_of(stype, offer, owner, config)
+        if source and (saved := await cls.get_by_id(source)) is not None and saved.provider == draft.provider:
+            draft = saved.model_copy(update={"config": draft.config})
         try:
             return ChoiceSet(items=await stype.choices(draft, field))
         except contract.SourceError as exc:
-            return ChoiceSet(detail=str(exc))
+            need = refused_need(exc) if isinstance(exc, contract.SignInRefused) else None
+            return ChoiceSet(detail=str(exc), need=need)
         except SourceError as exc:
             # `detail`, not `str(exc)`: the latter prefixes the machine code
             # ("no_project: Set 'GCP project'…"), and this sentence is rendered verbatim
@@ -1527,6 +1561,15 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         except Exception as exc:  # noqa: BLE001 — a driver must not 500 the picker
             logger.warning("choices failed for %s.%s: %s", provider, field, exc, exc_info=True)
             return ChoiceSet(detail=f"could not list: {exc}")
+
+    @classmethod
+    def _draft_of(cls, driver: Any, offer: str, owner: Any, config: Optional[dict] = None) -> "DataSource":
+        """The source being made from *driver*'s choice *offer* for *owner*, before it is saved."""
+        offers = driver.manifest.offers if driver.manifest is not None else []
+        needs = next((o.dependencies for o in offers if o.key == offer), {})
+        return cls(
+            provider=driver.provider, config=driver.coerce_config(dict(config or {})), dependencies=needs, owner=owner
+        )
 
     # ── the verbs the CLI, the TS SDK and the UI share ────────────────────────
     # Thin routes over real verbs, the `replay`/`replay_action` shape: bodies come from the request
@@ -2074,7 +2117,9 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             }
         # Two checks can run at once (a landed sign-in and the open setup window), and the first to pass starts a
         # read: this one keeps what that read saved.
-        await self.reload_runtime("cursor", "manifest", "high_water", "last_synced_at", "health", "consecutive_failures")
+        await self.reload_runtime(
+            "cursor", "manifest", "high_water", "last_synced_at", "health", "consecutive_failures"
+        )
         self.verified_at = datetime.now(timezone.utc)
         if verdict.ready:
             self.status = SourceStatus.ACTIVE.value
@@ -2218,19 +2263,9 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     def sign_in_refused(self, exc: Any) -> None:
         """A poll or send whose sign-in was refused (``SignInRefused``): back to setup, holding what to reconnect —
         the connection, its group and the scopes it lacks, or the Credential. The caller saves the row."""
-        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-
-        ref = getattr(exc, "connection", None)
-        detail = str(exc) or "The sign-in was refused"
-        if ref is not None and getattr(ref, "provider", ""):
-            title = shipped_provider_title(ref.provider) or ref.provider.title()
-            need = _sign_in_need(ref.provider, title, "refused", detail=detail).model_copy(
-                update={"group": getattr(ref, "group", "") or "", "scopes": list(exc.missing_scopes)}
-            )
-        else:
-            need = SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)
+        need = refused_need(exc)
         self.status = SourceStatus.SETUP.value
-        self.setup_detail = detail
+        self.setup_detail = need.detail
         self.setup_needs = [need]
 
     async def _verify_setup(self, stype):

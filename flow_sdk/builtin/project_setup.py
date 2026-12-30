@@ -38,7 +38,7 @@ from flow_sdk.core.oauth.provider_registry import grant_gap
 from flow_sdk.core.wizard.runner import Resolved
 from flow_sdk.ingest.health import ACCESS_DENIED
 from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task
-from flow_sdk.schema.data_spec.compute_op_spec import AskOriginSpec, ComputeOpSpec, OpSubkind
+from flow_sdk.schema.data_spec.compute_op_spec import AskChoiceSpec, AskOriginSpec, ComputeOpSpec, OpSubkind
 from flow_sdk.schema.data_spec.credential_contract import CredentialVarKind
 from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec, ways
 from flow_sdk.schema.data_spec.project_setup_spec import (
@@ -58,7 +58,9 @@ from flow_sdk.schema.data_spec.project_setup_spec import (
     RootRef,
     SetupRequirementSpec,
     SetupVarSpec,
+    SignInQuestionSpec,
     input_name,
+    one_of_answer,
 )
 from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_CONNECTION, REQUIREMENT_TOOL, RequirementSpec
 from flow_sdk.schema.data_spec.wizard_spec import WizardSpec
@@ -728,6 +730,78 @@ def _way_choice(way: str, members: list[SetupVarSpec], offer: Optional[Credentia
     }
 
 
+def _offered_ways(req: SetupRequirementSpec) -> dict[str, list[SetupVarSpec]]:
+    """The ONE_OF ways still to choose from, each with its values. A sign-in with no command for this OS is not
+    a way here."""
+    one_of = {v.env_var: v for v in req.missing if v.is_one_of}
+    return {
+        way: [one_of[m] for m in members]
+        for way, members in ways(one_of).items()
+        if all(v.login or v.kind is not CredentialVarKind.CLI for v in (one_of[m] for m in members))
+    }
+
+
+async def sign_in_question(name: str, project: Optional["Project"], *, refused: str = "") -> SignInQuestionSpec:
+    """The question setup asks for credential ``name``, for a screen that asks it before anything needs it.
+    ``refused``: why what it holds does not do — it is then asked once more."""
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
+    from flow_sdk.builtin.credential_service import template_named  # noqa: PLC0415
+    from flow_sdk.builtin.credential_status import credentials_status  # noqa: PLC0415
+
+    pairs = [(spec, scope) for spec, scope in await credentials_in_scope(project) if spec.name == name]
+    if pairs:  # user first, then project: the project's own wins
+        req = _from_row((await credentials_status(project, pairs=pairs)).credentials[-1], [], project)
+    elif template := await template_named(name):
+        req = _from_template(template, [], project)
+    else:
+        return SignInQuestionSpec()
+    if refused:
+        req = req.model_copy(update={"vars": [v.model_copy(update={"present": False}) for v in req.vars]})
+    offered = _offered_ways(req) or ({name: req.missing} if req.missing else {})
+    typed = any(not (v.login or v.provider) for members in offered.values() for v in members)
+    return SignInQuestionSpec(
+        ways=[AskChoiceSpec.model_validate(_way_choice(way, vars, req.ways.get(way))) for way, vars in offered.items()],
+        guide=req.setup if typed else "",
+        refused=refused,
+    )
+
+
+async def source_sign_in(provider: str, offer: str, owner: Any = None, answer: str = "") -> SignInQuestionSpec:
+    """What a person still gives for the sign-in of a source being made from *provider*'s choice *offer* — the
+    credential of the project it will read from. One the provider refuses is asked again, with why."""
+    from flow_sdk.builtin.credential_service import set_credential_by_name  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
+    from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
+    from flow_sdk.sources.errors import AccessDenied, SourceError  # noqa: PLC0415
+    from flow_sdk.sources.protocols import Identified  # noqa: PLC0415
+
+    driver = await driver_of(provider)
+    draft = DataSource._draft_of(driver, offer, owner) if driver is not None else None
+    name = getattr(draft._auth(), "credential", None) if draft is not None else None
+    if not name or not isinstance(name, str):
+        return SignInQuestionSpec()
+    project = await credentials_project(draft)
+    if given := [pair for line in answer.splitlines() if (pair := one_of_answer(line))[0]]:
+        await set_credential_by_name(
+            name,
+            {var: value for var, value in given if value is not None},
+            project_id=str(project.id) if project is not None else None,
+            choice=next((var for var, value in given if value is None), ""),
+        )
+    question = await sign_in_question(name, project)
+    if question.ways or not issubclass(driver.cls, Identified):
+        return question
+    try:
+        async with await driver.open(draft) as source:
+            await source.whoami()
+    except AccessDenied as exc:
+        return await sign_in_question(name, project, refused=exc.message)
+    except SourceError:
+        pass  # not reachable now says nothing about the sign-in: the form says it where a list is read
+    return question
+
+
 async def tool_specs(names: Iterable[str]) -> dict[str, ComputeOpSpec]:
     """The shipped install op of each tool in ``names``, by tool name — what ``compile_setup`` runs for it.
     Taken from ``tool_op`` alone: an op of the same name in a project is never one."""
@@ -825,13 +899,7 @@ def compile_setup(
                         "completion_check": check,
                     }
                 )
-            one_of = {v.env_var: v for v in req.missing if v.is_one_of}
-            # A sign-in with no command for this OS is not a way here.
-            offered = {
-                way: [one_of[m] for m in members]
-                for way, members in ways(one_of).items()
-                if all(v.login or v.kind is not CredentialVarKind.CLI for v in (one_of[m] for m in members))
-            }
+            offered = _offered_ways(req)
             if offered:
                 # One question for the whole group: the person picks ONE way. A value way is answered
                 # ``<VAR>=<value>`` (newline-joined, one line per field of a several-value way) and stored by

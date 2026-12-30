@@ -74,8 +74,9 @@ export interface DriverLimits {
   concurrent_sends?: number | null;
 }
 
-/** One channel a multi-channel driver offers as a choice of its own (`DriverOfferSpec`): a tile that
- *  opens the driver's form already set (`preset`) and asking only for `fields`. */
+/** A choice of its own a driver offers (`DriverOfferSpec`): it opens the driver's form already set (`preset`) and
+ *  asking only for `fields`. One with a `preset` is a tile; one with none is a way to connect the driver's own
+ *  channel, a card. */
 export interface DriverOffer {
   key: string;
   title: string;
@@ -84,6 +85,10 @@ export interface DriverOffer {
   description?: string;
   preset?: Record<string, string>;
   fields?: string[];
+  /** What a field's hint says in this choice, in place of the driver's own. */
+  hints?: Record<string, string>;
+  /** What a source made from this choice needs in place of the driver's entry of the same name: its own sign-in. */
+  dependencies?: Record<string, DriverDependency>;
   featured?: boolean;
   /** Where a person signs in to this channel, for one read through a browser: what "Sign in" opens there. */
   sign_in_url?: string;

@@ -18,6 +18,9 @@ export interface AskDraft {
 
 interface AskForHelpState {
   draft: AskDraft | null;
+  /** Moves when a request was just asked or closed: every list of my requests is read again. */
+  revision: number;
+  changed: () => void;
   open: (draft: AskDraft) => void;
   close: () => void;
 }
@@ -25,6 +28,8 @@ interface AskForHelpState {
 /** The dialog every diagnosis surface opens, hosted once by `AskForHelpHost`. */
 export const useAskForHelpStore = create<AskForHelpState>((set) => ({
   draft: null,
+  revision: 0,
+  changed: () => set((s) => ({ revision: s.revision + 1 })),
   open: (draft) => set({ draft }),
-  close: () => set({ draft: null }),
+  close: () => set((s) => ({ draft: null, revision: s.revision + 1 })),
 }));

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { TypeId, Wizard } from '@sdk';
+import { type AskChoice, TypeId, Wizard } from '@sdk';
 import { deepestRunning } from '@sdk/activity';
 import apiClient from '@sdk/client';
 import { useEntity } from '@sdk/react/hooks';
@@ -49,31 +49,6 @@ export function useKeepQuestionOpen(questionId: string | null | undefined): void
 }
 
 export type Shape = Record<string, unknown> | string | null;
-
-/** One way to answer a "pick one way" question (`AskChoiceBlock`). */
-export interface AskChoice {
-  /** What the answer names — a variable. */
-  value: string;
-  label: string;
-  hint: string;
-  /** Where to get the value — a link under its input. */
-  help_url?: string;
-  /** The example shown in an empty input. */
-  placeholder?: string;
-  secret: boolean;
-  file: boolean;
-  /** A sign-in command: nothing is typed, the person runs it. Empty: a value is typed. */
-  command: string;
-  /** A sign-in through Flowpad: the screen connects this provider (its grant covering `scopes`), then answers
-   *  the choice's `value` — nothing typed, nothing stored. Empty: not this kind of way. */
-  provider?: string;
-  scopes?: string[];
-  /** The provider's scope group the sign-in is for (`gmail`); empty: the default. */
-  group?: string;
-  /** A way of several values given together: one input per field, answered as newline-joined
-   *  `<field.value>=<typed>` lines. Empty: the choice is one value (or a sign-in). */
-  fields?: AskChoice[];
-}
 
 export interface AskQuestion {
   id: string;

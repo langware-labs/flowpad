@@ -66,6 +66,11 @@ function call<R>(
 }
 
 export const Onboarding = {
+  /** Whether this hub gives agents an email address of their own at all. */
+  async emailOffered(): Promise<boolean> {
+    return (await call<{ offered?: boolean }>('mailbox_offer', 'agent', null, 'GET')).offered !== false;
+  },
+
   /** One line → an agent in the caller's personal project, committed to its repo, with its channel source. */
   createAgent(systemPrompt: string, channel: OnboardingChannel, method: OnboardingMethod): Promise<CreatedAgent> {
     return call('create_agent', 'project', null, 'POST', { system_prompt: systemPrompt, channel, method });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { helpRequests, type HelpRequestRow } from '@sdk';
+import { dataContext, helpRequests, type HelpRequestRow } from '@sdk';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { CircleCheck, CircleDot, Clock, LifeBuoy, User, X } from 'lucide-react';
 import { COMPACT } from '@src/components/conversation/CategoryChips';
@@ -13,12 +13,13 @@ import { cn } from '@src/lib/utils';
 /** How many requests a list shows: the newest. */
 const SHOWN = 8;
 
-/** My help requests, newest first — read again whenever `refresh` changes. */
+/** My help requests, newest first — read again whenever `refresh` changes. The hub sends a request at once, so there
+ *  every one is already a task (`useMyVibeTasks`) and there is nothing more to list. */
 export function useHelpRequests(refresh: unknown): HelpRequestRow[] {
   const started = useAfterPrimaryContent();
   const [rows, setRows] = useState<HelpRequestRow[]>([]);
   useEffect(() => {
-    if (!started) return;
+    if (!started || !dataContext.caps.localFiles) return;
     let live = true;
     void helpRequests()
       .catch((): HelpRequestRow[] => [])

@@ -18,6 +18,8 @@ import uuid
 import pytest
 import websockets
 
+from flow_sdk.compute.user_machine import tunnels
+from flow_sdk.compute.user_machine.tunnels import Tunnels
 from flow_sdk.compute.user_machine.worker import UserMachineWorker, build_hub_node_ws_url, describe_command
 
 
@@ -96,7 +98,7 @@ class FakeHub:
         raise AssertionError(f"command {command_message_id} did not finish")
 
 
-async def _connected_worker(tmp_path, on_activity=None):
+async def _connected_worker(tmp_path, on_activity=None, workspace_port=None):
     hub = FakeHub()
     await hub.start()
     worker = UserMachineWorker(
@@ -106,6 +108,7 @@ async def _connected_worker(tmp_path, on_activity=None):
         headers={"Authorization": "Bearer test"},
         home_dir=str(tmp_path),
         on_activity=on_activity,
+        workspace_port=workspace_port,
     )
     task = asyncio.create_task(worker.run_forever())
     await asyncio.wait_for(hub.attached.wait(), timeout=10)
@@ -228,7 +231,7 @@ async def test_a_tunnel_carries_bytes_both_ways_and_says_when_the_service_hung_u
 
     service = await asyncio.start_server(echo_once, "127.0.0.1", 0)
     port = service.sockets[0].getsockname()[1]
-    hub, worker, task = await _connected_worker(tmp_path)
+    hub, worker, task = await _connected_worker(tmp_path, workspace_port=port)
     try:
         await hub.request("tunnel_open", {"tunnel_id": "t1", "port": port})
         reading = asyncio.create_task(hub.request("tunnel_read", {"tunnel_id": "t1"}))  # asked before there is any
@@ -243,6 +246,79 @@ async def test_a_tunnel_carries_bytes_both_ways_and_says_when_the_service_hung_u
             await hub.request("tunnel_open", {"tunnel_id": "t2", "port": port})
     finally:
         await _stop(hub, worker, task)
+
+
+async def test_the_hub_is_connected_to_the_flowpad_it_was_given_and_to_nothing_else(monkeypatch):
+    dialled = []
+
+    async def dial(host, port, **kwargs):
+        dialled.append((host, port))
+        return None, None
+
+    monkeypatch.setattr(asyncio, "open_connection", dial)
+    for held in (Tunnels(9037), Tunnels(None)):  # None: a machine that serves only the Remote control conversation
+        for port in (22, 9007):
+            with pytest.raises(PermissionError):
+                await held.open({"tunnel_id": "t", "port": port})
+    await Tunnels(9037).open({"tunnel_id": "t", "port": 9037})
+    assert dialled == [("127.0.0.1", 9037)]
+
+
+@pytest.fixture
+async def deaf():
+    """A service that takes connections and never reads: ``(its port, its connections)``."""
+    connections: list[asyncio.StreamWriter] = []
+
+    async def taken(reader, writer):
+        writer.transport.pause_reading()
+        connections.append(writer)
+
+    service = await asyncio.start_server(taken, "127.0.0.1", 0)
+    yield service.sockets[0].getsockname()[1], connections
+    for writer in connections:
+        writer.transport.abort()
+    service.close()
+
+
+async def test_a_quiet_connection_is_kept_until_there_is_no_room_and_the_least_used_goes_first(deaf, monkeypatch):
+    """A download the browser paused is as quiet as one left by a hub process that died: its age says nothing."""
+    monkeypatch.setattr(tunnels, "MAX_OPEN", 2)
+    held = Tunnels(deaf[0])
+    for tunnel_id in ("paused", "left behind"):
+        await held.open({"tunnel_id": tunnel_id, "port": deaf[0]})
+    await held.write({"tunnel_id": "paused", "data": base64.b64encode(b"go on").decode()})
+
+    await held.open({"tunnel_id": "new", "port": deaf[0]})
+
+    assert list(held._open) == ["paused", "new"]
+    held.close_all()
+
+
+async def test_a_connection_closed_with_a_service_that_stopped_reading_is_gone_at_once(deaf):
+    held = Tunnels(deaf[0])
+    await held.open({"tunnel_id": "t", "port": deaf[0]})
+    transport = held._open["t"].writer.transport
+    transport.write(b"x" * (32 * 1024 * 1024))
+    assert transport.get_write_buffer_size(), "test setup failure: it was all taken"
+
+    await held.close({"tunnel_id": "t"})
+
+    assert transport.get_write_buffer_size() == 0
+
+
+async def test_a_connection_the_hub_gave_up_on_while_it_was_made_is_not_kept(deaf, monkeypatch):
+    held, connect = Tunnels(deaf[0]), asyncio.open_connection
+
+    async def closed_meanwhile(*args, **kwargs):
+        stream = await connect(*args, **kwargs)
+        await held.close({"tunnel_id": "t"})
+        return stream
+
+    monkeypatch.setattr(asyncio, "open_connection", closed_meanwhile)
+
+    await held.open({"tunnel_id": "t", "port": deaf[0]})
+
+    assert not held._open and not held._opening
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="PTY is POSIX-only")

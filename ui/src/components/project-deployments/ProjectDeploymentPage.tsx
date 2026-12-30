@@ -28,6 +28,7 @@ import { useEntity } from '@sdk/react/hooks';
 import { startDeploymentSession } from '@src/components/agents/use-agent-launcher';
 import { useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
+import { onOwnMachine } from '@src/components/assets/editor/agent-profile/agent-public-access';
 import { AgentAutoLaunchTab } from '@src/components/assets/editor/agent-profile/AgentAutoLaunchTab';
 import { canDo } from '@src/components/items/role';
 import { AgentPeopleList } from '@src/components/assets/editor/agent-profile/AgentPeopleList';
@@ -37,6 +38,9 @@ import { DeploymentProcessPanel } from '@src/components/assets/editor/agent-prof
 import { DeploymentThreads } from '@src/components/assets/editor/agent-profile/deployment/DeploymentThreads';
 import { ThreadPane, type ThreadView } from '@src/components/assets/editor/agent-profile/deployment/ThreadPane';
 import { useDeploymentThreads } from '@src/components/assets/editor/agent-profile/deployment/use-deployment-threads';
+import { isOpenByLink } from '@src/components/assets/editor/agent-profile/MoveDeployment';
+import { SharePeople } from '@src/components/assets/editor/agent-profile/SharePeople';
+import { namedPeople, useSharePeople } from '@src/components/assets/editor/agent-profile/use-share-people';
 import { IssueBanners } from '@src/components/asset-counters/issue-counters';
 import { ItemChip, RoleChip, StatePill } from '@src/components/items/ItemCard';
 import { deploymentRowState, deploymentState } from '@src/components/items/item-state';
@@ -139,8 +143,17 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   const selected = threads?.find((th) => th.conversation_id === selectedId) ?? null;
   const isPrivate = deployment?.agent_mode === AgentMode.Private;
   // Who a shared one is open to is its owner's to see and change; the agent on this computer is shared with nobody.
-  const hasPeople =
-    !!agent && !!deployment && (isPrivate || (!deployment.isLocal && canDo(deployment, 'members') !== false));
+  const isOwners = !!deployment && !deployment.isLocal && canDo(deployment, 'members') !== false;
+  // Their own machine is not shared either, but people may have come along when the agent moved to it: only then is
+  // there someone to take out. A link or a roster that could not be read counts as someone.
+  const ownMachine = !!deployment && onOwnMachine(deployment);
+  const { data: someoneIsIn = false } = useQuery({
+    queryKey: ['own-machine-people', deploymentId, agent?.id],
+    queryFn: async () =>
+      (await isOpenByLink(agent!, deploymentId)) !== false || (await namedPeople(deploymentId))?.length !== 0,
+    enabled: !!agent && ownMachine && isOwners,
+  });
+  const hasPeople = !!agent && (isPrivate || (isOwners && (!ownMachine || someoneIsIn)));
   const asked = options[TAB_OPTION] as PageTab;
   const tab = asked === PageTab.Settings || (asked === PageTab.People && hasPeople) ? asked : PageTab.Conversations;
   const openTab = (next: string) =>
@@ -490,9 +503,15 @@ function DeploymentPeople({ agent, deployment }: { agent: Agent; deployment: Dep
   return (
     <div className="flex w-full max-w-4xl flex-col gap-6" data-testid="deployment-people">
       <AgentAutoLaunchTab agent={agent} deployment={deployment} />
+      {onOwnMachine(deployment) && <OwnMachinePeople deployment={deployment} />}
       {wired && deployment.agent_mode === AgentMode.Private && <AgentPeopleList people={wired.people ?? []} />}
     </div>
   );
+}
+
+/** Who was added by name to an agent now on its owner's own machine: taken out here, as Share is not offered for it. */
+function OwnMachinePeople({ deployment }: { deployment: Deployment }) {
+  return <SharePeople people={useSharePeople(deployment)} canAdd={false} />;
 }
 
 /** What stops this deployment from answering, above its tabs. */

@@ -42,7 +42,8 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: h.openDock }, currentDock: null }),
 }));
 
-import { dataManager, Task, TaskKind } from '@sdk';
+import { dataContext, dataManager, RuntimeKind, Task, TaskKind } from '@sdk';
+import { runtimeCaps } from '@sdk/utils/runtime';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { AskForHelpButton } from '@src/components/help/AskForHelpButton';
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
@@ -135,7 +136,11 @@ describe('AskForHelpDialog — one screen', () => {
     render(<AskForHelpDialog open onOpenChange={() => {}} projectId={null} origin="vibe" />);
     const shot = png('pasted.png', 16);
     fireEvent.paste(screen.getByTestId('vibe-assign-notes'), {
-      clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => shot }], files: [shot], getData: () => '' },
+      clipboardData: {
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => shot }],
+        files: [shot],
+        getData: () => '',
+      },
     });
     expect(await screen.findByText('pasted.png')).toBeInTheDocument();
   });
@@ -199,10 +204,25 @@ describe('AskForHelpButton — the current task button', () => {
     expect(h.openDock.mock.calls[0][0].toUrl()).toContain(`task-${mine.id}`);
   });
 
+  it('on the hub, which keeps no task file, a row opens the conversation it was asked in', async () => {
+    vi.spyOn(dataContext, 'caps', 'get').mockReturnValue(runtimeCaps(RuntimeKind.HUB));
+    const mine = helpTask();
+    h.tasks = [mine];
+    render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
+    fireEvent.click(screen.getByTestId('vibe-assign-task'));
+    fireEvent.click(await screen.findByTestId('vibe-help-tab-open'));
+    fireEvent.click(screen.getByTestId(`vibe-help-task-${mine.id}`));
+
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain(`conversation/${mine.conversationId}`);
+  });
+
   it('counts the open requests, and waiting messages tint the count', () => {
     h.tasks = [
       helpTask({ status: 'waiting_reply' }),
-      helpTask({ shared_context_entities: ['conversation-c0000002-0000-4000-8000-000000000002'], status: 'waiting_reply' }),
+      helpTask({
+        shared_context_entities: ['conversation-c0000002-0000-4000-8000-000000000002'],
+        status: 'waiting_reply',
+      }),
       helpTask({ shared_context_entities: ['conversation-c0000003-0000-4000-8000-000000000003'] }),
     ];
     h.conversations = [
@@ -249,6 +269,25 @@ describe('AskForHelpButton — the current task button', () => {
     expect(h.openDock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('help-request-ticket-1'));
     expect(h.openDock).toHaveBeenCalledTimes(1);
+  });
+
+  it("the footer's words open the same dialog, and a request asked there raises the number at once", async () => {
+    const ticket = { conversation_id: 'ticket-1', kind: 'desk', title: 'Login fails', status: 'open', unread: 0 };
+    let requests: unknown[] = [];
+    vi.spyOn(dataManager, 'callAction').mockImplementation(((action: { name: string }) =>
+      Promise.resolve(
+        action.name === 'help-requests' ? { requests } : { desks: [], default_state: 'known' },
+      )) as never);
+    render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="footer" asText />);
+
+    const words = screen.getByTestId('footer-ask-for-help');
+    expect(words).toHaveTextContent(/^Ask for help$/);
+    fireEvent.click(words);
+    expect(await screen.findByTestId('ask-for-help-form')).toBeInTheDocument();
+    requests = [ticket];
+    fireEvent.click(screen.getByText('Cancel')); // the dialog closes the same way after a request is sent
+
+    expect(await screen.findByTestId('footer-help-count')).toHaveTextContent('1');
   });
 
   it('keeps asking anew from the list', async () => {
@@ -368,18 +407,34 @@ describe('AskForHelpDialog — asking again', () => {
     vi.spyOn(dataManager, 'callAction').mockImplementation(async (info) => {
       if (info.name === 'ask-for-help') {
         calls.push(info.bodyParameters as Record<string, unknown>);
-        return { conversation_id: 'c', task_id: null, message_id: 'm', delivery: { header: 'sent', body: null, failure: null } };
+        return {
+          conversation_id: 'c',
+          task_id: null,
+          message_id: 'm',
+          delivery: { header: 'sent', body: null, failure: null },
+        };
       }
       if (info.name === 'help-request-preview') return { title: 'Hub down', items: [] };
       return { desks: [{ kind: 'desk', desk_project_id: 'd1', name: 'Support' }], default_state: 'known' };
     });
     render(
-      <AskForHelpDialog open onOpenChange={() => {}} projectId={P1} origin="footer" diagnosisId="diag-1" initialTitle="Hub down" />,
+      <AskForHelpDialog
+        open
+        onOpenChange={() => {}}
+        projectId={P1}
+        origin="footer"
+        diagnosisId="diag-1"
+        initialTitle="Hub down"
+      />,
     );
     await screen.findByTestId('ask-for-help-desks');
     fireEvent.click(screen.getByTestId('vibe-assign-submit'));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toMatchObject({ diagnosis_id: 'diag-1', diagnose: false, recipients: [{ kind: 'desk', desk_project_id: 'd1' }] });
+    expect(calls[0]).toMatchObject({
+      diagnosis_id: 'diag-1',
+      diagnose: false,
+      recipients: [{ kind: 'desk', desk_project_id: 'd1' }],
+    });
   });
 
   it('a file picked with "+" rides with the request', async () => {

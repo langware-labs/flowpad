@@ -19,7 +19,7 @@ from typing import Any, ClassVar, Optional
 from pydantic import ConfigDict, computed_field, model_validator
 
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
-from flow_sdk.schema.data_spec.compute_op_spec import AskOriginSpec
+from flow_sdk.schema.data_spec.compute_op_spec import AskChoiceSpec, AskOriginSpec
 from flow_sdk.schema.data_spec.credential_contract import (
     CredentialRequirement,
     CredentialVarKind,
@@ -103,6 +103,17 @@ class SetupVarSpec(DataSpec):
     @property
     def is_one_of(self) -> bool:
         return self.required is CredentialRequirement.ONE_OF
+
+
+class SignInQuestionSpec(DataSpec):
+    """What a person gives for one credential, asked by a screen before anything that needs it is made (setup asks
+    the same of what exists already). No ``ways``: it is declared and holds what it needs."""
+
+    ways: list[AskChoiceSpec] = []
+    #: How a person gets what is typed (the credential's setup instructions); empty for a sign-in.
+    guide: str = ""
+    #: Why it is asked again: the provider refused what it holds, in its own words.
+    refused: str = ""
 
 
 #: What a root is — the installed asset kinds a need can come from.

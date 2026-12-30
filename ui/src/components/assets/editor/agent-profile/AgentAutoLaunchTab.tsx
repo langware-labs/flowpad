@@ -42,6 +42,7 @@ import {
   DEFAULT_CAP_USD,
   DEFAULT_MAX_DEPLOYMENTS,
   joinsOneMachine,
+  onOwnMachine,
   openPcLink,
   turnOnPublicDeployments,
   useVisitorRole,
@@ -124,6 +125,8 @@ export function AgentAutoLaunchTab({
   const deploymentId = deployment?.id;
   // Everybody enters the one machine of a shared deployment: none is made for them to limit, fund or manage.
   const joins = joinsOneMachine(deployment);
+  // The owner's own computer is not shared from here: what is open there is only closed.
+  const own = !!deployment && onOwnMachine(deployment);
   const { t } = useLingui();
   const sizeLine = useMachineSizeLine();
   const modeLabel = useModeLabel();
@@ -482,13 +485,15 @@ export function AgentAutoLaunchTab({
         <h2 className="text-base font-semibold">
           <Trans>Sharing</Trans>
         </h2>
-        <Switch
-          checked={enabled}
-          disabled={busy || (!enabled && !ready)}
-          onCheckedChange={(v) => void (v ? enable() : disable())}
-          aria-label={t`Sharing`}
-          data-testid="agent-autolaunch-allow"
-        />
+        {(enabled || !own) && (
+          <Switch
+            checked={enabled}
+            disabled={busy || (!enabled && !ready)}
+            onCheckedChange={(v) => void (v ? enable() : disable())}
+            aria-label={t`Sharing`}
+            data-testid="agent-autolaunch-allow"
+          />
+        )}
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
         <span className="ms-auto flex items-center gap-2">
           {enabled && link && (
@@ -500,7 +505,7 @@ export function AgentAutoLaunchTab({
               testId="agent-autolaunch-link-copy"
             />
           )}
-          {(enabled || lines.length > 0) && (
+          {!own && (enabled || lines.length > 0) && (
             <Button size="sm" onClick={() => setCodesOpen(true)} data-testid="agent-autolaunch-codes">
               <Plus className="h-3.5 w-3.5" />
               <Trans>New code</Trans>
@@ -543,14 +548,16 @@ export function AgentAutoLaunchTab({
           ]
             .filter(Boolean)
             .join(' · ')}
-          <button
-            type="button"
-            className="ms-2 text-primary underline-offset-2 hover:underline"
-            onClick={() => setEditing(true)}
-            data-testid="agent-invite-edit-settings"
-          >
-            <Trans>Edit</Trans>
-          </button>
+          {!own && (
+            <button
+              type="button"
+              className="ms-2 text-primary underline-offset-2 hover:underline"
+              onClick={() => setEditing(true)}
+              data-testid="agent-invite-edit-settings"
+            >
+              <Trans>Edit</Trans>
+            </button>
+          )}
         </p>
       )}
       {enabled && editing && (
@@ -650,7 +657,7 @@ export function AgentAutoLaunchTab({
           </div>
         </div>
       )}
-      {deployment && <NamedPeople deploymentId={deployment.id} />}
+      {deployment && !own && <NamedPeople deploymentId={deployment.id} />}
       <KeysTheyCanRead agent={agent} deployment={deployment} />
       <p className="text-xs text-muted-foreground" data-testid="agent-autolaunch-consent">
         {joins ? (
@@ -660,6 +667,12 @@ export function AgentAutoLaunchTab({
             Each visitor gets a copy of this agent&apos;s project in their own sandbox. Review the Git history before
             enabling public deployments. Earlier commits may include names and email addresses.
           </Trans>
+        )}
+        {own && (
+          <>
+            {' '}
+            <Trans>It is your own machine: they can use its files and terminal as you do.</Trans>
+          </>
         )}
       </p>
       {!joins && !enabled && sources.length === 0 && (

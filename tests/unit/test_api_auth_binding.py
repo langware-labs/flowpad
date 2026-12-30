@@ -876,6 +876,23 @@ async def test_hub_endpoint_without_default_model_raises_model_unavailable(env, 
     assert exc_info.value.code == LaunchErrorCode.MODEL_UNAVAILABLE
 
 
+async def test_a_hub_that_does_not_answer_is_not_a_missing_model(env, monkeypatch) -> None:
+    """A silent hub is a moment that passes, so the refusal offers "Try again" and never blames the model."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import binding_for_candidate
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
+    from flow_sdk.builtin.agentic_process.launch_health import LaunchError, LaunchErrorCode
+    from tests.utils.hub_proxy_fake import FakeHub
+
+    FakeHub().on("GET", "llm_endpoint", action="model-config", fail=0).install_model_config_transport(monkeypatch)
+    candidate = _hub_candidate("slow-hub-ep", "Slow hub endpoint", [])
+
+    with pytest.raises(WorkerSpawnError) as exc_info:
+        await binding_for_candidate("claude", candidate, tier=None)
+    assert exc_info.value.code == LaunchErrorCode.TIMEOUT
+    wire = LaunchError.classify(exc_info.value, "claude").wire()
+    assert (wire["code"], wire["health"], wire["fix"]) == ("timeout", "transient_error", "retry")
+
+
 async def test_user_clear_keeps_the_users_own_claude_model_variables(env, monkeypatch) -> None:
     """``flow llm user clear`` removes what older versions wrote box-wide, and they never wrote the
     spawn-only model variables: the user's own values under those keys stay."""
