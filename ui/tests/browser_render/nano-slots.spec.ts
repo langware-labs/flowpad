@@ -3,13 +3,10 @@
  * `<body>` is parsed into the page's head, where nothing is ever drawn.
  */
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
-import { build, type Rollup } from 'vite';
-import { nanoGuestPlugin } from '../../nano-guest-plugin';
+import { bundle, file } from './bundle';
 
-const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const SKILL = '../../../flow_sdk/system_projects/flowpad_assistant/.claude/skills/flow-js/reference/api.md';
 
 /** The production frame, alone on a page: `mount(source, slot, fit)`. */
@@ -27,23 +24,6 @@ const OWN_SDK = `
 import { mountSlot, nanoApp } from '@sdk/apps/nano-core';
 const start = async () => nanoApp({ slot: mountSlot(new URLSearchParams(location.search).get('slot')), input: null, saved: null, save: async () => {} });
 export const nano = { start };`;
-const ENTRY = file('../../src/browser-render-host.js');
-const bundle = async (source: string) => {
-  const built = (await build({
-    configFile: false,
-    publicDir: false,
-    logLevel: 'error',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    plugins: [
-      nanoGuestPlugin(),
-      { name: 'host', enforce: 'pre', resolveId: (id) => (id === ENTRY ? id : null), load: (id) => (id === ENTRY ? source : null) },
-    ],
-    resolve: { alias: { '@src': file('../../src'), '@sdk': file('../../../ts_sdk/src') } },
-    build: { write: false, minify: false, lib: { entry: ENTRY, formats: ['es'], fileName: 'host' } },
-  })) as Rollup.RollupOutput[];
-  return built[0].output[0].code;
-};
-
 let host: string;
 let ownSdk: string;
 /** The file an app of this computer is served from. */
@@ -61,18 +41,17 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://flowpad.test/**', (route) => route.fulfill(answers[new URL(route.request().url()).pathname]()));
 });
 
-type Slot = string | string[];
 type Fit = 'content' | 'fill';
 const appOf = (page: Page, own: boolean) => {
   const frame = page.frameLocator('[data-testid="app"]');
   return own ? frame : frame.frameLocator('iframe');
 };
 /** Shows `html` in `slot`: the text the person sees, none of it cut, and how tall the frame is. */
-async function shown(page: Page, html: string, slot: Slot, fit: Fit, own = false) {
+async function shown(page: Page, html: string, slot: string, fit: Fit, own = false) {
   await page.goto('http://flowpad.test/');
   await page.addScriptTag({ content: host });
   served = html;
-  const source = own ? { mode: 'own', src: `/app.html?slot=${String(slot)}` } : { mode: 'locked', html };
+  const source = own ? { mode: 'own', src: `/app.html?slot=${slot}` } : { mode: 'locked', html };
   await page.evaluate((args) => (window as unknown as { mount: (...a: unknown[]) => void }).mount(...args), [source, slot, fit]);
   const app = appOf(page, own).locator('html[data-slot]');
   await app.waitFor({ state: 'attached' });
@@ -81,7 +60,7 @@ async function shown(page: Page, html: string, slot: Slot, fit: Fit, own = false
     const ends = [...document.querySelectorAll('p, h1, button')].map((el) => el.getBoundingClientRect().bottom);
     return Math.max(...ends) - window.innerHeight;
   });
-  await expect.poll(below, { message: `${String(slot)} is cut` }).toBeLessThanOrEqual(0);
+  await expect.poll(below, { message: `${slot} is cut` }).toBeLessThanOrEqual(0);
   return { text: (await app.evaluate(() => document.body.innerText)).trim(), height: (await frame.boundingBox())!.height };
 }
 
@@ -99,9 +78,9 @@ const FILES: Record<string, string> = {
   'the page first': MANIFEST + PAGE + SMALL + HEADER + START,
 };
 /** The places Flowpad has, and the widget each takes when the file has them all. */
-const PLACES: [Slot, Fit, string][] = [
+const PLACES: [string, Fit, string][] = [
   ['block', 'content', 'block'],
-  [['notification', 'block'], 'content', 'block'],
+  ['notification,block', 'content', 'block'],
   ['panel', 'fill', 'panel'],
   ['page', 'fill', 'page'],
 ];
@@ -118,7 +97,7 @@ for (const [how, html] of Object.entries(FILES))
 
 test('a widget made for one place is taken there before a general one', async ({ page }) => {
   const html = MANIFEST + widget('notification', 'short') + SMALL + PAGE + START;
-  expect((await shown(page, html, ['notification', 'block'], 'content')).text).toBe('short');
+  expect((await shown(page, html, 'notification,block', 'content')).text).toBe('short');
   expect((await shown(page, html, 'block', 'content')).text).toBe('block');
 });
 
@@ -132,8 +111,8 @@ test('a file with only a page is that page everywhere, however tall it says it i
   for (const [name, markup] of Object.entries(pages))
     for (const [slot, fit] of PLACES) {
       const { text, height } = await shown(page, MANIFEST + markup + START, slot, fit);
-      expect(text, `${name} in ${String(slot)}`).toBe('page');
-      if (fit === 'content') expect(height, `${name} in ${String(slot)}`).toBeLessThan(100);
+      expect(text, `${name} in ${slot}`).toBe('page');
+      if (fit === 'content') expect(height, `${name} in ${slot}`).toBeLessThan(100);
     }
 });
 

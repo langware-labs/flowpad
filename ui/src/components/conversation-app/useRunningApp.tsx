@@ -6,11 +6,12 @@ import type { FlowMessage } from '@sdk/entities/flow-message';
 import { deepEqual } from '@sdk/utils/deep-equal';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
+import { useFocusedFor } from '@src/lib/focused-for';
 import { runAction } from './actions';
 import { activeAppOf, pageOf } from './active-app';
 import { ConversationAppFrame, type ConversationAppFrameProps, type ConversationAppHandle } from './ConversationAppFrame';
 import type { Viewer } from './feed';
-import { useFocusedFor } from './focused-for';
+import { offered } from './offered';
 import { ProposedReply } from './ProposedReply';
 import type { Shown } from './shown';
 
@@ -23,6 +24,9 @@ export interface RunningAppInput {
   showMessage: (id: string) => void;
   /** The app asks for its full page. */
   onOpenPage: () => void;
+  /** Where the app came up by itself: it shows no message, no page and no answer of its own until the person pressed one
+   *  of its buttons here. */
+  movesAfterPress?: boolean;
 }
 
 export interface RunningApp {
@@ -58,13 +62,17 @@ const NOTHING = { html: null, said: null, stopped: false, failure: null, propose
 /** The app a conversation is shown through (`active-app.ts` says which one), running. It draws nothing and knows no
  *  screen: its host asks for a `frame` per slot and draws the buttons it shows. */
 export function useRunningApp(input: RunningAppInput): RunningApp {
-  const { conversation, messages, selected, viewer, showMessage, onOpenPage } = input;
+  const { conversation, messages, selected, viewer, movesAfterPress = false } = input;
+  const pressed = useRef(false);
+  const mayMove = () => !movesAfterPress || pressed.current;
+  const showMessage = (id: string) => mayMove() && input.showMessage(id);
+  const onOpenPage = () => mayMove() && input.onOpenPage();
   const navigation = useNavigationActions();
   const found = activeAppOf(conversation, messages);
-  const focusedFor = useFocusedFor(found?.key === 'conversation-app-access');
+  const focusedFor = useFocusedFor(!!found && !found.webApp);
   const { data: webApp = null } = useEntity<WebApp>(found?.webApp ?? null, { watch: true });
   // One that is not on this computer (not installed yet, or removed) draws nothing: the conversation is a plain one.
-  const here = found && (!found.webApp || !!(webApp?.page || webApp?.folder)) ? found : null;
+  const here = found && (!found.webApp || !!webApp?.pagePath) ? found : null;
   const key = here?.key ?? null;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `here` is made anew each render; its key is which app it is
   const app = useMemo(() => here, [key]);
@@ -110,6 +118,7 @@ export function useRunningApp(input: RunningAppInput): RunningApp {
   };
   const speaking = useRef<ConversationAppHandle>(null);
   const press = async (action: AppAction, text: string, messageId?: string) => {
+    pressed.current = true;
     say({ failure: null });
     if (action.act) await run(action.act.name, { ...action.act.args, text }, true);
     speaking.current?.press({ id: action.id, messageId, text });
@@ -118,17 +127,30 @@ export function useRunningApp(input: RunningAppInput): RunningApp {
   const onShown = (said: Shown) =>
     setState((held) => (!held.stopped && deepEqual(held.said, said) ? held : { ...held, said, stopped: false }));
 
+  const { said, stopped } = state;
+  const endedAt = conversation?.ended_at;
+  // A stopped app shows nothing of its own, so what it is shown in is whole again.
+  const shown = useMemo((): Shown | null => {
+    if (!said || stopped) return null;
+    const now = <W extends { buttons: AppAction[] }>(widget: W) => ({ ...widget, buttons: offered(widget.buttons, !!endedAt, messages, viewer.selfIds) });
+    return {
+      ...said,
+      toolbar: said.toolbar && now({ buttons: said.toolbar }).buttons,
+      actions: Object.fromEntries(Object.entries(said.actions).map(([id, widget]) => [id, now(widget)])),
+      notification: said.notification && now(said.notification),
+    };
+  }, [said, stopped, endedAt, messages, viewer]);
+
   return {
     key,
     webApp: found?.webApp?.toString() ?? null,
-    // A stopped app shows nothing of its own, so what it is shown in is whole again.
-    shown: state.stopped ? null : state.said,
-    said: state.said,
-    stopped: state.stopped,
+    shown,
+    said,
+    stopped,
     restart: () => setAttempt((n) => n + 1),
     press,
     failure: state.failure,
-    reply: state.proposed && conversation?.id && (
+    reply: state.proposed && mayMove() && conversation?.id && (
       <ProposedReply text={state.proposed} conversationId={conversation.id} onDone={() => say({ proposed: null })} />
     ),
     frame: (slot, { speaks = false, opening = 0, ...how } = {}) =>

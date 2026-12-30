@@ -263,6 +263,12 @@ export class WebApp extends APIEntity<WebApp> implements IWebApp {
     return this.asset_ref || this.asset_occurrences?.[0]?.path || '';
   }
 
+  /** The app's page on this computer: its one file, or the one its folder serves; '' when it is not here. */
+  get pagePath(): string {
+    const build = this.build && this.build !== '.' ? `${this.build}/` : '';
+    return this.page || (this.folder && `${this.folder}/${build}index.html`);
+  }
+
   /** The app's setup folder: error rules, recovery.md and the error log. */
   async setupState(): Promise<WebAppSetupState | null> {
     const info = new ActionInfo('setup-state', WebApp.type, this.typeId.id, 'GET');

@@ -34,7 +34,7 @@ describe('the layers of a conversation app', () => {
   it('a conversation app knows no screen that shows it, and only one file names the shipped ones', () => {
     for (const path of folder('conversation-app')) {
       for (const from of imports(path)) expect(from, `${path} imports ${from}`).not.toMatch(/components\/conversation\//);
-      if (!path.endsWith('shipped.ts')) expect(readFileSync(path, 'utf8'), path).not.toMatch(/agentic-assets/);
+      if (!path.endsWith('shipped.ts')) expect(readFileSync(path, 'utf8'), path).not.toMatch(/agentic-assets|['"`]conversation-(app-access|actions|automations|diagnosis|it|monitoring)['"`]/);
     }
   });
 

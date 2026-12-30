@@ -10,9 +10,9 @@ What makes an ordinary page a nano-app is the manifest it carries::
     <template data-slot="block">…</template>
     <main data-slot="page">…</main>
 
-Four slots, one file: ``header`` (one line of text, filled here by ``render_header`` -- never a frame),
-``block`` (inside a message or a section), ``panel`` (beside what it is about, as tall as its place: a
-conversation app's tab) and ``page`` (a tab; the default, and what a bare browser shows).
+One file, any number of slots: ``header`` is one line of text, filled here by ``render_header`` and never a frame;
+``page`` is a tab, the default, and what a bare browser shows; the others are named by what shows the app
+(``docs/glossary.md`` "slot").
 
 An opener hands the app one thing, its state key (``flow_sdk/core/webapp/page_key.py``): the key names the app
 message that carries it, or the ``app.html`` an agent shows. Both keep the same files side by side -- the app, the
@@ -24,7 +24,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import os
 import re
 from functools import lru_cache
 from html.parser import HTMLParser
@@ -137,14 +136,11 @@ async def app_at(path: str | Path) -> Optional[tuple["WebApp", NanoAppSpec]]:
 
 
 async def folder_app_of(page: Path) -> Optional["WebApp"]:
-    """The app whose folder the file at ``page`` is in, the innermost one; None for a file that is in no app's."""
+    """The app whose folder the file at ``page`` (a canonical path) is in, the innermost one; None for a file that is in
+    no app's."""
     from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
-    from flow_sdk.core import QueryFilter  # noqa: PLC0415
 
-    real = os.path.realpath(page)
-    apps = await WebApp.get_all(QueryFilter.by_type(WebApp.get_type()))
-    homes = [(os.path.realpath(app.asset_ref), app) for app in apps if app.asset_ref]
-    return max(((home, app) for home, app in homes if real.startswith(home + os.sep)), default=(None, None), key=lambda one: len(one[0]))[1]
+    return await WebApp._get_by_containing_folder(str(page), [WebApp])
 
 
 async def row_of(page: Path, said: Optional[NanoAppSpec], *, make: bool = True) -> Optional["WebApp"]:
@@ -165,7 +161,8 @@ async def row_of(page: Path, said: Optional[NanoAppSpec], *, make: bool = True) 
             for row in at_path:  # what this path was before the folder was an app
                 await row.delete()
             return home
-        named = adopt_entity_id(said.id) if said is not None else None
+        said = said or NanoAppSpec(name=page.name)
+        named = adopt_entity_id(said.id)
         # An id is one row's across every type: a page that says the id of something else does not become it.
         if named and await get_db_driver().type_of(named) not in (None, WebApp.get_type()):
             named = None
@@ -182,16 +179,8 @@ async def row_of(page: Path, said: Optional[NanoAppSpec], *, make: bool = True) 
         if app is None and not make:
             return None
         app = app or WebApp(id=named or mint_uuid(), name=page.name)
-        now = {
-            "page": here,
-            "name": said.name if said else page.name,
-            "title": said.title if said else "",
-            "kind": said.kind if said else WEBAPP_KIND,
-            "description": said.description if said else "",
-            "icon": said.icon if said else "",
-            "icon_pack": said.icon_pack if said else "",
-            "project_id": await owning_project_id(page),
-        }
+        now = {"page": here, "project_id": await owning_project_id(page)}
+        now |= {key: getattr(said, key) for key in ("name", "title", "kind", "description", "icon", "icon_pack")}
         if any((getattr(app, key) or None) != (value or None) for key, value in now.items()):
             for key, value in now.items():
                 setattr(app, key, value)
@@ -208,14 +197,6 @@ def read_app_data(page: Path) -> NanoAppData:
 
     app = read_nano_app(page.read_text(encoding="utf-8")) if page.is_file() else None
     return NanoAppData(input=beside(f"{app.input}.value.json") if app and app.input else None, saved=beside(APP_SAVED_FILE))
-
-
-def page_in_conversation(conversation: str, app: str) -> Path:
-    """The place of ``app`` in ``conversation``: what it keeps there lies beside it, as beside any app's page. No page is
-    ever written there; the app is run from its own file."""
-    from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
-
-    return data_dir_for("conversation", conversation) / "apps" / app / APP_FILE
 
 
 def save_app_data(page: Path, saved: Any) -> None:

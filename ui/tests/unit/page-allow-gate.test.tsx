@@ -36,7 +36,7 @@ vi.mock('@src/navigation/useDockNavigation', async () => {
     },
   };
 });
-vi.mock('@src/components/conversation-app/focused-for', () => ({ useReadLongEnough: () => h.ready }));
+vi.mock('@src/lib/focused-for', () => ({ useReadLongEnough: () => h.ready }));
 
 const { PageAllowGate } = await import('@src/components/page-allow/PageAllowGate');
 

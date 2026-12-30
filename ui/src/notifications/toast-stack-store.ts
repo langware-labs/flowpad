@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
-/** How many toasts sonner draws at once; older ones wait hidden behind them. */
-const VISIBLE_TOASTS = 3;
+/** How many toasts are drawn at once; older ones wait hidden behind them. */
+export const VISIBLE_TOASTS = 3;
 /** "Clear all" appears once the stack is taller than this. */
 const CLEAR_ALL_ABOVE = 2;
 

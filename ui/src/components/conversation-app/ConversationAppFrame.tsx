@@ -73,12 +73,13 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
     const onOutput = (name: string, data: unknown) => {
       const said = (data ?? {}) as Record<string, unknown> & { name?: string; error?: string };
       if (name === APP_SHOW) {
+        if (!onShown) return;
         const shown = readShown(data, {
           messages: feed.ids,
           shipped: !app.webApp,
           channelActions: conversation.channel_spec?.actions ?? [],
         });
-        if (shown) onShown?.(shown);
+        if (shown) onShown(shown);
       } else if (name === APP_REPLY) {
         const text = proposedText(said.text);
         if (text) onReply(text);
@@ -91,7 +92,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
     };
 
     const page = `<style>${look}</style>${html}`;
-    const place = useMemo(() => ({ app: app.key, conversation: conversation.id! }), [app, conversation.id]);
+    const place = useMemo(() => ({ app: app.key, conversation: conversation.id }), [app, conversation.id]);
     const [opened, setOpened] = useState<NanoFrameProps['opened']>();
     useEffect(() => {
       let current = true;
@@ -111,7 +112,7 @@ export const ConversationAppFrame = forwardRef<ConversationAppHandle, Conversati
         fit={fit}
         title={app.key}
         opened={opened}
-        testId={`conversation-app-${[slot].flat()[0]}`}
+        testId={`conversation-app-${slot.split(',')[0]}`}
         className={fit === 'content' ? 'rounded-md border border-border' : 'min-h-0 flex-1'}
         onReady={() => {
           feed.reset();

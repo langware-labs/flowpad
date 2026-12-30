@@ -112,12 +112,13 @@ async def test_flowpads_window_names_the_conversation_an_app_keeps_something_in_
     def at(conversation, app="findings", headers=window, **body):
         call = {"params": {"conversation": str(conversation), "app": app}, "headers": headers}
         answer = client.post("/api/v1/nano-app/data", json=body, **call) if body else client.get("/api/v1/nano-app/data", **call)
-        return answer.json()["data"]["saved"] if answer.status_code == 200 else answer.status_code
+        return answer.json()["data"].get("saved") if answer.status_code == 200 else answer.status_code
 
-    assert at(one.id, saved={"seen": 2}) == {"seen": 2}
+    at(one.id, saved={"seen": 2})
     assert (at(one.id), at(two.id), at(one.id, "other")) == ({"seen": 2}, None, None), "each app, in each conversation"
     assert (at(one.id, headers=page), at(one.id, headers=page, saved=1), at(one.id)) == (403, 403, {"seen": 2})
-    assert at("", headers=page, saved="mine") == "mine" and (tmp_path / "app.saved.json").is_file(), "its key names its own"
+    at("", headers=page, saved="mine")
+    assert at("", headers=page) == "mine" and (tmp_path / "app.saved.json").is_file(), "its key names its own"
     assert [at(one.id, bad, saved=1) for bad in ("../x", "a/b", "")] == [422, 422, 404]
     assert [at(bad, saved=1) for bad in ("../../x", "33333333-3333-4333-8333-333333333333")] == [404, 404]
     monkeypatch.setattr(pages, "KEPT_AT_MOST", 10)

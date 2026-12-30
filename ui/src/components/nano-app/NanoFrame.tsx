@@ -34,8 +34,8 @@ export interface NanoFrameHandle {
 
 export interface NanoFrameProps {
   source: NanoSource;
-  /** The slot whose widget is shown, or several: the first the app declares. */
-  slot: NanoOpened['slot'];
+  /** The slot whose widget is shown, or several (`notification,block`): the first the app declares. */
+  slot: string;
   /** `content`: as tall as the app says it is. `fill` (default): as tall as the place it is put in. */
   fit?: 'content' | 'fill';
   title: string;
@@ -54,8 +54,6 @@ export interface NanoFrameProps {
   onOutput?: (name: string, data: unknown) => void;
   /** The app's own script failed. */
   onError?: (message: string) => void;
-  /** A message of a type this frame does not know. */
-  onMessage?: (message: HostMessage) => void;
 }
 
 /**
@@ -83,10 +81,8 @@ export const NanoFrame = forwardRef<NanoFrameHandle, NanoFrameProps>(function Na
     const onApp = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       const data = event.data as (HostMessage & Record<string, unknown>) | null;
-      const { source, slot, opened, onReady, onOpen, onSave, onOutput, onError, onMessage } = now.current;
+      const { source, slot, opened, onReady, onOpen, onSave, onOutput, onError } = now.current;
       switch (data?.type) {
-        case undefined:
-          return;
         case SKIN_PLEASE_MESSAGE:
           return pushSkin();
         case NANO_READY_MESSAGE:
@@ -109,8 +105,6 @@ export const NanoFrame = forwardRef<NanoFrameHandle, NanoFrameProps>(function Na
           return void (typeof data.name === 'string' && onOutput?.(data.name, data.data));
         case NANO_ERROR_MESSAGE:
           return onError?.(typeof data.message === 'string' ? data.message : '');
-        default:
-          return data && onMessage?.(data);
       }
     };
     window.addEventListener('message', onApp);

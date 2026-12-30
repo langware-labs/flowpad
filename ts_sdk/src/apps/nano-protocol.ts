@@ -45,8 +45,8 @@ export interface NanoSkin {
 
 /** Everything a locked app is handed when it opens. */
 export interface NanoOpened {
-  /** The slot to show, or several: the first the file declares. */
-  slot: NanoSlot | readonly NanoSlot[];
+  /** The slot to show, or several (`notification,block`): the first the file declares. */
+  slot: string;
   input: { kind: string; value: Record<string, unknown> } | null;
   saved: unknown;
   skin: NanoSkin;

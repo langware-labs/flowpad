@@ -98,7 +98,7 @@ export interface AppWidget {
  *  leaves out is not drawn. Where buttons may stand, a list is short for `{ buttons: [...] }`. */
 export interface AppShown {
   /** Buttons on the whole conversation. Left out: the channel's own. */
-  toolbar?: AppAction[] | AppWidget;
+  toolbar?: AppAction[] | { buttons: AppAction[] };
   /** Under a message, by its id. Its view is the app with that message as `current`; the newest few have one. */
   actions?: Record<string, AppAction[] | AppWidget>;
   /** The app's tab beside the chat; null while there is nothing to show. */

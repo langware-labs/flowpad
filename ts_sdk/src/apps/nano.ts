@@ -4,8 +4,7 @@
  * The file declares its slots and the host says which one it wants in `?slot=`:
  *
  *   <template data-slot="header">…</template>   one line of text — filled by the backend, never mounted here
- *   <template data-slot="block">…</template>    inside a message or a section
- *   <template data-slot="panel">…</template>    beside what it is about, as tall as the place it is given
+ *   <template data-slot="block">…</template>    inside a message or a section; other hosts name others (`panel`)
  *   <main data-slot="page">…</main>             a tab; the default, and what a bare browser shows
  *
  * `const app = await nano.start()` — theme, the slot mounted, the SDK started, the value it was opened

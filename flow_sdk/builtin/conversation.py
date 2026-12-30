@@ -4,6 +4,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, AsyncIterator, ClassVar, FrozenSet, List, NamedTuple, Optional
 
 from pydantic import PrivateAttr, computed_field, field_validator, model_validator
@@ -1568,6 +1569,14 @@ class Conversation(ProjectedFields, Entity):
             (t for t in self.context_of_type("micro_app", bucket="private") if (data.get(str(t)) or {}).get("role") == APP_ROLE["role"]),
             None,
         )
+
+    def app_page(self, app: str) -> Path:
+        """The place of ``app`` in this conversation, as ``FlowMessage.app_page`` is a message's: what it keeps lies beside
+        it. No page is ever written there; a conversation's app is run from its own file."""
+        from flow_sdk.core.webapp.nano import APP_FILE  # noqa: PLC0415
+        from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
+
+        return data_dir_for(self.get_type(), self.id) / "apps" / app / APP_FILE
 
     async def set_app(self, app: "Entity | TypeId | str | None", owner: Optional[TypeId | str] = None) -> None:
         """Show this conversation through ``app``, a web app whose page is a conversation app

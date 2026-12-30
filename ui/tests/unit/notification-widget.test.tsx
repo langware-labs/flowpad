@@ -51,7 +51,6 @@ const words = () => document.querySelector('[data-testid="notification-widget"]'
 beforeEach(() => {
   seedBootstrap({ user: { id: ME, name: 'Me' } });
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   // Laid out by hand: the notice lies at `at`, with nothing over it.
   document.elementFromPoint = () => document.querySelector('[data-testid="notification-widget"] fieldset');

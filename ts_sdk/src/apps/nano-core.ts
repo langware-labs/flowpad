@@ -35,8 +35,8 @@ export interface NanoApp {
  * Mount the widget of the first asked-for slot the file declares (`notification,block`), else its page: the template's
  * content takes the place of the template, the page hides.
  */
-export function mountSlot(asked: NanoSlot | readonly NanoSlot[] | null): NanoSlot {
-  const names = [...(typeof asked === 'string' ? asked.split(',') : (asked ?? [])), 'page'];
+export function mountSlot(asked: string | null): NanoSlot {
+  const names = [...(asked ?? '').split(','), 'page'];
   const templates = [...document.querySelectorAll<HTMLTemplateElement>('template[data-slot]')];
   const template = names.map((name) => templates.find((one) => one.dataset.slot === name)).find(Boolean);
   const slot = template?.dataset.slot ?? 'page';

@@ -140,7 +140,7 @@ async def get_nano_app(path: str):
     app, said = found
     shown = said if app.is_nano else app
     return ApiSuccessResponse(data={
-        "typeid": str(app.typeid), "title": shown.title or shown.name, "icon": shown.icon or "", "icon_pack": shown.icon_pack or "",
+        "typeid": str(app.typeid), "title": page_access.title_of(shown), "icon": shown.icon or "", "icon_pack": shown.icon_pack or "",
     })
 
 
@@ -174,13 +174,14 @@ async def _page_of(
 
     if not page_key.may_mint(request, app_shell=True):
         raise HTTPException(status_code=403, detail="Only Flowpad itself may say which conversation an app is in.")
-    if not app or not is_valid_entity_id(conversation) or await Conversation.get_by_id(conversation) is None:
+    talk = await Conversation.get_by_id(conversation) if app and is_valid_entity_id(conversation) else None
+    if talk is None:
         raise HTTPException(status_code=404, detail="There is no such conversation on this computer.")
-    return nano.page_in_conversation(conversation, app)
+    return talk.app_page(app)
 
 
 @router.get("/api/v1/nano-app/data")
-async def read_app_data(page: Path | None = Depends(_page_of)):
+def read_app_data(page: Path | None = Depends(_page_of)):  # reads files, so not on the event loop
     """What the app opens on: ``{input, saved}``, both null when there is neither."""
     return ApiSuccessResponse(data=(nano.read_app_data(page) if page else NanoAppData()).model_dump(mode="json"))
 
@@ -191,10 +192,10 @@ class SavedBody(DataSpec):
 
 
 @router.post("/api/v1/nano-app/data")
-async def save_app_data(body: SavedBody, conversation: str = "", page: Path | None = Depends(_page_of)):
+def save_app_data(body: SavedBody, conversation: str = "", page: Path | None = Depends(_page_of)):
     if page is None:
         raise HTTPException(status_code=400, detail="Only a page opened on a value can keep something.")
     if conversation and len(json.dumps(body.saved)) > KEPT_AT_MOST:
         raise HTTPException(status_code=413, detail="This is more than an app may keep.")
     nano.save_app_data(page, body.saved)
-    return ApiSuccessResponse(data={"saved": body.saved})
+    return ApiSuccessResponse(data={})

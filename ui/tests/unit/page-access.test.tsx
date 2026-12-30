@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, FSRef } from '@sdk';
 import { addressWithKey } from '@sdk/apps/page-key';
 import { runAction, type ActionContext } from '@src/components/conversation-app/actions';
-import { useFocusedFor } from '@src/components/conversation-app/focused-for';
+import { useFocusedFor } from '@src/lib/focused-for';
 import { MessageValueCard } from '@src/components/conversation/MessageValueCard';
 
 const REQUEST = '3b241101-e2bb-4255-8caf-4136c566a962';

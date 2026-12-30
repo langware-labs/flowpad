@@ -12,8 +12,8 @@ export interface ActionContext {
   /** Bring a message into view. */
   showMessage: (id: string) => void;
   navigation: NavigationActions;
-  /** How long (ms) the person has been in this window without a break. Counted for App access only
-   *  (`useConversationApp`); 0 in any other app. */
+  /** How long (ms) the person has been in this window without a break. Counted for an app that comes
+   *  with Flowpad; 0 in any other. */
   focusedFor: () => number;
 }
 

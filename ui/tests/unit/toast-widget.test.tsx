@@ -34,7 +34,6 @@ function arrives(id: string, kind = 'test.thing') {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   useToastStackStore.setState({ ids: [] });
 });
 afterEach(() => {
@@ -95,6 +94,20 @@ describe('a notification with a widget', () => {
     expect(closed(), 'a press that failed is read: the time starts over').toEqual([]);
     wait(200);
     expect(closed()).toEqual(['a']);
+  });
+
+  it('runs nothing in a hidden window: a message reaches every one of them', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { has } = arrives('a');
+    expect([has('mine'), has('notification-dismiss')]).toEqual([false, true]);
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    says('a', { asks: true });
+    hidden.mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    wait(60_000);
+    expect([has('mine'), closed()], 'it waits for the person to come back').toEqual([false, []]);
+    hidden.mockRestore();
   });
 
   it('runs only in the three toasts on screen; one that waits behind them goes in its time', () => {

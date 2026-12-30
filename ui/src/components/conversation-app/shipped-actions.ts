@@ -29,7 +29,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDiagnosisLinks } from '@src/notifications/alerts-store';
 import { mostRecentProcess } from '@src/utils/process-recency';
 import type { Action, ActionContext } from './actions';
-import { IN_WINDOW_MS } from './focused-for';
+import { IN_WINDOW_MS } from '@src/lib/focused-for';
 
 const DECISIONS = ['approve', 'reject', 'remove'] as const;
 

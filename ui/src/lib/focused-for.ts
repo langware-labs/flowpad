@@ -6,30 +6,37 @@ const LOOK_EVERY_MS = 100;
  *  meant for something else. */
 export const IN_WINDOW_MS = 1000;
 
+/** Answers how long (ms) the person has been in this window without a break; 0 while they are in another. Ask it often:
+ *  a break is only seen when somebody looks. */
+function windowClock(): () => number {
+  let looked = performance.now();
+  let since = document.hasFocus() ? looked : null;
+  return () => {
+    const now = performance.now();
+    const missed = now - looked > 10 * LOOK_EVERY_MS; // the timer was held back: they may have been away
+    looked = now;
+    since = document.hasFocus() ? (missed ? now : (since ?? now)) : null;
+    return since === null ? 0 : now - since;
+  };
+}
+
 /**
- * How long (ms) the person has been in this window without a break; 0 while they are in another. It is looked at, not
- * heard: a press inside an app's frame takes the window's focus event with it, and so does coming back to one.
+ * How long (ms) the person has been in this window without a break. It is looked at, not heard: a press inside an app's
+ * frame takes the window's focus event with it, and so does coming back to one.
  * `on`: whether anything asks (it costs a timer).
  */
 export function useFocusedFor(on: boolean): () => number {
-  const since = useRef<number | null>(null);
+  const clock = useRef<(() => number) | null>(null);
   useEffect(() => {
     if (!on) return;
-    let looked = performance.now();
-    const look = () => {
-      const now = performance.now();
-      const missed = now - looked > 10 * LOOK_EVERY_MS; // the timer was held back: they may have been away
-      looked = now;
-      since.current = document.hasFocus() ? (missed ? now : (since.current ?? now)) : null;
-    };
-    look();
-    const timer = setInterval(look, LOOK_EVERY_MS);
+    clock.current = windowClock();
+    const timer = setInterval(clock.current, LOOK_EVERY_MS);
     return () => {
       clearInterval(timer);
-      since.current = null;
+      clock.current = null;
     };
   }, [on]);
-  return useCallback(() => (since.current === null ? 0 : performance.now() - since.current), []);
+  return useCallback(() => clock.current?.() ?? 0, []);
 }
 
 /** Where it is on screen, or null when something lies over it. */
@@ -45,9 +52,9 @@ function placeOf(element: Element): string | null {
  * pointer, and out from behind another): it also lay in one place all that time, with nothing over it.
  */
 export function useReadLongEnough(what = '', element?: RefObject<Element>): boolean {
-  const focusedFor = useFocusedFor(true);
   const [read, setRead] = useState<string | null>(null);
   useEffect(() => {
+    const inWindowFor = windowClock();
     let since = performance.now();
     let place: string | null = null;
     const timer = setInterval(() => {
@@ -55,9 +62,9 @@ export function useReadLongEnough(what = '', element?: RefObject<Element>): bool
       const at = element ? element.current && placeOf(element.current) : '';
       if (at === null || at !== (place ?? at)) since = now;
       place = at;
-      setRead(Math.min(focusedFor(), now - since) >= IN_WINDOW_MS ? what : null);
+      setRead(Math.min(inWindowFor(), now - since) >= IN_WINDOW_MS ? what : null);
     }, LOOK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [focusedFor, what, element]);
+  }, [what, element]);
   return read === what;
 }

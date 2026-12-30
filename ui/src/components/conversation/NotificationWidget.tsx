@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Conversation, FlowMessage, TypeId } from '@sdk';
 import { ActionButtons } from '@src/components/action-buttons/ActionButtons';
 import type { Viewer } from '@src/components/conversation-app/feed';
-import { useReadLongEnough } from '@src/components/conversation-app/focused-for';
+import { useReadLongEnough } from '@src/lib/focused-for';
 import { useRunningApp } from '@src/components/conversation-app/useRunningApp';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -12,7 +12,7 @@ import { attachedEntities } from './useAttachments';
 
 /** A message that arrived is somebody else's, and its notice names them already. */
 const VIEWER: Viewer = { selfIds: [], nameOf: (message) => message.sender_name ?? '', entitiesOf: attachedEntities };
-const SLOTS = ['notification', 'block'];
+const SLOTS = 'notification,block';
 
 /**
  * What the conversation's app puts in the notice of a message's arrival (`show({ notification })`): a line, buttons
@@ -22,11 +22,8 @@ export function NotificationWidget({ about, actions, onState }: NotificationWidg
   const { data: conversation } = useEntity<Conversation>(new TypeId(Conversation.type, about.conversation), { watch: true });
   const { data: message } = useEntity<FlowMessage>(new TypeId(FlowMessage.type, about.message), { watch: true });
   const navigation = useNavigationActions();
-  // An app takes the person nowhere on its own: only after they pressed one of its buttons here.
-  const pressed = useRef(false);
-  const open = (to: { messageId?: string; app?: 'page' }) => {
-    if (pressed.current) void navigation.openDock(DockPointer.forConversation(about.conversation, to));
-  };
+  const open = (to: { messageId?: string; app?: 'page' }) =>
+    void navigation.openDock(DockPointer.forConversation(about.conversation, to));
   const app = useRunningApp({
     conversation,
     messages: message ? [message] : [],
@@ -34,10 +31,11 @@ export function NotificationWidget({ about, actions, onState }: NotificationWidg
     viewer: VIEWER,
     showMessage: (messageId) => open({ messageId }),
     onOpenPage: () => open({ app: 'page' }),
+    movesAfterPress: true,
   });
   const said = app.shown?.notification;
   const { text = '', buttons = [], view = false } = said ?? {};
-  const reply = pressed.current && app.reply;
+  const { reply } = app;
   const shows = !!said;
   const asks = !!reply || buttons.some((button) => !button.done);
   const [pressing, setPressing] = useState(false);
@@ -58,10 +56,7 @@ export function NotificationWidget({ about, actions, onState }: NotificationWidg
             {!!buttons.length && (
               <ActionButtons
                 actions={buttons}
-                run={(action, words) => {
-                  pressed.current = true;
-                  return app.press(action, words);
-                }}
+                run={app.press}
                 failure={app.failure}
                 onHeld={setPressing}
                 testId="notification-app"

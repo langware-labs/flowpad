@@ -7,6 +7,7 @@ import { runAction, type ActionContext } from '@src/components/conversation-app/
 import { activeAppOf } from '@src/components/conversation-app/active-app';
 import { AppFeed } from '@src/components/conversation-app/feed';
 import { foldFeed, isFoldedRun, mayFold } from '@src/components/conversation-app/fold';
+import { offered } from '@src/components/conversation-app/offered';
 import { SHIPPED_APPS } from '@src/components/conversation-app/shipped';
 import { readShown } from '@src/components/conversation-app/shown';
 import { ME, message, OTHER, uuid } from '../support/conversation-screen';
@@ -70,15 +71,15 @@ describe('what an app may show', () => {
       },
       rules,
     )!;
-    expect(shown.toolbar!.buttons.map((a) => [a.id, a.label])).toEqual([['ok', 'Go']]);
+    expect(shown.toolbar!.map((a) => [a.id, a.label])).toEqual([['ok', 'Go']]);
     expect(Object.keys(shown.actions)).toEqual(['m1']);
     expect([shown.panel?.title.length, shown.panel?.badge, shown.fold]).toEqual([40, undefined, ['m1']]);
-    expect(readShown({ toolbar: Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, label: 'x' })) }, rules)!.toolbar!.buttons.length).toBe(8);
+    expect(readShown({ toolbar: Array.from({ length: 50 }, (_, i) => ({ id: `${i}`, label: 'x' })) }, rules)!.toolbar!.length).toBe(8);
   });
 
   it('offers a full page only when the app says so, and draws a button whose work is done', () => {
     expect([readShown({}, rules)!.page, readShown({ page: 'yes' }, rules)!.page, readShown({ page: true }, rules)!.page]).toEqual([false, false, true]);
-    const tone = (value: unknown) => readShown({ toolbar: [{ id: 'a', label: 'A', tone: value }] }, rules)!.toolbar!.buttons[0].tone;
+    const tone = (value: unknown) => readShown({ toolbar: [{ id: 'a', label: 'A', tone: value }] }, rules)!.toolbar![0].tone;
     expect([tone('good'), tone('red'), tone({}), tone(undefined)]).toEqual(['good', undefined, undefined, undefined]);
     const done = (value: unknown) => readShown({ actions: { m1: [{ id: 'r', label: 'Resolve', done: value }] } }, rules)!.actions.m1.buttons[0].done;
     expect(done({ label: 'Resolved', at: '2026-01-02T00:00:00Z' })).toEqual({ label: 'Resolved', at: '2026-01-02T00:00:00Z' });
@@ -88,7 +89,7 @@ describe('what an app may show', () => {
 
   it('leaves the toolbar to the channel unless it names one, and has no tab without a title', () => {
     expect(readShown({}, rules)).toMatchObject({ toolbar: undefined, panel: null });
-    expect(readShown({ toolbar: [], panel: { badge: 3 } }, rules)).toMatchObject({ toolbar: { buttons: [], view: false }, panel: null });
+    expect(readShown({ toolbar: [], panel: { badge: 3 } }, rules)).toMatchObject({ toolbar: [], panel: null });
   });
 
   it('takes a list as short for buttons, and gives a view to the newest few that ask for one', () => {
@@ -108,14 +109,14 @@ describe('what an app may show', () => {
 
   it("draws a channel's verb as the channel says it, and refuses any other act to an app that is not shipped", () => {
     const asks = (act: unknown): AppAction[] =>
-      readShown({ toolbar: [{ id: 'more', label: 'Read more', act }] }, rules)!.toolbar!.buttons;
+      readShown({ toolbar: [{ id: 'more', label: 'Read more', act }] }, rules)!.toolbar!;
     expect(asks({ name: 'channel.act', args: { action: 'approve' } })[0]).toMatchObject({ label: 'Approve', confirm: 'Approve this?' });
     expect(asks({ name: 'channel.act', args: { action: 'merge' } })).toEqual([]);
     expect(asks({ name: 'issue.fix' })).toEqual([]);
     expect(asks({ name: 'message.show' })[0].label, 'what any app may do').toBe('Read more');
     const under = { m1: [{ id: 'more', label: 'Go', act: { name: 'channel.act', args: { action: 'approve' } } }] };
     expect(readShown({ actions: under }, rules)!.actions, 'a verb of the whole conversation, under one message').toEqual({});
-    expect(readShown({ toolbar: [{ id: 'f', label: 'Fix', act: { name: 'issue.fix' } }] }, { ...rules, shipped: true })!.toolbar!.buttons.length).toBe(1);
+    expect(readShown({ toolbar: [{ id: 'f', label: 'Fix', act: { name: 'issue.fix' } }] }, { ...rules, shipped: true })!.toolbar!.length).toBe(1);
   });
 });
 
@@ -135,6 +136,15 @@ describe('what an app may put in the notice of an arrival', () => {
     expect(said({ buttons })!.buttons.map((b) => [b.id, b.label, b.confirm])).toEqual([['more', 'Merge', 'Merge it?'], ['own', 'Later', '']]);
     expect(said({ buttons }, { shipped: true })!.buttons.map((b) => b.id)).toEqual(['yes', 'more', 'own']);
   });
+});
+
+it('what is offered is one rule wherever it is drawn: open or ended, and done once we marked it', () => {
+  const buttons = [{ id: 'approve', label: 'Approve', done_mark: 'approved' }, { id: 'reopen', label: 'Reopen', when: 'ended' }, { id: 'web', label: 'Open', when: 'any' }] as AppAction[];
+  const marked = row(1, 'yes', { mark: { key: 'approved', label: 'Approved' }, sender_id: ME });
+  const at = (ended: boolean, messages: FlowMessage[]) => offered(buttons, ended, messages, [ME]).map((b) => [b.id, b.done?.label]);
+  expect(at(false, [])).toEqual([['approve', undefined], ['web', undefined]]);
+  expect(at(false, [marked])).toEqual([['approve', 'Approved'], ['web', undefined]]);
+  expect(at(true, [marked])).toEqual([['reopen', undefined], ['web', undefined]]);
 });
 
 describe('what may be folded', () => {

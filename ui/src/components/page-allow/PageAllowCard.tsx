@@ -1,6 +1,6 @@
 import { Trans } from '@lingui/react/macro';
 import { Button } from '@src/components/ui/button';
-import { useReadLongEnough } from '@src/components/conversation-app/focused-for';
+import { useReadLongEnough } from '@src/lib/focused-for';
 import { type ReactNode, useState } from 'react';
 
 type Answer = () => void | Promise<unknown>;

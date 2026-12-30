@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PageAccessCard } from '@src/components/page-allow/PageAccessCard';
 
 const h = vi.hoisted(() => ({ ready: true }));
-vi.mock('@src/components/conversation-app/focused-for', () => ({ useReadLongEnough: () => h.ready }));
+vi.mock('@src/lib/focused-for', () => ({ useReadLongEnough: () => h.ready }));
 
 const ID = '3b241101-e2bb-4255-8caf-4136c566a962';
 const asks = (over: Partial<PageAccessRequest> = {}) =>

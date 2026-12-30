@@ -18,7 +18,7 @@ import { notificationText, type NotificationAction, type NotificationData, type 
 import { runAction } from './commands';
 import { closeShown, isAlertLevel } from './notify';
 import { useCenterStore } from './center-store';
-import { clearAllHost, useToastStackStore } from './toast-stack-store';
+import { clearAllHost, useToastStackStore, VISIBLE_TOASTS } from './toast-stack-store';
 import { DiagnoseIconButton } from './diagnose/DiagnoseIconButton';
 import { ErrorDetailsButton } from './ErrorDetailsDialog';
 import { NotificationProcessLine } from './NotificationProcessLine';
@@ -268,6 +268,7 @@ export function NotificationOutlet() {
       <Sonner
         theme={theme as React.ComponentProps<typeof Sonner>['theme']}
         position="bottom-right"
+        visibleToasts={VISIBLE_TOASTS}
         className="toaster group"
       />
       <CenterNotification />
