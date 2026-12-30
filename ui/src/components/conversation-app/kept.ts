@@ -1,4 +1,4 @@
-import { isHubOnly, WebApp } from '@sdk';
+import { dataContext, WebApp } from '@sdk';
 import type { AppPlace } from '@sdk/entities/micro-app';
 
 /**
@@ -14,7 +14,7 @@ export async function readKept(place: AppPlace): Promise<unknown> {
   const name = nameOf(place);
   const onItsWay = sending.get(name);
   if (onItsWay) return onItsWay.saved;
-  if (isHubOnly()) return JSON.parse(localStorage.getItem(name) ?? 'null');
+  if (!dataContext.caps.localFiles) return JSON.parse(localStorage.getItem(name) ?? 'null');
   return (await WebApp.pageData(place))?.saved ?? null;
 }
 
@@ -27,7 +27,7 @@ export function keep(place: AppPlace, saved: unknown): Promise<void> {
   }
   const one = { saved, done: Promise.resolve() };
   const send = async () => {
-    if (isHubOnly()) return localStorage.setItem(name, JSON.stringify(saved ?? null));
+    if (!dataContext.caps.localFiles) return localStorage.setItem(name, JSON.stringify(saved ?? null));
     let sent: unknown;
     do {
       sent = one.saved;

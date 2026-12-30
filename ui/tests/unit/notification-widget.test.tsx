@@ -48,21 +48,27 @@ const button = (id: string) => document.querySelector<HTMLButtonElement>(`[data-
 const canPress = (id: string) => !!button(id) && !button(id)!.matches(':disabled');
 const words = () => document.querySelector('[data-testid="notification-widget"]')?.textContent ?? '';
 
+/** A second and a bit goes by: long enough to have read what lies still. */
+const aSecondGoesBy = () => act(() => void vi.advanceTimersByTime(1200));
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'], shouldAdvanceTime: true });
   seedBootstrap({ user: { id: ME, name: 'Me' } });
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   // Laid out by hand: the notice lies at `at`, with nothing over it.
   document.elementFromPoint = () => document.querySelector('[data-testid="notification-widget"] fieldset');
-  Element.prototype.getBoundingClientRect = () => ({ x: 0, y: at, width: 10, height: 10 }) as DOMRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ x: 0, y: at, width: 10, height: 10 }) as DOMRect);
   useToastStackStore.setState({ ids: [] });
   [live, at] = [[page()], 0];
   vi.spyOn(pageAccess, 'list').mockImplementation(async () => live);
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  delete (document as Partial<Document>).elementFromPoint; // jsdom has none
 });
 
 it('App access is answered in the notice, once it was read where it lies', async () => {
@@ -72,10 +78,12 @@ it('App access is answered in the notice, once it was read where it lies', async
   expect(words()).toContain('it can do anything you can do here');
   expect([button('approve')!.dataset.tone, button('reject')!.dataset.tone]).toEqual(['good', 'bad']);
   expect([canPress('approve'), canPress('reject')], 'nobody read it yet').toEqual([false, false]);
-  await waitFor(() => expect(canPress('approve')).toBe(true), { timeout: 2000 });
+  aSecondGoesBy();
+  expect(canPress('approve')).toBe(true);
   at = 40;
   await waitFor(() => expect(canPress('approve'), 'it moved: what lies there now was not read there').toBe(false));
-  await waitFor(() => expect(canPress('approve')).toBe(true), { timeout: 2000 });
+  aSecondGoesBy();
+  expect(canPress('approve')).toBe(true);
   const decide = vi.spyOn(pageAccess, 'decide').mockResolvedValue(page({ status: 'approved' }));
   fireEvent.click(button('approve')!);
   await waitFor(() => expect(decide.mock.calls).toEqual([[uuid(900), 'approve']]));
