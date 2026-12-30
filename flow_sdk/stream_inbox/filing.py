@@ -91,29 +91,27 @@ async def _checkouts() -> list[tuple[str, str]]:
     return await asyncio.to_thread(read)
 
 
-def _linked_pages(text: str) -> list[str]:
-    """The web pages a text links to, as compared (``_page``), once each, in its order."""
+async def _links_here(text: str) -> list[tuple[str, str, str]]:
+    """The web pages a text links to in a repository that is a project here, as compared (``_page``) and in its
+    order: each with that repository and that project."""
     pages = (_page(link.rstrip(".,;:!?")) for link in _LINK.findall(text))
-    return list(dict.fromkeys(page for page in pages if page.count("/") > 1))   # a repository is at least host/owner/name
+    pages = list(dict.fromkeys(page for page in pages if page.count("/") > 1))   # a repository is at least host/owner/name
+    here = await _reading.get("checkouts", _checkouts) if pages else []
+    return [(page, repository, project) for page in pages for repository, project in here
+            if f"{page}/".startswith(f"{repository}/")]
 
 
 async def linked_here(text: str) -> list[str]:
     """The pages a text links to that belong to a repository that is a project here: host and path, once each."""
-    pages = _linked_pages(text)
-    here = [page for page, _ in await _reading.get("checkouts", _checkouts)] if pages else []
-    return [page for page in pages if any(f"{page}/".startswith(f"{repository}/") for repository in here)]
+    return list(dict.fromkeys(page for page, _, _ in await _links_here(text)))
 
 
 async def linked_project(message: "FlowMessage") -> str:
     """The one project here whose repository the message links to, by its own address or in its text; "" when
     it links to none, or to several. Of two checkouts of one repository, the one used last."""
-    links = _linked_pages(f"{message.origin_url} {message.text or ''}")
-    if not links:
-        return ""
     found: dict[str, str] = {}
-    for page, project in await _reading.get("checkouts", _checkouts):
-        if any(f"{link}/".startswith(f"{page}/") for link in links):
-            found.setdefault(page, project)
+    for _, repository, project in await _links_here(f"{message.origin_url} {message.text or ''}"):
+        found.setdefault(repository, project)
     return next(iter(found.values())) if len(found) == 1 else ""
 
 

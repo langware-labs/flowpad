@@ -17,7 +17,7 @@ vi.mock('@sdk/types/context-relation', () => ({
   },
 }));
 
-import { Task, TypeId, dataManager } from '@sdk';
+import { PrefKey, Task, TypeId, dataManager, instancePreferences } from '@sdk';
 import { setSupportedPagesForHubMode } from '@sdk/utils/hub-runtime';
 import { RelatedItems, type RelatedItem } from '@src/components/related-items/RelatedItems';
 
@@ -57,7 +57,8 @@ const choose = async (...groups: string[]) => {
 
 beforeEach(() => {
   linked = [MESSAGE, PLAN, CONVERSATION];
-  localStorage.clear();
+  vi.spyOn(instancePreferences as never, '_scheduleFlush').mockImplementation(() => undefined);
+  instancePreferences.set(PrefKey.RELATED_TASK_HIDDEN, null);
   vi.spyOn(dataManager, 'getAllTypeInfos').mockReturnValue(
     ['task', 'flow_message', 'project', 'shell', 'spec', 'claude_session', 'trigger'].map((type_name) => ({ type_name })) as never,
   );

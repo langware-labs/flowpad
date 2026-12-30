@@ -4,27 +4,21 @@ Real entry (a message's queue runs the rule) and the shipped step's own code; on
 """
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-import flow_sdk
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.automations.then import as_wizard
-from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
-from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.core.compute_op.runner import split_command, with_answers
 from flow_sdk.schema.data_spec.automation_spec import FIND_PULL_REQUESTS_OP
-from flow_sdk.schema.data_spec.compute_op_spec import ComputeOpSpec
 from flow_sdk.schema.data_spec.message_state_spec import MessageState
 from flow_sdk.schema.data_spec.trigger_spec import ThenSpec
 from flow_sdk.stream_inbox import filing, message_tags
 from tests.unit.agent._seed import seed_project
-from tests.unit.automations._helpers import history
+from tests.unit.automations._helpers import history, tag_rule, tagged_message, use_shipped_ops
 
-STEP = Path(flow_sdk.__file__).parent / "system_projects/flowpad_assistant/agentic-assets/compute_op" / FIND_PULL_REQUESTS_OP
 HUB, APP = "https://github.com/acme/hub/pull/", "https://github.com/acme/app/pull/"
 
 
@@ -37,35 +31,25 @@ def _then(agent: str, prompt: str) -> dict:
 async def review(monkeypatch, owner, mock_driver, home, tmp_records_root, tmp_path):
     """``await review(text)``: a message with that text ran the rule; the prompts its agent got, and the queue's entry."""
     from flow_sdk.builtin.agent import Agent
-    from flow_sdk.core.wizard import execute
-    from flow_sdk.core.wizard.runner import Resolved
 
-    real, prompts = execute._resolve_op, []
-
-    async def shipped(name, **kw):  # the test database indexes no shipped assets: this one from its own folder
-        spec = ComputeOpSpec.model_validate_json((STEP / "compute_op.json").read_text()) if name == STEP.name else None
-        return Resolved(spec, True, STEP) if spec else await real(name, **kw)
+    prompts = []
 
     async def checkouts():
         return [("github.com/acme/hub", "p1"), ("github.com/acme/app", "p2")]
 
-    monkeypatch.setattr(execute, "_resolve_op", shipped)
+    use_shipped_ops(monkeypatch)
     monkeypatch.setattr(filing, "_checkouts", checkouts)
     monkeypatch.setattr(message_tags, "wake", lambda _id: None)
     mock_driver(lambda turn: (prompts.append(turn.prompt), turn.report(), "done")[-1])
     agent = await Agent(name=f"reviewer-{mint_uuid()}", system_prompt="Review.").save()
-    project, tag = str((await seed_project(tmp_path / "repository")).id), f"qa.{mint_uuid()}"
-    await Trigger(name=tag, trigger_type="tag", scope="system", tag_pattern="stream_inbox.*.message.projected",
-                  message_tags=[tag], then=_then(str(agent.id), "/pr review {{PULL_REQUESTS}}\nReport only.")).save()
+    project = str((await seed_project(tmp_path / "repository")).id)
+    rule = await tag_rule(then=_then(str(agent.id), "/pr review {{PULL_REQUESTS}}\nReport only."))
 
-    async def run(text: str, **fields) -> SimpleNamespace:
-        conversation = Conversation(id=mint_uuid(), title="c", project_id=project)
-        await conversation.save(owner)
-        message = await FlowMessage(text=text, conversation_id=str(conversation.id), **fields).save()
-        await message_tags.change_tags(message.id, add=[tag])
+    async def run(text: str) -> SimpleNamespace:
+        message = await tagged_message(rule, owner, project, text)
         await message_tags.process_message(message.id)
         (entry,) = (await FlowMessage.get_by_id(message.id)).message_processing.queue
-        return SimpleNamespace(prompts=prompts, status=entry.status, error=entry.error, row=history(SimpleNamespace(name=tag))[-1])
+        return SimpleNamespace(prompts=prompts, status=entry.status, error=entry.error, row=history(rule)[-1])
 
     return run
 
@@ -119,5 +103,8 @@ def test_a_name_no_earlier_step_answers_is_refused(prompt, first, problem):
         then["steps"].reverse()
     with pytest.raises(ValueError, match=problem):
         as_wizard(ThenSpec.model_validate(then), name="rule")
-    with pytest.raises(ValueError):
-        as_wizard(ThenSpec.model_validate({"run_agent": {"agent": "a", "prompt": prompt}}), name="rule")
+
+
+def test_an_agent_that_runs_alone_has_no_earlier_answer():
+    with pytest.raises(ValueError, match='needs the step "Find the pull request" before it'):
+        as_wizard(ThenSpec.model_validate({"run_agent": {"agent": "a", "prompt": "/pr review {{PULL_REQUESTS}}"}}), name="rule")

@@ -1018,6 +1018,10 @@ def with_answers(prompt: str, values: Optional[dict]) -> str:
 _COMMAND = re.compile(r"/[A-Za-z][\w-]*(?::[\w-]+)*(?=\s|$)")
 
 
+#: What stands where a prompt's words would, when it is only a command and something is said before them.
+DO_THE_COMMAND = "Do what the command at the top says."
+
+
 def split_command(prompt: str) -> tuple[str, str]:
     """A prompt's command line and the words after it; ("", the prompt) when it opens with no command."""
     line, _, words = (prompt or "").strip().partition("\n")
@@ -1431,11 +1435,7 @@ async def _agent_in(
     # BEFORE the launch, always: a previous run's receipt read as this run's
     # result reports the last run's success for a call that did nothing.
     clear_receipt(path)
-    if executor:
-        prompt = spec.exe_data.prompt
-    else:
-        told = spec.exe_data.model_copy(update={"prompt": with_answers(spec.exe_data.prompt, values)})
-        prompt = _prompt_for(spec.model_copy(update={"exe_data": told}), platform=platform, workdir=workdir)
+    prompt = spec.exe_data.prompt if executor else _prompt_for(spec, values, platform=platform, workdir=workdir)
     if spec.output_shape is not None:
         prompt += result_contract(path, VALUE_KEY, _output_form(spec))
     mounted, agent_context = _agent_scope(spec.exe_data, values, input=input)
@@ -1541,7 +1541,7 @@ async def _endpoint(
     return await endpoint_op(exe, request, out_dir=workdir)
 
 
-def _prompt_for(spec: ComputeOpSpec, *, platform: str, workdir: Path) -> str:
+def _prompt_for(spec: ComputeOpSpec, values: Optional[dict], *, platform: str, workdir: Path) -> str:
     """The goal, how a person does it by hand, what is asked, and the bar.
 
     The bar names the directory it is judged in. Every launched agent is also
@@ -1563,12 +1563,12 @@ def _prompt_for(spec: ComputeOpSpec, *, platform: str, workdir: Path) -> str:
         f"You are done only when this exits 0, run from `{workdir}` — the caller "
         f"runs it there after you stop, so the goal lands there, not in your output folder:\n\n    {check}"
     )
-    command, words = split_command(spec.exe_data.prompt)
+    command, words = split_command(with_answers(spec.exe_data.prompt, values))
     parts = [
         command,  # first, or the worker reads it as words and not as a command
         f"Goal: {spec.display_label}." if spec.display_label else "",
         spec.description,
-        words,
+        words or (DO_THE_COMMAND if command and spec.description else ""),
         f"How this is done by hand:\n\n{spec.setup}" if spec.setup else "",
         bar if check else "",
     ]

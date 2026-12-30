@@ -15,7 +15,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@src/components/ui/table';
 import { cn } from '@src/lib/utils';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
-import { RELATED_GROUPS, relatedGroupOf, typesOf, useRelatedFilter, type RelatedGroup } from './related-filter';
+import { RELATED_GROUPS, relatedGroupOf, typesOf, useRelatedFilter, type RelatedGroup, type RelatedPlace } from './related-filter';
 import { useRelatedItems } from './use-related-items';
 
 /** One row of the list: something linked in the context, or something the place itself adds (a task's files). */
@@ -50,8 +50,8 @@ interface RelatedListProps {
 
 interface RelatedItemsProps extends Omit<RelatedListProps, 'related' | 'filter' | 'compact'> {
   typeId: TypeId;
-  /** Names the place that shows the list: the person's filter is kept per place. */
-  place: string;
+  /** The place that shows the list: the person's filter is kept per place. */
+  place: RelatedPlace;
   /** The groups this place hides until the person chooses. */
   startsHidden?: readonly RelatedGroup[];
 }

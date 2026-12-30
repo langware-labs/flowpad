@@ -2,10 +2,11 @@
  * A private message in the feed: marked as seen by this person only, read once shown, and one click from
  * being shared with everyone or dismissed. What it is linked to is a panel beside it, closed and opened for all drafts.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FlowMessage } from '@sdk';
+import { PrefKey, instancePreferences, type FlowMessage } from '@sdk';
 
 const { updateMessage, related } = vi.hoisted(() => ({
   updateMessage: vi.fn(() => Promise.resolve(null)),
@@ -23,7 +24,9 @@ import { PrivateMessageFrame } from '@src/components/conversation/PrivateMessage
 
 afterEach(cleanup);
 beforeEach(() => {
-  localStorage.clear();
+  vi.spyOn(instancePreferences as never, '_scheduleFlush').mockImplementation(() => undefined);
+  instancePreferences.set(PrefKey.RELATED_DRAFT_CLOSED, false);
+  instancePreferences.set(PrefKey.RELATED_DRAFT_HIDDEN, null);
   related.rows = [];
 });
 
@@ -60,7 +63,7 @@ describe('a private message', () => {
     expect(!!screen.getByText('the answer').closest('.text-amber-900')).toBe(is_private);
   });
 
-  it('shows what it is linked to, and one close or open holds for every draft', () => {
+  it('shows what it is linked to, and one choice (what to show, closed or open) holds for every draft', async () => {
     related.rows = [row('conversation', 'Where it is'), row('trigger', 'Review a PR'), row('agentic_process', 'The review')];
     render(
       <>
@@ -73,6 +76,11 @@ describe('a private message', () => {
     fireEvent.click(screen.getAllByText('Review a PR')[0]);
     expect(related.open).toHaveBeenCalledWith(related.rows[1]);
 
+    await userEvent.click(screen.getAllByTestId('related-filter')[0]);
+    await userEvent.click(await screen.findByTestId('related-filter-automations'));
+    await userEvent.keyboard('{Escape}');
+    expect(rows()).toEqual(['The review', 'The review']);
+    act(() => instancePreferences.set(PrefKey.RELATED_DRAFT_HIDDEN, null));
     fireEvent.click(screen.getAllByTestId('related-close')[0]);
     expect(rows()).toEqual([]);
     cleanup();

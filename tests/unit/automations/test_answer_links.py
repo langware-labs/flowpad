@@ -14,9 +14,9 @@ from flow_sdk.app.actions.context_relations_action import context_relations
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
-from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.stream_inbox import message_tags
 from tests.unit.agent._seed import seed_project
+from tests.unit.automations._helpers import tag_rule, tagged_message
 
 pytestmark = pytest.mark.usefixtures("home", "tmp_records_root")
 
@@ -39,18 +39,11 @@ async def answering(monkeypatch, owner, mock_driver, tmp_path):
     agent = await Agent(name=f"runner-{mint_uuid()}", system_prompt="Run it.").save()
     project = str((await seed_project(tmp_path / "repository")).id)
 
-    async def rule(**fields):
-        tag = f"qa.{mint_uuid()}"
-        fields = {"report_to": "conversation", "then": {"run_agent": {"agent": str(agent.id), "prompt": "do it"}}, **fields}
-        return await Trigger(name=f"rule {tag}", trigger_type="tag", scope="system", message_tags=[tag],
-                             tag_pattern="stream_inbox.*.message.projected", **fields).save()
+    async def rule():
+        return await tag_rule(report_to="conversation", then={"run_agent": {"agent": str(agent.id), "prompt": "do it"}})
 
-    async def message(of, text="please look"):
-        conversation = Conversation(id=mint_uuid(), title="c", project_id=project)
-        await conversation.save(owner)
-        sent = await FlowMessage(text=text, conversation_id=str(conversation.id)).save()
-        await message_tags.change_tags(sent.id, add=of.message_tags)
-        return sent
+    async def message(of):
+        return await tagged_message(of, owner, project)
 
     async def answers(to):
         return [m for m in await FlowMessage.get_all({"conversation_id": str(to.conversation_id)}) if m.id != to.id]

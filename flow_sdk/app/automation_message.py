@@ -238,8 +238,11 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
     asked = await FlowMessage.get_by_id(message_id) if message_id else None
     # Deleted or moved while the run worked: the answer is still posted, as no reply.
     beside = asked is not None and str(asked.conversation_id or "") == str(conversation_id)
-    made_by = [f"agentic_process-{execution.process_id}" if execution.process_id else "",
-               f"trigger-{trigger.id}" if trigger.id else "", str(asked.typeid) if asked is not None else ""]
+    made_by = [trigger.typeid]
+    if execution.process_id:
+        made_by.append(TypeId(f"agentic_process-{execution.process_id}"))
+    if asked is not None:
+        made_by.append(asked.typeid)
     return await post_message(
         conversation_id, text,
         kind=FlowMessageKind.USER if private else FlowMessageKind.AUTOMATION_RESULT,
@@ -248,5 +251,5 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
         files={CARD_FILE: value_json(value)} if value is not None else None,
         private=private,
         reply_to_id=str(asked.id) if beside else "",
-        made_by=[TypeId(each) for each in made_by if each],
+        made_by=made_by,
     )

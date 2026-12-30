@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-import flow_sdk
 from flow_sdk.automations.run_once import run_once
 from flow_sdk.builtin import tag_triggers
 from flow_sdk.builtin.agent import Agent
@@ -30,15 +29,12 @@ from flow_sdk.stream_inbox.projection import project_source_item
 from flow_sdk.stream_inbox.stream_inbox_on_tag import projected_envelope
 from flow_sdk.tags import emit_tag
 from flow_sdk.tags.bus import drain
-from tests.unit.automations._helpers import history
+from tests.unit.automations._helpers import history, use_shipped_ops
 
 pytestmark = [
     pytest.mark.timeout(10),
     pytest.mark.usefixtures("tmp_records_root", "home"),
 ]  # do not increase timeout without approval
-
-
-SHIPPED_OPS = Path(flow_sdk.__file__).parent / "system_projects/flowpad_assistant/agentic-assets/compute_op"
 
 
 def _drafts(turn) -> str:
@@ -209,13 +205,7 @@ async def test_a_prompt_then_archive_posts_the_answer_and_the_conversation_stays
     initialize_test_db, decision_double, mock_driver, monkeypatch
 ):
     """The quick step at the end does not swallow the answer, and the answer does not bring the conversation back."""
-    from flow_sdk.builtin.compute_op import ComputeOp
-    from flow_sdk.builtin.conversation import Conversation
-
-    async def shipped(_cls, name):
-        return ComputeOp(name=name, asset_ref=str(SHIPPED_OPS / name))
-
-    monkeypatch.setattr(ComputeOp, "by_name", classmethod(shipped))
+    use_shipped_ops(monkeypatch)
     mock_driver(_drafts)
     source, agent = await _source(), await _agent()
     rule = await _rule(source, agent)

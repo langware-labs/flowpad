@@ -2,14 +2,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ContactName } from '@src/components/contacts/ContactName';
 import { useLingui } from '@lingui/react/macro';
 import { EyeOff } from 'lucide-react';
-import { CARD_FILE, FlowMessage, TypeId } from '@sdk';
+import { CARD_FILE, FlowMessage, PrefKey, TypeId } from '@sdk';
 import { sendToChannel } from '@sdk/entities/notifications';
 import { RelatedList } from '@src/components/related-items/RelatedItems';
-import { relatedGroupOf, useRelatedClosed, useRelatedFilter, type RelatedGroup } from '@src/components/related-items/related-filter';
+import { relatedGroupOf, useRelatedFilter, type RelatedGroup } from '@src/components/related-items/related-filter';
 import { useRelatedItems } from '@src/components/related-items/use-related-items';
 import { Button } from '@src/components/ui/button';
 import { updateMessage } from '@src/components/stream-inbox-view/stream-inbox-api';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
+import { usePreference } from '@src/hooks/use-preference';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { draftFiles } from './flow-message-drafts';
@@ -40,7 +41,7 @@ export function PrivateMessageFrame({
   const [busy, setBusy] = useState(false);
   const filter = useRelatedFilter('draft', STARTS_HIDDEN);
   const related = useRelatedItems(new TypeId(FlowMessage.type, fm.id ?? ''));
-  const [closed, setClosed] = useRelatedClosed('draft');
+  const [closed, setClosed] = usePreference<boolean>(PrefKey.RELATED_DRAFT_CLOSED);
   const linked =
     related.failed ||
     !!related.rows?.some((row) => {

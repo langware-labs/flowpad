@@ -19,7 +19,7 @@ async def _pull_requests(text: str) -> list[str]:
 
 
 async def call(input=None, *, context) -> ReturnedValue:
-    message = await message_of(context.event) if getattr(context, "event", None) is not None else None
+    message = await message_of(context)
     if message is None:
         return ReturnedValue.not_applicable("This run is not about a message.")
     found = await _pull_requests(message.origin_url or "") or await _pull_requests(message.text or "")
