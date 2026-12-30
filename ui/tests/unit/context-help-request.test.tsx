@@ -2,21 +2,20 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { dataContext, RuntimeKind } from '@sdk';
+import { runtimeCaps } from '@sdk/utils/runtime';
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
 
-const calls = vi.hoisted(() => ({ send: vi.fn(), login: vi.fn(), navigate: vi.fn(), hub: false }));
-vi.mock('@src/navigation/hub-runtime', async (orig) => ({
-  ...(await orig<typeof import('@src/navigation/hub-runtime')>()),
-  isHubOnly: () => calls.hub,
-}));
+const calls = vi.hoisted(() => ({ send: vi.fn(), login: vi.fn(), navigate: vi.fn() }));
 vi.mock('@sdk', async (orig) => ({
   ...(await orig<typeof import('@sdk')>()),
   askForHelp: calls.send,
-  helpRecipients: async () => ({
-    desks: [{ kind: 'desk', name: 'Course', desk_project_id: 'course' }],
-    default_state: 'known',
-    desk_only: true,
-  }),
+  helpRecipients: () =>
+    Promise.resolve({
+      desks: [{ kind: 'desk', name: 'Course', desk_project_id: 'course' }],
+      default_state: 'known',
+      desk_only: true,
+    }),
 }));
 vi.mock('@src/hooks/use-cloud-login-gate', () => ({ useCloudLoginGate: () => calls.login }));
 vi.mock('@src/notifications', () => ({ navigateTo: calls.navigate, notify: { error: vi.fn() } }));
@@ -26,7 +25,7 @@ vi.mock('@src/components/helpdesk/HelpdeskLoadDialog', () => ({ HelpdeskLoadDial
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  calls.hub = false;
+  vi.restoreAllMocks();
 });
 
 it('sends only to the machine desk without asking for a human login or a diagnosis', async () => {
@@ -56,7 +55,7 @@ it('sends only to the machine desk without asking for a human login or a diagnos
 });
 
 it('on the hub it sends the page it was asked from, to a desk only', async () => {
-  calls.hub = true;
+  vi.spyOn(dataContext, 'caps', 'get').mockReturnValue(runtimeCaps(RuntimeKind.HUB));
   document.title = 'Agents';
   calls.send.mockResolvedValue({ conversation_id: crypto.randomUUID(), delivery: { failure: null } });
   render(<AskForHelpDialog open onOpenChange={() => {}} projectId={null} initialTitle="Help" origin="footer" />);

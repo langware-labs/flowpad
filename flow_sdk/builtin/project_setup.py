@@ -60,6 +60,7 @@ from flow_sdk.schema.data_spec.project_setup_spec import (
     SetupVarSpec,
     SignInQuestionSpec,
     input_name,
+    one_of_answer,
 )
 from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_CONNECTION, REQUIREMENT_TOOL, RequirementSpec
 from flow_sdk.schema.data_spec.wizard_spec import WizardSpec
@@ -763,6 +764,42 @@ async def sign_in_question(name: str, project: Optional["Project"], *, refused: 
         guide=req.setup if typed else "",
         refused=refused,
     )
+
+
+async def source_sign_in(provider: str, offer: str, owner: Any = None, answer: str = "") -> SignInQuestionSpec:
+    """What a person still gives for the sign-in of a source being made from *provider*'s choice *offer* — the
+    credential of the project it will read from. One the provider refuses is asked again, with why."""
+    from flow_sdk.builtin.credential_service import set_credential_by_name  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
+    from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
+    from flow_sdk.sources.errors import AccessDenied, SourceError  # noqa: PLC0415
+    from flow_sdk.sources.protocols import Identified  # noqa: PLC0415
+
+    driver = await driver_of(provider)
+    draft = DataSource._draft_of(driver, offer, owner) if driver is not None else None
+    name = getattr(draft._auth(), "credential", None) if draft is not None else None
+    if not name or not isinstance(name, str):
+        return SignInQuestionSpec()
+    project = await credentials_project(draft)
+    if given := [pair for line in answer.splitlines() if (pair := one_of_answer(line))[0]]:
+        await set_credential_by_name(
+            name,
+            {var: value for var, value in given if value is not None},
+            project_id=str(project.id) if project is not None else None,
+            choice=next((var for var, value in given if value is None), ""),
+        )
+    question = await sign_in_question(name, project)
+    if question.ways or not issubclass(driver.cls, Identified):
+        return question
+    try:
+        async with await driver.open(draft) as source:
+            await source.whoami()
+    except AccessDenied as exc:
+        return await sign_in_question(name, project, refused=exc.message)
+    except SourceError:
+        pass  # not reachable now says nothing about the sign-in: the form says it where a list is read
+    return question
 
 
 async def tool_specs(names: Iterable[str]) -> dict[str, ComputeOpSpec]:

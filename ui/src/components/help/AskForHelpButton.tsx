@@ -1,7 +1,16 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
-import { Conversation, type HelpOrigin, PageId, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
+import {
+  Conversation,
+  dataContext,
+  type HelpOrigin,
+  PageId,
+  settleTicket,
+  taskAssignee,
+  taskReporter,
+  TypeId,
+} from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
@@ -123,10 +132,15 @@ export function AskForHelpButton({
     </button>
   );
 
-  // URL-first: a row only navigates. It opens the task; the task's page links its conversation.
+  // URL-first: a row only navigates. It opens the task; the task's page links its conversation. The hub keeps no
+  // task file, so its task page is empty: there it opens the conversation.
   const openRow = (row: VibeTaskRow) => {
     setListOpen(false);
-    navigation.openDock(DockPointer.forTasks(row.task.id));
+    navigation.openDock(
+      !dataContext.caps.localFiles && row.conversationId
+        ? DockPointer.forConversation(row.conversationId)
+        : DockPointer.forTasks(row.task.id),
+    );
   };
 
   /** Who a row is from or with, under its title. */
@@ -153,7 +167,9 @@ export function AskForHelpButton({
         <span className="block truncate text-xs text-foreground/75">{subtitle(row, direction)}</span>
       </span>
       {/* The hub starts no session on a conversation, here as in its header. */}
-      {row.conversationId && !isHubOnly() && <TaskContextWorker conversationId={row.conversationId} task={row.task} />}
+      {row.conversationId && dataContext.caps.terminals && (
+        <TaskContextWorker conversationId={row.conversationId} task={row.task} />
+      )}
       <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />
     </div>
   );

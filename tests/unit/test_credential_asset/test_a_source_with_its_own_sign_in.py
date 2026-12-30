@@ -10,6 +10,7 @@ from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.credential_service import set_credential_by_name
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource
+from flow_sdk.builtin.project_setup import source_sign_in
 from flow_sdk.builtin.source_requirements import credential_sign_in, requirements_of_source
 from flow_sdk.ingest import credentials
 from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
@@ -41,7 +42,7 @@ async def test_each_source_reads_with_the_way_it_was_connected_by(project, catal
     monkeypatch.setattr(credentials, "_connector", granted)
     monkeypatch.setattr(credentials, "_covers", holds)
     monkeypatch.setattr(credentials, "_identity", nobody)
-    plain, bot, me = await source("inbox", {}), await source("bot", ways["bot"]), await source("me", ways["me"])
+    plain, bot, me = await source("plain", {}), await source("bot", ways["bot"]), await source("me", ways["me"])
     pid = str(project.id)
     await set_credential_by_name("slack_channel", {"SLACK_USER_TOKEN": "xoxp-own-app"}, project_id=pid)
     await set_credential_by_name("slack_bot", {"SLACK_AGENT_BOT_TOKEN": "xoxb-agent"}, project_id=pid)
@@ -73,7 +74,7 @@ async def test_the_add_form_asks_for_the_sign_in_first_and_again_when_it_is_refu
     monkeypatch.setattr(driver.cls, "whoami", whoami)
 
     async def ask(offer: str, answer: str = ""):
-        return await DataSource.sign_in_for("slack", offer, owner, answer)
+        return await source_sign_in("slack", offer, owner, answer)
 
     bot, me = await ask("bot"), await ask("me")
     assert [(w.value, w.secret, w.provider) for w in bot.ways] == [("SLACK_AGENT_BOT_TOKEN", True, "")]
@@ -87,6 +88,28 @@ async def test_the_add_form_asks_for_the_sign_in_first_and_again_when_it_is_refu
     # What was given is the agent's project's: the form's lists are read with it.
     assert (await driver.open(DataSource._draft_of(driver, "bot", owner)))._token() == "xoxb-good"
     assert (await ask("")).ways, "the driver's own sign-in is not the bot's"
+
+
+async def test_the_edit_form_lists_with_the_sign_in_of_the_source_it_edits(project, catalogue, monkeypatch):
+    catalogue("slack_channel", "slack_bot", "slack_me")
+    driver, pid = await DataDriver.find("slack"), str(project.id)
+    needs = next(offer.dependencies for offer in driver.manifest.offers if offer.key == "bot")
+    bot = DataSource(name="bot", provider="slack", project_id=pid, config={}, dependencies=needs)
+    await bot.save()
+    await set_credential_by_name("slack_bot", {"SLACK_AGENT_BOT_TOKEN": "xoxb-agent"}, project_id=pid)
+
+    async def choices(source, field):
+        return [{"id": f"{source._token()} {source.config['channel']}", "name": "general"}]
+
+    async def indexed(_filter):
+        return DataDriver(name="slack", config=driver.manifest.config)
+
+    monkeypatch.setattr(driver.cls, "choices", choices)
+    monkeypatch.setattr(DataDriver, "get_one", indexed)
+    picks = await DataSource.choices_for("slack", "channel", {"channel": "C0123456789"}, source=str(bot.id))
+
+    assert [c.id for c in picks.items] == ["xoxb-agent C0123456789"], picks.detail
+    assert (await DataSource.get_by_id(str(bot.id))).config == {}, "listing for a draft saves nothing"
 
 
 async def test_a_choice_replaces_only_a_need_its_driver_has():

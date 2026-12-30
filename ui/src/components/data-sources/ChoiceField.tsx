@@ -38,6 +38,7 @@ export function ChoiceField({
   config,
   offer,
   owner,
+  source,
   picked,
   onPicked,
   fallback,
@@ -60,6 +61,8 @@ export function ChoiceField({
   offer?: string;
   /** Whose the source will be: an agent's list is read with what its project holds. */
   owner?: string;
+  /** The source being edited: the list is read with its own sign-in. */
+  source?: string;
   picked: DataSourceChoice[];
   onPicked: (choices: DataSourceChoice[]) => void;
   /** The ordinary input this field would have had. Rendered INSTEAD of the picker when
@@ -80,13 +83,13 @@ export function ChoiceField({
   const load = useCallback(async () => {
     setFetch({ status: 'loading' });
     try {
-      const next = nextFetch(await DataSource.choices(provider, fieldKey, config, offer, owner));
+      const next = nextFetch(await DataSource.choices(provider, fieldKey, config, offer, owner, source));
       if (next.status === 'ready') setListed(next.choices);
       setFetch(next);
     } catch (error) {
       setFetch(failedFetch(error));
     }
-  }, [provider, fieldKey, config, offer, owner]);
+  }, [provider, fieldKey, config, offer, owner, source]);
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);

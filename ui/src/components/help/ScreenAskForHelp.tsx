@@ -1,6 +1,6 @@
+import { dataContext } from '@sdk';
 import { useAgentContext } from '@src/contexts/agent-context';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { AskForHelpButton } from './AskForHelpButton';
 
 /**
@@ -10,7 +10,7 @@ import { AskForHelpButton } from './AskForHelpButton';
 export function ScreenAskForHelp({ projectId, origin }: { projectId: string | null; origin: 'top_bar' | 'footer' }) {
   const { flow } = useAgentContext();
   const signedIn = useCloudAuthed();
-  if (isHubOnly() && !signedIn) return null;
+  if (!dataContext.caps.localFiles && !signedIn) return null;
   return (
     <AskForHelpButton
       projectId={projectId}

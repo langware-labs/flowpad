@@ -881,10 +881,8 @@ async def test_a_hub_that_does_not_answer_is_not_a_missing_model(env, monkeypatc
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import binding_for_candidate
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
     from flow_sdk.builtin.agentic_process.launch_health import LaunchError, LaunchErrorCode
-    from flow_sdk.instance_settings import llm_endpoint as endpoint_settings
     from tests.utils.hub_proxy_fake import FakeHub
 
-    monkeypatch.setattr(endpoint_settings, "_MODEL_CONFIG_PAUSE_SECONDS", 0)
     FakeHub().on("GET", "llm_endpoint", action="model-config", fail=0).install_model_config_transport(monkeypatch)
     candidate = _hub_candidate("slow-hub-ep", "Slow hub endpoint", [])
 

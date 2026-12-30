@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { helpRequests, type HelpRequestRow } from '@sdk';
+import { dataContext, helpRequests, type HelpRequestRow } from '@sdk';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { CircleCheck, CircleDot, Clock, LifeBuoy, User, X } from 'lucide-react';
 import { COMPACT } from '@src/components/conversation/CategoryChips';
@@ -9,7 +9,6 @@ import { AMBER_CHIP, EMERALD_CHIP, MUTED_CHIP, VIOLET_CHIP } from '@src/componen
 import { Badge } from '@src/components/ui/badge';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { cn } from '@src/lib/utils';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 
 /** How many requests a list shows: the newest. */
 const SHOWN = 8;
@@ -20,7 +19,7 @@ export function useHelpRequests(refresh: unknown): HelpRequestRow[] {
   const started = useAfterPrimaryContent();
   const [rows, setRows] = useState<HelpRequestRow[]>([]);
   useEffect(() => {
-    if (!started || isHubOnly()) return;
+    if (!started || !dataContext.caps.localFiles) return;
     let live = true;
     void helpRequests()
       .catch((): HelpRequestRow[] => [])

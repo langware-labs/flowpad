@@ -176,6 +176,22 @@ it('offers no "Open to all" in the form', () => {
   expect(screen.queryByLabelText('Open to all')).toBeNull();
 });
 
+it("lists a field's choices with the sign-in of the source being edited", async () => {
+  const channel = { type: FieldType.TEXT, label: 'Channel', choices: true };
+  hoisted.specs = [spec({ name: 'chat', config: { channel } } as never)];
+  const source = new DataSource({ id: AGENT_ID, name: 'Chat', provider: 'chat', config: {} } as never);
+  const choices = vi.spyOn(DataSource, 'choices').mockResolvedValue({ items: [], detail: '' });
+  render(
+    <TooltipProvider>
+      <DataSourceDialog open editing={source} onOpenChange={vi.fn()} />
+    </TooltipProvider>,
+  );
+  fireEvent.click(screen.getByTestId('ds-choice-channel'));
+
+  await waitFor(() => expect(choices).toHaveBeenCalled());
+  expect(choices.mock.calls[0].at(-1)).toBe(source.id);
+});
+
 /** A channel a multi-channel driver offers as its own choice: a tile like any other, whose form is the
  *  driver's own, already set to that channel and asking only for what the channel needs. */
 describe("a driver's offered channel", () => {

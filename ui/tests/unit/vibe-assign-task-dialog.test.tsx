@@ -42,7 +42,8 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: h.openDock }, currentDock: null }),
 }));
 
-import { dataManager, Task, TaskKind } from '@sdk';
+import { dataContext, dataManager, RuntimeKind, Task, TaskKind } from '@sdk';
+import { runtimeCaps } from '@sdk/utils/runtime';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { AskForHelpButton } from '@src/components/help/AskForHelpButton';
 import { AskForHelpDialog } from '@src/components/help/AskForHelpDialog';
@@ -201,6 +202,18 @@ describe('AskForHelpButton — the current task button', () => {
     expect(h.openDock).toHaveBeenCalledTimes(1);
     // The row is a task: it opens the task, not the conversation it lives in.
     expect(h.openDock.mock.calls[0][0].toUrl()).toContain(`task-${mine.id}`);
+  });
+
+  it('on the hub, which keeps no task file, a row opens the conversation it was asked in', async () => {
+    vi.spyOn(dataContext, 'caps', 'get').mockReturnValue(runtimeCaps(RuntimeKind.HUB));
+    const mine = helpTask();
+    h.tasks = [mine];
+    render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
+    fireEvent.click(screen.getByTestId('vibe-assign-task'));
+    fireEvent.click(await screen.findByTestId('vibe-help-tab-open'));
+    fireEvent.click(screen.getByTestId(`vibe-help-task-${mine.id}`));
+
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain(`conversation/${mine.conversationId}`);
   });
 
   it('counts the open requests, and waiting messages tint the count', () => {

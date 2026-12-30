@@ -145,11 +145,12 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   // Who a shared one is open to is its owner's to see and change; the agent on this computer is shared with nobody.
   const isOwners = !!deployment && !deployment.isLocal && canDo(deployment, 'members') !== false;
   // Their own machine is not shared either, but people may have come along when the agent moved to it: only then is
-  // there someone to take out. A roster that could not be read counts as someone.
+  // there someone to take out. A link or a roster that could not be read counts as someone.
   const ownMachine = !!deployment && onOwnMachine(deployment);
   const { data: someoneIsIn = false } = useQuery({
     queryKey: ['own-machine-people', deploymentId, agent?.id],
-    queryFn: async () => (await isOpenByLink(agent!, deploymentId)) || (await namedPeople(deploymentId))?.length !== 0,
+    queryFn: async () =>
+      (await isOpenByLink(agent!, deploymentId)) !== false || (await namedPeople(deploymentId))?.length !== 0,
     enabled: !!agent && ownMachine && isOwners,
   });
   const hasPeople = !!agent && (isPrivate || (isOwners && (!ownMachine || someoneIsIn)));

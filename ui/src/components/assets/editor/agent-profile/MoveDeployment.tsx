@@ -14,7 +14,7 @@ export interface DeploymentMove {
   /** The machine it runs on now, by name. */
   machine: string;
   /** It comes to the person's own machine with its public link or invite codes open: they say what becomes of them. */
-  openByLink?: boolean;
+  openByLink?: boolean | null;
   /** It comes to the person's own machine: who was added to it by name and comes along; null when not known. */
   named?: string[] | null;
 }
@@ -54,14 +54,13 @@ export async function findDeploymentMove(
   return { deploymentId: from.id, machine: node?.name || from.name };
 }
 
-/** Whether anyone can open this deployment by the agent's public link or an invite code. Not known (not theirs to
- *  read, or the hub did not answer) is no: the hub refuses the move then, and says why. */
-export async function isOpenByLink(agent: Agent, deploymentId: string): Promise<boolean> {
-  const settings = await agent.publicDeployments().then(
-    (state) => state.settings,
+/** Whether anyone can open this deployment by the agent's public link or an invite code; null when not known (not
+ *  theirs to read, or the hub did not answer). A move goes on then: the hub refuses it, and says why. */
+export async function isOpenByLink(agent: Agent, deploymentId: string): Promise<boolean | null> {
+  return agent.publicDeployments().then(
+    ({ settings }) => !!settings?.allow_visitor_deployment && settings.deployment_id === deploymentId,
     () => null,
   );
-  return !!settings?.allow_visitor_deployment && settings.deployment_id === deploymentId;
 }
 
 /** Whether the hub refused a move because its link or codes are open and nobody said what becomes of them, whatever

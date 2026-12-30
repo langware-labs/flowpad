@@ -8,6 +8,7 @@ because the natural key still resolves them and the digest gate is doing its
 job; that a bounded ``replay`` must not delete undated rows; and that deleting a
 source has to take its records with it, since nothing cascades.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -18,14 +19,19 @@ import pytest
 
 from flow_sdk.builtin.data_source import DataSource, SourceStatus, parse_since
 from flow_sdk.builtin.source_item import SourceItem
-from flow_sdk.ingest.health import SourceHealth
 from flow_sdk.ingest.envelope_lift import origin_of
+from flow_sdk.ingest.health import SourceHealth
 
 NOW = datetime(2026, 7, 31, 12, 0, 0, tzinfo=timezone.utc)
 
 
 async def _source(**kw) -> DataSource:
-    base = dict(provider="rss", account_key=f"acct-{uuid.uuid4().hex[:8]}", name=f"Feed {uuid.uuid4().hex[:8]}", config={"feed_url": "http://127.0.0.1:1/feed"})
+    base = dict(
+        provider="rss",
+        account_key=f"acct-{uuid.uuid4().hex[:8]}",
+        name=f"Feed {uuid.uuid4().hex[:8]}",
+        config={"feed_url": "http://127.0.0.1:1/feed"},
+    )
     base.update(kw)
     src = DataSource(**base)
     await src.save()
@@ -46,9 +52,10 @@ def test_the_actions_are_reachable_over_http_not_just_callable():
     import inspect
 
     from flow_sdk.actions.action_registry import action as registry
+    from flow_sdk.app.actions import source_route_action  # noqa: PLC0415 -- the app's actions register on import
 
     registered = set(registry.function_registry)
-    for name in ("poll_now", "reset", "purge_items", "replay", "choices", "channels", "add_route"):
+    for name in ("poll_now", "reset", "purge_items", "replay", "choices", "channels", "add_route", "sign_in"):
         assert f"data_source.{name}" in registered, f"{name} is not routable"
 
     # There is deliberately NO `create` override: the generic handler already
@@ -56,10 +63,15 @@ def test_the_actions_are_reachable_over_http_not_just_callable():
     # one silently drops any field it forgets to copy.
     assert "data_source.create" not in registered
 
-    from flow_sdk.app.actions import source_route_action  # noqa: PLC0415
-
-    for name in ("poll_now_action", "reset_action", "purge_items_action",
-                 "replay_action", "choices_action", "channels_action", "add_route_action"):
+    for name in (
+        "poll_now_action",
+        "reset_action",
+        "purge_items_action",
+        "replay_action",
+        "choices_action",
+        "channels_action",
+        "add_route_action",
+    ):
         handler = getattr(DataSource, name, None) or getattr(source_route_action, name)
         params = set(inspect.signature(handler).parameters) - {"self", "cls"}
         assert not params, (
@@ -80,8 +92,7 @@ async def test_poll_now_is_the_only_unlatch_for_config_error():
         next_poll_at=NOW - timedelta(hours=1),
     )
     assert src.is_due(NOW) is False, (
-        "precondition: a config_error source is parked even when its next poll "
-        "is long past — that is the latch"
+        "precondition: a config_error source is parked even when its next poll is long past — that is the latch"
     )
 
     await src.poll_now_action()
@@ -109,15 +120,20 @@ async def test_reset_clears_the_position_including_the_opaque_cursor():
     the 'reset' fetches nothing at all."""
     synced = NOW - timedelta(hours=1)
     src = await _source(
-        cursor='resume:{"etag": "W/v1"}', manifest={"a.md": ["1", ""]}, high_water="2026-07-30T10:00:00+00:00",
-        last_synced_at=synced, next_poll_at=NOW + timedelta(hours=1),
+        cursor='resume:{"etag": "W/v1"}',
+        manifest={"a.md": ["1", ""]},
+        high_water="2026-07-30T10:00:00+00:00",
+        last_synced_at=synced,
+        next_poll_at=NOW + timedelta(hours=1),
     )
     await src.save_runtime()
 
     await src.reset_action()
 
     after = await DataSource.get_one({"id": src.id})
-    assert (after.cursor, after.manifest, after.high_water) == (None, {}, None), "the position survived — the re-fetch will 304"
+    assert (after.cursor, after.manifest, after.high_water) == (None, {}, None), (
+        "the position survived — the re-fetch will 304"
+    )
     assert after.last_synced_at is not None, "a reset forgets the POSITION, not that the source has run"
     assert after.is_due(NOW) is True
 
@@ -129,8 +145,12 @@ async def test_purge_items_removes_only_this_sources_records():
     theirs = await _source()
     for src in (mine, theirs):
         item = SourceItem(
-            data_source_id=src.id, provider="rss", kind="content.feed.item",
-            external_id="x1", name="hello", body="body",
+            data_source_id=src.id,
+            provider="rss",
+            kind="content.feed.item",
+            external_id="x1",
+            name="hello",
+            body="body",
         )
         await item.save()
 
@@ -138,9 +158,7 @@ async def test_purge_items_removes_only_this_sources_records():
     assert result.data["removed"] == 1
 
     assert await SourceItem.get_all({"data_source_id": mine.id}) == []
-    assert len(await SourceItem.get_all({"data_source_id": theirs.id})) == 1, (
-        "purge crossed source boundaries"
-    )
+    assert len(await SourceItem.get_all({"data_source_id": theirs.id})) == 1, "purge crossed source boundaries"
 
 
 @pytest.mark.asyncio
@@ -175,15 +193,18 @@ async def test_purged_records_are_rebuilt_and_local_state_is_the_cost():
     )
     assert rebuilt.id != original, "a rebuilt record is a new entity, not the old id"
     assert rebuilt.read is False, (
-        "local state is the real cost of purging — say so rather than pretending "
-        "the round trip is lossless"
+        "local state is the real cost of purging — say so rather than pretending the round trip is lossless"
     )
 
 
 async def _item(src, *, external_id: str, occurred_at: str | None) -> SourceItem:
     row = SourceItem(
-        data_source_id=src.id, provider="rss", kind="content.feed.item",
-            external_id=external_id, name=external_id, body="body",
+        data_source_id=src.id,
+        provider="rss",
+        kind="content.feed.item",
+        external_id=external_id,
+        name=external_id,
+        body="body",
         occurred_at=occurred_at,
     )
     await row.save()
@@ -258,9 +279,7 @@ async def test_replay_un_latches_a_parked_source():
     await src.replay()
 
     assert src.health != SourceHealth.CONFIG_ERROR.value
-    assert src.is_due(NOW) is True, (
-        "a parked source would accept the replay and then never poll to act on it"
-    )
+    assert src.is_due(NOW) is True, "a parked source would accept the replay and then never poll to act on it"
 
 
 def test_replay_rejects_a_date_it_cannot_parse():
@@ -343,8 +362,9 @@ async def test_channel_is_stamped_at_create_not_first_poll():
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_poll_now_is_a_verb_and_the_route_is_thin():
-    src = await _source(health=SourceHealth.CONFIG_ERROR.value, error_code="auth_failed",
-                        next_poll_at=NOW - timedelta(hours=1))
+    src = await _source(
+        health=SourceHealth.CONFIG_ERROR.value, error_code="auth_failed", next_poll_at=NOW - timedelta(hours=1)
+    )
     result = await src.poll_now()
     assert result["status"] == "due"
     assert (await DataSource.get_one({"id": src.id})).is_due(NOW) is True
@@ -365,7 +385,8 @@ async def test_reset_is_a_verb():
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_purge_items_is_a_verb():
     src = await _source()
-    await SourceItem(data_source_id=src.id, provider="rss", kind="content.feed.item",
-            external_id="x1", name="h", body="b").save()
+    await SourceItem(
+        data_source_id=src.id, provider="rss", kind="content.feed.item", external_id="x1", name="h", body="b"
+    ).save()
     assert await src.purge_items() == 1
     assert await SourceItem.get_all({"data_source_id": src.id}) == []

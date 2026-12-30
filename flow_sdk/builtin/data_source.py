@@ -61,7 +61,6 @@ from flow_sdk.utils.serialization import iso_to_utc
 
 if TYPE_CHECKING:
     from flow_sdk.connections import ConnectionRequirements
-    from flow_sdk.schema.data_spec.project_setup_spec import SignInQuestionSpec
     from flow_sdk.secrets.requirements import SecretRequirements
 
 logger = logging.getLogger(__name__)
@@ -1476,12 +1475,12 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     async def choices_action(cls) -> ApiResponse:
         """POST /api/v1/graph/data_source/choices — the picker's data.
 
-        Body: ``{"provider": str, "field": str, "config": dict, "offer": str, "owner": str}``, read off the request
-        context rather than a declared parameter — the dispatcher resolves an annotated
+        Body: ``{"provider": str, "field": str, "config": dict, "offer": str, "owner": str, "source": str}``, read off
+        the request context rather than a declared parameter — the dispatcher resolves an annotated
         `request` by identity, and this module's postponed annotations make that a
         string, so a declared one would 400 on every call while direct-call tests passed.
-        Class-level, with no entity id, because the picker's whole job is to fill a form
-        for a source that does not exist yet.
+        Class-level, with no entity id, because the picker mostly fills a form for a source that does not exist
+        yet; ``source`` names the one being edited.
 
         POST rather than GET though it reads nothing: the in-progress config travels with
         the call, and a draft config is exactly where a secret lives — ``telegram``'s
@@ -1493,7 +1492,12 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         if not provider or not field:
             return ApiFailResponse(message="provider and field are required")
         picks = await cls.choices_for(
-            provider, field, body.get("config") or {}, str(body.get("offer") or ""), body.get("owner") or None
+            provider,
+            field,
+            body.get("config") or {},
+            str(body.get("offer") or ""),
+            body.get("owner") or None,
+            str(body.get("source") or ""),
         )
         if picks is None:
             return ApiFailResponse(message=f"{provider!r} has no config field {field!r} that offers choices")
@@ -1501,11 +1505,18 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
 
     @classmethod
     async def choices_for(
-        cls, provider: str, field: str, config: Optional[dict] = None, offer: str = "", owner: Any = None
+        cls,
+        provider: str,
+        field: str,
+        config: Optional[dict] = None,
+        offer: str = "",
+        owner: Any = None,
+        source: str = "",
     ):
         """What *provider* can offer for its *field* — a ``ChoiceSet``, or ``None``. *offer*: the driver's choice
         the source is being made from (``DriverOfferSpec.key``), listed with that choice's own sign-in; *owner*:
-        whose it will be — an agent's reads with what its project holds.
+        whose it will be — an agent's reads with what its project holds. *source*: the id of the one being edited,
+        which has a sign-in and an owner of its own already.
 
         ``None`` means the question itself was wrong: no such provider, or a field its
         manifest never marked ``choices``. The form only asks about fields the manifest
@@ -1535,6 +1546,8 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             return ChoiceSet(detail="This provider can't list options here — type the value directly.")
 
         draft = cls._draft_of(stype, offer, owner, config)
+        if source and (saved := await cls.get_by_id(source)) is not None and saved.provider == draft.provider:
+            draft = saved.model_copy(update={"config": draft.config})
         try:
             return ChoiceSet(items=await stype.choices(draft, field))
         except contract.SourceError as exc:
@@ -1557,62 +1570,6 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         return cls(
             provider=driver.provider, config=driver.coerce_config(dict(config or {})), dependencies=needs, owner=owner
         )
-
-    @core_action.post(action_name="sign_in")
-    async def sign_in_action(cls) -> ApiResponse:
-        """POST /api/v1/graph/data_source/sign_in — what the add form asks before its fields, so they can be picked
-        from what the sign-in sees: ``{"provider", "offer", "owner", "answer"?}`` → ``SignInQuestionSpec``. An
-        ``answer`` (a way's own, ``one_of_answer`` a line) is stored first. The body carries it, never a URL."""
-        from flow_sdk.builtin.credential_service import CredentialError  # noqa: PLC0415
-
-        body = await cls._body()
-        try:
-            question = await cls.sign_in_for(
-                str(body.get("provider") or ""),
-                str(body.get("offer") or ""),
-                body.get("owner") or None,
-                str(body.get("answer") or ""),
-            )
-        except CredentialError as exc:
-            return ApiFailResponse(message=str(exc))
-        return ApiSuccessResponse(data=question.model_dump(mode="json"))
-
-    @classmethod
-    async def sign_in_for(cls, provider: str, offer: str, owner: Any = None, answer: str = "") -> "SignInQuestionSpec":
-        """What a person still gives for the sign-in of a source being made from *provider*'s choice *offer* — the
-        credential of the project it will read from. One the provider refuses is asked again, with why."""
-        from flow_sdk.builtin.credential_service import set_credential_by_name  # noqa: PLC0415
-        from flow_sdk.builtin.project_setup import sign_in_question  # noqa: PLC0415
-        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
-        from flow_sdk.ingest.credentials import credentials_project  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.project_setup_spec import SignInQuestionSpec, one_of_answer  # noqa: PLC0415
-        from flow_sdk.sources.errors import AccessDenied, SourceError  # noqa: PLC0415
-        from flow_sdk.sources.protocols import Identified  # noqa: PLC0415
-
-        driver = await driver_of(provider)
-        draft = cls._draft_of(driver, offer, owner) if driver is not None else None
-        name = getattr(draft._auth(), "credential", None) if draft is not None else None
-        if not name or not isinstance(name, str):
-            return SignInQuestionSpec()
-        project = await credentials_project(draft)
-        if given := [pair for line in answer.splitlines() if (pair := one_of_answer(line))[0]]:
-            await set_credential_by_name(
-                name,
-                {var: value for var, value in given if value is not None},
-                project_id=str(project.id) if project is not None else None,
-                choice=next((var for var, value in given if value is None), ""),
-            )
-        question = await sign_in_question(name, project)
-        if question.ways or not issubclass(driver.cls, Identified):
-            return question
-        try:
-            async with await driver.open(draft) as source:
-                await source.whoami()
-        except AccessDenied as exc:
-            return await sign_in_question(name, project, refused=exc.message)
-        except SourceError:
-            pass  # not reachable now says nothing about the sign-in: the form says it where a list is read
-        return question
 
     # ── the verbs the CLI, the TS SDK and the UI share ────────────────────────
     # Thin routes over real verbs, the `replay`/`replay_action` shape: bodies come from the request

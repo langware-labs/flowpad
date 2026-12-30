@@ -35,7 +35,6 @@ import type { VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { navigateTo, notify } from '@src/notifications';
 import { guardCloudAction } from '@src/services/privacy-guard';
 import { describesAProblem } from './describes-a-problem';
@@ -107,7 +106,7 @@ export function AskForHelpDialog({
   const [picked, setPicked] = useState<ConversationParticipant[]>(initialPerson ? [initialPerson] : []);
   const [recipients, setRecipients] = useState<HelpRecipients | null>(null);
   // The hub runs no agent, so nothing is diagnosed there, and a request goes to a help desk, never to a person.
-  const onHub = isHubOnly();
+  const onHub = !dataContext.caps.terminals;
   const deskOnly = onHub || !!recipients?.desk_only;
   // The desks asked: any number of them, each gets its own ticket. `null` until the list lands, when the
   // nearest desk is checked; a desk named only as "the nearest one" is the empty id.

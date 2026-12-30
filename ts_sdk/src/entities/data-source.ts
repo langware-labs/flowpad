@@ -329,8 +329,8 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    * What this credential can offer for one choosable config field — buckets, shared
    * drives, channels.
    *
-   * Class-level, with no entity id, because the picker's whole job is to fill the form
-   * for a source that does not exist yet. POST though it reads nothing: the in-progress
+   * Class-level, with no entity id, because the picker mostly fills the form for a
+   * source that does not exist yet. POST though it reads nothing: the in-progress
    * config travels with it, and a draft config is where a secret lives on some providers.
    *
    * A refusal comes back as an empty `items` and a sentence in `detail` — never a thrown
@@ -345,9 +345,11 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     offer = '',
     /** Whose the source will be: an agent's is listed with what its project holds. */
     owner: string | null = null,
+    /** The source being edited: listed with its own sign-in, whatever `offer` and `owner` say. */
+    source: string | null = null,
   ): Promise<DataSourceChoiceSet> {
     const info = new ActionInfo('choices', DataSource.type, null, 'POST');
-    info.bodyParameters = { provider, field, config, offer, owner };
+    info.bodyParameters = { provider, field, config, offer, owner, source };
     return dataManager.callAction<unknown, DataSourceChoiceSet>(info);
   }
 

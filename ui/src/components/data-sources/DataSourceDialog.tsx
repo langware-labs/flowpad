@@ -430,6 +430,7 @@ export function DataSourceDialog({
             config={draftConfig}
             offer={way?.key}
             owner={owner?.toString()}
+            source={editing?.id}
             picked={pickedIn(draft, key, field)}
             onPicked={(choices) => setPicked(key, choices)}
             fallback={input}
