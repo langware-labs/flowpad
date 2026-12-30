@@ -35,7 +35,7 @@ chmod +x Flowpad-x64.AppImage
 
 ### Python Package (CLI)
 
-Install Flowpad as a command-line tool. Requires **Python 3.10+**.
+Install Flowpad as a command-line tool. Requires **Python 3.11+**.
 
 #### Using uv (recommended)
 
@@ -69,7 +69,7 @@ flow start
 pip install flowpad
 
 # Install a specific version
-pip install flowpad==0.2.0
+pip install flowpad==0.2.307
 ```
 
 This starts the Flowpad server at [http://localhost:9007](http://localhost:9007) and opens it in your browser.
@@ -126,7 +126,7 @@ pip uninstall flowpad
 | Install method | Requirements |
 |----------------|-------------|
 | **Desktop app** | None (self-contained) |
-| **Python package** | Python 3.10+ |
+| **Python package** | Python 3.11+ |
 
 Both methods require an internet connection on first launch to download dependencies.
 
