@@ -2131,6 +2131,10 @@ msgstr "{harnessCount, plural, one {לנקות את היסטוריית הרתמ�
 msgid "{headline} usage"
 msgstr "שימוש ב-{headline}"
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "{hidden} more"
+msgstr "עוד {hidden}"
+
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "{hiddenTeams} teams without a budget are hidden."
 msgstr "{hiddenTeams} צוותים ללא תקציב מוסתרים."

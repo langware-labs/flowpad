@@ -4,7 +4,8 @@ id: ffd6a310-a664-4151-88e8-70f057a71134
 # "Needs you": one list for chats, messages, events and tasks
 
 What waits for the person is in one of four lists. Each has a counter on its icon, and **a counter is the length of
-its list**, never a number of its own. The app's Dock icon shows the four added together.
+its list**, never a number of its own. The app's Dock icon shows the four added together. A list shows its first ten;
+its last row says how many more there are, and brings ten of them at each press.
 
 | List | Where | On it | Leaves it when |
 |---|---|---|---|

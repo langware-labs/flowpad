@@ -2131,6 +2131,10 @@ msgstr "{harnessCount, plural, one {مسح سجل Harness لمشروع واحد�
 msgid "{headline} usage"
 msgstr "استخدام {headline}"
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "{hidden} more"
+msgstr "{hidden} أخرى"
+
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "{hiddenTeams} teams without a budget are hidden."
 msgstr "فرق بلا ميزانية مخفية: {hiddenTeams}."

@@ -1,5 +1,5 @@
 /**
- * The one "needs you" list (`docs/needs-you.md`): its count is its rows, pressing one opens the thing, and the one
+ * The one "needs you" list (`docs/needs-you.md`): its count is its items, pressing one opens the thing, and the one
  * pointed at has its answers. Then what a session is on it: the actions its status allows and its recap's suggestions.
  */
 import '@testing-library/jest-dom/vitest';
@@ -108,6 +108,30 @@ describe('the list', () => {
     expect(document.activeElement).toBe(screen.getByTestId('needs-you-dismiss'));
     await userEvent.tab();
     expect(pointed()).toEqual(['b']);
+  });
+
+  it('shows ten and counts them all; the last row says how many more, and brings ten of them', async () => {
+    render(list(Array.from({ length: 23 }, (_, index) => item(`item ${index}`))));
+    expect(screen.getByTestId('needs-you-count')).toHaveTextContent('23');
+    expect(rows()).toHaveLength(10);
+    const more = screen.getByTestId('needs-you-show-more');
+    expect(more).toHaveTextContent('13 more');
+    await userEvent.click(more);
+    expect(rows()).toHaveLength(20);
+    await userEvent.click(more);
+    expect(rows()).toHaveLength(23);
+    expect(more).not.toBeInTheDocument();
+  });
+
+  it('keeps the item being replied to, when new ones push it past the ten', async () => {
+    const items = Array.from({ length: 12 }, (_, index) => item(`item ${index}`, { reply: vi.fn() }));
+    const view = render(list(items));
+    point(9);
+    await userEvent.click(screen.getByTestId('needs-you-reply'));
+    await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it');
+    view.rerender(list([item('new'), ...items]));
+    expect(screen.getByTestId('needs-you-reply-input')).toHaveValue('On it');
+    expect(screen.getByTestId('needs-you-show-more')).toHaveTextContent('2 more');
   });
 
   it('opens the thing in one press, closing first', async () => {

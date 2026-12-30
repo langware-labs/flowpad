@@ -22,6 +22,8 @@ const isHeld = (active: Active) => !!active && active.mode !== 'pointed' && acti
 const REST_MS = 300;
 /** The answers that fit beside an item's name; the rest are under "More". */
 const MAX_ANSWERS = 3;
+/** The items shown at first, and how many more each press of the last row brings. */
+const ROWS_STEP = 10;
 
 /**
  * THE "needs you" list, one for sessions, messages, events and tasks: what it lists and how many, then one line
@@ -74,6 +76,7 @@ export function NeedsYouList({
     if (clicked) list.current?.focus();
   }, [clicked]);
 
+  const [asked, setAsked] = useState(ROWS_STEP);
   const [active, setActive] = useState<Active>(null);
   const held = isHeld(active);
   useEffect(() => {
@@ -89,6 +92,9 @@ export function NeedsYouList({
     const next = items[Math.min(place.current, items.length - 1)];
     setActive(next ? { key: next.key, mode: 'answers' } : null);
   }
+  // New items push the others down: the active one stays drawn, with what is written in it.
+  const shown = Math.max(asked, at + 1);
+  const hidden = items.length - shown;
 
   return (
     <div
@@ -118,7 +124,7 @@ export function NeedsYouList({
             data-testid="needs-you-empty"
           >{t`Nothing needs you`}</div>
         )}
-        {items.map((item) => (
+        {items.slice(0, shown).map((item) => (
           <Item
             key={item.key}
             item={item}
@@ -127,6 +133,17 @@ export function NeedsYouList({
             onLeave={onLeave}
           />
         ))}
+        {hidden > 0 && (
+          <button
+            type="button"
+            // Starts where the items' own words do.
+            className="flex h-9 w-full items-center pe-3 ps-[52px] text-xs text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+            onClick={() => setAsked(shown + ROWS_STEP)}
+            data-testid="needs-you-show-more"
+          >
+            {t`${hidden} more`}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -135,7 +152,7 @@ export function NeedsYouList({
 /**
  * One line: its mark, its project, its name, what it is about, and when. Pressing it opens the thing. Pointed at
  * (`mode`), its answers and Later / Dismiss take the end of that same line, so pointing never moves a line. Kept
- * (`memo`): a list may have hundreds, and a move changes two.
+ * (`memo`): a move changes two of them.
  */
 const Item = memo(function Item({
   item,
