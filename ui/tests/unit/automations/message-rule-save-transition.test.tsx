@@ -41,6 +41,7 @@ vi.mock('@src/hooks/entity-hooks', () => ({
 vi.mock('@src/components/tags/MessageTags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@src/components/tags/MessageTags')>()),
   useTagDefinitions: () => [],
+  useTagColors: () => new Map(),
 }));
 
 import { AutomationsView } from '@src/components/automations/AutomationsView';

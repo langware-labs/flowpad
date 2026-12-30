@@ -5892,6 +5892,10 @@ msgstr "כבר הופעל בפרויקט הזה"
 msgid "Already not installed: {0}"
 msgstr "כבר לא מותקנים: {0}"
 
+#: src/components/automations/TagAutomations.tsx
+msgid "Already on"
+msgstr "כבר על"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #~ msgid "Already on — open it to change who can open it."
 #~ msgstr "כבר פעיל — יש לפתוח אותו כדי לשנות מי יכול לפתוח אותו."
@@ -25276,6 +25280,7 @@ msgstr "נכס חדש"
 
 #: src/components/automations/AutomationsList.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "New automation"
 msgstr "אוטומציה חדשה"
@@ -27948,6 +27953,7 @@ msgstr "לא פועלת"
 #~ msgstr "לא פועל במחשב זה"
 
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
+#: src/components/automations/TagAutomations.tsx
 msgid "Not saved"
 msgstr "לא נשמר"
 
@@ -28541,6 +28547,7 @@ msgstr "כבוי"
 
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/run-words.ts
@@ -28902,6 +28909,10 @@ msgstr "רק קבצים כמו"
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "Only harness entries here — enable “Show all” to view them."
 msgstr "כאן מוצגים רק ערכי רתמה — יש להפעיל את \"Show all\" כדי לראות את הכול."
+
+#: src/components/automations/TagAutomations.tsx
+msgid "Only if {condition}"
+msgstr "רק אם {condition}"
 
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "Only its owner can share it"

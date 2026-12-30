@@ -5892,6 +5892,10 @@ msgstr "Already launched in this project"
 msgid "Already not installed: {0}"
 msgstr "Already not installed: {0}"
 
+#: src/components/automations/TagAutomations.tsx
+msgid "Already on"
+msgstr "Already on"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #~ msgid "Already on — open it to change who can open it."
 #~ msgstr "Already on — open it to change who can open it."
@@ -25276,6 +25280,7 @@ msgstr "New asset"
 
 #: src/components/automations/AutomationsList.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "New automation"
 msgstr "New automation"
@@ -27948,6 +27953,7 @@ msgstr "Not running"
 #~ msgstr "Not running on this computer"
 
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
+#: src/components/automations/TagAutomations.tsx
 msgid "Not saved"
 msgstr "Not saved"
 
@@ -28541,6 +28547,7 @@ msgstr "off"
 
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/run-words.ts
@@ -28902,6 +28909,10 @@ msgstr "Only files like"
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "Only harness entries here — enable “Show all” to view them."
 msgstr "Only harness entries here — enable “Show all” to view them."
+
+#: src/components/automations/TagAutomations.tsx
+msgid "Only if {condition}"
+msgstr "Only if {condition}"
 
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "Only its owner can share it"

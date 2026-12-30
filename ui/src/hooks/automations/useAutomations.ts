@@ -267,12 +267,19 @@ export function useDeleteAutomation() {
 
 /** The full Trigger row behind an automation — what the builder edits. A Flowpad-cloud row's is read
  *  from the hub (`Trigger.load` routes by id). */
+const triggerQuery = (triggerId: string | null) => ({
+  queryKey: ['automations', 'trigger', triggerId],
+  queryFn: () => Trigger.load(triggerId as string),
+});
+
 export function useAutomationTrigger(triggerId: string | null | undefined) {
-  return useQuery<Trigger | null>({
-    queryKey: ['automations', 'trigger', triggerId ?? null],
-    queryFn: () => Trigger.load(triggerId as string),
-    enabled: !!triggerId,
-  });
+  return useQuery<Trigger | null>({ ...triggerQuery(triggerId ?? null), enabled: !!triggerId });
+}
+
+/** Reads an automation that is about to be opened (its row is pointed at), so its page opens with it. */
+export function usePrefetchAutomation() {
+  const client = useQueryClient();
+  return useCallback((triggerId: string) => void client.prefetchQuery(triggerQuery(triggerId)), [client]);
 }
 
 /** Reads the automation again when anyone changes it: a chat beside its page, another window. */

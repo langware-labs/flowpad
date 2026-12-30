@@ -64,6 +64,10 @@ export interface EventWhen {
   target?: string | null;
   /** A message rule's tags: it runs when a message is given any of them (or a tag under one). */
   message_tags?: string[];
+  /** A message rule's condition, as the person typed it. Older backends omit it. */
+  condition?: string;
+  /** The channels a message rule listens on, `data_source:<id>` each; empty = any. */
+  channels?: string[];
 }
 
 export interface FileWhen {

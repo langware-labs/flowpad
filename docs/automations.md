@@ -179,6 +179,16 @@ sessions cannot run (the hub).
 - **An automation nothing can read still opens.** Steps that cannot be read are one THEN part of kind `nothing` with
   its `problem`, in the list and on the page, so the person and the chat can put them right.
 
+### The tag's other automations, beside the form
+
+`TagAutomations` lists what the form's tags already start, a parent tag's automations included, so one is changed instead
+of a second one made. It is the Automations list's own rows (`when.event.condition` and `when.event.channels` are the
+"Only if … · Telegram"). An automation that is alone on its tag shows no list, unless it was opened from a new one.
+
+A click only changes `trigger` in the address: `creating=message`, the tag and the message stay, so the way back to the
+new one does too. Every form stays as it was left (`MessageRuleDrafts`) while the person goes from one to another, and one
+with changes says "Not saved". Leaving the automation pages drops them, as it always did; a reload does too.
+
 ## On, off and recommended
 
 **On/off belongs to the machine, never to the file.** A rule's switch is its row's `enabled` (with

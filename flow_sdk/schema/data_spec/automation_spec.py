@@ -145,6 +145,10 @@ class EventWhen(DataSpec):
     target: Optional[str] = None
     #: A message rule's tags: it runs when a message is given any of them (or a tag under one).
     message_tags: list[str] = []
+    #: A message rule's condition, as the person typed it; "" = none.
+    condition: str = ""
+    #: The channels it listens on, ``data_source:<id>`` each; empty = any.
+    channels: list[str] = []
 
 
 class FileWhen(DataSpec):

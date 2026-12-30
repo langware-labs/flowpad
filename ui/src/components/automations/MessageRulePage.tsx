@@ -13,7 +13,7 @@
  * person can. On its own, the page has the Vibe button that opens it beside one.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FlowMessage, Trigger, TypeId, messageRuleFields, parseTarget, stepsOfThen, swapTag, tagIsWithin, type AutomationForm, type AutomationProposal, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
+import { FlowMessage, Trigger, TypeId, messageRuleFields, parseTarget, stepsOfThen, swapTag, tagIsWithin, type AutomationForm, type AutomationProposal, type DataSource, type ITrigger, type RuleStep, type TryRow } from '@sdk';
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@src/components/ui/button';
@@ -55,7 +55,7 @@ import { TagField } from '@src/components/tags/quick/TagField';
 import { ThenSteps } from './ThenSteps';
 import { ThenStepsEditor, missingInSteps, useStepKindWords } from './ThenStepsEditor';
 import { EntityChip } from '@src/components/conversation/EntityChip';
-import { useTagDefinitions } from '@src/components/tags/MessageTags';
+import { useTagColors, useTagDefinitions } from '@src/components/tags/MessageTags';
 import { tagChipStyle } from '@src/components/tags/tag-chip';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
 import { automateMessageTask } from '@src/components/conversation/AutomateMessage';
@@ -64,22 +64,10 @@ import type { VibeTask } from '@src/components/vibe-button/open-vibe-task';
 import { useChatBeside, useTellChat } from '@src/hooks/use-chat-beside';
 import { deepEqual } from '@sdk/utils/deep-equal';
 import { rebase } from './automation-draft';
+import { isEdited, newFormKey, useRuleForms, type RuleDraft } from './message-rule-drafts';
+import { TagAutomations } from './TagAutomations';
 
-interface Draft {
-  /** null = named after what it catches and does. */
-  name: string | null;
-  message_tags: string[];
-  enabled: boolean;
-  catch: string;
-  /** Data source ids. Empty = any channel. */
-  sources: string[];
-  /** The Then, in order. Empty on a rule whose `then` this screen does not edit. */
-  steps: RuleStep[];
-  /** The run's answer goes into the message's conversation, for this person only (else: Automations). */
-  report_to: ReportTo;
-}
-
-function draftOf(t: ITrigger): Draft {
+function draftOf(t: ITrigger): RuleDraft {
   return {
     name: t.name ?? null,
     message_tags: t.message_tags ?? [],
@@ -92,13 +80,13 @@ function draftOf(t: ITrigger): Draft {
 }
 
 /** The form's fields by the names the chat uses. */
-const FORM_FIELDS: Record<keyof AutomationForm, keyof Draft> = {
+const FORM_FIELDS: Record<keyof AutomationForm, keyof RuleDraft> = {
   name: 'name', message_tags: 'message_tags', condition: 'catch', channels: 'sources', then: 'steps', report_to: 'report_to',
 };
 const formFields = (form: object) => Object.keys(form) as (keyof AutomationForm)[];
 
 /** What the chat proposed, as this form's own fields: only the ones it named. */
-function patchOf(form: AutomationForm): Partial<Draft> {
+function patchOf(form: AutomationForm): Partial<RuleDraft> {
   const read = draftOf({ ...form, gate: { sentence: form.condition }, tag_scope: form.channels } as ITrigger);
   return Object.fromEntries(formFields(form).map((field) => [FORM_FIELDS[field], read[FORM_FIELDS[field]]]));
 }
@@ -115,7 +103,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const { navigation, currentDock } = useDockNavigation();
   const sourceMessage = useEntity<FlowMessage>(route.message ? new TypeId(FlowMessage.type, route.message) : null).data;
   const tagDefinitions = useTagDefinitions();
-  const tagColors = useMemo(() => new Map(tagDefinitions.map((tag) => [tag.name ?? '', tag.color])), [tagDefinitions]);
+  const tagColors = useTagColors();
   const stepWords = useStepKindWords();
   const returnContext = {
     message: route.message ?? '',
@@ -152,14 +140,11 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const chat = useChatBeside();
   /** Where Save goes back to. Beside a chat it stays. */
   const saveReturnsTo = chat ? null : returnPointer;
-  const loadKey = isNew
-    ? `new:${route.recipe ?? ''}:${route.source ?? ''}:${route.tag ?? ''}:${route.message ?? ''}`
-    : `id:${triggerId}`;
-  // `took`: the version of the chat's last proposal that is in this draft.
-  const [loaded, setLoaded] = useState<{ key: string; base: Draft; draft: Draft; took: number } | null>(null);
+  const formKey = triggerId ?? createdIdRef.current ?? newFormKey(route);
+  const { form: loaded, setForm: setLoaded, savedAs } = useRuleForms(formKey);
   useEffect(() => {
-    if (loaded?.key === loadKey) return;
-    let base: Draft | null = null;
+    if (loaded) return;
+    let base: RuleDraft | null = null;
     if (isNew) {
       const recipe = messageRecipeById(route.recipe);
       base = {
@@ -174,23 +159,23 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
         steps: route.tag ? [] : [{ kind: 'run_agent', agent: '', prompt: recipe?.prompt ?? '' }],
       };
     } else if (triggerQuery.data) base = draftOf(triggerQuery.data as ITrigger);
-    if (base) setLoaded({ key: loadKey, base, draft: base, took: 0 });
-  }, [loadKey, loaded?.key, isNew, route.recipe, route.source, route.tag, triggerQuery.data]);
+    if (base) setLoaded(() => ({ base, draft: base, took: 0 }));
+  }, [loaded, setLoaded, isNew, route.recipe, route.source, route.tag, triggerQuery.data]);
 
   const readOnly = !!automation?.read_only;
   // What the chat proposes goes into the draft as it arrives: the fields it names, and nothing is saved.
   const proposal = chat?.context_data?.automation_form as AutomationProposal | undefined;
   useEffect(() => {
-    if (!loaded || loaded.key !== loadKey) return;
+    if (!loaded) return;
     const proposed = newProposal(proposal, triggerId, loaded.took);
     if (!proposed) return;
-    setLoaded({ ...loaded, draft: { ...loaded.draft, ...patchOf(proposed) }, took: proposal?.version ?? 0 });
-  }, [proposal, loaded, loadKey, triggerId]);
+    setLoaded(() => ({ ...loaded, draft: { ...loaded.draft, ...patchOf(proposed) }, took: proposal?.version ?? 0 }));
+  }, [proposal, loaded, setLoaded, triggerId]);
   // Saved, or switched, from the chat or another window: what the person is not changing follows.
   const read = triggerQuery.data;
   useEffect(() => {
-    if (read) setLoaded((l) => (l?.key === `id:${read.id}` ? rebase(l, draftOf(read as ITrigger)) : l));
-  }, [read]);
+    if (read) setLoaded((l) => l && rebase(l, draftOf(read as ITrigger)));
+  }, [read, setLoaded]);
 
   // Saved rules: Check once, so a missing Decision API is said in one banner.
   useEffect(() => {
@@ -205,7 +190,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const runExisting = useRunOnExisting();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const draft = loaded?.draft ?? null;
-  const setDraft = (patch: Partial<Draft>) => setLoaded((l) => (l ? { ...l, draft: { ...l.draft, ...patch } } : l));
+  const setDraft = (patch: Partial<RuleDraft>) => setLoaded((l) => (l ? { ...l, draft: { ...l.draft, ...patch } } : l));
   const setTags = (message_tags: string[]) => setDraft({ message_tags });
   // The default name's right-hand side: the first agent, else what the first step does.
   const firstAgent = draft?.steps.find((s) => s.kind === 'run_agent')?.agent;
@@ -226,7 +211,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
     fields.actions = triggerQuery.data?.actions;
     fields.action = triggerQuery.data?.action;
   }
-  const dirty = !!loaded && !deepEqual(loaded.draft, loaded.base);
+  const dirty = isEdited(loaded);
   const missing = draft ? [!draft.catch.trim() && !draft.message_tags.length && 'catch', ...(preserveThen ? [] : missingInSteps(draft.steps))].filter(Boolean) : [];
   const byTags = !!draft?.message_tags.length;
   // A tag rule needs no sentence: the condition, its fast test and the Try list wait behind "+ Condition".
@@ -294,7 +279,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
     try {
       const saved = await save.mutateAsync({ triggerId, fields });
       if (isNew && saved.id) createdIdRef.current = saved.id;
-      setLoaded((l) => (l ? { ...l, base: l.draft } : l));
+      savedAs(saved.id ?? formKey);
       // The automation is saved whatever becomes of its chat.
       if (chat && saved.id)
         await Trigger.linkChat(saved.id, chat.id).catch((e) => console.error('[MessageRulePage] could not link the chat', e));
@@ -636,8 +621,10 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
             </div>
           </div>
 
+          <div className="flex min-w-0 flex-col gap-5 empty:hidden">
+          <TagAutomations route={route} ownTags={draft.message_tags} channelName={channelName} />
           {/* Try list */}
-          {showCondition && <aside className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4" data-testid="message-rule-try">
+          {showCondition && <aside className="flex flex-1 flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4" data-testid="message-rule-try">
             <div className="flex items-center gap-3">
               <Button variant="outline" size="sm" className="gap-1" onClick={() => void doTry()} disabled={tries.isFetching || saveLocked || !!noDecisionApi} data-testid="message-rule-try-run">
                 {tries.isFetching ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
@@ -723,6 +710,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
               </p>
             )}
           </aside>}
+          </div>
         </div>
       </div>
 

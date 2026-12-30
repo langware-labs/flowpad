@@ -60,6 +60,7 @@ vi.mock('@src/components/vibe-button/VibeButton', () => ({
 vi.mock('@src/components/tags/MessageTags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@src/components/tags/MessageTags')>()),
   useTagDefinitions: () => [],
+  useTagColors: () => new Map(),
 }));
 vi.mock('@sdk/react/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sdk/react/hooks')>()),
@@ -94,6 +95,7 @@ const mutation = (fn: ReturnType<typeof vi.fn>) => ({
 });
 vi.mock('@src/hooks/automations/useAutomations', () => ({
   useFollowAutomation: () => undefined,
+  usePrefetchAutomation: () => vi.fn(),
   useAutomations: () => ({ data: state.automations, isLoading: false, error: null, cloudWarning: state.cloudWarning }),
   useAutomation: (id: string | null) => ({ automation: state.automations.find((a) => a.id === id) ?? null }),
   useAutomationTrigger: (id: string | null) => ({
