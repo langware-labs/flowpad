@@ -650,3 +650,9 @@ Placing a newly arrived message's conversation — ours, not a provider mirror.
 * **group**, for what the Stream Inbox shows: a conversation with others under it
   (`parent_conversation_id`). Never "thread" (a `Thread` is a channel's own) and never "bucket".
 * **Not** classification: that picks a message's tag (`stream_inbox.classification`); filing runs after it.
+
+## Error (2026-12-31)
+
+* **error** (`AppError`, `ui/src/components/errors/`) — ours. One thing that does not work, one per cause, worked out
+  from what the app knows and never stored ([errors](errors.md)). Not a logged **alert** (`alerts-store.ts`) or a
+  **warning** (`UserWarning`), which are two of its sources, and not an item that **needs you**.

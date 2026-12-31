@@ -150,6 +150,10 @@ export const offerOf = (
     (o) => isChannelOffer(o) && Object.entries(o.preset ?? {}).every(([key, value]) => (config[key] ?? '') === value),
   );
 
+/** Whether a source is read through a browser of this computer, which its config names. */
+export const readsThroughBrowser = (spec: DataDriver | undefined, config: DataSource['config']): boolean =>
+  !!offerOf(spec, (config ?? {}) as Record<string, string | undefined>)?.fields?.includes('browser');
+
 export const choiceKey = (s: DataDriver): string => s.group || s.name || '';
 
 /** The choices among `specs`, one per group, plus one per channel a driver offers on its own. The add

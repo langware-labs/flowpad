@@ -286,12 +286,10 @@ test('4. an agent\'s bar is its own', async ({ page }) => {
   const line = page.getByTestId('stream-inbox-select-all-row');
   const bar = line.getByTestId('attached-channels');
   await expect(bar).toHaveAttribute('data-owner', `agent-${agentId}`);
-  // A source that needs the person is not a mark: it waits in the bar's one warnings chip (3dc7de55e).
+  // A source that needs the person is not a mark: the bar's error chip says it, and its card has the fix.
   await expect(bar.getByTestId('attached-channel')).toHaveCount(0);
-  const warnings = bar.getByTestId('channel-warnings-chip');
-  await expect(warnings).toHaveAttribute('aria-label', '1 channels need attention');
-  await warnings.click();
-  await expect(page.getByTestId('attached-channel-row').filter({ hasText: AGENT_SOURCE })).toHaveCount(1);
+  await bar.getByTestId('error-chip').click();
+  await expect(page.getByTestId('error-card')).toContainText(AGENT_SOURCE);
   await page.keyboard.press('Escape');
   // The list renders — not the "no channel" empty state.
   await expect(page.getByTestId('agent-stream-inbox-view')).not.toContainText('No channel reaches this Agent yet');

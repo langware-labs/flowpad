@@ -239,14 +239,12 @@ test('the Automations screen stays truthful under load', async ({ page }) => {
     expect(okRuns.some((r) => r.is_test)).toBe(true);
     expect(okRuns.every((r) => ['succeeded', 'running', 'launched'].includes(r.status))).toBe(true);
 
-    // ── Failures are named up front, and the Runs filter shows them with their error ─
+    // ── A failure is on its own line, and the Runs filter shows it with its error ─
     await page.goto('/dock/automations');
     await showAllScopes(page);
-    await expect(page.getByTestId('automations-attention')).toBeVisible();
+    await expect(page.getByTestId(`automation-row-${failing[0].id}`).getByTestId('error-chip')).toHaveText('Failed');
     await expect(page.getByTestId('automations-nav-failing')).toBeVisible();
     await shot(page, '04-list-with-failures');
-    await page.getByTestId('automations-attention').click();
-    await expect(page).toHaveURL(/\/dock\/automations\/runs\?status=failed/);
     // The instance keeps earlier runs' failures (other automations, other reasons): open THIS run's own.
     await page.goto(`/dock/automations/runs?trigger=${failing[0].id}&status=failed`);
     const firstFailed = page.locator('[data-testid^="run-row-"][data-status="failed"]').first();

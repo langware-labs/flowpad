@@ -9,7 +9,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ sessions: [] as unknown[] }));
 vi.mock('@src/store/session-queries', () => ({ useNeedsYouSessions: () => h.sessions }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useNavigationActions: () => ({}) }));
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useNavigationActions: () => ({}),
+  useDockNavigation: () => ({}),
+}));
+// The window's errors: what a line's press could not do is told to them, and they give it back.
+vi.mock('@src/components/errors/ErrorsProvider', async () => {
+  const { create } = await import('zustand');
+  const useStore = create<{ errors: AppError[] }>(() => ({ errors: [] }));
+  const tell = (error: AppError) => useStore.setState({ errors: [error] });
+  return { useErrors: () => ({ errors: useStore((s) => s.errors), tell, busy: new Map(), said: {} }) };
+});
 vi.mock('@src/components/project/ProjectIconChip', () => ({
   ProjectIconChip: ({ projectId }: { projectId?: string }) =>
     projectId ? <span data-testid="chip">{projectId}</span> : null,
@@ -17,6 +27,8 @@ vi.mock('@src/components/project/ProjectIconChip', () => ({
 
 import { AgenticProcess, SessionStatus } from '@sdk';
 import { useChatItems } from '@src/components/needs-you/chat-items';
+import type { AppError } from '@src/components/errors/app-error';
+import { triedError } from '@src/components/errors/errors-of';
 import type { NeedsYouItem } from '@src/components/needs-you/item';
 import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
 import { NeedsYouList } from '@src/components/needs-you/NeedsYouList';
@@ -72,22 +84,41 @@ describe('the list', () => {
     const reply = vi.fn((_text: string) => Promise.reject(new Error('Slack is not connected')));
     const later = vi.fn((_at: Date) => Promise.resolve());
     render(
-      list([item('a', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] }), item('b')]),
+      list([
+        item('replied to', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] }),
+        item('b'),
+      ]),
     );
 
     point();
     await userEvent.click(screen.getByTestId('needs-you-reply'));
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
-    await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it{Enter}');
-    expect(reply).toHaveBeenCalledWith('On it');
-    expect(await screen.findByTestId('needs-you-error')).toHaveTextContent('Slack is not connected');
+    await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it');
     await userEvent.hover(rows()[1]);
     expect(screen.getByTestId('needs-you-reply-input')).toHaveValue('On it');
+    await userEvent.type(screen.getByTestId('needs-you-reply-input'), '{Enter}');
+    expect(reply).toHaveBeenCalledWith('On it');
+    // What went wrong takes the place of the answers: its chip, and under the line its card.
+    await userEvent.click(await screen.findByTestId('error-chip'));
+    expect(screen.getByTestId('error-card')).toHaveTextContent('Slack is not connected');
 
-    await userEvent.click(screen.getByTestId('needs-you-back'));
     await userEvent.click(screen.getByTestId('needs-you-later'));
     await userEvent.click(screen.getByTestId('later-choice-3h'));
     expect(later.mock.calls[0][0].getTime() - Date.now()).toBeGreaterThan(2.9 * 3_600_000);
+  });
+
+  it('one whose answer did not go through says so before it is pointed at, and is answered no other way', () => {
+    const error = triedError('a', { name: 'a', what: 'Yes', text: 'HTTP 401', work: vi.fn() });
+    const problem = { error, words: 'Yes not sent' };
+    render(list([item('a', { problem, later: vi.fn(), answers: [{ label: 'Yes', run: vi.fn() }] }), item('b')]));
+    expect(within(rows()[0]).getByTestId('needs-you-toolbar')).toHaveTextContent('Yes not sent');
+    point();
+    const buttons = within(within(rows()[0]).getByTestId('needs-you-toolbar')).getAllByRole('button');
+    expect(buttons.map((button) => button.dataset.testid)).toEqual([
+      'error-chip',
+      'needs-you-later',
+      'needs-you-dismiss',
+    ]);
   });
 
   it('shows three answers, and the rest under More', async () => {

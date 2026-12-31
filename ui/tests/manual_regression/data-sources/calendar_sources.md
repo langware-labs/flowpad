@@ -18,10 +18,10 @@ test 1: nothing connected
 test 2: add it, finish the sign-in later
 - [browser] Connect Google Calendar: name and calendar, no "Saved for"; add
 - [browser] the setup asks to sign in to Google; Finish later
-- [browser] the bar counts it in the yellow chip ("1 calendar needs attention"); the list is not replaced
+- [browser] the bar has its yellow chip ("Not set up"); the list is not replaced
 
 test 3: signed in, the entries arrive by day
-- [browser] with the sign-in there, open the setup from the chip: it closes itself once all is set up
+- [browser] with the sign-in there, open the setup from the chip's card: it closes itself once all is set up
 - [browser] with no refresh pressed, the entries are listed under their days; an unanswered one says so; the past is under Past
 
 test 4: one entry
@@ -39,7 +39,7 @@ test 6: what changes in Google changes here
 - [browser] one event renamed, one moved, one deleted, one added; Refresh shows exactly that, no duplicates
 
 test 7: failures keep the entries
-- [browser] Google down: the entries stay and the calendar's mark says why; the sign-in refused: it is in the chip
+- [browser] Google down: the entries stay and the calendar's mark says why; the sign-in refused: the chip says "Signed out"
 
 test 8: a second calendar
 - [browser] pick "Team" in the form; its entry joins the list; removing it removes only its entry

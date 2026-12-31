@@ -1,11 +1,11 @@
 /**
- * Why a source is not delivering — THE classifier, read by the channel mark, the
- * hover list and the stream inbox's attention strip alike, so the three never disagree.
+ * Why a source is not delivering — THE classifier, read by the channel mark and by what is
+ * wrong everywhere (`errors-of.ts`), so the two never disagree.
  *
  * `attentionReason` names the kind from the SDK's own getters and carries the source's
  * own words when it has any (its setup note, its last error); `null` means it listens.
  * `ATTENTION` holds everything else a surface needs to know about a kind, in one row:
- * how the mark draws it, the verb that recovers it, and the sentences to fall back on.
+ * how the mark draws it and the sentence to fall back on. What fixes it is its error's card.
  */
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
@@ -43,71 +43,52 @@ export function attentionReason(source: DataSource): AttentionReason | null {
 /** How a channel draws one source: lit, dashed, or parked — a person must act, so it is counted in
  *  the channel line's warnings chip instead of being drawn as a mark. */
 export type ChannelMark = 'on' | 'off' | 'parked';
-export type AttentionVerb = 'setup' | 'verify' | 'resume' | 'pull';
 
 interface AttentionFacts {
   /** Retrying still draws lit — the scheduler will finish on its own. */
   mark: ChannelMark;
-  /** The one verb that recovers it: Setup opens the source's own setup, Verify re-runs the check and
-   *  un-parks, Resume un-pauses, Pull polls now (and carries a held file on once the two agree). */
-  verb: AttentionVerb;
-  /** A second verb offered beside it — Verify, for whoever finished the setup somewhere else. */
-  also?: AttentionVerb;
   /** What a person reads first, when the kind has ONE name for every source in it — the source's own
    *  words are then the detail behind it, never the headline. */
   headline?: MessageDescriptor;
   /** What is wrong, when the source has no words of its own. */
   fallback: MessageDescriptor;
-  /** What to do about it. */
-  next: MessageDescriptor;
 }
 
 export const ATTENTION: Record<AttentionKind, AttentionFacts> = {
   unresolved: {
     mark: 'parked',
-    verb: 'verify',
     fallback: msg`Not evaluated yet — nothing has decided how this source starts, so it is not polled.`,
-    next: msg`Press Verify to evaluate it now.`,
   },
   setup: {
     mark: 'parked',
-    verb: 'setup',
-    also: 'verify',
     headline: msg`Setup required`,
     fallback: msg`Finish setup, then press Verify.`,
-    next: msg`Press Setup to finish it.`,
   },
   parked: {
     mark: 'parked',
-    verb: 'verify',
     fallback: msg`The last poll failed on a configuration error.`,
-    next: msg`Fix the configuration — credentials or settings — then press Verify to resume polling.`,
   },
   paused: {
     mark: 'off',
-    verb: 'resume',
     fallback: msg`Paused — nothing is fetched from this channel.`,
-    next: msg`Press Resume to listen again.`,
   },
   held: {
     mark: 'parked',
-    verb: 'pull',
     fallback: msg`A file changed both here and remotely, so write-back wrote neither.`,
-    next: msg`Make the two the same — edit either one — then Pull, or wait for the next sync.`,
   },
   retrying: {
     mark: 'on',
-    verb: 'pull',
     fallback: msg`The last poll failed; the scheduler retries on its own.`,
-    next: msg`Nothing to do unless it keeps failing; Pull tries again now.`,
   },
 };
+
+/** A failure in the source's own words, without the engine's "Data source error: <driver> —" label. */
+export const ownWords = (detail: string | null | undefined): string =>
+  (detail || '').replace(/^Data source error:\s*(?:\S+\s+—\s+)?/, '');
 
 /** What a source waiting on a sign-in is called: its provider's name, else the provider id. */
 const needTitle = (need: SetupNeed): string => need.title || need.name || '';
 
-/** The first line a surface shows: the sign-in it waits on, the kind's one name when it has one, else what
- *  is wrong. */
 /** A source's mark, from the one classifier: lit unless its kind says otherwise. */
 export const markOf = (reason: AttentionReason | null): ChannelMark => (reason ? ATTENTION[reason.kind].mark : 'on');
 
@@ -116,6 +97,8 @@ export const needsPerson = (source: DataSource): boolean => markOf(attentionReas
 /** A source that is listening: on, with nothing for a person to do. */
 export const isListening = (source: DataSource): boolean => markOf(attentionReason(source)) === 'on';
 
+/** The first words a surface shows: the sign-in it waits on, the kind's one name when it has one, else what
+ *  is wrong. */
 export const attentionHeadline = (reason: AttentionReason): string => {
   if (reason.need) {
     const title = needTitle(reason.need);
@@ -125,22 +108,6 @@ export const attentionHeadline = (reason: AttentionReason): string => {
   }
   const { headline } = ATTENTION[reason.kind];
   return headline ? i18n._(headline) : attentionText(reason);
-};
-
-/** What to do next: for a sign-in, the one sentence that says what nothing-arrives means; else the kind's. */
-export const attentionNext = (reason: AttentionReason): string => {
-  if (reason.need) {
-    const title = needTitle(reason.need);
-    return i18n._(msg`Nothing arrives until ${title} is connected. Press Setup — it takes a minute.`);
-  }
-  return i18n._(ATTENTION[reason.kind].next);
-};
-
-/** The verbs a surface offers for a source, the recovering one first; none when it listens. */
-export const attentionVerbs = (reason: AttentionReason | null): AttentionVerb[] => {
-  if (!reason) return [];
-  const { verb, also } = ATTENTION[reason.kind];
-  return also ? [verb, also] : [verb];
 };
 
 /** What is wrong, in the source's words or the kind's fallback sentence. */

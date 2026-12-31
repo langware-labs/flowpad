@@ -19,11 +19,20 @@ const items = ['a', 'b', 'c', 'd'].map((key) => ({
   key, mark: null, projectId: 'p', name: 'Guide skill context-gathering pattern ' + key, line: 'Search fails on apostrophes', when: '1h ago',
   open: did('open ' + key), reply: did('reply ' + key), later: did('later ' + key), dismiss: did('dismiss ' + key),
   answers: ['Fix search errors', 'Find missing notes', 'Measure search speed', 'Ask'].map((label) => ({ label, run: did('answer ' + key) })),
+  // The last one's answer did not go through: its chip is there before it is pointed at.
+  ...(key === 'd' ? { problem: { words: 'Yes not sent', error: { key: 'd', title: 'Yes not sent', tone: 'red', dismissed: false } } } : {}),
 }));
 createRoot(document.getElementById('root')).render(
   h(NeedsYouList, { kind: 'chats', icon: null, items, onLeave() {}, onExpand() {} }));`;
 
 const STUBS = {
+  // What an error is and does brings the whole app in; its chip is the real one.
+  '@src/components/errors/ErrorsProvider': `export const useErrors = () => ({ errors: [], tell() {} });`,
+  '@src/components/errors/errors-of': `export const triedError = () => ({});`,
+  '@src/components/errors/app-error': `export const errorAt = () => null; export const placeOf = { tried: () => '' };`,
+  '@src/components/errors/ErrorCard': `export const ErrorCard = () => null;`,
+  './ErrorCard': `export const ErrorCard = () => null;`,
+  '@src/notifications/error-details-store': `export const useDetailsShown = () => false; export const detailsShown = () => false;`,
   '@src/components/project/ProjectIconChip': `import { createElement as h } from 'react';
     export const ProjectIconChip = () => h('span', { style: { flex: 'none', width: 100 } }, 'flowpad-oss');`,
   '@lingui/react/macro': `export const useLingui = () => ({ i18n: { locale: 'en-US' },
@@ -35,7 +44,7 @@ let css: string;
 test.beforeAll(async () => {
   [host, css] = await Promise.all([
     bundle(HOST, STUBS),
-    postcss([tailwind({ ...loadConfig(file('../../tailwind.config.ts')), content: [file('../../src/components/{needs-you,ui}/*.tsx')] })])
+    postcss([tailwind({ ...loadConfig(file('../../tailwind.config.ts')), content: [file('../../src/components/{needs-you,errors,ui}/*.tsx')] })])
       .process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined })
       .then((made) => made.css),
   ]);
@@ -68,7 +77,7 @@ test('no line moves, down the list and back up, nor when an item is answered in'
     expect(await lines(page), `on ${key}`).toEqual(still);
   }
   for (const opens of ['needs-you-more', 'needs-you-reply', 'needs-you-later']) {
-    await page.getByTestId(opens).click();
+    await row(page, 'a').getByTestId(opens).click();
     await expect(page.getByTestId('needs-you-back')).toBeVisible();
     expect(await lines(page), opens).toEqual(still);
     await page.getByTestId('needs-you-back').click();

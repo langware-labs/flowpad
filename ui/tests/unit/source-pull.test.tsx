@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { SyncReport } from '@sdk';
-import { pullNow, pullSummary, useSourcePull } from '@src/components/data-sources/source-parts';
+import { pullNow, pullSummary, useSourcePull } from '@src/components/data-sources/source-pull';
 import { fakeSource } from './fake-source';
 
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));

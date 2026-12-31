@@ -246,14 +246,12 @@ test.describe('Data sources are served by the backend', () => {
     });
     await expect(card).toHaveAttribute('data-status', 'setup');
 
-    // Verify answers on the card's own status line (DataSourceRow's quiet `useSourceVerify`):
-    // "Verifying…" while it runs, then the verdict's sentence under the status word — no toast.
-    await card.locator('[data-testid^="source-verify-"]').click();
-    await expect(card.locator('[data-testid^="source-status-"]')).not.toHaveAttribute('data-verifying', /.*/);
-    await expect(
-      card.locator('[data-testid^="source-verdict-"]'),
-      'Verify did not name Google as what is missing',
-    ).toHaveText(/Google/i);
+    // Verify is on the error's card, and answers there — no toast.
+    await card.getByTestId('error-chip').click();
+    const error = page.getByTestId('error-card');
+    await error.getByRole('button', { name: 'Verify' }).click();
+    await expect(error.getByTestId('error-said')).toBeVisible();
+    await expect(error, 'Verify did not name Google as what is missing').toContainText(/Google/i);
     await expect(card).toHaveAttribute('data-status', 'setup');
   });
 

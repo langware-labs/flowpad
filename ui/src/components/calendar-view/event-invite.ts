@@ -85,14 +85,15 @@ export async function sendNewTime(entry: { data: FlowEventData }, start: Date, e
   await sendReply({ conversationId }, text, [], { attachment: [carried(EVENT_INVITE_TYPE, uid, invite)] });
 }
 
-/** Answer an invitation on the person's own calendar, and tell the conversation it came in. */
+/** Answer an invitation on the person's own calendar, and tell the conversation it came in. One the calendar did not
+ *  take is told to nobody. */
 export async function answerEvent(
   source: DataSource,
   entry: { id: string; data: FlowEventData },
   answer: Exclude<CalendarAnswer, 'none'>,
   text: string,
 ): Promise<void> {
-  await source.answerItem(entry.id, answer);
+  if ((await source.answerItem(entry.id, answer)).status === 'held') return;
   const { conversation_id: conversationId, message_id: messageId, uid } = entry.data;
   const mine = (entry.data.attendees ?? []).find((p: CalendarAttendee) => p.me);
   if (!conversationId || !uid || !mine?.address) return;

@@ -8,10 +8,13 @@
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
-import { AlertTriangle, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
+import { placeOf } from '@src/components/errors/app-error';
+import { ErrorChip } from '@src/components/errors/ErrorChip';
+import { useErrorAt } from '@src/components/errors/use-error-at';
 import { cn } from '@src/lib/utils';
 import { sentenceOf, useAutomationWords } from './automation-words';
 import { IfThenLine } from './IfThenLine';
@@ -58,6 +61,7 @@ export function AutomationSwitch({
 export function AutomationRow({ automation: a, onOpen, onToggle, onRunOnce, busy, project }: AutomationRowProps) {
   const { t } = useLingui();
   const sentence = sentenceOf(useAutomationWords(), a.when, a.then, a.classifier);
+  const problem = useErrorAt()(placeOf.automation(a.id), { automations: [a] });
   return (
     <LineShell
       testId={`automation-row-${a.id}`}
@@ -81,7 +85,7 @@ export function AutomationRow({ automation: a, onOpen, onToggle, onRunOnce, busy
       <IfThenLine when={sentence.when} then={sentence.then} />
       <Life automation={a} />
       {project}
-      <Problem automation={a} />
+      {problem && <ErrorChip shown={problem} />}
     </LineShell>
   );
 }
@@ -111,19 +115,6 @@ function Life({ automation: a }: { automation: AutomationSummary }) {
       className={`shrink-0 whitespace-nowrap text-xs tabular-nums ${ended(a) ? 'text-muted-foreground' : 'text-foreground/80'}`}
     >
       {text}
-    </span>
-  );
-}
-
-/** One warning glyph, its reason on hover — a rule that needs attention, or failed lately. */
-function Problem({ automation: a }: { automation: AutomationSummary }) {
-  const { t } = useLingui();
-  const problem = a.then.find((p) => p.problem)?.problem;
-  const failing = a.recent_failures > 0 && a.recent_runs > 0;
-  if (!problem && !failing) return null;
-  return (
-    <span title={problem || t`${a.recent_failures} of the last ${a.recent_runs} runs failed`} data-testid={`automation-problem-${a.id}`}>
-      <AlertTriangle className="size-3.5 text-amber-500" aria-hidden />
     </span>
   );
 }

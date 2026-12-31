@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AgenticProcess } from '@sdk';
 import { surfaceTransportGate } from '@src/components/terminal/interactive-terminal/use-process-surface';
@@ -32,4 +32,18 @@ describe('launch with a prompt and no stated transport', () => {
     expect(surfaceTransportGate(proc as never, sessionOpenViewMode(null)).needsSwitch).toBe(false);
     if (opts.pty_mode === false) expect(config.outputFormat).toBe('stream-json');
   });
+});
+
+it('a background launch is headless and opens no tab', async () => {
+  const proc = Object.create(AgenticProcess.prototype) as AgenticProcess;
+  const openTerminalDock = vi.spyOn(proc, 'openTerminalDock').mockImplementation(() => {});
+  const createProcess = vi.fn((_config: unknown, _opts: unknown) => Promise.resolve(proc));
+  const computeNode = { createProcess } as never;
+
+  await AgenticProcess.launch({ computeNode, scratch: true, background: true });
+  expect(createProcess.mock.calls[0][1]).toMatchObject({ visible: false, pty_mode: false });
+  expect(openTerminalDock).not.toHaveBeenCalled();
+
+  await AgenticProcess.launch({ computeNode, scratch: true });
+  expect(openTerminalDock).toHaveBeenCalledTimes(1);
 });

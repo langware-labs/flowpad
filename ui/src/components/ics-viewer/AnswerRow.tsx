@@ -2,20 +2,25 @@ import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Loader2 } from 'lucide-react';
 import type { InviteAnswer } from '@sdk';
+import type { Shown } from '@src/components/errors/app-error';
+import { ErrorChip } from '@src/components/errors/ErrorChip';
 import { Button } from '@src/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { errorMessage } from '@src/lib/error-message';
 
 /** "Going? Yes / No / Maybe" under an event card, the given answer marked. `onAnswer` sends one; what it throws is
  *  said below the buttons. On one of a repeating meeting's events (`repeats`) each answer asks which it is for:
- *  this event, or all of them. */
+ *  this event, or all of them. One its calendar did not take (`held`) stands in place of the buttons: its error, or
+ *  nothing to press while it is on its way. */
 export function AnswerRow({
   answer,
   onAnswer,
   mobile,
   repeats,
+  held,
 }: {
   mobile?: boolean;
+  held?: { problem?: Shown } | null;
   repeats?: boolean;
   /** The answer given; anything else marks none. */
   answer: string;
@@ -40,6 +45,19 @@ export function AnswerRow({
       setSending(null);
     }
   };
+  if (held)
+    return (
+      <div className="mt-2 flex items-center gap-2" role="group" aria-label={t`Your answer`} data-testid="calendar-invite-held">
+        <span className="text-xs text-muted-foreground">
+          <Trans>Going?</Trans>
+        </span>
+        {held.problem ? (
+          <ErrorChip shown={held.problem} />
+        ) : (
+          <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label={t`Your answer is on its way`} />
+        )}
+      </div>
+    );
   return (
     <>
       <div className={mobile ? 'mt-4 grid grid-cols-2 gap-2' : 'mt-2 flex items-center gap-2'} role="group" aria-label={t`Your answer`}>

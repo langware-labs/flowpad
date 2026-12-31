@@ -165,15 +165,15 @@ test('2. add it, finish the sign-in later', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Add source' }).click();
   await expect(dialog.getByRole('button', { name: 'Connect Google' })).toBeVisible();
   await dialog.getByTestId('ds-setup-later').click();
-  await expect(page.getByTestId('channel-warnings-chip')).toHaveAttribute('title', '1 calendar needs attention');
+  await expect(page.getByTestId('error-chip')).toHaveText('Not set up');
   await expect(mark(page)).toHaveCount(0);
 });
 
 test('3. signed in, the entries arrive by day', async ({ page }) => {
   await open(page);
   await tell('/connect');
-  await page.getByTestId('channel-warnings-chip').click();
-  await page.getByTestId('attached-channel-verify').click();
+  await page.getByTestId('error-chip').click();
+  await page.getByTestId('error-card').getByRole('button', { name: 'Set up' }).click();
   await expect(page.getByTestId('source-setup-dialog')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0); // set up: it closes itself, and the entries come unasked
   await expect(rows(page)).toHaveCount(3);
@@ -281,7 +281,7 @@ test('7. failures keep the entries', async ({ page }) => {
   await expect(rows(page)).toHaveCount(3);
   await tell('/fail', { status: 401, message: 'Invalid Credentials' });
   await page.getByTestId('calendar-refresh').click();
-  await expect(page.getByTestId('channel-warnings-chip')).toBeVisible();
+  await expect(page.getByTestId('error-chip')).toHaveText('Signed out');
   await expect(rows(page)).toHaveCount(3);
   await tell('/fail');
 });

@@ -247,7 +247,8 @@ itself, and a pass follows at once, so every occurrence kept here says it.
 A read-only source refuses all four before any provider I/O. The record the provider answers is stored at once
 through `ingest_items`; a deleted one is removed here too. Over REST a failure is 404 (no such record), 403 (a
 read-only source, or the provider denied access), 400 (bad input, or a driver that cannot) or 422 (the provider
-refused it or did not answer, in its own words).
+refused it or did not answer, in its own words). An answer the provider did not take is the exception: it is kept on
+the source and sent once the calendar works again (`status: "held"`, [errors](../errors.md)); `drop_answer` forgets it.
 
 Callers send through `DataSource.send(MessageSpec)`, which validates the common
 message shape before delegating to the driver's `send()` hook. Its files are checked

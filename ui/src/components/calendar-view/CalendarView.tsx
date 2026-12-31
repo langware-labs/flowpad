@@ -21,9 +21,10 @@ import { Button } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { SourcesMark } from '@src/components/errors/SourcesMark';
 import { attentionHeadline, attentionReason, markOf, needsPerson } from '@src/components/data-sources/source-attention';
 import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
-import { pullNow } from '@src/components/data-sources/source-parts';
+import { pullNow } from '@src/components/data-sources/source-pull';
 import {
   calendarChoices,
   isCalendarDriverSpec,
@@ -35,7 +36,6 @@ import {
   BuiltInGlyph,
   BuiltInMark,
   ChannelList,
-  ChannelWarningsChip,
 } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { AUTOMATIONS_CHANNEL, FLOWPAD_CHANNEL } from '@src/components/stream-inbox-view/channel-owner';
 import { MARK, MARK_GREYED, MARK_SELECTED, ROW_CONTROL } from '@src/components/stream-inbox-view/marks';
@@ -391,13 +391,7 @@ export function CalendarView() {
           data-testid="calendar-sources"
         >
           {flaggedCount > 0 && (
-            <ChannelWarningsChip
-              sources={flagged}
-              specFor={specFor}
-              onDelete={setDeleting}
-              footer={seeAll}
-              label={flaggedCount === 1 ? t`1 calendar needs attention` : t`${flaggedCount} calendars need attention`}
-            />
+            <SourcesMark sources={flagged} footer={seeAll} />
           )}
           <BuiltInMark
             channel={FLOWPAD_CHANNEL}

@@ -3,6 +3,11 @@ import { AlarmClock, ArrowLeft, Check, Ellipsis, type LucideIcon, Maximize2, Pen
 import { useLingui } from '@lingui/react/macro';
 import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { IconButton } from '@src/components/agent-resources/parts';
+import { errorAt, placeOf } from '@src/components/errors/app-error';
+import { ErrorCard } from '@src/components/errors/ErrorCard';
+import { ErrorMark } from '@src/components/errors/ErrorChip';
+import { triedError } from '@src/components/errors/errors-of';
+import { useErrors } from '@src/components/errors/ErrorsProvider';
 import { Input } from '@src/components/ui/input';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { errorMessage } from '@src/lib/error-message';
@@ -12,10 +17,10 @@ import { LaterChoices } from './LaterChoices';
 import { ToneButton } from './ToneButton';
 
 /** What an item shows: only that it is pointed at, then its answers, or what one of them asked for. */
-type Mode = 'pointed' | 'answers' | 'more' | 'reply' | 'later';
+type Mode = 'pointed' | 'answers' | 'more' | 'reply' | 'later' | 'error';
 /** The item under the pointer, or with the keyboard's focus. */
 type Active = { key: string; mode: Mode } | null;
-/** Something is being picked or written in it: it stays, wherever the pointer goes. */
+/** Something is being picked, written or read in it: it stays, wherever the pointer goes. */
 const isHeld = (active: Active) => !!active && active.mode !== 'pointed' && active.mode !== 'answers';
 
 /** How long the pointer rests on an item before its answers show: a press on the way past always opens the thing. */
@@ -169,8 +174,9 @@ export function NeedsYouRows({
 
 /**
  * One line: its mark, its project, its name, what it is about, and when. Pressing it opens the thing. Pointed at
- * (`mode`), its answers and Later / Dismiss take the end of that same line, so pointing never moves a line. Kept
- * (`memo`): a move changes two of them.
+ * (`mode`), its answers and Later / Dismiss take the end of that same line, so pointing never moves a line. One whose
+ * answer did not go through says so there, in place of the answers, and opens why under the line. Kept (`memo`): a move
+ * changes two of them.
  */
 const Item = memo(function Item({
   item,
@@ -187,27 +193,32 @@ const Item = memo(function Item({
 }) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { errors, tell } = useErrors();
   const { key, reply, later, dismiss } = item;
+  const problem = item.problem ?? errorAt(errors, placeOf.tried(key));
   const show = (next: 'pointed' | 'answers') =>
     setActive((now) => (isHeld(now) || (now?.key === key && now.mode !== 'pointed') ? now : { key, mode: next }));
   const onMode = (next: Mode) => setActive((now) => (now?.key === key ? { key, mode: next } : now));
   const back = () => onMode('answers');
+  const fixed = mode === 'error' && !problem;
+  useEffect(() => {
+    if (fixed) setActive((now) => (now?.key === key ? { key, mode: 'answers' } : now));
+  }, [fixed, key, setActive]);
   const onOpen = () => {
     onLeave();
     item.open();
   };
 
-  const run = async (work: () => Promise<unknown>) => {
+  /** `what`: the answer it sends, as the person knows it. */
+  const run = async (work: () => Promise<unknown>, what?: string) => {
     if (busy) return;
     setBusy(true);
-    setError('');
     try {
       await work();
-      back();
     } catch (err) {
-      setError(errorMessage(err, String(err)));
+      tell(triedError(key, { name: item.name, what, text: errorMessage(err, String(err)), work }));
     } finally {
+      back();
       setBusy(false);
     }
   };
@@ -218,7 +229,7 @@ const Item = memo(function Item({
       className="min-w-12 max-w-28"
       title={answer.title ?? answer.label}
       disabled={busy}
-      onClick={() => (answer.run ? void run(answer.run) : onMode('reply'))}
+      onClick={() => (answer.run ? void run(answer.run, answer.label) : onMode('reply'))}
       data-testid="needs-you-answer"
     >
       <span className="truncate">{answer.label}</span>
@@ -285,20 +296,32 @@ const Item = memo(function Item({
             )}
           </span>
         </div>
-        {!mode || mode === 'pointed' ? (
-          <span className="shrink-0 text-xs text-muted-foreground">{item.when}</span>
-        ) : (
+        {(!mode || mode === 'pointed') && <span className="shrink-0 text-xs text-muted-foreground">{item.when}</span>}
+        {/* Its chip and what is beside it stay where they are when the line is pointed at. */}
+        {(problem || (mode && mode !== 'pointed')) && (
           <div
             className="flex h-full shrink-0 cursor-default items-center gap-1.5"
             onClick={(e) => e.stopPropagation()}
             data-testid="needs-you-toolbar"
           >
-            {mode === 'answers' ? (
+            {!mode || mode === 'pointed' || mode === 'answers' || mode === 'error' ? (
               <>
-                {item.answers.slice(0, MAX_ANSWERS).map(answerButton)}
-                {item.answers.length > MAX_ANSWERS &&
-                  iconButton('needs-you-more', Ellipsis, t`More`, t`More`, () => onMode('more'))}
-                {reply && iconButton('needs-you-reply', Pencil, t`Reply`, t`Write a reply`, () => onMode('reply'))}
+                {problem ? (
+                  <ErrorMark
+                    error={problem.error}
+                    aria-expanded={mode === 'error'}
+                    onClick={() => setActive({ key, mode: mode === 'error' ? 'answers' : 'error' })}
+                  >
+                    {problem.words}
+                  </ErrorMark>
+                ) : (
+                  <>
+                    {item.answers.slice(0, MAX_ANSWERS).map(answerButton)}
+                    {item.answers.length > MAX_ANSWERS &&
+                      iconButton('needs-you-more', Ellipsis, t`More`, t`More`, () => onMode('more'))}
+                    {reply && iconButton('needs-you-reply', Pencil, t`Reply`, t`Write a reply`, () => onMode('reply'))}
+                  </>
+                )}
                 {later &&
                   iconButton(
                     'needs-you-later',
@@ -320,7 +343,9 @@ const Item = memo(function Item({
             ) : (
               <>
                 {mode === 'more' && item.answers.slice(MAX_ANSWERS).map(answerButton)}
-                {mode === 'reply' && reply && <ReplyBox busy={busy} onSend={(text) => void run(() => reply(text))} />}
+                {mode === 'reply' && reply && (
+                  <ReplyBox busy={busy} onSend={(text) => void run(() => reply(text), t`Reply`)} />
+                )}
                 {mode === 'later' && later && <LaterChoices busy={busy} onPick={(at) => void run(() => later(at))} />}
                 <button
                   type="button"
@@ -337,12 +362,9 @@ const Item = memo(function Item({
           </div>
         )}
       </div>
-      {error && (
-        <div
-          className="mb-2 ms-10 rounded-md border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground"
-          data-testid="needs-you-error"
-        >
-          {error}
+      {problem && mode === 'error' && (
+        <div className="mx-3 mb-3 mt-1 rounded-md border bg-popover p-3 text-popover-foreground">
+          <ErrorCard error={problem.error} onLeave={onLeave} />
         </div>
       )}
     </div>

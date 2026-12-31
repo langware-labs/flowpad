@@ -10,8 +10,14 @@ const ALL = new QueryRequest({ type: NeedsYouMark.type, scope: [], name: 'needs-
 export type Marks = Map<string, NeedsYouMark>;
 
 export function useMarks(): Marks {
-  const { data = NONE } = useEntitiesQuery<NeedsYouMark>(ALL);
-  return useMemo(() => new Map(data.map((mark) => [mark.target ?? '', mark])), [data]);
+  return useMarksRead().marks;
+}
+
+/** The same, and whether they were read: until then nobody knows what was put off. */
+export function useMarksRead(): { marks: Marks; read: boolean } {
+  const { data = NONE, isSuccess: read } = useEntitiesQuery<NeedsYouMark>(ALL);
+  const marks = useMemo(() => new Map(data.map((mark) => [mark.target ?? '', mark])), [data]);
+  return { marks, read };
 }
 
 /** Dismiss and Later on `target`, as it is now (`basis`): something new about it brings it back. */

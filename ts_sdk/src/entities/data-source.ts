@@ -54,6 +54,8 @@ export interface IDataSource extends IEntity {
   provider?: string;
   channel?: string;
   account_key?: string;
+  /** Which of the person's sign-ins it reads with (its key or its address), when several are held; empty: the first. */
+  connection_account?: string;
   account_identities?: string[];
   allowed_senders?: string[];
   open_to_all?: boolean;
@@ -205,6 +207,7 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  driver on every poll, so never set it from a form. */
   channel: string = '';
   account_key: string = '';
+  connection_account: string = '';
   /** Whose source this is — a user or agent typeid string, or null on rows
    *  written before ownership existed (read as the local user's). */
   owner: string | null = null;
@@ -259,6 +262,7 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.provider = entity.provider ?? this.provider;
     this.channel = entity.channel ?? this.channel;
     this.account_key = entity.account_key ?? this.account_key;
+    this.connection_account = entity.connection_account ?? this.connection_account;
     this.owner = entity.owner ?? this.owner;
     this.account_identities = entity.account_identities ?? this.account_identities;
     this.allowed_senders = entity.allowed_senders ?? this.allowed_senders;

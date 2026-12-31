@@ -17,7 +17,7 @@ test 1: a message channel is saved for Me, though a project is open
 - [browser] add it
 - [api] the source has no project; its folder is under the user scope's `agentic-assets/data_source/`
 - [api] the project's folder holds no source and `git status` sees none; the project's own source list does not have it
-- [browser] it is on the stream inbox line (its attention chip); the project's home does not show it
+- [browser] it is on the stream inbox line (its error chip); the project's home does not show it
 
 test 2: picked for the Project, it is saved in the project folder
 - [browser] same form, pick Project, add

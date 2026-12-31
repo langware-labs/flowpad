@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Shown } from '@src/components/errors/app-error';
 
 /** The four "needs you" lists: each has a counter, and the counter is the list's length. */
 export type NeedsYouKind = 'chats' | 'messages' | 'events' | 'tasks';
@@ -27,6 +28,8 @@ export interface NeedsYouItem {
   /** Opens the thing itself. */
   open: () => void;
   answers: NeedsYouAnswer[];
+  /** An answer of theirs that was not taken, in place of the answers. */
+  problem?: Shown;
   /** Answer in one's own words; none where words are no answer. */
   reply?: (text: string) => Promise<unknown>;
   /** Off the list, back at a time; none where that makes no sense (a meeting on now). */

@@ -52,11 +52,11 @@ export const automationKeys = {
  * `data` is the rows; `cloudWarning` says why they are this machine's only — the overview's
  * `CLOUD_UNAVAILABLE` / `CLOUD_SIGNED_OUT` warning, or null when the cloud's were read too.
  */
-export function useAutomations(options: { enabled?: boolean; poll?: boolean } = {}) {
+export function useAutomations(options: { enabled?: boolean; poll?: boolean | number } = {}) {
   const query = useQuery<AutomationOverview, Error>({
     queryKey: automationKeys.overview(),
     queryFn: () => Trigger.overview(),
-    refetchInterval: options.poll === false ? false : AUTOMATIONS_POLL_MS,
+    refetchInterval: typeof options.poll === 'number' ? options.poll : options.poll === false ? false : AUTOMATIONS_POLL_MS,
     enabled: options.enabled ?? true,
   });
   const overview = query.data;

@@ -72,7 +72,9 @@ itself. The server runs a few at a time (`flow_sdk/tasks/recap.py`).
 
 **Pointing at the list never moves a line.** An item's answers, a reply and the times of Later take the end of its own
 line, so what is under the pointer stays there (`ui/tests/browser_render/needs-you-rows.spec.ts` measures it). They wait
-until the pointer rests on the line, so a quick press always opens the thing; the keyboard has them at once. Only an
-answer that failed adds a line, to say why.
+until the pointer rests on the line, so a quick press always opens the thing; the keyboard has them at once.
+
+An answer that did not go through leaves the item on the list, with the error's chip ("Yes not sent") in the place of
+the answers; pressing it opens the error's card under the line ([errors](errors.md)).
 
 A new kind of thing is a new `*-items` file and a line in the provider.

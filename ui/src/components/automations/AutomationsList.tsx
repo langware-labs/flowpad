@@ -4,13 +4,13 @@
  * A name and one sentence per automation, grouped by whose it is: this project,
  * mine everywhere, other projects, and — folded into one line — Flowpad's own.
  * Statuses are tabs with counts (an ended rule is Done, not a switched-on row); a
- * search narrows the list and the counts, so the tabs say where the matches are. An
- * attention strip names failures before anyone has to look, whatever is searched.
+ * search narrows the list and the counts, so the tabs say where the matches are. One
+ * that failed says so on its own line (`docs/errors.md`).
  */
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
-import { AlertTriangle, ChevronDown, ChevronRight, CloudOff, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, CloudOff, Plus } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { QuickSearchInput, useQuickSearchBy } from '@src/components/asset-counters/AssetItems';
 import { Button } from '@src/components/ui/button';
@@ -95,11 +95,6 @@ export function AutomationsList() {
     otherProjects: visible.filter((a) => a.group === 'project' && a.project_id !== projectId),
     builtin: visible.filter((a) => a.group === 'builtin'),
   };
-  const failing = yours.filter((a) => a.last_run?.status === 'failed');
-  // The one failing automation, and what its run said (a data source's own words, a script's last error line).
-  const lone = failing.length === 1 ? failing[0] : undefined;
-  const loneName = lone?.name;
-  const loneWhy = lone?.last_run?.error;
   const builtinFailing = groups.builtin.filter((a) => a.last_run?.status === 'failed');
 
   const open = (a: AutomationSummary) => navigation.openDock(DockPointer.forAutomations({ trigger: a.id }));
@@ -276,31 +271,6 @@ export function AutomationsList() {
             <CloudOff className="size-3.5 shrink-0" aria-hidden />
             <Trans>Cloud automations not shown: {cloudWarning.message}</Trans>
           </p>
-        )}
-
-        {failing.length > 0 && (
-          <button
-            type="button"
-            data-testid="automations-attention"
-            onClick={() => navigation.openDock(DockPointer.forAutomations({ place: 'runs', status: 'failed' }))}
-            className="mb-4 flex w-full items-center gap-2 rounded-md border border-red-500/60 bg-red-500/10 px-3 py-2 text-left text-sm text-foreground hover:bg-red-500/15"
-          >
-            <AlertTriangle className="size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1">
-              {loneWhy ? (
-                <Trans>
-                  {loneName} failed: {loneWhy}
-                </Trans>
-              ) : lone ? (
-                <Trans>{loneName} failed last time it ran.</Trans>
-              ) : (
-                <Trans>{failing.length} automations failed last time they ran.</Trans>
-              )}
-            </span>
-            <span className="shrink-0 font-medium underline-offset-2 hover:underline">
-              <Trans>See what went wrong</Trans>
-            </span>
-          </button>
         )}
 
         {error ? (

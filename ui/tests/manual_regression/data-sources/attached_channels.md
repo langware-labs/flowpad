@@ -38,8 +38,8 @@ test 2: a mark filters; clicking it again shows everything
 test 3: the details popover is where on/off and delete live
 - [browser] click data-testid="attached-channels-details": one data-testid="attached-channel-row" per channel with its switch and trash
 - [browser] flip the switch off: the mark's ring turns dashed; [api] GET /api/v1/graph/data_source/<id> — `status` is `disabled`
-- [browser] flip it on: a toast says "Resumed — it polls on the next tick."; [api] `status` is `setup` (Slack owes a Verify) and the mark wears the "!" badge with "Setup required" under its name
-- [browser] the list's "See all sources" opens the Data Sources screen; press Verify; back on the stream inbox the mark has its green dot
+- [browser] flip it on: a toast says "Resumed — it polls on the next tick."; [api] `status` is `setup` (Slack owes a Verify) and its row has the chip "Not set up"
+- [browser] the list's "See all sources" opens the Data Sources screen; press Verify on the card of its chip; back on the stream inbox the mark has its green dot
 - [browser] the trash asks "Delete this data source?" — cancel
 
 test 4: an agent's bar is its own

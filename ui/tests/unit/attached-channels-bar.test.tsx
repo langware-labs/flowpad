@@ -3,7 +3,7 @@
  * marks that FILTER (not toggle), and the two controls that give way to ×
  * while filtering.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataDriver, type DataSource, TypeId } from '@sdk';
 import { LOCAL_OWNER as LOCAL, fakeSource } from './fake-source';
@@ -20,13 +20,15 @@ vi.mock('@src/components/data-sources/DataSourceDialog', () => ({
     <div data-testid="add-dialog" data-initial={initial?.spec?.name ?? ''} />
   ),
 }));
-vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
+vi.mock('@src/notifications', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  useDiagnosisLinks: (pick: (s: { links: object }) => unknown) => pick({ links: {} }),
+}));
 
 import { AttachedChannelsBar, groupChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
 import { BUILT_IN_CHANNELS } from '@src/components/stream-inbox-view/channel-owner';
 import { channelOffers, onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
-import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-store';
 
 // A person's own StreamInbox also carries the Diagnosis and Automations marks; these cases are about channel marks.
 const channelMarks = () =>
@@ -60,7 +62,7 @@ describe('AttachedChannelsBar', () => {
       ['a · listening', 'on'],
     ]);
     // "c" needs a person: it is counted in the chip, never drawn as a mark too.
-    expect(screen.getByTestId('channel-warnings-chip').textContent).toBe('1');
+    expect(screen.getByTestId('error-chip').textContent).toBe('Not set up');
     expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
     expect(screen.getByTestId('attached-channels-details')).toBeTruthy();
   });
@@ -102,14 +104,13 @@ describe('AttachedChannelsBar', () => {
     expect(channelMarks().map((e) => [e.dataset.provider, e.dataset.count, e.dataset.state])).toEqual([
       ['slack', '1', 'on'],
     ]);
-    const chip = screen.getByTestId('channel-warnings-chip');
-    expect(chip.textContent).toBe('2');
+    const chip = screen.getByTestId('error-chip');
+    expect(chip.textContent).toBe('2 errors');
     fireEvent.click(chip);
-    expect(screen.getAllByTestId('attached-channel-row').map((e) => e.textContent)).toEqual([
-      expect.stringContaining('a'),
-      expect.stringContaining('g'),
+    expect(screen.getAllByTestId('error-line').map((e) => e.textContent)).toEqual([
+      'a—Not set upSet up',
+      'g—Not set upSet up',
     ]);
-    expect(screen.getAllByTestId('attached-channel-verify')).toHaveLength(2);
   });
 
   it('a source that needs a person keeps its mark, badged, once it holds a conversation — and is still in the chip', () => {
@@ -120,7 +121,7 @@ describe('AttachedChannelsBar', () => {
       ['slack', 'on'],
     ]);
     expect(screen.getAllByTestId('attached-channel-warning')).toHaveLength(1);
-    expect(screen.getByTestId('channel-warnings-chip').textContent).toBe('1');
+    expect(screen.getByTestId('error-chip').textContent).toBe('Not set up');
   });
 
   it('the channel the list is narrowed to always has its mark, so its filter can be turned off', () => {
@@ -141,7 +142,7 @@ describe('AttachedChannelsBar', () => {
 
   it('no chip when nothing needs a person', () => {
     mount([fake('a'), fake('b', 'disabled', 'gmail')]);
-    expect(screen.queryByTestId('channel-warnings-chip')).toBeNull();
+    expect(screen.queryByTestId('error-chip')).toBeNull();
   });
 
   it('several sources of one kind share a mark with a count; clicking it shows only that kind', () => {
@@ -191,39 +192,16 @@ describe('AttachedChannelsBar', () => {
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
   });
 
-  it('a channel row that is not listening says why — "Setup required", or the error that parked it', () => {
-    const parked = fake('p', 'active', 'gmail', {
-      health: 'config_error',
-      error_code: 'access_denied',
-      error_detail: 'Gmail refused the login',
-    });
+  it('a channel row that is not listening has the chip of what is wrong, and its card has the fix', () => {
+    const parked = fake('p', 'active', 'gmail', { health: 'config_error', error_code: 'access_denied' });
     const owed = fake('s', 'setup', 'telegram', { setup_detail: 'Pair the phone.' });
-    mount([parked, owed]);
+    mount([parked, owed, fake('b')]);
     fireEvent.click(screen.getByTestId('attached-channels-details'));
-    expect(screen.getAllByTestId('attached-channel-verify').map((e) => e.textContent)).toEqual([
-      'access denied: Gmail refused the login',
-      'Setup required',
-    ]);
-  });
-
-  it('pressing the reason runs what recovers that kind: Setup for a source in setup, Pull for a held file', () => {
-    const owed = fake('s', 'setup', 'telegram', { setup_detail: 'Pair the phone.' });
-    const held = fake('h', 'active', 'gmail', { health: 'ok', error_code: 'write_back_held', error_detail: 'a.md' });
-    const verify = vi
-      .spyOn(owed, 'verify')
-      .mockResolvedValue({ status: 'setup', ready: false, layer: 'setup', detail: '' });
-    const syncNow = vi
-      .spyOn(held, 'syncNow')
-      .mockResolvedValue({ ran: true, created: 0, updated: 0, unchanged: 1, health: 'ok', status: 'active' });
-    const heldVerify = vi.spyOn(held, 'verify');
-    mount([held, owed]);
-    fireEvent.click(screen.getByTestId('attached-channels-details'));
-    const [heldReason, owedReason] = screen.getAllByTestId('attached-channel-verify');
-    expect([heldReason.title, owedReason.title]).toEqual(['Pull: a.md', 'Setup: Pair the phone.']);
-    fireEvent.click(heldReason);
-    fireEvent.click(owedReason);
-    expect([syncNow.mock.calls.length, heldVerify.mock.calls.length, verify.mock.calls.length]).toEqual([1, 0, 0]);
-    expect(useSourceSetupStore.getState()).toMatchObject({ open: true, payload: { source: owed } });
+    const chips = screen.getAllByTestId('attached-channel-row').map((row) => within(row).queryByTestId('error-chip'));
+    expect(chips.map((chip) => chip?.textContent)).toEqual(['Refused', 'Not set up', undefined]);
+    fireEvent.click(chips[1]!);
+    expect(within(screen.getByTestId('error-card')).getByTestId('error-why').textContent).toBe('Pair the phone.');
+    expect(screen.getAllByTestId('error-fix').map((fix) => fix.textContent)).toEqual(['Set up', 'Verify']);
   });
 
   it('a channel row names its account — the connected phone, the mailbox — when it has one', () => {

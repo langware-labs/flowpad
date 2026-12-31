@@ -8,6 +8,8 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { vibeSessionIdForDock } from '@src/navigation/tab-hosts';
 import { tagAttrs } from '@src/tags/tag-attrs';
+import { detailsShown, useDetailsShown } from '@src/notifications/error-details-store';
+import { cn } from '@src/lib/utils';
 import { ViewType } from '@src/types/ViewType';
 import type { NeedsYouKind } from './item';
 import { NeedsYouList } from './NeedsYouList';
@@ -34,6 +36,7 @@ export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind:
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Where the icon is, read as the menu opens: a long list fills the room below it, never up over the top bar.
   const [top, setTop] = useState(0);
+  const covered = useDetailsShown();
   const Icon = item.icon;
   const show = (how: 'hover' | 'click', icon: HTMLElement) => {
     setTop(icon.getBoundingClientRect().top);
@@ -48,7 +51,7 @@ export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind:
   };
   return (
     <SidebarMenuItem>
-      <Popover open={!!menu} onOpenChange={(open) => !open && setMenu(null)}>
+      <Popover open={!!menu} onOpenChange={(open) => !open && !detailsShown() && setMenu(null)}>
         <PopoverAnchor asChild>
           <SidebarMenuButton
             data-rail-item={item.id}
@@ -83,7 +86,10 @@ export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind:
           align="start"
           sideOffset={6}
           collisionPadding={{ top, bottom: 8, left: 8, right: 8 }}
-          className="flex w-auto max-w-[var(--radix-popover-content-available-width)] flex-col border-2 border-muted-foreground/60 p-0"
+          className={cn(
+            'flex w-auto max-w-[var(--radix-popover-content-available-width)] flex-col border-2 border-muted-foreground/60 p-0',
+            covered && 'invisible',
+          )}
           onMouseEnter={hold}
           // One being written in stays; a press outside closes it.
           onMouseLeave={(e) => !e.currentTarget.querySelector('[data-writing]') && leave()}

@@ -10,6 +10,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import type { BrowserStatus, BrowserTab, DataSource, IBrowser } from '@sdk';
+import { ownWords } from './source-attention';
 import { choiceOf } from './source-form';
 
 export const DEFAULT_BROWSER = 'default';
@@ -54,9 +55,10 @@ const VERB: Record<BrowserProblem, BrowserVerb> = {
   account_changed: 'pick',
 };
 
-/** The source's error code, as a browser problem; null for any other error. */
+/** The source's error code, as a browser problem; null for any other error: a plain `not_found` is a missing page or
+ *  feed, never a missing browser. */
 const fromError = (code: string | null | undefined): BrowserProblem | null => {
-  const problem = (code || '').replace(/^browser_/, '');
+  const problem = code === 'account_changed' ? code : /^browser_(.+)$/.exec(code || '')?.[1] ?? '';
   return problem in VERB ? (problem as BrowserProblem) : null;
 };
 
@@ -142,8 +144,7 @@ export function browserLine(source: DataSource, status: BrowserStatus | null): B
           : row.state === 'failing' || (row.owner === 'flowpad' && row.state !== 'connected')
             ? 'not_connected'
             : null);
-  // The source's own words, without the engine's "Data source error: <driver> —" label.
-  const detail = (source.error_detail || '').replace(/^Data source error:\s*(?:\S+\s+—\s+)?/, '');
+  const detail = ownWords(source.error_detail);
   const words: Record<BrowserProblem, string> = {
     not_selected: i18n._(msg`No browser selected`),
     not_found: i18n._(msg`${name} not found`),

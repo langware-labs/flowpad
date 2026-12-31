@@ -37,6 +37,8 @@ export interface UserWarning {
   message: string;
   /** Optional longer description */
   description?: string;
+  /** How a list's one line says it, when the message carries more than a glance needs. */
+  line?: { name: string; text: string };
   /** ViewType to navigate to when clicking the warning */
   targetView: ViewType;
   /** Optional pointer for the target view (e.g., file path, section) */
@@ -314,6 +316,7 @@ export function createHarnessUpdateWarning(h: {
     color: required ? 'red' : 'yellow',
     message: required ? `${h.label} ${versions} — too old for this model` : `${h.label} ${versions} available`,
     description: h.update_command ? `Update it: ${h.update_command}` : `Update ${h.label} to the newest version.`,
+    ...(!required && h.latest_version ? { line: { name: h.label, text: `${h.latest_version} is available` } } : {}),
     targetView: ViewType.CAPABILITIES,
     diagnosable: false,
   };

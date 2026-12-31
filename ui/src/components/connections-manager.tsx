@@ -45,6 +45,9 @@ import { methodForOAuthFlow, SignInMethodIcon } from './connections-manager/sign
 import { STATE_VISUAL } from './connections-manager/connection-state-visual';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { useConnections } from '@src/hooks/use-connections';
+import { placeOf } from './errors/app-error';
+import { ErrorChip } from './errors/ErrorChip';
+import { useErrorAt } from './errors/use-error-at';
 import { useRefreshStatusOnArrival } from '@src/components/status/use-status-record';
 import { openLlmSources } from './llm-sources/llm-sources-pointer';
 import { openInbound } from './inbound/inbound-pointer';
@@ -395,6 +398,23 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
    * `state` field collapses.
    */
   const { connections: consolidated } = useConnections(projectTypeId);
+  const errorAt = useErrorAt();
+  /** A sign-in that stopped working: its provider let it go, or refused a source that reads with it. */
+  const errorOf = ({ providerName, group, account, who, provider, scopes, grant }: ExtendedOAuthConnection) =>
+    errorAt(placeOf.signIn(providerName, group, account), {
+      connections: [
+        {
+          kind: ConnectionKind.OAuth,
+          provider: providerName,
+          group: group ?? '',
+          account_key: account ?? '',
+          identity: who ?? '',
+          display_name: provider,
+          state: grant === GrantStatus.NEEDS_REAUTH ? ConnectionState.NeedsReauth : ConnectionState.Connected,
+          scopes,
+        },
+      ],
+    });
   // This screen is where a person comes to find out whether they are signed in,
   // so it is the screen that asks. The rows read "Not checked" until something
   // does.
@@ -833,6 +853,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
               // credential at all (answerable with no project); `status` says
               // what the selected project sees.
               const { grant } = connection;
+              const problem = errorOf(connection);
               const held = grant !== GrantStatus.NONE;
               const attachedProjects = usage[connection.providerName] ?? NO_PROJECTS;
               return (
@@ -873,6 +894,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
 
                   <TableCell>
                     {(() => {
+                      if (problem) return <ErrorChip shown={problem} align="end" />;
                       const dot = STATE_VISUAL[GRANT_STATE[grant]].dot;
                       const connecting = connectingConnectionId === connection.id;
                       return (
@@ -971,8 +993,9 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                       )}
                       {/* The grant itself. Offered when there is no usable
                           credential — including NEEDS_REAUTH, where attaching
-                          would re-share a refused token and report success. */}
-                      {grant !== GrantStatus.HELD && (
+                          would re-share a refused token and report success. One that
+                          stopped working is reconnected from its error's card. */}
+                      {grant !== GrantStatus.HELD && !problem && (
                         <Button
                           variant="outline"
                           size="sm"

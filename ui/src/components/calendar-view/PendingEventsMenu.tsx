@@ -8,6 +8,8 @@ import type { NeedsYouItem } from '@src/components/needs-you/item';
 import { NeedsYouRows } from '@src/components/needs-you/NeedsYouList';
 import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
+import { cn } from '@src/lib/utils';
+import { detailsShown, useDetailsShown } from '@src/notifications/error-details-store';
 
 interface Props {
   items: NeedsYouItem[];
@@ -17,9 +19,10 @@ interface Props {
 export function PendingEventsMenu({ items, selectedId }: Props) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
+  const covered = useDetailsShown();
   if (items.length === 0) return null;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => (next || !detailsShown()) && setOpen(next)}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -34,7 +37,7 @@ export function PendingEventsMenu({ items, selectedId }: Props) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="flex max-h-[60vh] w-[760px] max-w-[calc(100vw-16px)] flex-col p-0"
+        className={cn('flex max-h-[60vh] w-[760px] max-w-[calc(100vw-16px)] flex-col p-0', covered && 'invisible')}
         // The list, not its first line: a focused line shows its answers.
         onOpenAutoFocus={(e) => {
           e.preventDefault();

@@ -14,6 +14,8 @@ import {
 } from '@src/components/calendar-view/calendar-entries';
 import { clearNow } from '@src/components/calendar-view/meeting-marks';
 import { NowChip } from '@src/components/calendar-view/run-rows';
+import { heldFor } from '@src/components/errors/errors-of';
+import { useErrors } from '@src/components/errors/ErrorsProvider';
 import { useAnswerEvent, useCalendarSources, useMeetingsSoon } from '@src/components/calendar-view/use-calendar';
 import { openExternal } from '@src/lib/open-external';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -40,12 +42,21 @@ export function useEventItems(marks: Marks) {
   const { sources, specFor } = useCalendarSources();
   const answerFor = useAnswerEvent();
   const { unanswered, running, now } = useMeetingsSoon();
+  const { errors } = useErrors();
 
   return useMemo(() => {
     const locale = i18n.locale || undefined;
     const time = (at: Date) => formatter(locale, { timeStyle: 'short' }).format(at);
+    /** The answer already pressed: not taken, or on its way. */
+    const heldOf = ({ entry }: Unanswered) =>
+      heldFor(
+        errors,
+        sources.find((s) => s.id === entry.sourceId),
+        entry,
+      );
     const answersTo = ({ entry, repeats }: Unanswered): NeedsYouAnswer[] => {
       const source = sources.find((s) => s.id === entry.sourceId);
+      if (heldFor(errors, source, entry)) return [];
       const answer = answerFor(entry, source, source && specFor(source.provider));
       if (!answer) return [];
       return [
@@ -74,6 +85,7 @@ export function useEventItems(marks: Marks) {
           ...(link ? [{ label: t`Join`, title: link, run: () => Promise.resolve(openExternal(link)) }] : []),
           ...(waits ? answersTo(waits) : []),
         ],
+        problem: (waits && heldOf(waits)?.problem) || undefined,
         dismiss: async () => {
           if (waits) await putOff(...markOf(waits)).dismiss?.();
           clearNow(entry);
@@ -107,6 +119,7 @@ export function useEventItems(marks: Marks) {
         line: repeats ? `${invites} ${t`It repeats: your answer is for all its dates.`}` : invites,
         when: entry.data.all_day ? nearDay(entry.start, now, locale) : dayAndTime(entry.start, now, locale),
         answers: answersTo(waits),
+        problem: heldOf(waits)?.problem,
         ...putOff(...markOf(waits)),
       };
     };
@@ -125,5 +138,5 @@ export function useEventItems(marks: Marks) {
       /** Everything the list is about, put off or not: a message about one of them is not listed again. */
       about: [...running, ...unanswered.map(({ entry }) => entry)],
     };
-  }, [unanswered, running, now, marks, sources, specFor, answerFor, navigation, t, i18n.locale]);
+  }, [unanswered, running, now, marks, sources, specFor, answerFor, errors, navigation, t, i18n.locale]);
 }

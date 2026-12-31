@@ -37,7 +37,6 @@ import { BusStream } from '@src/components/automations/BusStream';
 import { EntityIconPicker, useCanSetIcon } from '@src/components/icons/EntityIconPicker';
 import { useSourceGlyphs } from './SourceGlyph';
 import { SourceActions, SourceSetupDetails, SourceStatusLine } from './source-parts';
-import { useSourceVerify } from './use-source-verify';
 import { SourceFiles } from './SourceFiles';
 import { openDriver, openSource, openSourceFile, type SourceTab } from './data-sources-pointer';
 import { OpenFolderButton } from './OpenFolderButton';
@@ -63,8 +62,6 @@ interface Props {
 
 export function DataSourcePage({ source, id, tab, conversation, thread, files, spec, onEdit, onReplay, onDelete }: Props) {
   const { t } = useLingui();
-  // Verify is pressed in the actions and answered on the status line beside them, never in a toast.
-  const { verify, busy: verifying, last: verdict } = useSourceVerify(source, { quiet: true });
   // The project whose folder holds this source; none when it is the person's own.
   const [project] = useEntityBatch<Project>(Project.type, source?.project_id ? [source.project_id] : []);
   const { navigation } = useDockNavigation();
@@ -131,7 +128,7 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
             </p>
           )}
         </div>
-        <SourceStatusLine source={source} className="ms-2" verifying={verifying} verdict={verdict} />
+        <SourceStatusLine source={source} className="ms-2" />
         {advanced && (
           <>
             <span className="text-xs text-muted-foreground" title={t`Last successful sync`}>
@@ -161,8 +158,6 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
             onEdit={onEdit}
             onReplay={onReplay}
             onDelete={onDelete}
-            onVerify={verify}
-            verifying={verifying}
           />
         </div>
       </div>

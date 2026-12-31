@@ -6,6 +6,8 @@ import { Button } from '@src/components/ui/button';
 import { Card } from '@src/components/ui/card';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { heldFor } from '@src/components/errors/errors-of';
+import { useErrors } from '@src/components/errors/ErrorsProvider';
 import { AnswerRow } from '@src/components/ics-viewer/AnswerRow';
 import { EventCard } from '@src/components/ics-viewer/IcsViewer';
 import { useLocaleInfo } from '@src/contexts/locale-context';
@@ -31,6 +33,7 @@ interface Props {
 export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Props) {
   const { t } = useLingui();
   const answerFor = useAnswerEvent();
+  const { errors } = useErrors();
   const { navigation } = useDockNavigation();
   const { dir } = useLocaleInfo();
   const now = useNow();
@@ -127,6 +130,7 @@ export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Pro
               mobile={mobile}
               answer={PARTSTAT[data.my_answer ?? 'none']}
               repeats={!own && event.recurring}
+              held={heldFor(errors, source, entry)}
               onAnswer={answer}
             />
           )}

@@ -6,6 +6,8 @@ import { Trans } from '@lingui/react/macro';
 import { History, ListChecks, Radio } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useIsMobile } from '@src/hooks/use-mobile';
+import { placeOf } from '@src/components/errors/app-error';
+import { useErrorAt } from '@src/components/errors/use-error-at';
 import { useAutomations } from '@src/hooks/automations/useAutomations';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -16,10 +18,14 @@ export function AutomationsNavigator() {
   const { navigation, currentDock } = useDockNavigation();
   const route = parseAutomationsRoute(currentDock?.pointer, currentDock?.options);
   const { data: automations = [] } = useAutomations();
+  const at = useErrorAt();
   // On phones the list carries these destinations above the rules.
   if (useIsMobile()) return null;
   const yours = automations.filter((a) => a.group !== 'builtin');
-  const failing = automations.filter((a) => a.last_run?.status === 'failed').length;
+  const failing = automations.filter((a) => {
+    const problem = at(placeOf.automation(a.id), { automations: [a] });
+    return problem && !problem.error.dismissed;
+  }).length;
 
   const item = (place: AutomationsPlace, icon: ReactNode, label: ReactNode, badge?: ReactNode) => (
     <button
