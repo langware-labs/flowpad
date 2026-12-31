@@ -119,7 +119,7 @@ test('1 · by hand: the tag, Create new automation, Archive, Save, and back in t
   await expect(chat(page), 'on its own the page has no chat, only the button that opens one').toHaveCount(0);
   await expect(page.getByTestId('automation-vibe')).toBeVisible();
   await page.getByTestId('rule-step-add').click();
-  await expect(page.locator('[data-testid^="rule-step-kind-"]')).toHaveText([/^Mark as read/, /^Archive/, /^Run a script/, /^Run an agent/, /^Prompt/]);
+  await expect(page.locator('[data-testid^="rule-step-kind-"]')).toHaveText([/^Mark as read/, /^Archive/, /^Find the pull request/, /^Run a script/, /^Run an agent/, /^Prompt/]);
   await page.getByTestId('rule-step-kind-archive').click();
   await page.getByTestId('automation-save').click();
   await expect(page).toHaveURL(/\/dock\/stream_inbox/);
