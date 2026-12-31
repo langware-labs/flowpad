@@ -65,6 +65,7 @@ export enum PrefKey {
   PROJECT_LOCALES = 'preferences.i18n.project_locales',
   VIEW_MODE = 'preferences.ui.view_mode',
   DEV_MODE = 'preferences.ui.dev_mode',
+  RELATED_AUTOMATION_HIDDEN = 'preferences.ui.related_automation_hidden',
   RELATED_DRAFT_CLOSED = 'preferences.ui.related_draft_closed',
   RELATED_DRAFT_HIDDEN = 'preferences.ui.related_draft_hidden',
   RELATED_TASK_HIDDEN = 'preferences.ui.related_task_hidden',
@@ -540,6 +541,14 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     defaultValue: false,
   },
   // What a Related list leaves out; null until the person chooses. Boot keys: the list must not repaint.
+  [PrefKey.RELATED_AUTOMATION_HIDDEN]: {
+    key: PrefKey.RELATED_AUTOMATION_HIDDEN,
+    boot: true,
+    category: 'ui',
+    label: 'Hidden in Related on an automation',
+    dataType: PrefDataType.JSON,
+    defaultValue: null,
+  },
   [PrefKey.RELATED_DRAFT_HIDDEN]: {
     key: PrefKey.RELATED_DRAFT_HIDDEN,
     boot: true,

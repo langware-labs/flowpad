@@ -64,7 +64,7 @@ itself. The server runs a few at a time (`flow_sdk/tasks/recap.py`).
 | File | What it is |
 |---|---|
 | `item.ts` | `NeedsYouItem`: a mark, a name, a line, a time, the answers. All that the list knows |
-| `NeedsYouList.tsx` | the list: its title and count, one line per item |
+| `NeedsYouList.tsx` | the list: its title and count, one line per item. `NeedsYouRows` is the lines alone, for Calendar's "pending events" button |
 | `chat-items`, `message-items`, `event-items`, `task-items` | each kind as such items |
 | `ToneButton.tsx` | the buttons, one size: blue answers, green dismisses, white is the rest (Reply, Later) |
 | `use-needs-you.tsx` | `NeedsYouProvider` reads the four once for the app; `useNeedsYou()` is what every counter and list reads |

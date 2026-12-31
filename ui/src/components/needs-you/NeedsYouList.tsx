@@ -76,6 +76,39 @@ export function NeedsYouList({
     if (clicked) list.current?.focus();
   }, [clicked]);
 
+  return (
+    <div
+      ref={list}
+      tabIndex={-1}
+      className="flex min-h-0 w-[760px] max-w-full flex-col outline-none"
+      data-testid="needs-you-menu"
+      data-kind={kind}
+    >
+      <div className="flex items-center gap-2 border-b px-3 py-2">
+        <span className="flex w-8 shrink-0 items-center justify-center text-primary">{icon}</span>
+        <span className="text-sm font-semibold text-foreground">{title}</span>
+        <NavBadge count={items.length} urgent={urgent} className="static px-1" testId="needs-you-count" />
+        <span className="ms-auto" />
+        {onNew && <IconButton icon={Plus} label={t`New request`} onClick={leaveFor(onNew)} testId="needs-you-new" />}
+        <IconButton icon={Maximize2} label={page} onClick={leaveFor(onExpand)} testId="needs-you-expand" />
+      </div>
+      <NeedsYouRows items={items} onLeave={onLeave} />
+    </div>
+  );
+}
+
+/** The lines of the list, without its title: for a place that has one of its own (Calendar's "pending events"). */
+export function NeedsYouRows({
+  items,
+  currentKey,
+  onLeave,
+}: {
+  items: NeedsYouItem[];
+  /** The item already open on the page. */
+  currentKey?: string | null;
+  onLeave: () => void;
+}) {
+  const { t } = useLingui();
   const [asked, setAsked] = useState(ROWS_STEP);
   const [active, setActive] = useState<Active>(null);
   const held = isHeld(active);
@@ -98,53 +131,38 @@ export function NeedsYouList({
 
   return (
     <div
-      ref={list}
-      tabIndex={-1}
-      className="flex min-h-0 w-[760px] max-w-full flex-col outline-none"
-      data-testid="needs-you-menu"
-      data-kind={kind}
+      className="min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0"
+      onMouseLeave={() => !held && setActive(null)}
       // What shows the list keeps it open meanwhile.
       data-writing={held || undefined}
     >
-      <div className="flex items-center gap-2 border-b px-3 py-2">
-        <span className="flex w-8 shrink-0 items-center justify-center text-primary">{icon}</span>
-        <span className="text-sm font-semibold text-foreground">{title}</span>
-        <NavBadge count={items.length} urgent={urgent} className="static px-1" testId="needs-you-count" />
-        <span className="ms-auto" />
-        {onNew && <IconButton icon={Plus} label={t`New request`} onClick={leaveFor(onNew)} testId="needs-you-new" />}
-        <IconButton icon={Maximize2} label={page} onClick={leaveFor(onExpand)} testId="needs-you-expand" />
-      </div>
-      <div
-        className="min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0"
-        onMouseLeave={() => !held && setActive(null)}
-      >
-        {items.length === 0 && (
-          <div
-            className="px-3 py-4 text-center text-xs text-muted-foreground"
-            data-testid="needs-you-empty"
-          >{t`Nothing needs you`}</div>
-        )}
-        {items.slice(0, shown).map((item) => (
-          <Item
-            key={item.key}
-            item={item}
-            mode={item.key === active?.key ? active.mode : null}
-            setActive={setActive}
-            onLeave={onLeave}
-          />
-        ))}
-        {hidden > 0 && (
-          <button
-            type="button"
-            // Starts where the items' own words do.
-            className="flex h-9 w-full items-center pe-3 ps-[52px] text-xs text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-            onClick={() => setAsked(shown + ROWS_STEP)}
-            data-testid="needs-you-show-more"
-          >
-            {t`${hidden} more`}
-          </button>
-        )}
-      </div>
+      {items.length === 0 && (
+        <div
+          className="px-3 py-4 text-center text-xs text-muted-foreground"
+          data-testid="needs-you-empty"
+        >{t`Nothing needs you`}</div>
+      )}
+      {items.slice(0, shown).map((item) => (
+        <Item
+          key={item.key}
+          item={item}
+          current={item.key === currentKey}
+          mode={item.key === active?.key ? active.mode : null}
+          setActive={setActive}
+          onLeave={onLeave}
+        />
+      ))}
+      {hidden > 0 && (
+        <button
+          type="button"
+          // Starts where the items' own words do.
+          className="flex h-9 w-full items-center pe-3 ps-[52px] text-xs text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+          onClick={() => setAsked(shown + ROWS_STEP)}
+          data-testid="needs-you-show-more"
+        >
+          {t`${hidden} more`}
+        </button>
+      )}
     </div>
   );
 }
@@ -156,11 +174,13 @@ export function NeedsYouList({
  */
 const Item = memo(function Item({
   item,
+  current,
   mode,
   setActive,
   onLeave,
 }: {
   item: NeedsYouItem;
+  current: boolean;
   mode: Mode | null;
   setActive: Dispatch<SetStateAction<Active>>;
   onLeave: () => void;
@@ -227,7 +247,7 @@ const Item = memo(function Item({
 
   return (
     <div
-      className={cn('border-b border-border/40 px-3 text-sm', mode && 'bg-muted/40')}
+      className={cn('border-b border-border/40 px-3 text-sm', current && 'bg-primary/10', mode && 'bg-muted/40')}
       onMouseEnter={() => show('pointed')}
       // The keyboard passes over nothing by accident: no wait.
       onFocus={() => show('answers')}

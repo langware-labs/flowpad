@@ -213,25 +213,26 @@ test('5. answer an invitation', async ({ page }) => {
   await open(page, '/dock/calendar?view=day');
   await page.getByTestId('calendar-refresh').click();
   const counter = page.locator('[data-rail-item=calendar]');
-  await expect(counter).toHaveText('3');
+  await expect(counter).toHaveText('4');
 
   const pending = page.getByTestId('calendar-pending');
-  await expect(pending).toHaveText('3 pending events');
+  await expect(pending).toHaveText('4 pending events');
   await pending.click();
-  await expect(page.getByTestId('calendar-pending-row')).toHaveText([/Today, .*/, /Today, .*/, /Release planning/]);
-  await page.getByTestId('calendar-pending-row').filter({ hasText: 'Release planning' }).click();
+  const waiting = page.getByTestId('calendar-pending-list').getByTestId('needs-you-item');
+  await expect(waiting).toHaveText([/Today, .*/, /Today, .*/, /Release planning/, /Next week/]);
+  await waiting.filter({ hasText: 'Release planning' }).click();
   const planned = new Date(PLANNING.start.dateTime).toLocaleDateString('en-CA');
   await expect(page).toHaveURL(new RegExp(`date=${planned}`));
   await page.getByTestId('calendar-upcoming').click();
   await pending.click();
-  await page.getByTestId('calendar-pending-row').filter({ hasText: 'Team lunch' }).click();
+  await waiting.filter({ hasText: 'Team lunch' }).click();
   const card = page.getByTestId('calendar-entry');
   const maybe = card.getByTestId('calendar-invite-tentative');
   await expect(maybe).toHaveAttribute('aria-pressed', 'false');
   await maybe.click();
   await expect(maybe).toHaveAttribute('aria-pressed', 'true');
   await expect(row(page, 'Team lunch').getByTestId('calendar-entry-chip')).toHaveText('Maybe');
-  await expect(counter).toHaveText('2');
+  await expect(counter).toHaveText('3');
   await page.getByTestId('calendar-refresh').click();
   await page.reload();
   await expect(maybe).toHaveAttribute('aria-pressed', 'true');
@@ -239,7 +240,15 @@ test('5. answer an invitation', async ({ page }) => {
   await row(page, 'Quick sync').click();
   await card.getByTestId('calendar-invite-declined').click();
   await expect(card.getByTestId('calendar-invite-declined')).toHaveAttribute('aria-pressed', 'true');
+  await expect(counter).toHaveText('2');
+
+  await pending.click();
+  await waiting.filter({ hasText: 'Next week' }).hover();
+  await waiting.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(waiting).toHaveText([/Release planning/]);
   await expect(counter).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await expect(row(page, 'Next week').getByTestId('calendar-entry-chip')).toHaveText('Declined');
   await setEvents([REVIEW, FOCUS, RETRO]);
   await page.getByTestId('calendar-refresh').click();
   await expect(counter).toHaveText('');
@@ -306,9 +315,10 @@ test('8. a second calendar', async ({ page }) => {
   await expect(rows(page)).toHaveCount(others);
 
   const asked = (await (await api.get(`${control}/requests`)).json()) as [string, string][];
-  // The two answers of test 5 are all that was ever written.
+  // The three answers of test 5 are all that was ever written.
   expect(asked.filter(([method]) => method !== 'GET').map(([method, at]) => `${method} ${at.split('/').pop()}`)).toEqual([
     'PATCH lunch',
     'PATCH sync',
+    'PATCH later',
   ]);
 });

@@ -2,11 +2,14 @@
 import type { ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CalendarDays, Clock, History, SquareTerminal, X, Zap, type LucideIcon } from 'lucide-react';
+import { Trigger, TypeId } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Card } from '@src/components/ui/card';
 import { AutomationSwitch } from '@src/components/automations/AutomationRow';
 import { useAutomationControls } from '@src/components/automations/use-automation-controls';
 import { nextRunOf, useAutomationWords } from '@src/components/automations/automation-words';
+import { RelatedItems } from '@src/components/related-items/RelatedItems';
+import type { RelatedGroup } from '@src/components/related-items/related-filter';
 import { useAutomation } from '@src/hooks/automations/useAutomations';
 import { useProjectName } from '@src/hooks/use-project-name';
 import { cn } from '@src/lib/utils';
@@ -14,6 +17,9 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { dayAndTime, formatter, type AutomationRun } from './calendar-entries';
 import { useEnded, useHowOften } from './run-words';
+
+/** Its project is said above, and every message about it carries it: there when asked for, as on a task. */
+const STARTS_HIDDEN: readonly RelatedGroup[] = ['messages', 'project'];
 
 function Row({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
@@ -178,6 +184,16 @@ export function AutomationRunPanel({ row, onClose, message }: Props) {
             <History />
             {run.run_id ? <Trans>View run</Trans> : <Trans>Runs</Trans>}
           </Button>
+        </div>
+      )}
+      {automation && (
+        <div className="-mx-2 mt-4 border-t border-border pt-2">
+          <RelatedItems
+            typeId={new TypeId(Trigger.type, trigger)}
+            place="automation"
+            startsHidden={STARTS_HIDDEN}
+            compact={{}}
+          />
         </div>
       )}
     </Card>

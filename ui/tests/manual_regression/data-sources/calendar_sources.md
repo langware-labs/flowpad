@@ -29,10 +29,11 @@ test 4: one entry
 - [browser] refresh keeps it open; Back closes it; an unknown entry says it is no longer on the calendar
 
 test 5: answer an invitation
-- [browser] not answered: two meetings today, one in two days, one in eight days. The rail's Calendar counts 3
-- [browser] the bar says "3 pending events"; it lists the three by time, each with its day, and a line opens its event; in Day, on that event's day
-- [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 2; still so after Refresh and a reload
-- [browser] No on the other one of today: the counter says 1; with none left the counter and the button are gone
+- [browser] not answered: two meetings today, one in two days, one in eight days. The rail's Calendar counts 4
+- [browser] the bar says "4 pending events"; it lists the four by time, each with its day, and a line opens its event; in Day, on that event's day. A line pointed at has Yes / No / Maybe, Later and Dismiss, as in "Events need you"
+- [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 3; still so after Refresh and a reload
+- [browser] No on the other one of today: the counter says 2
+- [browser] No on next week's, in the pending list itself: its line leaves the list and the counter says 1; with none left the counter and the button are gone
 
 test 6: what changes in Google changes here
 - [browser] one event renamed, one moved, one deleted, one added; Refresh shows exactly that, no duplicates
@@ -42,4 +43,4 @@ test 7: failures keep the entries
 
 test 8: a second calendar
 - [browser] pick "Team" in the form; its entry joins the list; removing it removes only its entry
-- [api] the two answers of test 5 are all that was written to the stand-in
+- [api] the three answers of test 5 are all that was written to the stand-in

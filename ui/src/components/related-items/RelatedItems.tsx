@@ -44,11 +44,11 @@ interface RelatedListProps {
   headerActions?: ReactNode;
   /** Under "Nothing related yet": how to add something here. */
   emptyHint?: ReactNode;
-  /** A narrow panel beside something: one line a row, all of it the link. `onClose` closes the panel. */
-  compact?: { onClose: () => void };
+  /** A narrow panel: one line a row, all of it the link. `onClose`: the list is a panel of its own, and closes. */
+  compact?: { onClose?: () => void };
 }
 
-interface RelatedItemsProps extends Omit<RelatedListProps, 'related' | 'filter' | 'compact'> {
+interface RelatedItemsProps extends Omit<RelatedListProps, 'related' | 'filter'> {
   typeId: TypeId;
   /** The place that shows the list: the person's filter is kept per place. */
   place: RelatedPlace;
@@ -153,7 +153,7 @@ export function RelatedList({ related, filter, extra = [], pinned, headerActions
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {compact && (
+        {compact?.onClose && (
           <button
             type="button"
             className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"

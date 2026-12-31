@@ -29,7 +29,11 @@ export function typesOf(hidden: ReadonlySet<RelatedGroup>): string[] {
 }
 
 /** Where a place keeps the groups it hides. */
-const HIDDEN_PREF = { task: PrefKey.RELATED_TASK_HIDDEN, draft: PrefKey.RELATED_DRAFT_HIDDEN } as const;
+const HIDDEN_PREF = {
+  automation: PrefKey.RELATED_AUTOMATION_HIDDEN,
+  draft: PrefKey.RELATED_DRAFT_HIDDEN,
+  task: PrefKey.RELATED_TASK_HIDDEN,
+} as const;
 export type RelatedPlace = keyof typeof HIDDEN_PREF;
 
 /** Which groups a place's Related lists hide: `startsHidden` until the person chooses, then their choice.

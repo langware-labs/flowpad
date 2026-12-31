@@ -20,6 +20,7 @@ import { useChatItems } from '@src/components/needs-you/chat-items';
 import type { NeedsYouItem } from '@src/components/needs-you/item';
 import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
 import { NeedsYouList } from '@src/components/needs-you/NeedsYouList';
+import { PendingEventsMenu } from '@src/components/calendar-view/PendingEventsMenu';
 
 const item = (name: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
   key: name,
@@ -142,6 +143,25 @@ describe('the list', () => {
     expect(two.open).toHaveBeenCalledOnce();
     expect(one.open).not.toHaveBeenCalled();
     expect(onLeave).toHaveBeenCalledBefore(two.open as ReturnType<typeof vi.fn>);
+  });
+});
+
+describe("Calendar's pending events", () => {
+  it('are answered in place, and opened with one press that closes the menu', async () => {
+    const yes = vi.fn(() => Promise.resolve());
+    const [one, two] = [item('a', { answers: [{ label: 'Yes', run: yes }] }), item('b')];
+    render(<PendingEventsMenu items={[one, two]} selectedId="b" />);
+    await userEvent.click(screen.getByTestId('calendar-pending'));
+    expect(pointed()).toEqual([]);
+
+    point();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(yes).toHaveBeenCalledOnce();
+    expect(one.open).not.toHaveBeenCalled();
+
+    await userEvent.click(within(rows()[1]).getByTestId('needs-you-open'));
+    expect(two.open).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('calendar-pending-list')).toBeNull();
   });
 });
 

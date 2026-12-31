@@ -157,7 +157,18 @@ export function CalendarView() {
     ];
   }, [entries, runs, filtering, selected, markOfSource]);
 
-  const { pendingEvents } = useNeedsYou();
+  const { events, pendingEvents } = useNeedsYou();
+  // As the rail lists them, but opened in the view on screen: on its own day, or today when it began before. Past
+  // never lists them.
+  const pending = useMemo(
+    () =>
+      pendingEvents.flatMap(({ id, start }) => {
+        const item = events.find(({ key }) => key === id);
+        const open = () => go(id, past ? 'upcoming' : view, selected, dayKey(start < now ? now : start));
+        return item ? [{ ...item, open }] : [];
+      }),
+    [pendingEvents, events, go, past, view, selected, now],
+  );
   const openEntry = useCallback((entry: CalendarRow) => go(entry.id), [go]);
   // What the address names is looked up among everything, not only what the marks leave listed.
   const open = openId ? (entries.find((e) => e.id === openId) ?? runs.find((r) => r.id === openId)) : undefined;
@@ -370,15 +381,7 @@ export function CalendarView() {
               {pill('upcoming', t`Upcoming`, CalendarDays)}
               {pill('past', t`Past`, History)}
             </div>
-            {/* It opens on its own day, or today when it began before; Past never lists them. */}
-            <PendingEventsMenu
-              entries={pendingEvents}
-              now={now}
-              selectedId={openId}
-              onOpen={(entry) =>
-                go(entry.id, past ? 'upcoming' : view, selected, dayKey(entry.start < now ? now : entry.start))
-              }
-            />
+            <PendingEventsMenu items={pending} selectedId={openId} />
           </>
         )}
         <div
