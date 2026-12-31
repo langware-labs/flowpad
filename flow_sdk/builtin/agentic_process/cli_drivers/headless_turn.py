@@ -96,9 +96,11 @@ async def run_headless_turn(
     ends FAILED with the start_failure latch, the same path a missing binary takes. Raised out of
     ``headless_prompt`` instead, it left the process untouched and the caller holding an exception.
 
-    ``on_turn_finally`` — extra teardown, awaited inside the turn's ``finally``
-    AFTER ``unregister_prompt_worker`` and BEFORE ``end_headless_turn``. Claude
-    uses it to strip a materialised ``fork_session_id``.
+    ``on_turn_finally`` — extra teardown, awaited BEFORE ``end_headless_turn``: when a
+    turn ends while its process stays parked (``WorkerTurns.end``), and in the
+    ``finally``, AFTER ``unregister_prompt_worker``. A turn that parked gets both, the
+    second for what the CLI wrote since, so it must be safe to run again. Claude uses it
+    to strip a materialised ``fork_session_id`` and to record the model that answered.
     """
     from flow_sdk.builtin.agentic_process.agentic_process import (  # noqa: PLC0415
         register_prompt_task,
@@ -109,10 +111,25 @@ async def run_headless_turn(
     log_prefix = f"{type(driver).__name__}.headless_prompt"
     await clear_spawn_latch(process)
 
+    async def take_links() -> None:
+        if hasattr(process, "take_stored_links"):  # a callback set during the turn survives the tail's saves
+            await process.take_stored_links()
+
+    async def tear_down_turn() -> None:
+        if on_turn_finally is not None:
+            try:
+                await on_turn_finally()
+            except Exception:  # any vendor's teardown: whatever it raises, the turn still has to end
+                logger.debug("%s: turn teardown failed", log_prefix, exc_info=True)
+
+    async def tear_down_parked_turn() -> None:
+        await take_links()
+        await tear_down_turn()
+
     register_prompt_worker(process.id, worker)
     # The turns this worker runs (see ``worker_turns``): one turn for a worker that exits
     # with its answer, several for one the agent left background work running in.
-    turns = WorkerTurns(process, worker, log_prefix=log_prefix)
+    turns = WorkerTurns(process, worker, log_prefix=log_prefix, on_turn_end=tear_down_parked_turn)
     turns.register()
     # See the module docstring: from here until create_task, this frame owns the
     # slot. Every exit path below must release it.
@@ -189,17 +206,12 @@ async def run_headless_turn(
             finally:
                 from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 
-                if hasattr(process, "take_stored_links"):  # a callback set during the turn survives the tail's saves
-                    await process.take_stored_links()
+                await take_links()
 
                 cleanup(process)
                 unregister_prompt_worker(process.id, worker)
                 await worker_identity.forget(process, worker)
-                if on_turn_finally is not None:
-                    try:
-                        await on_turn_finally()
-                    except Exception:
-                        logger.debug("%s: turn teardown failed", log_prefix, exc_info=True)
+                await tear_down_turn()
                 # Terminal status broadcast + completion-driven queue advance
                 # (see AgenticProcess.end_headless_turn).
                 await turns.finish()
