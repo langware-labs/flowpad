@@ -82,7 +82,7 @@ stand in for the separate "bob"/app instance in conversation/collaboration testi
 verify a change in a real browser without touching your main dev server — use the launcher:
 
 ```bash
-scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--keep]
+scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--keep] [--prod-ui]
 scripts/instance_ctl.sh status [<name>]
 scripts/instance_ctl.sh list
 scripts/instance_ctl.sh kill   <name> [--keep-env]
@@ -117,6 +117,12 @@ An instance launched **from a Flowpad session ends itself** once that session is
 used it for 8 awake hours (no request or open page, and nothing running in a terminal: an agent at rest does not count). `launch <name>` brings it back
 with its data, which a later `launch` of any instance deletes after 7 days. Pass `--keep` for an
 instance you hand over to someone: it runs until `kill`, like one a person launches.
+
+`--prod-ui` serves a **production build** of the UI on the same frontend port instead of the Vite dev server. Use it
+for browser suites that time out on the dev server, where one page load fetches about 2,000 modules. `launch` builds
+into `~/.flow/instances/<name>/ui-build` before it starts anything (minutes; log in `launcher-ui-build.log`), and
+builds again only when the UI's source or environment changed. A plain `launch <name>` keeps this UI until `kill`.
+Its limits: a UI edit shows only after the next `launch`, and dev-only code (`import.meta.env.DEV`) is not in it.
 
 ### Building for pip install
 

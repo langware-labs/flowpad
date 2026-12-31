@@ -194,6 +194,7 @@ def _proc_create_time(pid: int) -> float | None:
 # (exactly the stale-state degradation this command exists to prevent).
 #   sodot / .secrets_enabled (cloud creds), config.json (active user),
 #   preferences.json (view_mode), launcher.json + logs (relaunch bookkeeping),
+#   ui-build (the production UI a `launch --prod-ui` frontend is serving),
 #   transcript_cursors.json (global transcript consumption checkpoint),
 #   schema / toplog.json / skill_rules (regenerated config, not degradation state).
 #
@@ -215,6 +216,8 @@ _KEEP = {
     "launcher.json",
     "launcher-backend.log",
     "launcher-frontend.log",
+    "launcher-ui-build.log",
+    "ui-build",
     "logs",
     "schema",
     "toplog.json",

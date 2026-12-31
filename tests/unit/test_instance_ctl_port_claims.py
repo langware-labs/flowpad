@@ -179,3 +179,29 @@ def test_kill_spares_a_live_process_a_stale_server_pid_names(tmp_path):
     finally:
         bystander.kill()
         bystander.wait(timeout=5)
+
+
+# `launch` with everything outside the script stubbed: what it would spawn goes to $FLOW_HOME/spawned.
+LAUNCH_STUBS = """
+REPO_ROOT="$FLOW_HOME"; FLOWPAD_INSTANCE_SKIP_GC=1
+require_uv() { :; }; require_npm() { :; }; curl() { :; }
+cmd_kill() { rm -f "$(registry "$1")"; }
+spawn_detached() { shift; echo "$*" >> "$FLOW_HOME/spawned"; echo 999999; }
+"""
+
+
+def test_a_plain_relaunch_keeps_the_production_ui(tmp_path):
+    stubs = LAUNCH_STUBS + "build_prod_ui() { :; }\n"
+    _functions_then(tmp_path, stubs + "cmd_launch ui-7 --prod-ui; rm $FLOW_HOME/spawned; cmd_launch ui-7")
+    spawned = (tmp_path / "spawned").read_text()
+    assert "vite.js preview --mode 'ui-7'" in spawned
+    assert "vite.js --mode" not in spawned
+
+
+def test_a_failed_ui_build_starts_nothing_and_names_its_log(tmp_path):
+    # There is no ui/ folder under REPO_ROOT, so the build itself fails.
+    out = _functions_then(tmp_path, LAUNCH_STUBS + "(cmd_launch ui-7 --prod-ui) 2>&1 || echo refused")
+    assert out.endswith("refused")
+    assert "launcher-ui-build.log" in out
+    assert not (tmp_path / "spawned").exists()
+    assert not (tmp_path / "instances" / "ui-7" / "launcher.json").exists()
