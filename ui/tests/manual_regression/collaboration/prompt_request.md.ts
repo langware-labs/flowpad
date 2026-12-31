@@ -60,7 +60,11 @@ test.describe.configure({ mode: 'serial' });
 // One browser per test: each setup opens an alice and a bob page, and pages kept open from earlier
 // tests keep loading both backends (every one renames the same tab), which slows the next setup's calls.
 let browser: Browser;
-test.beforeAll(assertPreconditions);
+test.beforeAll(async () => {
+  // Before the probe: with no two-user rig configured the suite skips; with one, a missing part of it fails.
+  test.skip(!HOST_PROJECT_ID, 'HOST_PROJECT_ID is required');
+  await assertPreconditions();
+});
 test.beforeEach(async () => {
   browser = await chromium.launch();
 });
