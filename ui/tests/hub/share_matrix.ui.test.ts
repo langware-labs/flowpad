@@ -356,6 +356,8 @@ async function downloadAndOpenAssetClean(
   }
 
   resetConsoleErrors(inst);
+  // The install answers before the entity reaches the page; until then a click opens the review, not the editor.
+  await inst.page.locator(`[data-testid="${chipTestId}"][data-state="installed"]`).first().waitFor();
   await inst.page.getByTestId(chipTestId).first().click();
   // Assert the editor CONTAINER attaches (it mounts when the asset resolves) +
   // a clean console — NOT a late toolbar button or strict dock-tab visibility,
