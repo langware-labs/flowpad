@@ -11,7 +11,7 @@
  * separate from the user's original interactive shell. We navigate to the process's shell URL.
  */
 import { test, expect } from '@playwright/test';
-import { apiBase, dismissSetupModal, fetchProcess, gotoNewShell, startClaude } from './_ap_helpers';
+import { apiBase, dismissSetupModal, fetchProcess, gotoNewShell, startClaude, waitForRunningSession } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 // Cold-nav redirect now works even for a non-visible process: the backend
@@ -38,6 +38,8 @@ test('agentic process with visible=false is recovered when navigating to shell U
   const processId = processUrlMatch[1];
 
   // Step 3: fetch the process's own shell_id
+  // The tab opens before its worker starts, and that start is what sets shell_id.
+  await waitForRunningSession(page, apiBase(), processId);
   const process = await fetchProcess(page, apiBase(), processId);
   const shellId = process.shell_id as string | null;
   if (!shellId) throw new Error(`Process ${processId} has no shell_id`);
