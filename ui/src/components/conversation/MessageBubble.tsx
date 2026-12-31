@@ -44,6 +44,8 @@ interface MessageBubbleProps {
   run?: AgenticProcess | null;
   task?: ITask;
   senderName: string;
+  /** Drawn in place of the name, when it takes more than text to say who wrote it. */
+  sender?: ReactNode;
   /** Flowpad wrote the message by itself, not a person: its avatar is `Icon`, and the sender line says "Automatic"
    *  and, when known, whose computer it ran on (`from`). */
   automatic?: { Icon: LucideIcon; from?: string | null } | null;
@@ -348,6 +350,7 @@ export function MessageBubble({
   flowMessage,
   run,
   senderName,
+  sender,
   automatic = null,
   onSenderClick,
   onEditName,
@@ -562,7 +565,7 @@ export function MessageBubble({
               className={`text-sm font-semibold text-foreground ${automatic ? 'whitespace-nowrap' : ''} ${onSenderClick ? 'hover:underline' : ''}`}
               data-testid={onSenderClick ? 'message-sender-link' : undefined}
             >
-              {displayName}
+              {sender ?? displayName}
             </SenderTag>
           )}
           {automatic && (

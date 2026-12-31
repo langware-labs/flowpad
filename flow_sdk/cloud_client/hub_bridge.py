@@ -198,9 +198,6 @@ async def _maybe_eager_pull_bundle(
         await _download_and_unpack_bundle(
             fm_id,
             attachment_filename,
-            # Live WS arrival: no hub list payload in hand, and the send-time is
-            # ~now anyway, so the bundle's own pointer index is the right source.
-            hub_updated=None,
             body_status=body_status,
         )
         logger.info("[bridge] eager bundle pulled fm=%s", fm_id)
@@ -884,14 +881,19 @@ class HubWsBridge:
             # bridge saw the message); the READY transition for messages we
             # observed mid-upload arrives as an UPDATE op handled below.
             if payload.get("body_status") == "ready":
-                asyncio.create_task(
-                    _maybe_eager_pull_bundle(
+
+                async def _pull_once_stored() -> None:
+                    await asyncio.wait([persist])
+                    if await FlowMessage.get_one({"id": fm_id}) is None:
+                        return  # refused, or not stored yet: its files come with it
+                    await _maybe_eager_pull_bundle(
                         fm_id,
                         (payload.get("attachment_filename") or "").strip(),
                         payload.get("attachment") or [],
                         body_status=payload.get("body_status"),
                     )
-                )
+
+                asyncio.create_task(_pull_once_stored())
 
             # Auto-ack delivery only when this user chose to share message
             # status. The preference belongs to the reporting user, not to the

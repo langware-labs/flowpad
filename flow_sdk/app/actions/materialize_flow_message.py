@@ -271,7 +271,10 @@ async def materialize_flow_message(
     remote = remote or bool(payload.get("remote"))
 
     fm_id = payload.get("id")
-    existing = await FlowMessage.get_one({"id": fm_id}) if fm_id else None
+    if remote:
+        existing = await FlowMessage.row_for_hub(payload)
+    else:
+        existing = await FlowMessage.get_one({"id": fm_id}) if fm_id else None
     is_new = existing is None
     if existing is not None:
         fm = existing

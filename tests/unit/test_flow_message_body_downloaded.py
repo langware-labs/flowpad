@@ -221,7 +221,7 @@ async def test_header_only_body_unpacks_into_existing_message(records_root, tmp_
             "attachment": [{"attachment_type": "type_id", "data": ref}],
         }))
     for _ in range(2):
-        received = await unpack_bundle(zip_path, "local")
+        received = await unpack_bundle(zip_path, "local", message=fm)
         assert received.id == fm.id
         assert received.is_read is True
         assert received.model_dump()["body_downloaded"] is True

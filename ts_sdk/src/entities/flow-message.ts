@@ -1056,8 +1056,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     }
     if (!this.id) throw new Error('downloadBody requires this.id');
     const action = new ActionInfo('download_body', FlowMessage.type, this.id, 'POST');
-    // On a genuine collision the backend replies 409 {asset_conflict:true}; the
-    // caller can re-invoke with overwrite:true to replace the on-disk asset.
+    // overwrite: where the download also installs, replace an asset that is already there.
     action.bodyParameters = { overwrite: _opts.overwrite ?? false };
     await dataManager.callAction<unknown, unknown>(action);
     return this;

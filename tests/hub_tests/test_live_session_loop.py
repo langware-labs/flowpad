@@ -280,7 +280,7 @@ async def test_live_session_transport_loop(
     # ── 4. receiver materialization: snapshot alone rebuilds the row ────────
     await host_session.delete()
     assert await RemoteWorkerSession.get_one({"id": sid}) is None
-    await unpack_bundle(zip_path, local_user_id="receiver")
+    await unpack_bundle(zip_path, local_user_id="receiver", message=event_fm)
     restored = await RemoteWorkerSession.get_one({"id": sid})
     assert restored is not None
     assert restored.status == S.IDLE.value

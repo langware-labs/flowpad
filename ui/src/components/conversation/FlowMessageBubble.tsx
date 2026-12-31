@@ -40,6 +40,7 @@ import {
   type AddressKind,
 } from '@sdk';
 import { canOpenContact, type PersonLookup } from '@src/components/contacts/person';
+import { FromFile } from '@src/components/contacts/FromFile';
 import { PersonCard } from '@src/components/contacts/ContactName';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { profileLabel, type IUserProfile } from '@sdk/models/MessageEnvelope';
@@ -95,6 +96,7 @@ import { localBundleUrl } from './flow-message-drafts';
 import { MessageComposer } from './MessageComposer';
 import {
   diagnosisSenderName,
+  fileSenderName,
   participantLabelByUserId,
   personName,
   unresolvedSenderLabel,
@@ -595,7 +597,7 @@ export function FlowMessageBubble({
   // Identity is hub-authoritative — but the bubble must NOT flash the alert
   // glyph on legitimate gaps (cold-load before roster fetch returns,
   // departed members, cross-instance bundle imports). Tiered chain:
-  //   0. a diagnosis is Flowpad's, whoever's machine sent it
+  //   0. a file opened by hand is the file's; a diagnosis is Flowpad's, whoever's machine sent it
   //   1. local self-edit override (always wins over a person's name)
   //   2. the desk brand on a help desk ticket — the hub masks `sender_name`
   //      to it, and that masking is the contract the requester is shown; the
@@ -629,11 +631,14 @@ export function FlowMessageBubble({
   const diagnosisName = diagnosisSenderName(fm);
   // The person who wrote it: nobody for an agent, the assistant, or a brand that stands for nobody in particular.
   // For a diagnosis, whose computer ran it.
+  const fromFile = fileSenderName(fm);
   const writer =
-    agentSender || fromAssistant || deskBrand ? null : personOf(fm, channelTraits?.addressKind, participants);
+    fromFile || agentSender || fromAssistant || deskBrand ? null : personOf(fm, channelTraits?.addressKind, participants);
   const { knownAs, isMe: fromMyAccount } = known?.(writer) ?? {};
   let displayName: string;
-  if (diagnosisName) {
+  if (fromFile) {
+    displayName = fromFile;
+  } else if (diagnosisName) {
     displayName = diagnosisName;
   } else if (overrideName) {
     displayName = overrideName;
@@ -1094,6 +1099,7 @@ export function FlowMessageBubble({
         run={run}
         task={task ?? undefined}
         senderName={displayName}
+        sender={fromFile ? <FromFile says={fm.sender_name} /> : undefined}
         automatic={
           diagnosisName
             ? {

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.flow_message_bundle import unpack_bundle
 from flow_sdk.builtin.user import User
 from flow_sdk.fs_store.record_paths import get_default_records_data_root
@@ -51,6 +52,6 @@ async def test_a_bundle_for_another_message_than_the_one_asked_for_is_refused(tm
     bundle = _flowmsg(tmp_path / "body.flowmsg", {"id": named, "text": "hi", "attachment": []})
 
     with pytest.raises(ValueError, match="not the one that was asked for"):
-        await unpack_bundle(bundle, "local", expected_id=asked)
+        await unpack_bundle(bundle, "local", message=FlowMessage(id=asked, text="hi"))
 
     assert not (get_default_records_data_root() / "flow_message" / named).exists()

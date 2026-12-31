@@ -860,7 +860,7 @@ async def _install(
         from flow_sdk.builtin.flow_message_bundle import apply_entities_overlay  # noqa: PLC0415
 
         # The envelope is keyed by the SENDER's id; an install that adopted a local one names it.
-        await apply_entities_overlay(unpacked_dir(ma.flow_message_id), someone_typeid, adopted={entry_key: ma.local_asset_id})
+        await apply_entities_overlay(unpacked_dir(ma.flow_message_id), someone_typeid, entry_key, ma.local_asset_id)
     except Exception:
         logger.warning("[install] entities.json overlay failed for %s", ma.id, exc_info=True)
 

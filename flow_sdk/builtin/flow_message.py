@@ -952,6 +952,31 @@ class FlowMessage(Entity):
         refused = cls.fields_not_in_bundle() - {"created_by", "updated_by"}
         return {k: v for k, v in payload.items() if k not in refused}
 
+    @property
+    def is_from_file(self) -> bool:
+        """Whether it was opened from a file, so nobody vouches for who wrote it (``sender_name`` is the file's claim)."""
+        return self.sender is not None and self.sender.is_file
+
+    @classmethod
+    async def row_for_hub(cls, payload: dict) -> Optional["FlowMessage"]:
+        """This machine's row of the message a hub payload is about. A row opened from a file gives way: it is erased,
+        with the files it brought, and the hub's message is stored as one that just arrived."""
+        row = await cls.get_one({"id": payload["id"]}) if payload.get("id") else None
+        if row is None or not row.is_from_file or payload.get("sender_id") == row.sender_id:
+            return row
+        await row.erase_local()
+        return None
+
+    @classmethod
+    async def store_from_hub(cls, payload: dict, owner_typeid=None) -> "FlowMessage":
+        """A new row of a message in no conversation; ``materialize_flow_message`` stores the ones that are in one."""
+        from flow_sdk.core.entity.entity_model import remote_reflection  # noqa: PLC0415
+
+        fm = cls.model_validate({**cls.accepted_from_hub(payload), "remote": True})
+        derive_from_hub(fm, payload)
+        with remote_reflection():
+            return await fm.save(owner_typeid)
+
     @model_validator(mode="before")
     @classmethod
     def _lift_sender(cls, data):
@@ -1458,7 +1483,7 @@ class FlowMessage(Entity):
 
     @classmethod
     async def from_file(cls, zip_path: Path, local_user_id: str, *, overwrite: bool = False) -> "FlowMessage":
-        """Unpack .flowmsg, materialize entities, append pointer to conversation."""
+        """Open a .flowmsg by hand: a message from a file, whoever the file says wrote it."""
         from flow_sdk.builtin.flow_message_bundle import unpack_bundle
 
         return await unpack_bundle(zip_path, local_user_id, overwrite=overwrite)
@@ -1531,6 +1556,8 @@ class FlowMessage(Entity):
         pair alone: an agent's reply carries the authenticated PERSON in ``sender_id`` /
         ``sender_name`` (see ``_lift_sender``), so reading those names the human."""
         sender = self.sender
+        if self.is_from_file:
+            return f"a file (says {self.sender_name})" if self.sender_name else "a file"
         if sender is not None and sender.kind is SenderKind.AGENT:
             return sender.wire_id
         if sender is not None and sender.kind is SenderKind.EXTERNAL:
@@ -1915,10 +1942,8 @@ class FlowMessage(Entity):
         into a project or the user scope is a separate, explicit action, so no
         project mapping is required to download.
 
-        ``overwrite`` — when a different asset already occupies a restored
-        record's target path, the unpack raises ``FlowMessageExistsError``
-        (surfaced so the caller can prompt "asset already exists — overwrite?").
-        Re-invoking with ``overwrite=True`` replaces the on-disk asset.
+        ``overwrite`` — where the download also installs (a conversation linked
+        to a project), replace an asset that is already there.
 
         ``on_progress`` — optional async callback fired as download bytes
         land; receives (bytes_done, bytes_total). Drives the receiver's bar.
@@ -1931,18 +1956,11 @@ class FlowMessage(Entity):
         from flow_sdk.app.actions.flow_message_action import _download_and_unpack_bundle
 
         filename = self.attachment_filename or BODY_FILENAME
-        # This is the explicit download path: a real collision propagates
-        # (FlowMessageExistsError) for the caller to handle, rather than being
-        # logged-and-dropped like the implicit sync callers.
         ok = await _download_and_unpack_bundle(
             self.id,
             filename,
-            # User-initiated download — no hub list payload here; the row already
-            # exists locally and its clocks are not rewritten by this path.
-            hub_updated=None,
             body_status=self.body_status,
             overwrite=overwrite,
-            raise_on_conflict=True,
             on_progress=on_progress,
         )
         if not ok:

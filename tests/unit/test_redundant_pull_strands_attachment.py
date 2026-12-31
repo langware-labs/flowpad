@@ -75,6 +75,7 @@ async def _real_bundle_bytes(tmp_path) -> bytes:
     fm.id = FM_ID
     zip_path = await pack_bundle(fm, dest_dir=tmp_path)
     await sess.delete()
+    await fm.save(notify=False)  # the message arrived; its files are what the pull brings
     return zip_path.read_bytes()
 
 

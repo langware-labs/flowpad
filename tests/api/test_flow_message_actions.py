@@ -173,10 +173,10 @@ async def test_upload_flow_message_overwrite_returns_200(bootstrapped_client):
 
 
 @pytest.mark.asyncio
-async def test_upload_flow_message_preserves_bundle_participants(
+async def test_an_uploaded_file_says_neither_who_wrote_it_nor_who_is_in_its_conversation(
     bootstrapped_client,
 ):
-    """Receiver unpack stores the bundle participants exactly as sent."""
+    """Its sender packed it, and no hub vouches for it: the author is the file, the roster stays empty."""
     from flow_sdk.builtin.conversation import Conversation
     from flow_sdk.builtin.flow_message import FlowMessage
 
@@ -208,13 +208,11 @@ async def test_upload_flow_message_preserves_bundle_participants(
 
     fm = await FlowMessage.get_one({"id": fm_id})
     assert fm is not None
-    assert fm.sender_id == "11111111-1111-4111-8111-111111111111"
-    assert fm.receiver_address == "bob@local.test"
-    assert fm.receiver_address_type == "email"
+    assert (fm.sender.is_file, fm.sender_name) == (True, "Alice")
 
     conv = await Conversation.get_one({"id": conv_id})
     assert conv is not None
-    assert conv.members == participants
+    assert not conv.members
 
 
 @pytest.mark.asyncio
@@ -257,7 +255,7 @@ async def test_unpack_conversation_bundle_relinks_existing_top_flow_message(
     bundle_path = tmp_path / "conversation.flowmsg"
     bundle_path.write_bytes(_make_conversation_bundle_bytes(msg, conv_id, participants))
 
-    result = await unpack_bundle(bundle_path, local_user_id, overwrite=False)
+    result = await unpack_bundle(bundle_path, local_user_id, message=existing)
 
     assert result.id == fm_id
     conv = await Conversation.get_one({"id": conv_id})

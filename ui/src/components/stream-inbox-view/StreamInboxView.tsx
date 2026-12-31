@@ -131,13 +131,14 @@ import {
   compareConversationsByRecency,
   isDeskTicket,
 } from '@src/components/conversation/conversation-category';
-import { agentWrote, authoredBy, senderOf } from '@sdk/models/MessageSender';
+import { agentWrote, authoredBy, openedFromFile, senderOf } from '@sdk/models/MessageSender';
 import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
 import { ContactName } from '@src/components/contacts/ContactName';
+import { FromFile } from '@src/components/contacts/FromFile';
 import { usePeople, writerOf, type PersonLookup } from '@src/components/contacts/person';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
@@ -618,8 +619,13 @@ export const ConversationListRow = memo(function ConversationListRow({
   ]);
 
   const senderLabel = participantNames.join(', ');
+  // The last word was opened from a file: the row says so, beside the name the file claims.
+  const fromFile = latestMessage && openedFromFile(latestMessage) && (
+    <FromFile says={latestMessage.sender_name} dotted />
+  );
   // One sender from another channel: the row names their contact, where trust and the matcher live.
-  const sender = participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
+  const sender =
+    !fromFile && participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
   const convTypeId = useMemo(() => (conv.id ? new TypeId(Conversation.type, conv.id) : null), [conv.id]);
   const AppIcon = useAppIcon(conv);
   // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
@@ -790,7 +796,7 @@ export const ConversationListRow = memo(function ConversationListRow({
                 className={cn('flex-1 truncate text-[15px] font-medium', isUnread && 'font-bold')}
                 data-testid="stream-inbox-row-sender"
               >
-                {senderLabel}
+                {fromFile || senderLabel}
               </span>
               {isFavorited && (
                 <Star className="size-3.5 shrink-0 fill-amber-500 text-amber-500" aria-label={t`Starred`} />
@@ -923,13 +929,13 @@ export const ConversationListRow = memo(function ConversationListRow({
             contact={{ name: sender.display_name, user_id: sender.id }}
             testId="stream-inbox-row-sender-name"
           />
-        ) : convId && !isInvitationRow ? (
+        ) : convId && !isInvitationRow && !fromFile ? (
           // The people of the thread: the names open the list of them, an entry opens that person's card.
           <PeopleMenu conversation={conv} typeId={convTypeId} className="flex-1">
             {senderLabel}
           </PeopleMenu>
         ) : (
-          <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
+          <span className="min-w-0 flex-1 truncate">{fromFile || senderLabel}</span>
         )}
         {/* Trust, the matcher at work and its question sit on the name; none of them opens the row. */}
         {!!conv.untrusted_count && (

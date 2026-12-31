@@ -157,7 +157,7 @@ metadata/<type>-<id>/metadata.json
 **metadata axis** — a `{ "<type>-<id>": <portable entity JSON> }` map, always embedded
 regardless of transfer mode, that carries each file-backed/repo entity's metadata
 (`parent_type_id`, labels, status, …) so it survives even a bytes-only `copy`-mode
-share; the receiver overlays it onto the materialized rows by id. Sender-local fields
+share; an install overlays what it brought onto its rows, and no other row. Sender-local fields
 (scope, project_id, asset_ref, git_origin) are stripped via `Entity.to_common_json()`
 and re-derived on receive.
 

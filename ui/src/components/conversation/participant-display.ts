@@ -7,9 +7,11 @@ import {
   withoutGuest,
   FlowMessageKind,
   messageKind,
+  openedFromFile,
   type ConversationParticipant,
   type IFlowMessage,
 } from '@sdk';
+import { t } from '@lingui/core/macro';
 import { translateTypeLabel } from '@src/i18n/type-labels';
 
 /** Same cap as the hub's ``NAME_FROM_EMAIL_MAX``. */
@@ -51,6 +53,11 @@ export function diagnosisSenderName(fm: Pick<IFlowMessage, 'kind' | 'attachment'
   return messageKind(fm) === FlowMessageKind.DIAGNOSIS
     ? translateTypeLabel('flowpad_diagnosis', 'Flowpad Diagnosis')
     : null;
+}
+
+/** Who a message opened from a file is from: the file. The name in it is only what it says. null: any other message. */
+export function fileSenderName(message: Parameters<typeof openedFromFile>[0]): string | null {
+  return openedFromFile(message) ? t`From a file` : null;
 }
 
 /** The second line under a person's name in a list: their email, when known.

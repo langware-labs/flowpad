@@ -12,7 +12,7 @@ import {
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
-import { personName } from '@src/components/conversation/participant-display';
+import { fileSenderName, personName } from '@src/components/conversation/participant-display';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 
 export type { PersonRef };
@@ -94,13 +94,16 @@ export function usePeople(enabled = contactsAvailable()): PersonLookup {
 
 /**
  * Who wrote a message of a conversation: `name` is their contact's, else what the message says. A ticket's side is
- * read as its desk, by everyone (the hub masks its names): only the one who asked is looked up there.
+ * read as its desk, by everyone (the hub masks its names): only the one who asked is looked up there. A message opened
+ * from a file is the file's, whoever it says wrote it.
  */
 export function writerOf(
   known: PersonLookup,
   message: Parameters<typeof personOf>[0],
   conversation: Pick<Conversation, 'kind' | 'initiated_by' | 'channel_spec'> | null | undefined,
 ): KnownPerson {
+  const file = fileSenderName(message);
+  if (file) return { name: file, knownAs: file, isMe: false, trusted: false };
   const masked = isHelpdeskKind(conversation?.kind) && ticketSenderId(message) !== conversation?.initiated_by;
   const writer = known(masked ? null : personOf(message, conversation?.channel_spec?.address_kind));
   return { ...writer, name: writer.knownAs || message.sender_name?.trim() || writer.name };
