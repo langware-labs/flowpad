@@ -12,6 +12,7 @@ signal — a caller must never read it as "nothing changed".
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -38,6 +39,16 @@ class SourceError(Exception):
 
     def __reduce__(self):  # errors cross a process boundary intact
         return type(self), (self.message,), dict(self.__dict__)
+
+
+_SAID_BY = re.compile(r"Data source error: ([\w-]+) — ")
+
+
+def provider_named_in(text: str) -> str:
+    """The data source driver whose failure ``text`` reports (``SourceError.__str__``), wherever in it that stands: a
+    command's last line, a traceback, a run's log entry. ``""`` when it reports none."""
+    said = _SAID_BY.search(text or "")
+    return said.group(1) if said else ""
 
 
 class AccessDenied(SourceError, PermissionError):
@@ -173,4 +184,5 @@ __all__ = [
     "SourceUnavailable",
     "Unsupported",
     "is_transient",
+    "provider_named_in",
 ]

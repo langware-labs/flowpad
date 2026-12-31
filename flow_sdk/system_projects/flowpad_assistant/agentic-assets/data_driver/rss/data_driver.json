@@ -10,7 +10,8 @@
       "type": "text",
       "label": "Feed URL",
       "placeholder": "https://example.com/feed.xml",
-      "hint": "Watching several feeds? Add one source per feed."
+      "hint": "Watching several feeds? Add one source per feed.",
+      "address": true
     }
   }
 }

@@ -280,6 +280,8 @@ class AutomationRun(DataSpec):
     #: decision_no | decision_unavailable.
     reason_code: Optional[str] = None
     error: Optional[str] = None
+    #: The data source driver that failed it, when the error is a data source's own.
+    data_driver: Optional[str] = None
     duration_ms: Optional[int] = None
     agentic_process_id: Optional[str] = None
     #: What the agent run says about itself, when there is one.
@@ -358,6 +360,8 @@ class AutomationSummary(DataSpec):
     recent_runs: int = 0
     #: The last five real runs, newest first — the row's execution marks.
     last_runs: list[RunMark] = Field(default_factory=list)
+    #: While its last run is a failed one: when it last ended well, among the rows read.
+    last_ok: Optional[str] = None
     #: Fires the gate declined (``decision_no``), among the rows read.
     passed_over: int = 0
     next_run: Optional[str] = None

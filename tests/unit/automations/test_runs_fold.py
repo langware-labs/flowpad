@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from flow_sdk.automations.runs import fold, process_outcome, rows_for
+from flow_sdk.sources.errors import AccessDenied
 
 pytestmark = pytest.mark.timeout(5)  # do not increase timeout without approval
 
@@ -41,6 +42,12 @@ def test_old_event_row_without_a_spec_hash_is_not_stuck_running():
 def test_error_is_a_failure():
     (run,) = fold([_row(hook_event="schedule_fire", error="quota exhausted")], CATALOG)
     assert run.status == "failed" and run.error == "quota exhausted" and run.why == "Scheduled"
+
+
+def test_a_failure_of_a_data_source_names_its_driver():
+    refused = AccessDenied("HTTP 401 — expired", provider="team-calendar")
+    said, own = fold([_row(id="a", error=f"flow_sdk.sources.errors.AccessDenied: {refused}"), _row(id="b", error="HTTP 401")], CATALOG)
+    assert (said.data_driver, own.data_driver) == ("team-calendar", None)
 
 
 @pytest.mark.parametrize("code,words", [

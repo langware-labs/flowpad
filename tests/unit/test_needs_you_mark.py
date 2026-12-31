@@ -26,3 +26,11 @@ async def test_hiding_again_replaces_the_mark_and_forgets_what_is_gone():
 async def test_only_what_a_list_holds_can_be_hidden(target):
     with pytest.raises(ValueError):
         await NeedsYouMark.put(target, "x")
+
+
+async def test_a_dismissed_error_marks_what_fails_and_nothing_else_of_it():
+    user = "user-11111111-1111-4111-8111-111111111111"
+    mark = await NeedsYouMark.put(f"{user}/error/google/calendar", "refused")
+    assert (mark.target, mark.basis) == (f"{user}/error/google/calendar", "refused")
+    with pytest.raises(ValueError):
+        await NeedsYouMark.put(f"{user}/other", "x")

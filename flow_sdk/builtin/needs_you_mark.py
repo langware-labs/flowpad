@@ -5,6 +5,8 @@ The lists themselves are never stored: a message, an event or a task is on its l
 something new (a message, another time, a change to the task) changes the basis, and the item is back.
 A session has no mark: it keeps its own dismissal and reminder (``AgenticProcess.dismiss`` / ``remind``).
 
+A dismissed error is a mark too (``docs/errors.md``), on what is not working: ``<TypeId>/error``.
+
 Local to this instance. Found by ``target``, one mark per target; a mark whose row is gone goes with the next write.
 """
 
@@ -25,7 +27,7 @@ class NeedsYouMark(Entity):
     type: str = APIField(default=EntityType.NEEDS_YOU_MARK.value)
     target: str = APIField(
         description="What is hidden: the TypeId of a conversation, an invitation, an event's source_item or a task; "
-        "for a repeating event <its data source's TypeId>/<series>"
+        "for a repeating event <its data source's TypeId>/<series>; for an error <what fails>/error"
     )
     basis: str = APIField(default="", description="What the target was when it was hidden; a mark holds only for that")
     until: Optional[datetime] = APIField(default=None, description="Back at this time (Later); empty: dismissed")
@@ -35,6 +37,8 @@ class NeedsYouMark(Entity):
         EntityType.CONVERSATION.value, EntityType.INVITATION.value, EntityType.SOURCE_ITEM.value,
         EntityType.DATA_SOURCE.value, EntityType.TASK.value,
     })
+    #: What an error is about, beside those: an automation, and a person's own sign-in (``user-<id>/error/…``).
+    failing_types: ClassVar[frozenset[str]] = frozenset({EntityType.TRIGGER.value, EntityType.USER.value})
 
     @property
     def row(self) -> TypeId:
@@ -45,7 +49,8 @@ class NeedsYouMark(Entity):
     async def put(cls, target: str, basis: str, until: Optional[datetime] = None) -> "NeedsYouMark":
         """Hide ``target`` as it is now (``basis``), for good or ``until`` a time: its one mark, replaced."""
         mark = next(iter(await cls.get_all({"target": target}) or []), None) or cls(target=target)
-        if mark.row.type not in cls.listed_types:
+        failing = mark.target.partition("/")[2].partition("/")[0] == "error"
+        if mark.row.type not in (cls.listed_types | cls.failing_types if failing else cls.listed_types):
             raise ValueError(f"{target!r} is not something that needs you")
         mark.basis, mark.until = basis, until
         await mark.save()

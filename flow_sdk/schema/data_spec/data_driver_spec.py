@@ -97,6 +97,9 @@ class FieldHints(DataSpec):
     #: on every field means the source has no account to name, which is Slack's
     #: case: the workspace belongs to the connection, not to this form.
     account_key: bool = False
+    #: Marks the field that says WHERE the source reads (a feed's URL): what "Change address" opens the form on
+    #: when that address does not answer.
+    address: bool = False
     #: The provider can enumerate this field's legal values, so the form offers a
     #: list instead of asking for an id nobody can produce from memory (a shared
     #: drive is `0AB1cdEfGhIjKlMnOpQ`). Deliberately a FLAG, not a `FieldType`:

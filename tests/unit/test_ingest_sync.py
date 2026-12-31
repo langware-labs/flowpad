@@ -260,7 +260,7 @@ async def test_refs_under_record_mode_are_a_config_error_not_a_silent_drop(tmp_p
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_a_refused_sign_in_sends_the_source_to_setup_with_what_to_reconnect():
     """Not an error to retry: back to setup, holding the connection, its group and the scopes it lacks."""
-    from flow_sdk.ingest.sync import _record_failure
+    from flow_sdk.ingest.sync import record_failure
     from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
     from flow_sdk.sources.errors import SignInRefused
 
@@ -269,7 +269,7 @@ async def test_a_refused_sign_in_sends_the_source_to_setup_with_what_to_reconnec
         "Gmail refused the sign-in", connection=ConnectionRef(provider="google", group="gmail"),
         missing_scopes=("gmail.modify",),
     )
-    await _record_failure(src, refused, NOW)
+    await record_failure(src, refused, NOW)
 
     row = await _reread(src)
     (need,) = row.setup_needs
@@ -282,12 +282,12 @@ async def test_a_refused_sign_in_sends_the_source_to_setup_with_what_to_reconnec
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_a_source_waiting_on_a_sign_in_checks_again_once_that_group_connects(monkeypatch):
     from flow_sdk.builtin import data_source
-    from flow_sdk.ingest.sync import _record_failure
+    from flow_sdk.ingest.sync import record_failure
     from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
     from flow_sdk.sources.errors import SignInRefused
 
     src = await _source(config={"feed_url": "https://example.test/feed"})
-    await _record_failure(src, SignInRefused(connection=ConnectionRef(provider="google", group="gmail")), NOW)
+    await record_failure(src, SignInRefused(connection=ConnectionRef(provider="google", group="gmail")), NOW)
     checked = []
 
     async def verify(self):

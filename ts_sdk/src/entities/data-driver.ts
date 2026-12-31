@@ -42,6 +42,8 @@ export interface SpecConfigField {
   advanced?: boolean;
   /** Marks the field naming the remote account. Descriptive only. */
   account_key?: boolean;
+  /** Marks the field that says where the source reads (a feed's URL): what "Change address" is for. */
+  address?: boolean;
   /**
    * The provider can enumerate this field's legal values — GCS buckets, Drive shared
    * drives, Slack channels — so the form offers a picker instead of asking for an id

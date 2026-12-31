@@ -28,6 +28,7 @@ from pydantic import computed_field, field_validator, model_validator
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
 from flow_sdk.builtin.message_channel_routes import _claims_for
+from flow_sdk.builtin.source_answers import SourceAnswers
 from flow_sdk.builtin.source_messaging import SourceMessaging
 from flow_sdk.builtin.source_needs import _read_why, _sign_in_need, connection_need, refused_need
 from flow_sdk.builtin.source_routing import SourceRouting
@@ -47,6 +48,7 @@ from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccess
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.data_driver_spec import ReflectMode
 from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
+from flow_sdk.schema.data_spec.held_answer_spec import HeldAnswerSpec
 from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, NEED_CREDENTIAL, NEED_SETUP, SetupNeedSpec
 from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
 from flow_sdk.schema.types import EntityType
@@ -156,7 +158,7 @@ def channel_from_driver(source) -> str:
         return ""
 
 
-class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, OwnIcon, Entity):
+class DataSource(SourceSetupSteps, SourceAnswers, SourceMessaging, SourceRouting, SetupSkippable, OwnIcon, Entity):
     type: str = APIField(default=EntityType.DATA_SOURCE.value)
 
     # A file asset, so it OWNS its path: ``<scope>/agentic-assets/data_source/<name>/``. Declaring it is
@@ -279,6 +281,8 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
     setup_detail: str = APIField(default="", persist=Persist.FALSE)
     #: The same as data: what SETUP waits on (``SetupNeedSpec``), set by ``verify``. Empty in every other state.
     setup_needs: list[SetupNeedSpec] = APIField(default_factory=list, persist=Persist.FALSE)
+    #: Answers to invitations that this calendar did not take yet (``source_answers.py``). They name meetings: PRIVATE.
+    held_answers: list[HeldAnswerSpec] = APIField(default_factory=list, sharing=Sharing.PRIVATE, persist=Persist.FALSE)
     #: When the last verify ran, whatever its verdict.
     verified_at: Optional[datetime] = APIField(default=None, persist=Persist.FALSE)
 
@@ -1694,24 +1698,6 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             written = await live.source.update(origin, dict(changes))
         return await self._record(written, "updated")
 
-    async def answer_item(self, item_id: str, answer: str, *, whole_series: bool = False) -> dict:
-        """Answer an invitation on this calendar, at the provider (as ``update_item``): ``accepted``, ``maybe`` or
-        ``declined`` (``CalendarAnswer``). The entry as it then is is kept here at once. ``whole_series``: the
-        answer is for every occurrence of the repeating meeting the entry is one of, and each says so at once."""
-        from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
-        from flow_sdk.sources.values.items import CalendarAnswer  # noqa: PLC0415
-
-        given = CalendarAnswer(answer)
-        if given is CalendarAnswer.NONE:
-            raise ValueError("an answer is accepted, maybe or declined")
-        origin = await self._item_origin(item_id)
-        async with await self._writable("answer", EntryAnswering) as live:
-            written = await live.source.answer_entry(origin, given, whole_series=whole_series)
-        kept = await self._record(written, "answered")
-        if whole_series:
-            await self.sync()  # the other occurrences are entries too: a pass reads each as the provider now has it
-        return kept
-
     async def delete_item(self, item_id: str) -> dict:
         """Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as ``update_item``), and the
         record kept here with it."""
@@ -1761,14 +1747,32 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         """POST /api/v1/graph/data_source/{id}/answer_item — answer an invitation on this calendar.
 
         Body: ``{"item_id", "answer", "whole_series"?}`` (``whole_series``: every occurrence of a repeating
-        meeting). 404 no such entry · 403 a read-only source · 400 a calendar that takes no answers, or no such
-        answer · 422 the provider refused it."""
+        meeting). ``status`` is ``answered``, or ``held`` when the provider did not take it: kept on this source
+        (``held_answers``) with why. 404 no such entry · 403 a read-only source · 400 a calendar that takes no
+        answers, or no such answer."""
+        from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+
         body = await self._body()
-        return await self._write_back(
-            lambda: self.answer_item(
-                str(body.get("item_id") or ""), str(body.get("answer") or ""), whole_series=body.get("whole_series") is True
-            )
-        )
+        item_id = str(body.get("item_id") or "")
+
+        async def answer() -> dict:
+            try:
+                return await self.answer_item(
+                    item_id, str(body.get("answer") or ""), whole_series=body.get("whole_series") is True
+                )
+            except SourceError as exc:
+                return {"item_id": item_id, "status": "held", "detail": str(exc)}
+
+        return await self._write_back(answer)
+
+    @core_action.post(action_name="drop_answer")
+    async def drop_answer_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/drop_answer — take back an answer this calendar holds.
+
+        Body: ``{"item_id"}``. The entry asks for an answer again."""
+        body = await self._body()
+        await self.drop_answer(str(body.get("item_id") or ""))
+        return ApiSuccessResponse(data={"status": "dropped"})
 
     @core_action.post(action_name="delete_item")
     async def delete_item_action(self) -> ApiResponse:

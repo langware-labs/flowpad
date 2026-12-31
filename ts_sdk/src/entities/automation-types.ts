@@ -116,6 +116,8 @@ export interface AutomationRun {
   why: string;
   reason_code?: ReasonCode | null;
   error?: string | null;
+  /** The data source driver that failed it, when the error is a data source's own. */
+  data_driver?: string | null;
   duration_ms?: number | null;
   agentic_process_id?: string | null;
   process_status?: string | null;
@@ -210,6 +212,8 @@ export interface AutomationSummary {
   recent_runs: number;
   /** The last five real runs, newest first — the row's execution marks. */
   last_runs: RunMark[];
+  /** While its last run is a failed one: when it last ended well. */
+  last_ok?: string | null;
   /** Fires the gate declined. */
   passed_over: number;
   next_run?: string | null;

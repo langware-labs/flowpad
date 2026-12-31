@@ -26,14 +26,15 @@ from flow_sdk.ingest import poller
 from flow_sdk.ingest.envelope_lift import CALENDAR_KIND
 from flow_sdk.ingest.sync import sync_source
 from flow_sdk.responses.response import ApiSuccessResponse
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
 from flow_sdk.sources.base import CollectionSource
 from flow_sdk.sources.capabilities import Arrival, Seen
-from flow_sdk.sources.errors import SourceUnavailable
+from flow_sdk.sources.errors import Rejected, SignInRefused, SourceUnavailable
 from flow_sdk.sources.families import EventChannel
 from flow_sdk.sources.protocols import EntryAnswering, Verdict
 from flow_sdk.sources.testing.capabilities import no_event_capabilities
-from flow_sdk.sources.values.items import CalendarEntryData, SourceItemSpec
+from flow_sdk.sources.values.items import CalendarAnswer, CalendarEntryData, SourceItemSpec
 from flow_sdk.stream_inbox.projection import is_message
 
 pytestmark = [
@@ -193,6 +194,100 @@ async def test_an_answer_is_stored_at_once_and_a_calendar_that_takes_none_says_s
     stored = await _stored(source)
     assert stored["soon"].id == item.id and stored["soon"].data.my_answer == "maybe"
     assert len(stored) == 3
+
+
+class _Invited(_Calendar, EntryAnswering):
+    """Every entry is an invitation, one date of the same repeating meeting. ``refuses`` is what it answers with."""
+
+    refuses: Exception | None = None
+    given: list = []
+    said: dict = {}
+    off: set = set()
+
+    async def _scan(self, query):
+        if isinstance(type(self).refuses, SignInRefused):
+            raise type(self).refuses
+        return await super()._scan(query)
+
+    def _item(self, key, raw):
+        entry = super()._item(key, raw)
+        extra = {"my_answer": self.said.get(key, CalendarAnswer.NONE), "series": "weekly", "status": "cancelled" if key in self.off else "confirmed"}
+        return entry.model_copy(update={"data": type(entry.data).model_validate({**entry.data.model_dump(), **extra})})
+
+    async def answer_entry(self, target, answer, *, whole_series=False):
+        if type(self).refuses:
+            raise type(self).refuses
+        self.given.append((target.key, str(answer), whole_series))
+        self.said.update(dict.fromkeys(self.entries if whole_series else [target.key], answer))
+        return self._item(target.key, self.entries[target.key])
+
+
+SIGNED_OUT = SignInRefused("HTTP 401", connection=ConnectionRef(provider="google", group="calendar"))
+
+
+@pytest.fixture
+async def invited(calendar):
+    """A read calendar that answers, and the entry "far" on it, in two months."""
+    _Invited.refuses, _Invited.given, _Invited.said, _Invited.off = None, [], {}, set()
+    _Invited.entries = calendar.entries
+    _driver(_Invited)
+    source = await _source()
+    await sync_source(source)
+    return source, str((await _stored(source))["far"].id)
+
+
+@pytest.mark.parametrize("whole_series", [False, True])
+async def test_a_refused_answer_is_held_with_the_sign_in_to_renew_and_goes_once_it_works(invited, monkeypatch, whole_series):
+    source, far = invited
+    monkeypatch.setattr(data_source, "_on_status_moved", [poller.read_once_active])
+    _Invited.refuses = SIGNED_OUT
+    with pytest.raises(SignInRefused):
+        await source.answer_item(far, "accepted", whole_series=whole_series)
+    kept = await DataSource.get_by_id(source.id)
+    (held,), (need,) = kept.held_answers, kept.setup_needs
+    assert (held.item_id, held.answer, bool(held.series), held.title, held.sends_itself) == (far, "accepted", whole_series, "Offsite", True)
+    assert (kept.status, need.state, need.group) == ("setup", "refused", "calendar"), "the whole calendar is signed out, not this answer"
+
+    _Invited.refuses = None
+    await kept.verify()
+    while (await DataSource.get_by_id(source.id)).held_answers or source.id in poller._inflight:
+        await asyncio.sleep(0)
+    await sync_source(kept)
+    assert _Invited.given == [("soon" if whole_series else "far", "accepted", whole_series)], "sent once"
+    assert (await _stored(source))["far"].data.my_answer == "accepted"
+
+
+@pytest.mark.parametrize("since", ["gone", "called off", "over", "answered elsewhere"])
+async def test_a_held_answer_with_nothing_left_to_answer_is_dropped(invited, since):
+    source, far = invited
+    _Invited.refuses = SourceUnavailable("the provider is down")
+    with pytest.raises(SourceUnavailable):
+        await source.answer_item(far, "accepted")
+    _Invited.refuses, entries = None, dict(_Invited.entries)
+    if since == "gone":
+        del entries["far"]
+    elif since == "over":
+        entries["far"] = ("Offsite", datetime.now(timezone.utc) - timedelta(days=2))
+    elif since == "called off":
+        _Invited.off = {"far"}
+    else:
+        _Invited.said = {"far": CalendarAnswer.DECLINED}
+    _Invited.entries = entries
+    await sync_source(source)
+    assert (_Invited.given, (await DataSource.get_by_id(source.id)).held_answers) == ([], [])
+
+
+async def test_an_answer_the_calendar_refused_waits_for_the_person(invited):
+    source, far = invited
+    _Invited.refuses = Rejected("answers are closed")
+    with pytest.raises(Rejected):
+        await source.answer_item(far, "maybe")
+    _Invited.refuses = None
+    await sync_source(source)
+    (held,) = (await DataSource.get_by_id(source.id)).held_answers
+    assert (_Invited.given, held.sends_itself, "answers are closed" in held.detail) == ([], False, True)
+    await source.answer_item(far, "maybe")
+    assert (await DataSource.get_by_id(source.id)).held_answers == [], "given now"
 
 
 async def test_a_calendar_is_saved_for_its_person_even_when_a_project_is_named(calendar, project):
