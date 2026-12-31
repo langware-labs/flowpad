@@ -1,4 +1,4 @@
-"""The backend serves ``/assets`` from the build that its ``index.html`` belongs to."""
+"""The backend serves ``/assets`` from the build that its ``index.html`` belongs to, a file in one piece."""
 from pathlib import Path
 
 import pytest
@@ -22,3 +22,21 @@ def test_a_checkouts_built_ui_serves_its_own_assets(tmp_path: Path, monkeypatch:
 
     assert index == dist / "index.html"
     assert server_app._get_assets_path() == index.parent / "assets"
+
+
+async def test_a_large_built_file_is_sent_in_one_piece(tmp_path: Path) -> None:
+    content = bytes(range(256)) * 20_000  # 5 MB, the size of the document editor's file
+    (tmp_path / "docx-runtime.js").write_bytes(content)
+    sent: list[dict] = []
+
+    async def receive() -> dict:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "method": "GET", "path": "/docx-runtime.js", "root_path": "", "headers": []}
+    await server_app._BuiltAssets(directory=str(tmp_path))(scope, receive, send)
+
+    assert sent[0]["status"] == 200
+    assert [message["body"] for message in sent[1:]] == [content]

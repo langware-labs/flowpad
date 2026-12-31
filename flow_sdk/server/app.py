@@ -21,6 +21,7 @@ import psutil
 import uvicorn
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s:%(name)s:%(message)s")
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from flow_sdk.cli.config_manager import get_config_value, setup_defaults
@@ -1097,9 +1098,22 @@ def _get_assets_path() -> Path | None:
     return None
 
 
+class _BuiltAssets(StaticFiles):
+    """The built UI's files, each sent in one piece. In Starlette's 64 KB pieces every one waits its turn on the
+    loop and a worker thread, among the calls the opening page makes: 86 turns for the document editor's file."""
+
+    PIECE_BYTES = 16 * 1024 * 1024
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        if isinstance(response, FileResponse):
+            response.chunk_size = self.PIECE_BYTES
+        return response
+
+
 _assets_path = _get_assets_path()
 if _assets_path and _assets_path.exists():
-    app.mount("/assets", StaticFiles(directory=str(_assets_path)), name="assets")
+    app.mount("/assets", _BuiltAssets(directory=str(_assets_path)), name="assets")
 
 
 # ── Type icons (/icons/<file>) ───────────────────────────────────────────────
