@@ -7,6 +7,7 @@ proven against the real agent-mailbox driver with the hub seam patched. Three ar
 * the hub's ``after`` is EXCLUSIVE, so a message sharing the boundary second must not be dropped;
 * a hub that is merely unreachable must not park the source, while a mailbox that is gone must.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -40,10 +41,18 @@ pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 AGENT_ID = "11111111-1111-4111-8111-111111111111"
 ADDRESS = "agent-7@mail.flowpad.ai"
 LIST_ITEM = {
-    "message_id": "<abc@mail.example>", "thread_id": "t-1", "inbox_id": ADDRESS,
-    "sender": {"address": "joe@example.com", "name": "Joe Example"}, "to": [{"address": ADDRESS, "name": None}],
-    "subject": "Round trip", "preview": "Hello there, this is the tr…", "text": None, "html": None,
-    "timestamp": "2026-08-04T08:28:47.206Z", "labels": ["received"], "in_reply_to": None,
+    "message_id": "<abc@mail.example>",
+    "thread_id": "t-1",
+    "inbox_id": ADDRESS,
+    "sender": {"address": "joe@example.com", "name": "Joe Example"},
+    "to": [{"address": ADDRESS, "name": None}],
+    "subject": "Round trip",
+    "preview": "Hello there, this is the tr…",
+    "text": None,
+    "html": None,
+    "timestamp": "2026-08-04T08:28:47.206Z",
+    "labels": ["received"],
+    "in_reply_to": None,
 }
 FULL_TEXT = "Hello there, this is the truncated preview's full body, well past the cut."
 
@@ -67,13 +76,17 @@ class _Mailbox:
             raise mailbox_refusal(AgentMailboxError(self.failures.pop(0), "the service failed"))
         after, before = filters.get("after"), filters.get("before")
         rows = sorted(
-            (m for m in self.messages
-             if (not after or _at(m["timestamp"]) > _at(after)) and (not before or _at(m["timestamp"]) < _at(before))),
-            key=lambda m: m["timestamp"], reverse=filters.get("ascending") != "true",
+            (
+                m
+                for m in self.messages
+                if (not after or _at(m["timestamp"]) > _at(after)) and (not before or _at(m["timestamp"]) < _at(before))
+            ),
+            key=lambda m: m["timestamp"],
+            reverse=filters.get("ascending") != "true",
         )
         start, limit = int(filters.get("page_token") or 0), int(filters.get("limit") or 25)
         more = {"next_page_token": str(start + limit)} if start + limit < len(rows) else {}
-        return {"messages": rows[start:start + limit], "count": len(rows), **more}
+        return {"messages": rows[start : start + limit], "count": len(rows), **more}
 
     async def get_message(self, agent_id, message_id):
         self.calls.append(("get", agent_id, message_id))
@@ -97,15 +110,27 @@ class _Mailbox:
 
     def _file(self, thread, replied):
         self.sent += 1
-        sent = {**LIST_ITEM, "message_id": f"<sent-{self.sent}@x>", "thread_id": thread, "in_reply_to": replied,
-                "timestamp": f"2026-08-05T00:00:0{self.sent}.000Z"}
+        sent = {
+            **LIST_ITEM,
+            "message_id": f"<sent-{self.sent}@x>",
+            "thread_id": thread,
+            "in_reply_to": replied,
+            "timestamp": f"2026-08-05T00:00:0{self.sent}.000Z",
+        }
         self.messages.append(sent)
         return {"message_id": sent["message_id"], "thread_id": thread}
 
 
 def _row(**config):
-    return SimpleNamespace(id=f"ds-{uuid.uuid4().hex[:8]}", provider="cloud_email", name="Agent mail", account_key=ADDRESS,
-                           account_identities=[ADDRESS], owner=None, config={"agent_id": AGENT_ID, "address": ADDRESS, **config})
+    return SimpleNamespace(
+        id=f"ds-{uuid.uuid4().hex[:8]}",
+        provider="cloud_email",
+        name="Agent mail",
+        account_key=ADDRESS,
+        account_identities=[ADDRESS],
+        owner=None,
+        config={"agent_id": AGENT_ID, "address": ADDRESS, **config},
+    )
 
 
 def _view(prior=None, *, cursor=None, window_start=None):
@@ -121,21 +146,27 @@ def mailbox(monkeypatch):
 
 @pytest.mark.parametrize("check", checks_for(CloudEmailSource), ids=str)
 async def test_conformance(check):
-    fake = _Mailbox([{**LIST_ITEM, "message_id": f"<m{n}@x>", "timestamp": f"2026-08-04T08:2{n}:00.000Z"} for n in (1, 2, 3)])
+    fake = _Mailbox(
+        [{**LIST_ITEM, "message_id": f"<m{n}@x>", "timestamp": f"2026-08-04T08:2{n}:00.000Z"} for n in (1, 2, 3)]
+    )
     binding = SourceBinding(config={"agent_id": AGENT_ID, "address": ADDRESS})
     probe = CloudEmailSource(binding, mailbox=fake)
-    await check.run(Subject(
-        source=lambda: CloudEmailSource(binding, mailbox=fake),
-        seeded=tuple(probe.origin(f"<m{n}@x>") for n in (1, 2, 3)),
-        conversation=probe.origin(CloudEmailSource.thread_key(AGENT_ID, "t-1")),
-        recipient=UserProfile(origin=probe.origin("joe@example.com"), address="joe@example.com"),
-    ))
+    await check.run(
+        Subject(
+            source=lambda: CloudEmailSource(binding, mailbox=fake),
+            seeded=tuple(probe.origin(f"<m{n}@x>") for n in (1, 2, 3)),
+            conversation=probe.origin(CloudEmailSource.thread_key(AGENT_ID, "t-1")),
+            recipient=UserProfile(origin=probe.origin("joe@example.com"), address="joe@example.com"),
+        )
+    )
 
 
 class TestTheSource:
     def test_it_is_registered_and_its_channel_is_the_medium(self):
         driver = DataDriver.loaded("cloud_email")
-        assert driver is not None and driver.channel_for(_row()) == "email", "naming the transport would fork every thread"
+        assert driver is not None and driver.channel_for(_row()) == "email", (
+            "naming the transport would fork every thread"
+        )
 
     async def test_items_are_scoped_to_the_agent_not_the_address(self, mailbox):
         (item,) = (await DataDriver.loaded("cloud_email").traverse(_row(), _view())).items
@@ -170,14 +201,33 @@ class TestMapping:
         assert item.body == FULL_TEXT and item.body != LIST_ITEM["preview"]
 
     async def test_attachments_keep_their_metadata_and_say_why_the_bytes_never_came(self, mailbox):
-        mailbox.messages = [{**LIST_ITEM, "attachments": [
-            {"attachment_id": "att-1", "filename": "map.png", "content_type": "image/png", "size": 264, "inline": False},
-            {"attachment_id": "att-2", "filename": "log.pdf", "content_type": "application/pdf", "size": 26, "inline": False},
-        ]}]
+        mailbox.messages = [
+            {
+                **LIST_ITEM,
+                "attachments": [
+                    {
+                        "attachment_id": "att-1",
+                        "filename": "map.png",
+                        "content_type": "image/png",
+                        "size": 264,
+                        "inline": False,
+                    },
+                    {
+                        "attachment_id": "att-2",
+                        "filename": "log.pdf",
+                        "content_type": "application/pdf",
+                        "size": 26,
+                        "inline": False,
+                    },
+                ],
+            }
+        ]
         async with CloudEmailSource(SourceBinding(config={"agent_id": AGENT_ID}), mailbox=mailbox) as source:
             (item,) = (await source.fetch()).items
         chart, log = item.data.attachments
-        assert [(f.origin.key, f.data.name, f.data.media_type, f.data.size, f.data.as_, f.data.path) for f in (chart, log)] == [
+        assert [
+            (f.origin.key, f.data.name, f.data.media_type, f.data.size, f.data.as_, f.data.path) for f in (chart, log)
+        ] == [
             ("<abc@mail.example>#att-1", "map.png", "image/png", 264, FileKind.IMAGE, None),
             ("<abc@mail.example>#att-2", "log.pdf", "application/pdf", 26, FileKind.DOCUMENT, None),
         ]
@@ -198,7 +248,9 @@ class TestFiles:
         assert not CloudEmailSource.files.kinds
         (path := tmp_path / "map.png").write_bytes(b"png")
         with pytest.raises(ValueError, match="does not send files"):
-            await DataDriver.loaded("cloud_email").send(_row(), thread_key="", to="joe@example.com", text="hi", files=(local_file(path),))
+            await DataDriver.loaded("cloud_email").send(
+                _row(), thread_key="", to="joe@example.com", text="hi", files=(local_file(path),)
+            )
         async with CloudEmailSource(SourceBinding(config={"agent_id": AGENT_ID}), mailbox=mailbox) as source:
             to = UserProfile(origin=source.origin("joe@example.com"), address="joe@example.com")
             with pytest.raises(ValueError, match="sends no files"):
@@ -208,8 +260,13 @@ class TestFiles:
     async def test_one_send_goes_to_several_with_cc_and_an_html_body(self, mailbox):
         """The Sunday report: To Eran, Cc Ami, the scoreboard as HTML — one Hub send, the Hub checks who."""
         await DataDriver.loaded("cloud_email").send(
-            _row(), thread_key="", to="eran@langware.ai, joe@example.com", text="the week", subject="GTM weekly",
-            cc="ami@langware.ai", html="<h1>the week</h1>",
+            _row(),
+            thread_key="",
+            to="eran@langware.ai, joe@example.com",
+            text="the week",
+            subject="GTM weekly",
+            cc="ami@langware.ai",
+            html="<h1>the week</h1>",
         )
         (call,) = [c for c in mailbox.calls if c[0] == "send"]
         body = call[2]
@@ -251,7 +308,9 @@ class TestCursor:
         cursor = CloudEmailSource.resume_at(LIST_ITEM["timestamp"], [LIST_ITEM["message_id"]])
         result = await DataDriver.loaded("cloud_email").traverse(_row(), _view(cursor=cursor))
         assert [i.external_id for i in result.items] == ["<def@mail.example>"]
-        assert result.cursor == CloudEmailSource.resume_at(LIST_ITEM["timestamp"], ["<abc@mail.example>", "<def@mail.example>"])
+        assert result.cursor == CloudEmailSource.resume_at(
+            LIST_ITEM["timestamp"], ["<abc@mail.example>", "<def@mail.example>"]
+        )
 
     async def test_a_burst_sharing_a_second_does_not_stall_a_small_page(self):
         burst = [{**LIST_ITEM, "message_id": f"<b{n}@x>"} for n in range(3)]
@@ -268,7 +327,9 @@ class TestCursor:
 class TestBackward:
     @staticmethod
     def _dated(*seconds):
-        return _Mailbox([{**LIST_ITEM, "message_id": f"<h{n}@x>", "timestamp": f"2026-08-04T08:00:0{n}.000Z"} for n in seconds])
+        return _Mailbox(
+            [{**LIST_ITEM, "message_id": f"<h{n}@x>", "timestamp": f"2026-08-04T08:00:0{n}.000Z"} for n in seconds]
+        )
 
     async def test_it_lists_one_page_older_than_the_bound_newest_first(self):
         fake = self._dated(1, 2, 3, 4, 5)
@@ -297,7 +358,9 @@ class TestBackward:
         fake = self._dated(1, 2)
         source = CloudEmailSource(SourceBinding(config={"agent_id": AGENT_ID}), mailbox=fake)
         async with source:
-            page = await source.fetch(None, narrow={"before": _at("2026-08-04T08:00:09.000Z"), "since": _at("2026-08-04T08:00:02.000Z")})
+            page = await source.fetch(
+                None, narrow={"before": _at("2026-08-04T08:00:09.000Z"), "since": _at("2026-08-04T08:00:02.000Z")}
+            )
         assert [i.origin.key for i in page.items] == ["<h2@x>", "<h1@x>"]
 
 
@@ -324,14 +387,17 @@ class TestTheAppMailbox:
         assert calls[0] == (AGENT_ID, "mailbox", "messages")
         assert calls[1][2] == "messages/%3Cabc%40mail.example%3E", "a Message-ID carries brackets and rides in the path"
 
-    @pytest.mark.parametrize("error,health", [
-        (HubError(404, "agent has no mailbox"), SourceHealth.CONFIG_ERROR),
-        (HubError(401, "unauthorized"), SourceHealth.CONFIG_ERROR),
-        (HubError(0, "hub not configured"), SourceHealth.CONFIG_ERROR),
-        (HubError(0, "connection reset"), SourceHealth.TRANSIENT_ERROR),
-        (HubError(503, "agent mailbox capability is disabled"), SourceHealth.TRANSIENT_ERROR),
-        (HubError(429, "slow down"), SourceHealth.TRANSIENT_ERROR),
-    ])
+    @pytest.mark.parametrize(
+        "error,health",
+        [
+            (HubError(404, "agent has no mailbox"), SourceHealth.CONFIG_ERROR),
+            (HubError(401, "unauthorized"), SourceHealth.CONFIG_ERROR),
+            (HubError(0, "hub not configured"), SourceHealth.CONFIG_ERROR),
+            (HubError(0, "connection reset"), SourceHealth.TRANSIENT_ERROR),
+            (HubError(503, "agent mailbox capability is disabled"), SourceHealth.TRANSIENT_ERROR),
+            (HubError(429, "slow down"), SourceHealth.TRANSIENT_ERROR),
+        ],
+    )
     async def test_a_hub_failure_maps_to_the_right_health(self, monkeypatch, error, health):
         self._hub(monkeypatch, error=error)
         with pytest.raises(Exception) as caught:
@@ -365,7 +431,11 @@ async def test_the_double_lists_files_as_references():
 
     Double = load_module(Path(__file__).parent, "matrix").Double  # as the matrix runner loads it
     with Double() as double:
-        delivered = double.deliver("The map.", sender="joe@example.com", files=[{"name": "map.png", "media_type": "image/png", "bytes": b"png"}])
+        delivered = double.deliver(
+            "The map.",
+            sender="joe@example.com",
+            files=[{"name": "map.png", "media_type": "image/png", "bytes": b"png"}],
+        )
         async with CloudEmailSource(SourceBinding(config=dict(double.config)), mailbox=double.mailbox) as source:
             (item,) = (await source.fetch()).items
         (chart,) = item.data.attachments

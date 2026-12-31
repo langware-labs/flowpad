@@ -24,6 +24,7 @@ backend, and a caller that catches a hub-specific exception silently stops
 working the day a second member (a directly-held IMAP account, say) raises
 something else.
 """
+
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -135,8 +136,7 @@ class HubAgentMailboxDriver:
 
         try:
             return await HubProxy.call(
-                "GET",
-                BuiltinEntityType.AGENT, agent_id, MAILBOX_ACTION, sub_path, params=params
+                "GET", BuiltinEntityType.AGENT, agent_id, MAILBOX_ACTION, sub_path, params=params
             )
         except HubError as exc:
             raise await _as_email_error(exc) from exc
@@ -145,7 +145,9 @@ class HubAgentMailboxDriver:
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
         try:
-            return await HubProxy.call("POST", BuiltinEntityType.AGENT, agent_id, MAILBOX_ACTION, sub_path, payload=body)
+            return await HubProxy.call(
+                "POST", BuiltinEntityType.AGENT, agent_id, MAILBOX_ACTION, sub_path, payload=body
+            )
         except HubError as exc:
             raise await _as_email_error(exc) from exc
 
@@ -160,9 +162,7 @@ async def _as_email_error(exc: HubError) -> AgentMailboxError:
     without matching unstable error prose.
     """
     code = exc.code
-    if exc.is_target_missing or (
-        exc.status_code == 401 and not code and await _hub_login_is_valid()
-    ):
+    if exc.is_target_missing or (exc.status_code == 401 and not code and await _hub_login_is_valid()):
         code = HubErrorCode.TARGET_NOT_FOUND.value
     return AgentMailboxError(exc.status_code, exc.reason or "", code=code)
 

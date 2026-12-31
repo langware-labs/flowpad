@@ -24,6 +24,7 @@ Three traps the code respects:
 so ``files`` takes nothing and an inbound attachment keeps its name, type and size with a
 ``fetch_error`` saying why its bytes never came. There is no ``open``.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -128,7 +129,6 @@ class CloudEmailConfig(SourceConfig):
 
 
 class CloudEmailSource(EmailAddressing, MessageSource):
-
     Config = CloudEmailConfig
     provider = "cloud_email"
     origin_kind = CHANNEL
@@ -217,13 +217,19 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         return MessageQuery()
 
     async def fetch(
-        self, cursor: Optional[str] = None, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
+        self,
+        cursor: Optional[str] = None,
+        *,
+        page_size: Optional[int] = None,
+        narrow: Optional[Mapping[str, Any]] = None,
     ) -> ChangePage:
         self._require_open()
         query = self.effective_query(narrow)
         if query.conversation is not None:
             raise Unsupported("a hub mailbox is listed whole; it does not read one thread")
-        limit = min(self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE), 100)
+        limit = min(
+            self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE), 100
+        )
         if query.before is not None:
             return await self._older(query.before, limit)
         mark = _Mark.decode(cursor, floor=query.since.isoformat() if query.since and cursor is None else "")
@@ -239,7 +245,9 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         items: list[MessageItem] = []
         more, page_token = False, ""
         while True:
-            listing = await self.mailbox.list_messages(self.agent_id, **filters, **({"page_token": page_token} if page_token else {}))
+            listing = await self.mailbox.list_messages(
+                self.agent_id, **filters, **({"page_token": page_token} if page_token else {})
+            )
             messages = listing.get("messages") or []
             page_token = str(listing.get("next_page_token") or "")
             unread = False
@@ -274,7 +282,9 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         bound = before.astimezone(timezone.utc)
         stamp = bound.isoformat(timespec="milliseconds").replace("+00:00", "Z")
         listing = await self.mailbox.list_messages(self.agent_id, limit=str(limit), before=stamp)
-        rows = [(when, m) for m in listing.get("messages") or [] if (when := _when(m.get("timestamp"))) and when < bound]
+        rows = [
+            (when, m) for m in listing.get("messages") or [] if (when := _when(m.get("timestamp"))) and when < bound
+        ]
         rows.sort(key=lambda pair: pair[0], reverse=True)
         wanted = [(m, str(m.get("message_id") or "")) for _, m in rows[:limit]]
         wanted = [(m, message_id) for m, message_id in wanted if message_id]
@@ -314,7 +324,9 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         thread = self.thread_key(self.agent_id, str(message.get("thread_id") or ""))
         replied = str(message.get("in_reply_to") or "")
         recipients = [
-            UserProfile(origin=self.origin(str(r["address"])), name=str(r.get("name") or "") or None, address=str(r["address"]))
+            UserProfile(
+                origin=self.origin(str(r["address"])), name=str(r.get("name") or "") or None, address=str(r["address"])
+            )
             for field in ("to", "cc")
             for r in message.get(field) or []
             if isinstance(r, dict) and r.get("address")
@@ -338,7 +350,11 @@ class CloudEmailSource(EmailAddressing, MessageSource):
             subject=str(message.get("subject") or "") or None,
             text=_body_of(message) or None,
             conversation=self.origin(thread) if thread else None,
-            sender=UserProfile(origin=self.origin(address), name=str(sender.get("name") or "") or address, address=address) if address else None,
+            sender=UserProfile(
+                origin=self.origin(address), name=str(sender.get("name") or "") or address, address=address
+            )
+            if address
+            else None,
             sent_at=_when(message.get("timestamp")),
             in_reply_to=self.origin(replied) if replied else None,
             recipients=tuple(recipients),
@@ -366,8 +382,12 @@ class CloudEmailSource(EmailAddressing, MessageSource):
             raise ValueError("a reply is routed from the message it answers; leave conversation and recipients empty")
         return await self.reply_as(origin, data, None)
 
-    async def reply_as(self, answered: CloudOrigin, data: MessageData, conversation: Optional[CloudOrigin]) -> MessageItem:
-        sent = self._sent(await self.mailbox.reply(self.agent_id, self._key_of(answered), _body(data)), data, conversation)
+    async def reply_as(
+        self, answered: CloudOrigin, data: MessageData, conversation: Optional[CloudOrigin]
+    ) -> MessageItem:
+        sent = self._sent(
+            await self.mailbox.reply(self.agent_id, self._key_of(answered), _body(data)), data, conversation
+        )
         return MessageItem(origin=sent.origin, data=sent.data.model_copy(update={"in_reply_to": answered}))
 
     def _sent(self, body: dict, data: MessageData, conversation: Optional[CloudOrigin]) -> MessageItem:
@@ -376,7 +396,9 @@ class CloudEmailSource(EmailAddressing, MessageSource):
             raise OutcomeUnknown("the hub accepted the message but returned no id for it")
         thread = self.thread_key(self.agent_id, str((body or {}).get("thread_id") or ""))
         sent = EmailMessageData(
-            text=data.text, subject=getattr(data, "subject", None), conversation=conversation or (self.origin(thread) if thread else None)
+            text=data.text,
+            subject=getattr(data, "subject", None),
+            conversation=conversation or (self.origin(thread) if thread else None),
         )
         return MessageItem(origin=self.origin(message_id), data=sent)
 
@@ -385,9 +407,12 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         The listing is newest first, so the first page that holds the thread holds its newest."""
         page_token = ""
         while True:
-            listing = await self.mailbox.list_messages(self.agent_id, limit="100", **({"page_token": page_token} if page_token else {}))
+            listing = await self.mailbox.list_messages(
+                self.agent_id, limit="100", **({"page_token": page_token} if page_token else {})
+            )
             in_thread = [
-                m for m in listing.get("messages") or []
+                m
+                for m in listing.get("messages") or []
                 if m.get("message_id") and self.thread_key(self.agent_id, str(m.get("thread_id") or "")) == thread_key
             ]
             if in_thread:
@@ -414,7 +439,7 @@ class _Mark:
         if not isinstance(cursor, str):
             raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
         try:
-            state = json.loads(cursor[len(_MARK):]) if cursor.startswith(_MARK) else None
+            state = json.loads(cursor[len(_MARK) :]) if cursor.startswith(_MARK) else None
         except ValueError:
             state = None
         if not isinstance(state, dict) or not isinstance(state.get("high_water"), str):
@@ -433,7 +458,11 @@ class _Mark:
             self.boundary_ids.append(entry_id)
 
     def encode(self) -> Optional[str]:
-        return CloudEmailSource.resume_at(self.high_water, self.boundary_ids) if self.high_water and self.boundary_ids else None
+        return (
+            CloudEmailSource.resume_at(self.high_water, self.boundary_ids)
+            if self.high_water and self.boundary_ids
+            else None
+        )
 
 
 def _body_of(message: dict) -> str:
@@ -468,4 +497,12 @@ def _check_outgoing(data: object) -> None:
         raise ValueError("sender, in_reply_to and sent_at are assigned by the provider")
 
 
-__all__ = ["BOUNDARY_NUDGE_SECONDS", "CHANNEL", "NO_ATTACHMENT_BYTES", "PAGE_LIMIT", "CloudEmailMessageData", "CloudEmailSource", "MailboxTransport"]
+__all__ = [
+    "BOUNDARY_NUDGE_SECONDS",
+    "CHANNEL",
+    "NO_ATTACHMENT_BYTES",
+    "PAGE_LIMIT",
+    "CloudEmailMessageData",
+    "CloudEmailSource",
+    "MailboxTransport",
+]

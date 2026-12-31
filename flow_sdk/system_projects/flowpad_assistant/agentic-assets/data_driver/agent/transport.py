@@ -12,6 +12,7 @@ How long a run may take and how many run at once are the manifest's ``limits``, 
 
 Send failures raise ``LaunchError`` — never source health — so one failed reply cannot park a mailbox.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -53,8 +54,17 @@ class HarnessWorker:
     """The ``WorkerTransport`` the ``agent`` source is handed on this machine."""
 
     async def fetch(
-        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None,
-        limit: int = 0, forward: bool = False,
+        self,
+        *,
+        source_id: str,
+        name: str,
+        config: Mapping[str, Any],
+        mailbox: str,
+        since: str,
+        account: str = "",
+        reads: Optional[str] = None,
+        limit: int = 0,
+        forward: bool = False,
     ) -> dict:
         harness = config.get("harness") or None
         target = f"data_source:{source_id}"
@@ -64,8 +74,18 @@ class HarnessWorker:
             emit_launch_failed(problem, target)
             raise problem.as_source_error()
         try:
-            return await self._run_fetch(source_id, name, config, harness, mailbox, since, account, account if reads is None else reads,
-                                         limit=limit, forward=forward)
+            return await self._run_fetch(
+                source_id,
+                name,
+                config,
+                harness,
+                mailbox,
+                since,
+                account,
+                account if reads is None else reads,
+                limit=limit,
+                forward=forward,
+            )
         except (SourceError, ContractError):  # already says what fixes it: a browser, an account
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -74,8 +94,19 @@ class HarnessWorker:
             raise error.as_source_error() from exc
 
     async def send(
-        self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "", reads: str = "", files: tuple[str, ...] = (),
+        self,
+        *,
+        source_id: str,
+        config: Mapping[str, Any],
+        channel: str,
+        thread_key: str,
+        to: str,
+        text: str,
+        subject: str,
+        conversation_id: str,
+        account: str = "",
+        reads: str = "",
+        files: tuple[str, ...] = (),
     ) -> dict:
         harness = config.get("harness") or None
         target = f"conversation_send:{source_id}"
@@ -84,8 +115,20 @@ class HarnessWorker:
             emit_launch_failed(problem, target)
             raise problem
         try:
-            receipt = await self._run_send(source_id, config, harness, thread_key=thread_key, to=to, text=text, subject=subject,
-                                           channel=channel, conversation_id=conversation_id, account=account, reads=reads, files=files)
+            receipt = await self._run_send(
+                source_id,
+                config,
+                harness,
+                thread_key=thread_key,
+                to=to,
+                text=text,
+                subject=subject,
+                channel=channel,
+                conversation_id=conversation_id,
+                account=account,
+                reads=reads,
+                files=files,
+            )
         except LaunchError:
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -97,8 +140,18 @@ class HarnessWorker:
     # ── the spawn ─────────────────────────────────────────────────────────────
 
     async def _run_fetch(
-        self, source_id: str, name: str, config: Mapping[str, Any], harness: Any, mailbox: str, since: str, account: str, reads: str = "",
-        *, limit: int = 0, forward: bool = False,
+        self,
+        source_id: str,
+        name: str,
+        config: Mapping[str, Any],
+        harness: Any,
+        mailbox: str,
+        since: str,
+        account: str,
+        reads: str = "",
+        *,
+        limit: int = 0,
+        forward: bool = False,
     ) -> dict:
         """Launch through the NAMED agent, the way every preset launch does, so the Agent's persona
         (worker, model, permission mode, subagents) is what runs."""
@@ -131,7 +184,9 @@ class HarnessWorker:
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
-        instruction = fetch_instruction(row, config, receipt_path, batch_path, mailbox=mailbox, since=since, limit=limit, forward=forward)
+        instruction = fetch_instruction(
+            row, config, receipt_path, batch_path, mailbox=mailbox, since=since, limit=limit, forward=forward
+        )
         proc.instruction_content = instruction
         await proc.save()
         try:
@@ -151,8 +206,20 @@ class HarnessWorker:
         return receipt
 
     async def _run_send(
-        self, source_id: str, config: Mapping[str, Any], harness: Any, *, thread_key: str, to: str, text: str, subject: str, channel: str, conversation_id: str,
-        account: str, reads: str = "", files: tuple[str, ...] = (),
+        self,
+        source_id: str,
+        config: Mapping[str, Any],
+        harness: Any,
+        *,
+        thread_key: str,
+        to: str,
+        text: str,
+        subject: str,
+        channel: str,
+        conversation_id: str,
+        account: str,
+        reads: str = "",
+        files: tuple[str, ...] = (),
     ) -> dict:
         from flow_sdk.builtin.agent_registry import get_agent_local_deployment  # noqa: PLC0415
         from flow_sdk.graph_workflow_manager.manager import execution_base  # noqa: PLC0415
@@ -173,7 +240,12 @@ class HarnessWorker:
             "context_data": {
                 **ingest_run_context(row),
                 **browser_ask(pinned),
-                "channel_send": {"to": to, "thread_key": thread_key, "channel": channel, "conversation_id": conversation_id or ""},
+                "channel_send": {
+                    "to": to,
+                    "thread_key": thread_key,
+                    "channel": channel,
+                    "conversation_id": conversation_id or "",
+                },
             },
         }
         if harness:
@@ -190,7 +262,17 @@ class HarnessWorker:
         receipt_path, batch_path = base / "output" / SEND_RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
         outbox = await stage_files(files, proc)
         staged = tuple(str(outbox / Path(f).name) for f in files) if outbox else ()
-        instruction = send_instruction(row, config, receipt_path, batch_path, thread_key=thread_key, to=to, text=text, subject=subject, files=staged)
+        instruction = send_instruction(
+            row,
+            config,
+            receipt_path,
+            batch_path,
+            thread_key=thread_key,
+            to=to,
+            text=text,
+            subject=subject,
+            files=staged,
+        )
         proc.instruction_content = instruction
         await proc.save()
         try:
@@ -290,9 +372,15 @@ async def refuse_shared(source_id: str, config: Mapping[str, Any], browser: str,
             return False
 
     rows = [r for r in await DataSource.get_all({"provider": "agent"}) or [] if str(r.id) == source_id or on_it(r)]
-    first = min(rows, key=lambda r: (not pinned_browser(dict(r.config or {}), machine), str(getattr(r, "created_date", "") or "")), default=None)
+    first = min(
+        rows,
+        key=lambda r: (not pinned_browser(dict(r.config or {}), machine), str(getattr(r, "created_date", "") or "")),
+        default=None,
+    )
     if first is not None and str(first.id) != source_id:
-        raise BrowserRefused(f"{first.name} already reads through this browser: pick another one", code="browser_shared", browser=browser)
+        raise BrowserRefused(
+            f"{first.name} already reads through this browser: pick another one", code="browser_shared", browser=browser
+        )
 
 
 async def refuse_same_account(source_id: str, config: Mapping[str, Any], account: str) -> None:
@@ -313,13 +401,21 @@ async def refuse_same_account(source_id: str, config: Mapping[str, Any], account
     rows = await DataSource.get_all({"provider": "agent"}) or []
     mine = next((r for r in rows if str(r.id) == source_id), None)
     owner = await owner_of(mine) if mine is not None else None
-    others = [r for r in rows if str(r.id) != source_id and reads_it(r) and (mine is None or await owner_of(r) == owner)]
+    others = [
+        r for r in rows if str(r.id) != source_id and reads_it(r) and (mine is None or await owner_of(r) == owner)
+    ]
     if not others:
         return
     first = min(others, key=lambda r: str(getattr(r, "created_date", "") or ""))
-    if mine is not None and reads_it(mine) and str(getattr(mine, "created_date", "") or "") <= str(getattr(first, "created_date", "") or ""):
+    if (
+        mine is not None
+        and reads_it(mine)
+        and str(getattr(mine, "created_date", "") or "") <= str(getattr(first, "created_date", "") or "")
+    ):
         return  # this one is the oldest: the other is the one refused, on its own read
-    raise AccountShared(f"{first.name} already reads this account ({account}): one channel per account", account=account)
+    raise AccountShared(
+        f"{first.name} already reads this account ({account}): one channel per account", account=account
+    )
 
 
 # ── the contract a worker is handed ──────────────────────────────────────────
@@ -337,7 +433,9 @@ def _run_prefix(source: Any, config: Mapping[str, Any]) -> list[str]:
     profile = profile_of(config)  # every prompt re-asserts the invariant it prints
     lines = [f"- data-source id (`data_source_id`): `{source.id}`", f"- provider: `{config.get('connector')}`"]
     if profile.browser:
-        lines.append(f"- the page-batch command — run it as written, adding `--in <observed file> --out <batch file>`: `{page_batch_command(source, config)}`")
+        lines.append(
+            f"- the page-batch command — run it as written, adding `--in <observed file> --out <batch file>`: `{page_batch_command(source, config)}`"
+        )
     return lines
 
 
@@ -347,10 +445,17 @@ def page_batch_command(source: Any, config: Mapping[str, Any]) -> str:
     import shlex  # noqa: PLC0415
 
     argv = [
-        "python3", str(Path(__file__).with_name("page_batch.py")), "--source", str(source.id),
-        "--provider", str(config.get("connector")), "--kind", profile_of(config).kind,
+        "python3",
+        str(Path(__file__).with_name("page_batch.py")),
+        "--source",
+        str(source.id),
+        "--provider",
+        str(config.get("connector")),
+        "--kind",
+        profile_of(config).kind,
         *(("--account", source.account) if source.account else ()),
-        "--media", str(message_files_root(source.id)),
+        "--media",
+        str(message_files_root(source.id)),
     ]
     return shlex.join(argv)
 
@@ -398,7 +503,15 @@ def epoch_clock(since: str) -> list[str]:
 
 
 def fetch_instruction(
-    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, mailbox: str, since: str, limit: int = 0, forward: bool = False,
+    source: Any,
+    config: Mapping[str, Any],
+    receipt_path: Any,
+    batch_path: Any,
+    *,
+    mailbox: str,
+    since: str,
+    limit: int = 0,
+    forward: bool = False,
 ) -> str:
     """The subagent markdown leads; only the per-run addendum is built here. ``forward``: ``since`` is
     where the last run stopped, so this one takes the messages right after it — a run that took the
@@ -408,7 +521,8 @@ def fetch_instruction(
     order = (
         f"- record at most {limit} messages, oldest first: the {limit} that come right after the floor, skipping none. "
         "The next run continues after the last message you record, so the receipt's `high_water` is that message's time"
-        if forward and since else f"- record at most {limit} messages, newest first"
+        if forward and since
+        else f"- record at most {limit} messages, newest first"
     )
     body = _subagent_prompt(str(config.get("subagent") or profile.subagent))
     run_lines = [
@@ -428,8 +542,10 @@ def account_lines(source: Any) -> list[str]:
     and checks it FIRST -- another account reads nothing (two accounts never mix in one channel)."""
     lines = ["- before reading, find the account this session is signed in as and put it in the receipt as `account`"]
     if reads := getattr(source, "reads", source.account):
-        lines.append(f"- this channel reads `{reads}`: signed in as anyone else, read nothing and write the receipt "
-                     'with `"error": "account_changed"` and that `account`')
+        lines.append(
+            f"- this channel reads `{reads}`: signed in as anyone else, read nothing and write the receipt "
+            'with `"error": "account_changed"` and that `account`'
+        )
     return lines
 
 
@@ -441,7 +557,9 @@ async def stage_files(files: Sequence[str], proc: Any) -> Optional[Path]:
     if not proc.workdir:
         await proc.get_project()  # resolves the worker's folder
     if not proc.workdir or not Path(proc.workdir).is_dir():
-        raise LaunchError.config(LaunchErrorCode.UNKNOWN, "the sender has no working folder to hand its browser the files", "")
+        raise LaunchError.config(
+            LaunchErrorCode.UNKNOWN, "the sender has no working folder to hand its browser the files", ""
+        )
     outbox = Path(proc.workdir) / ".playwright-mcp" / "outbox" / str(proc.id)
 
     def copy() -> None:
@@ -454,25 +572,56 @@ async def stage_files(files: Sequence[str], proc: Any) -> Optional[Path]:
 
 
 def send_instruction(
-    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, thread_key: str, to: str, text: str, subject: str,
+    source: Any,
+    config: Mapping[str, Any],
+    receipt_path: Any,
+    batch_path: Any,
+    *,
+    thread_key: str,
+    to: str,
+    text: str,
+    subject: str,
     files: Sequence[str] = (),
 ) -> str:
     """The send contract plus this run's facts; the body is fenced so the model sees exactly where the
     user's words start and stop — it must send them verbatim."""
     body = _subagent_prompt(str(config.get("send_subagent") or profile_of(config).send_subagent))
     lines = [
-        "", "---", "## This run", "",
+        "",
+        "---",
+        "## This run",
+        "",
         *_run_prefix(source, config),
         f"- reply into thread (`thread_key`): `{thread_key or '(none — start a new thread)'}`",
         f"- send to: `{to}`",
-        *([f"- this channel's own account: `{own}` (its \"message yourself\" chat is the target only when `send to` is this number)"]
-          if (own := getattr(source, "reads", "")) else []),
+        *(
+            [
+                f'- this channel\'s own account: `{own}` (its "message yourself" chat is the target only when `send to` is this number)'
+            ]
+            if (own := getattr(source, "reads", ""))
+            else []
+        ),
         f"- subject: `{subject or '(reuse the thread’s subject)'}`",
         *_run_suffix(receipt_path, batch_path),
-        "", "### The message body — send exactly this, and nothing else", "", "```", text, "```", "",
-        *(["### Files to attach — exactly these, in this order, the body as their caption", "",
-           *(f"- `{f}` ({Path(f).name})" for f in files),
-           "", "The send is done only when the sent message shows every one of these files.", ""] if files else []),
+        "",
+        "### The message body — send exactly this, and nothing else",
+        "",
+        "```",
+        text,
+        "```",
+        "",
+        *(
+            [
+                "### Files to attach — exactly these, in this order, the body as their caption",
+                "",
+                *(f"- `{f}` ({Path(f).name})" for f in files),
+                "",
+                "The send is done only when the sent message shows every one of these files.",
+                "",
+            ]
+            if files
+            else []
+        ),
     ]
     return (body + "\n\n" + "\n".join(lines)) if body else "\n".join(lines)
 
@@ -515,7 +664,10 @@ async def read_batch(path: Path, source_id: str) -> list[MessageItem | ReactionI
         specs = [SourceItemSpec.model_validate({**row, "data_source_id": source_id}) for row in rows]
     except (ValueError, TypeError) as exc:
         raise SourceError.transient("bad_batch", f"the worker's batch is not valid: {exc}") from exc
-    return [(ReactionItem if isinstance(spec.data, ReactionData) else MessageItem)(origin=spec.origin, data=spec.data) for spec in await lift_page(specs)]
+    return [
+        (ReactionItem if isinstance(spec.data, ReactionData) else MessageItem)(origin=spec.origin, data=spec.data)
+        for spec in await lift_page(specs)
+    ]
 
 
 def send_result_from(receipt: dict) -> dict:
@@ -528,7 +680,9 @@ def send_result_from(receipt: dict) -> dict:
         raise LaunchError.config(code, PERSON_FIXES.get(str(reported), str(reported)), "")
     drafted = bool(receipt.get("drafted"))
     if not receipt.get("sent") and not drafted:
-        raise LaunchError.config(LaunchErrorCode.UNKNOWN, "the worker returned a receipt that confirms neither a send nor a draft", "")
+        raise LaunchError.config(
+            LaunchErrorCode.UNKNOWN, "the worker returned a receipt that confirms neither a send nor a draft", ""
+        )
     return {
         "external_id": str(receipt.get("external_id") or receipt.get("draft_id") or ""),
         "drafted": drafted,
@@ -538,6 +692,14 @@ def send_result_from(receipt: dict) -> dict:
 
 
 __all__ = [
-    "BATCH_FILENAME", "RECEIPT_FILENAME", "SEND_RECEIPT_FILENAME",
-    "HarnessWorker", "accepted_fields", "fetch_instruction", "read_batch", "read_receipt", "send_instruction", "send_result_from",
+    "BATCH_FILENAME",
+    "RECEIPT_FILENAME",
+    "SEND_RECEIPT_FILENAME",
+    "HarnessWorker",
+    "accepted_fields",
+    "fetch_instruction",
+    "read_batch",
+    "read_receipt",
+    "send_instruction",
+    "send_result_from",
 ]

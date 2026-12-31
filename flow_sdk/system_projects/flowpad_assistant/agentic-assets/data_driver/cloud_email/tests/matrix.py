@@ -5,6 +5,7 @@ pytest uses. ``HubDouble`` is the same shape over the hub's own mailbox provider
 mailbox writes to the agent's address and reads its replies): what a doubles process serving a
 RUNNING backend uses — a hub mailbox has no loopback server to fake, the hub IS the transport.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -58,21 +59,40 @@ class Double:
         """The hub answers the next listing ``status``, once."""
         self.mailbox.failures.append(status)
 
-    def deliver(self, text: str, *, sender: str, thread: str | None = None, subject: str = "Round trip", files=()) -> dict:
+    def deliver(
+        self, text: str, *, sender: str, thread: str | None = None, subject: str = "Round trip", files=()
+    ) -> dict:
         """An inbound message; ``files`` (``{name, media_type, bytes}``) are listed as the hub lists them —
         references only, since the hub serves no attachment bytes."""
         self._delivered += 1
-        attachments = [{"attachment_id": f"att-{i}", "filename": f["name"], "content_type": f["media_type"],
-                        "size": len(f["bytes"]), "inline": False} for i, f in enumerate(files)]
+        attachments = [
+            {
+                "attachment_id": f"att-{i}",
+                "filename": f["name"],
+                "content_type": f["media_type"],
+                "size": len(f["bytes"]),
+                "inline": False,
+            }
+            for i, f in enumerate(files)
+        ]
         message_id = f"<in-{self._delivered}-{uuid.uuid4().hex[:8]}@mail.example>"
         thread_id = thread or f"t-{uuid.uuid4().hex[:8]}"
-        self.mailbox.messages.append({
-            **LIST_ITEM, "message_id": message_id, "thread_id": thread_id, "inbox_id": self.config["address"],
-            "sender": {"address": sender, "name": sender.split("@")[0].title()},
-            "to": [{"address": self.config["address"], "name": None}],
-            "subject": subject, "preview": text[:40], "text": text, "timestamp": _now(), "in_reply_to": None,
-            **({"attachments": attachments} if attachments else {}),
-        })
+        self.mailbox.messages.append(
+            {
+                **LIST_ITEM,
+                "message_id": message_id,
+                "thread_id": thread_id,
+                "inbox_id": self.config["address"],
+                "sender": {"address": sender, "name": sender.split("@")[0].title()},
+                "to": [{"address": self.config["address"], "name": None}],
+                "subject": subject,
+                "preview": text[:40],
+                "text": text,
+                "timestamp": _now(),
+                "in_reply_to": None,
+                **({"attachments": attachments} if attachments else {}),
+            }
+        )
         return {"external_id": message_id, "thread": thread_id}
 
     def sent(self) -> list[dict]:
@@ -80,10 +100,26 @@ class Double:
         for call in self.mailbox.calls:
             if call[0] == "send":
                 body = call[2]
-                out.append({"to": (body.get("to") or [None])[0], "text": body.get("text"), "subject": body.get("subject"), "thread": None, "external_id": None})
+                out.append(
+                    {
+                        "to": (body.get("to") or [None])[0],
+                        "text": body.get("text"),
+                        "subject": body.get("subject"),
+                        "thread": None,
+                        "external_id": None,
+                    }
+                )
             elif call[0] == "reply":
                 body = call[3]
-                out.append({"to": None, "text": body.get("text"), "subject": body.get("subject"), "thread": call[2], "external_id": None})
+                out.append(
+                    {
+                        "to": None,
+                        "text": body.get("text"),
+                        "subject": body.get("subject"),
+                        "thread": call[2],
+                        "external_id": None,
+                    }
+                )
         return out
 
 
@@ -114,8 +150,14 @@ class HubDouble:
         self._backend = backend_url.rstrip("/")
         self.outsider_id = str(uuid.uuid4())
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.post(f"{self._backend}/api/v1/graph/agent",
-                                  json={"id": self.outsider_id, "name": f"matrix outsider {self.outsider_id[:8]}", "worker_type": "claude"})
+            r = await client.post(
+                f"{self._backend}/api/v1/graph/agent",
+                json={
+                    "id": self.outsider_id,
+                    "name": f"matrix outsider {self.outsider_id[:8]}",
+                    "worker_type": "claude",
+                },
+            )
             r.raise_for_status()
             r = await client.post(f"{self._backend}/api/v1/graph/agent/{self.outsider_id}/allocate_mailbox", json={})
             r.raise_for_status()
@@ -126,8 +168,10 @@ class HubDouble:
         # A new hub mailbox is closed both ways — it sends only to its owner and admits only its owner (the
         # Sending / Receiving lists): open the outsider's to the agent and the agent's to the outsider.
         async with httpx.AsyncClient(timeout=30) as client:
-            for agent, lists in ((self.outsider_id, {"allowed_recipients": [self.config["address"]]}),
-                                 (self.config["agent_id"], {"allowed_senders": [self.outsider_address]})):
+            for agent, lists in (
+                (self.outsider_id, {"allowed_recipients": [self.config["address"]]}),
+                (self.config["agent_id"], {"allowed_senders": [self.outsider_address]}),
+            ):
                 r = await client.post(f"{self._backend}/api/v1/graph/agent/{agent}/configure_mailbox", json=lists)
                 if r.json().get("status") != "SUCCESS":
                     raise RuntimeError(f"mailbox lists: {r.json().get('message')}")
@@ -145,7 +189,9 @@ class HubDouble:
         async with httpx.AsyncClient(timeout=30) as client:
             await client.delete(f"{self._backend}/api/v1/graph/agent/{self.outsider_id}")
 
-    async def deliver(self, text: str, *, sender: str = "", thread: str | None = None, subject: str = "Round trip") -> dict:
+    async def deliver(
+        self, text: str, *, sender: str = "", thread: str | None = None, subject: str = "Round trip"
+    ) -> dict:
         """The outsider writes to the agent: a new email, or with ``thread`` (a delivery's own) a reply
         to the newest message of that thread in the outsider's mailbox — as a person continues one."""
         from flow_sdk.builtin.agent_mailbox_driver import get_agent_mailbox_driver  # noqa: PLC0415
@@ -153,14 +199,23 @@ class HubDouble:
         driver = get_agent_mailbox_driver()
         if thread:
             page = await driver.list_messages(self.outsider_id)
-            ours = sorted((m for m in (page or {}).get("messages") or [] if str(m.get("thread_id") or "") == thread),
-                          key=lambda m: str(m.get("timestamp") or ""))
+            ours = sorted(
+                (m for m in (page or {}).get("messages") or [] if str(m.get("thread_id") or "") == thread),
+                key=lambda m: str(m.get("timestamp") or ""),
+            )
             if ours:
                 out = await driver.reply(self.outsider_id, str(ours[-1].get("message_id")), {"text": text})
-                return {"external_id": str(out.get("message_id") or ""), "thread": str(out.get("thread_id") or thread),
-                        "sender": self.outsider_address}
+                return {
+                    "external_id": str(out.get("message_id") or ""),
+                    "thread": str(out.get("thread_id") or thread),
+                    "sender": self.outsider_address,
+                }
         out = await driver.send(self.outsider_id, {"to": self.config["address"], "subject": subject, "text": text})
-        return {"external_id": str(out.get("message_id") or ""), "thread": str(out.get("thread_id") or ""), "sender": self.outsider_address}
+        return {
+            "external_id": str(out.get("message_id") or ""),
+            "thread": str(out.get("thread_id") or ""),
+            "sender": self.outsider_address,
+        }
 
     async def sent(self) -> list[dict]:
         """Every message the agent's address sent to the outsider, oldest first."""
@@ -168,17 +223,30 @@ class HubDouble:
 
         page = await get_agent_mailbox_driver().list_messages(self.outsider_id)
         wanted = self.config["address"].strip().lower()
-        rows = [m for m in (page or {}).get("messages") or []
-                if str((m.get("sender") or {}).get("address") or "").strip().lower() == wanted]
+        rows = [
+            m
+            for m in (page or {}).get("messages") or []
+            if str((m.get("sender") or {}).get("address") or "").strip().lower() == wanted
+        ]
         rows.sort(key=lambda m: str(m.get("timestamp") or ""))
-        return [{"to": self.outsider_address, "text": m.get("text") or m.get("preview") or "", "subject": m.get("subject"),
-                 "thread": m.get("thread_id"), "external_id": m.get("message_id")} for m in rows]
+        return [
+            {
+                "to": self.outsider_address,
+                "text": m.get("text") or m.get("preview") or "",
+                "subject": m.get("subject"),
+                "thread": m.get("thread_id"),
+                "external_id": m.get("message_id"),
+            }
+            for m in rows
+        ]
 
 
 @contextmanager
 def case(monkeypatch, tmp_path):
     with Double() as double:
-        double.deliver("Hello there, this is the truncated preview's full body, well past the cut.", sender="joe@example.com")
+        double.deliver(
+            "Hello there, this is the truncated preview's full body, well past the cut.", sender="joe@example.com"
+        )
         yield {
             "config": dict(double.config),
             "fields": dict(double.fields),

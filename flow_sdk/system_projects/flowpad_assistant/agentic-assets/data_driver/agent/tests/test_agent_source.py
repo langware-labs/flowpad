@@ -1,6 +1,7 @@
 """The ``agent`` data source over a scripted harness worker: the connector is the channel, the
 worker reads and the engine saves (a traversal returns the worker's batch), the receipt's high-water
 is the cursor, a send reports a draft and hands its copy to the engine, and a stopped run ends its worker."""
+
 from __future__ import annotations
 
 import asyncio
@@ -54,8 +55,14 @@ def worker(monkeypatch):
 
 
 def _row(**config):
-    return SimpleNamespace(id="ds-agent", provider="agent", name="Gmail via agent", account_key="", account_identities=[],
-                           config={"connector": "gmail", "harness": "claude", **config})
+    return SimpleNamespace(
+        id="ds-agent",
+        provider="agent",
+        name="Gmail via agent",
+        account_key="",
+        account_identities=[],
+        config={"connector": "gmail", "harness": "claude", **config},
+    )
 
 
 def _view(prior=None, *, cursor=None):
@@ -115,14 +122,21 @@ def test_a_stored_list_of_mailboxes_splits_into_one_source_per_mailbox():
 
 
 async def test_the_items_origin_joins_the_mailbox():
-    source = AgentSource(SourceBinding(source_id="ds-agent", config={"connector": "gmail", "mailbox": "SENT"}), worker=_Worker())
+    source = AgentSource(
+        SourceBinding(source_id="ds-agent", config={"connector": "gmail", "mailbox": "SENT"}), worker=_Worker()
+    )
     assert source.query().conversation == source.origin("SENT", "SENT")
 
 
-@pytest.mark.parametrize("reported,health", [
-    ("no_connector", SourceHealth.CONFIG_ERROR), ("no_browser", SourceHealth.TRANSIENT_ERROR),
-    ("signed_out", SourceHealth.CONFIG_ERROR), ("imap_hiccup", SourceHealth.TRANSIENT_ERROR),
-])
+@pytest.mark.parametrize(
+    "reported,health",
+    [
+        ("no_connector", SourceHealth.CONFIG_ERROR),
+        ("no_browser", SourceHealth.TRANSIENT_ERROR),
+        ("signed_out", SourceHealth.CONFIG_ERROR),
+        ("imap_hiccup", SourceHealth.TRANSIENT_ERROR),
+    ],
+)
 async def test_a_reported_error_classifies_by_what_fixes_it(worker, reported, health):
     worker.receipt = {"error": reported}
     with pytest.raises(Exception) as caught:
@@ -131,17 +145,30 @@ async def test_a_reported_error_classifies_by_what_fixes_it(worker, reported, he
 
 
 async def test_a_send_carries_the_thread_the_address_and_the_local_conversation(worker):
-    out = await DataDriver.loaded("agent").send(_row(), thread_key="t-1", to="a@b.c", text="hi", subject="Re: x", conversation_id="conv-1")
+    out = await DataDriver.loaded("agent").send(
+        _row(), thread_key="t-1", to="a@b.c", text="hi", subject="Re: x", conversation_id="conv-1"
+    )
     run = worker.sends[0]
-    assert (run["thread_key"], run["to"], run["subject"], run["conversation_id"], run["channel"]) == ("t-1", "a@b.c", "Re: x", "conv-1", "gmail")
+    assert (run["thread_key"], run["to"], run["subject"], run["conversation_id"], run["channel"]) == (
+        "t-1",
+        "a@b.c",
+        "Re: x",
+        "conv-1",
+        "gmail",
+    )
     assert (out.external_id, out.status) == ("m-1", SendStatus.SENT)
 
 
 async def test_a_slack_reply_goes_to_the_channel_not_to_the_author(worker):
     """Found live: the reply was addressed to the author, and Slack made it a private message."""
     driver, slack = DataDriver.loaded("agent"), _row(connector="slack", mailbox="C0123ABCD")
-    said = SimpleNamespace(author_external_id="U0456EFGH", origin_namespace="me@x.com", thread_key="1725000000.000100",
-                           external_id="1725000000.000200", name="")
+    said = SimpleNamespace(
+        author_external_id="U0456EFGH",
+        origin_namespace="me@x.com",
+        thread_key="1725000000.000100",
+        external_id="1725000000.000200",
+        name="",
+    )
     reply = driver.outbound_spec(slack).reply_to(said, body="hi")
     assert (reply.to, reply.thread_key) == (["C0123ABCD"], "1725000000.000100")
     assert driver.outbound_spec(_row()).reply_to(said, body="hi").to == ["U0456EFGH"], "an email answers its author"
@@ -174,12 +201,16 @@ def selected(monkeypatch):
     """The browser selected on this computer — what a channel on Default reads through."""
     state = SimpleNamespace(browser=BROWSER)
     monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.selected_browser", lambda: state.browser)
-    monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.machine_view", lambda **_: [])  # never this computer's own list
+    monkeypatch.setattr(
+        "flow_sdk.builtin.agentic_process.browser_choice.machine_view", lambda **_: []
+    )  # never this computer's own list
     return state
 
 
 @pytest.mark.parametrize("connector,mailbox", [("linkedin", "inbox"), ("whatsapp", "chats"), ("telegram", "chats")])
-async def test_a_browser_connector_reads_its_pinned_browser_or_the_default(worker, selected, stamps, connector, mailbox):
+async def test_a_browser_connector_reads_its_pinned_browser_or_the_default(
+    worker, selected, stamps, connector, mailbox
+):
     worker.receipt = {**worker.receipt, "account": NUMBER}  # a phone channel's read names its number
     await DataDriver.loaded("agent").traverse(_row(connector=connector, browser="chrome:Work"), _view())
     assert worker.fetches[0]["mailbox"] == mailbox and worker.fetches[0]["config"]["browser"] == "chrome:Work"
@@ -194,8 +225,15 @@ async def test_a_browser_connector_reads_its_pinned_browser_or_the_default(worke
     assert len(worker.fetches) == 1, "a channel with no browser never launches a worker"
 
 
-@pytest.mark.parametrize("reason,code", [("not_on_this_computer", "browser_not_found"), ("setup_required", "browser_setup_required"),
-                                         ("worker_cannot_use", "browser_worker_cannot_use"), ("nothing_selected", "browser_not_selected")])
+@pytest.mark.parametrize(
+    "reason,code",
+    [
+        ("not_on_this_computer", "browser_not_found"),
+        ("setup_required", "browser_setup_required"),
+        ("worker_cannot_use", "browser_worker_cannot_use"),
+        ("nothing_selected", "browser_not_selected"),
+    ],
+)
 async def test_a_session_without_its_browser_is_refused_by_why(monkeypatch, reason, code):
     got = SimpleNamespace(browser="", asked="chrome:Work", name="Work", reason=reason, source="launch")
 
@@ -209,8 +247,22 @@ async def test_a_session_without_its_browser_is_refused_by_why(monkeypatch, reas
 
 
 async def test_two_channels_of_one_service_never_share_a_browser(monkeypatch, selected):
-    rows = [SimpleNamespace(id="old", name="LinkedIn (work)", status="active", created_date="2026-01-01", config={"connector": "linkedin", "browser": "default"}),
-            SimpleNamespace(id="new", name="LinkedIn (me)", status="active", created_date="2026-02-01", config={"connector": "linkedin", "browser": "default"})]
+    rows = [
+        SimpleNamespace(
+            id="old",
+            name="LinkedIn (work)",
+            status="active",
+            created_date="2026-01-01",
+            config={"connector": "linkedin", "browser": "default"},
+        ),
+        SimpleNamespace(
+            id="new",
+            name="LinkedIn (me)",
+            status="active",
+            created_date="2026-02-01",
+            config={"connector": "linkedin", "browser": "default"},
+        ),
+    ]
 
     async def get_all(_filter):
         return rows
@@ -233,8 +285,11 @@ async def test_a_refused_browser_keeps_its_code_through_the_run(harness, monkeyp
     monkeypatch.setattr(asset_module("agent", "transport"), "refuse_shared", shared)
     monkeypatch.setattr("flow_sdk.builtin.agentic_process.browser_choice.selected_browser", lambda: BROWSER)
     with pytest.raises(Exception) as caught:
-        await asset_module("agent", "transport").HarnessWorker().fetch(
-            source_id="ds-agent", name="LinkedIn", config={"connector": "linkedin"}, mailbox="inbox", since="")
+        await (
+            asset_module("agent", "transport")
+            .HarnessWorker()
+            .fetch(source_id="ds-agent", name="LinkedIn", config={"connector": "linkedin"}, mailbox="inbox", since="")
+        )
     assert classify(caught.value)[1] == "browser_shared" and not harness.made
 
 
@@ -248,14 +303,20 @@ async def test_a_read_signed_in_as_another_account_is_refused(worker, selected):
 async def test_a_read_only_connector_refuses_a_send_before_any_worker(worker, monkeypatch):
     """A connector whose profile names no send persona; every shipped one now sends, so one is made read only here."""
     profiles = asset_module("agent").CONNECTOR_PROFILES
-    monkeypatch.setitem(profiles, "whatsapp", dataclasses.replace(profiles["whatsapp"], send_agent="", send_subagent=""))
+    monkeypatch.setitem(
+        profiles, "whatsapp", dataclasses.replace(profiles["whatsapp"], send_agent="", send_subagent="")
+    )
     with pytest.raises(ValueError, match="read only"):
-        await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi")
+        await DataDriver.loaded("agent").send(
+            _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi"
+        )
     assert worker.sends == []
 
 
 async def test_telegram_web_sends_into_the_chat_its_reader_keyed(worker):
-    await DataDriver.loaded("agent").send(_row(connector="telegram", browser=BROWSER), thread_key="123456789", to="", text="hi")
+    await DataDriver.loaded("agent").send(
+        _row(connector="telegram", browser=BROWSER), thread_key="123456789", to="", text="hi"
+    )
     assert (worker.sends[0]["thread_key"], worker.sends[0]["channel"]) == ("123456789", "telegram")
 
 
@@ -269,10 +330,14 @@ def test_a_send_a_person_must_fix_is_reported_as_not_authenticated():
 def test_only_a_browser_connector_names_a_browser():
     source = asset_module("agent")
     assert source.browser_of({"connector": "linkedin", "browser": BROWSER}) == BROWSER
-    assert source.browser_of({"connector": "linkedin", "browser": "chrome.extension.name.Profile 1"}) == "chrome:Profile 1", "a source saved with the old kind id"
+    assert (
+        source.browser_of({"connector": "linkedin", "browser": "chrome.extension.name.Profile 1"}) == "chrome:Profile 1"
+    ), "a source saved with the old kind id"
     assert source.browser_of({"connector": "gmail", "browser": BROWSER}) == ""
     transport = asset_module("agent", "transport")
-    assert transport.browser_ask(BROWSER) == {"browser": BROWSER, "browser_source": "launch"}, "a pinned browser is the launch's"
+    assert transport.browser_ask(BROWSER) == {"browser": BROWSER, "browser_source": "launch"}, (
+        "a pinned browser is the launch's"
+    )
     assert transport.browser_ask("") == {}, "Default names none: the session rule gives the selected one"
 
 
@@ -281,7 +346,9 @@ def test_a_connector_gets_the_floor_in_epoch_seconds_and_a_page_on_its_own_clock
     transport, source = asset_module("agent", "transport"), SimpleNamespace(id="ds-1", account="")
 
     def told(connector):
-        return transport.fetch_instruction(source, {"connector": connector}, "receipt", "batch", mailbox="C1", since="2026-12-26T09:13:44.537329+00:00")
+        return transport.fetch_instruction(
+            source, {"connector": connector}, "receipt", "batch", mailbox="C1", since="2026-12-26T09:13:44.537329+00:00"
+        )
 
     assert "- the floor in epoch seconds: `1798276424.537329`" in told("slack")
     assert "epoch seconds: `" not in told("telegram") and "on the page's clock" in told("telegram")
@@ -297,7 +364,14 @@ async def test_a_browser_picked_in_the_form_is_stored_and_read_by_its_id(worker)
 def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
+    said = {
+        "conversation": "2-abc==",
+        "sender": "Dana Levi",
+        "mine": False,
+        "date": "2026-11-20",
+        "time": "11:55 PM",
+        "text": "שלום",
+    }
     first = build([said, said])
     again = build([said, said, {**said, "time": "11:56 PM"}])
     assert [i["external_id"] for i in first] == [i["external_id"] for i in again[:2]]
@@ -308,14 +382,26 @@ def test_a_page_message_keeps_its_identity_across_reads_and_twins_stay_apart():
 def test_a_page_message_names_our_own_words_the_wordless_and_the_respaced():
     page_batch = asset_module("agent", "page_batch")
     build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "שלום"}
+    said = {
+        "conversation": "2-abc==",
+        "sender": "Dana Levi",
+        "mine": False,
+        "date": "2026-11-20",
+        "time": "11:55 PM",
+        "text": "שלום",
+    }
     ours = build([{**said, "mine": True}, said], account="me-key")
     assert [i["author_external_id"] for i in ours] == ["me-key", "Dana Levi"]
-    with pytest.raises(SystemExit, match="who wrote 'שלום'"):  # found live: our reply, unmarked, was stored again as the contact's
+    with pytest.raises(
+        SystemExit, match="who wrote 'שלום'"
+    ):  # found live: our reply, unmarked, was stored again as the contact's
         build([{name: value for name, value in said.items() if name != "mine"}])
     spaced = build([{**said, "text": "a\n\n\n\n b"}, {**said, "text": "a\n\nb"}])
     assert build([{**said, "text": ""}])[0]["body"] == page_batch.NO_TEXT
-    assert spaced[0]["external_id"].rsplit(":", 1)[0] == spaced[1]["external_id"].rsplit(":", 1)[0] and spaced[0]["body"] == "a\n\n b"
+    assert (
+        spaced[0]["external_id"].rsplit(":", 1)[0] == spaced[1]["external_id"].rsplit(":", 1)[0]
+        and spaced[0]["body"] == "a\n\n b"
+    )
 
 
 def test_media_a_worker_saved_moves_into_the_sources_folder_under_the_messages_name(tmp_path):
@@ -323,8 +409,18 @@ def test_media_a_worker_saved_moves_into_the_sources_folder_under_the_messages_n
     saved = tmp_path / "Downloads" / "li-3f9a.MP4"
     saved.parent.mkdir()
     saved.write_bytes(b"video")
-    said = {"conversation": "2-abc==", "sender": "Dana Levi", "mine": False, "date": "2026-11-20", "time": "11:55 PM", "text": "", "files": [str(saved)]}
-    build = functools.partial(page_batch.items, source="ds", provider="linkedin", kind="content.message.chat", media=str(tmp_path / "files"))
+    said = {
+        "conversation": "2-abc==",
+        "sender": "Dana Levi",
+        "mine": False,
+        "date": "2026-11-20",
+        "time": "11:55 PM",
+        "text": "",
+        "files": [str(saved)],
+    }
+    build = functools.partial(
+        page_batch.items, source="ds", provider="linkedin", kind="content.message.chat", media=str(tmp_path / "files")
+    )
     first, again = build([said])[0], build([said])[0]  # the second read finds nothing in Downloads
     assert first["files"] == again["files"] and Path(first["files"][0]).read_bytes() == b"video"
     assert Path(first["files"][0]).suffix == ".mp4" and not saved.exists()
@@ -382,14 +478,24 @@ def harness(monkeypatch, tmp_path):
 
 
 async def _fetch():
-    return await asset_module("agent", "transport").HarnessWorker().fetch(
-        source_id="ds-agent", name="LinkedIn", config={"connector": "gmail"}, mailbox="INBOX", since=""
+    return (
+        await asset_module("agent", "transport")
+        .HarnessWorker()
+        .fetch(source_id="ds-agent", name="LinkedIn", config={"connector": "gmail"}, mailbox="INBOX", since="")
     )
 
 
 async def test_a_finished_run_hands_back_its_batch_and_its_worker_ends(harness):
-    row = {"provider": "gmail", "kind": "content.message.email", "external_id": "<m-1@x>", "name": "Hello",
-           "body": "hi", "occurred_at": "2026-09-01T10:00:00+00:00", "author_display": "Dana", "author_external_id": "dana@x"}
+    row = {
+        "provider": "gmail",
+        "kind": "content.message.email",
+        "external_id": "<m-1@x>",
+        "name": "Hello",
+        "body": "hi",
+        "occurred_at": "2026-09-01T10:00:00+00:00",
+        "author_display": "Dana",
+        "author_external_id": "dana@x",
+    }
     harness.receipt, harness.batch = {"high_water": "2026-09-01T10:00:00+00:00", "error": None}, [row]
     receipt = await _fetch()
     assert [item.origin.key for item in receipt["items"]] == ["<m-1@x>"]
@@ -439,7 +545,13 @@ async def _read(row):
 
 def _whatsapp(identities=(), **more):
     row = _row(connector="whatsapp", browser=BROWSER)
-    row.account_key, row.account_identities, row.name, row.status, row.created_date = "whatsapp", list(identities), "WhatsApp Web", "active", "2026-12-13"
+    row.account_key, row.account_identities, row.name, row.status, row.created_date = (
+        "whatsapp",
+        list(identities),
+        "WhatsApp Web",
+        "active",
+        "2026-12-13",
+    )
     for key, value in more.items():
         setattr(row, key, value)
     return row
@@ -482,11 +594,17 @@ async def test_a_phone_channel_is_stamped_with_its_number_however_the_page_print
 
 
 @pytest.mark.parametrize("named", ["Eran", "You", "", "12345"])
-async def test_a_phone_channel_named_by_anything_but_its_number_is_retried_never_parked(worker, selected, stamps, named):
+async def test_a_phone_channel_named_by_anything_but_its_number_is_retried_never_parked(
+    worker, selected, stamps, named
+):
     """What parked prod: the same account named "Eran" on one read and by its number on the next."""
     row = _whatsapp([NUMBER])
     stamps.append(row)
-    for receipt in ({"high_water": "", "account": named, "items": []}, {"error": "account_changed", "account": named}, {"error": "no_account"}):
+    for receipt in (
+        {"high_water": "", "account": named, "items": []},
+        {"error": "account_changed", "account": named},
+        {"error": "no_account"},
+    ):
         worker.receipt = receipt
         with pytest.raises(Exception) as caught:
             await _read(row)
@@ -497,11 +615,18 @@ async def test_a_phone_channel_named_by_anything_but_its_number_is_retried_never
 async def test_a_phone_channel_signed_in_to_another_number_is_refused(worker, selected, stamps):
     row = _whatsapp([NUMBER])
     stamps.append(row)
-    for receipt in ({"high_water": "", "account": "972541234567", "items": []}, {"error": "account_changed", "account": "+972 54-123-4567"}):
+    for receipt in (
+        {"high_water": "", "account": "972541234567", "items": []},
+        {"error": "account_changed", "account": "+972 54-123-4567"},
+    ):
         worker.receipt = receipt
         with pytest.raises(Exception) as caught:
             await _read(row)
-        assert classify(caught.value)[1] == "account_changed" and "972541234567" in str(caught.value) and NUMBER in str(caught.value)
+        assert (
+            classify(caught.value)[1] == "account_changed"
+            and "972541234567" in str(caught.value)
+            and NUMBER in str(caught.value)
+        )
 
 
 async def test_a_second_channel_on_the_same_number_is_refused(worker, selected, stamps):
@@ -547,12 +672,23 @@ def test_the_reader_is_told_the_number_the_channel_reads():
 def test_our_own_messages_are_addressed_to_the_chats_contact():
     """What hid a chat from a search by name: every message in the window was ours, so no row said who it was with."""
     page_batch = asset_module("agent", "page_batch")
-    build = functools.partial(page_batch.items, source="ds", provider="whatsapp", kind="content.message.chat", account="whatsapp")
-    ours = {"conversation": "972501234567", "sender": "Me", "mine": True, "date": "2026-12-20", "time": "18:58", "text": "sales engineer"}
+    build = functools.partial(
+        page_batch.items, source="ds", provider="whatsapp", kind="content.message.chat", account="whatsapp"
+    )
+    ours = {
+        "conversation": "972501234567",
+        "sender": "Me",
+        "mine": True,
+        "date": "2026-12-20",
+        "time": "18:58",
+        "text": "sales engineer",
+    }
     theirs = {**ours, "sender": "איש קשר", "mine": False, "title": "איש קשר"}
     named, bare, his = build([{**ours, "title": "איש קשר"}])[0], build([ours])[0], build([theirs])[0]
     assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"איש קשר" <972501234567>'], [], [])
-    assert named["external_id"] == bare["external_id"], "who it is to is not part of a message's identity: no second copy"
+    assert named["external_id"] == bare["external_id"], (
+        "who it is to is not part of a message's identity: no second copy"
+    )
 
 
 async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_message(worker, selected, tmp_path):
@@ -560,19 +696,38 @@ async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_messag
     from flow_sdk.builtin.source_item import SourceItem
     from flow_sdk.ingest.sync import sync_source
 
-    src = DataSource(name=f"WhatsApp Web {tmp_path.name}", provider="agent", account_key="whatsapp", account_identities=[NUMBER],
-                     config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER})
+    src = DataSource(
+        name=f"WhatsApp Web {tmp_path.name}",
+        provider="agent",
+        account_key="whatsapp",
+        account_identities=[NUMBER],
+        config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER},
+    )
     await src.save()
     yesterday = (datetime.now() - timedelta(days=1)).date().isoformat()  # inside the source's read window
-    said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "mine": False, "sender_id": "972541234567",
-            "date": yesterday, "time": "09:43", "text": "deployed",
-            "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}]}
+    said = {
+        "conversation": "972541234567",
+        "title": "Dana",
+        "sender": "Dana",
+        "mine": False,
+        "sender_id": "972541234567",
+        "date": yesterday,
+        "time": "09:43",
+        "text": "deployed",
+        "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}],
+    }
     page_batch, transport = asset_module("agent", "page_batch"), asset_module("agent", "transport")
 
     async def read(observed):
         batch = tmp_path / "batch.json"
-        batch.write_text(json.dumps(page_batch.items(observed, source=str(src.id), provider="whatsapp",
-                                                     kind="content.message.chat", account=NUMBER)), encoding="utf-8")
+        batch.write_text(
+            json.dumps(
+                page_batch.items(
+                    observed, source=str(src.id), provider="whatsapp", kind="content.message.chat", account=NUMBER
+                )
+            ),
+            encoding="utf-8",
+        )
         worker.receipt = {"high_water": "", "account": NUMBER, "items": await transport.read_batch(batch, str(src.id))}
         await sync_source(src)
         return await SourceItem.get_all({"data_source_id": str(src.id)})
@@ -597,7 +752,8 @@ def _files(tmp_path, name="report.html", size=200):
 async def test_whatsapp_web_hands_its_sender_the_file_and_the_caption(worker, tmp_path):
     files = _files(tmp_path)
     out = await DataDriver.loaded("agent").send(
-        _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="the summary", files=files)
+        _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="the summary", files=files
+    )
     run = worker.sends[0]
     assert (run["files"], run["text"]) == ((files[0].data.path,), "the summary")
     assert out.status == SendStatus.SENT
@@ -605,24 +761,38 @@ async def test_whatsapp_web_hands_its_sender_the_file_and_the_caption(worker, tm
 
 async def test_a_file_alone_is_a_send(worker, tmp_path):
     files = _files(tmp_path)
-    await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="", files=files)
+    await DataDriver.loaded("agent").send(
+        _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="", files=files
+    )
     assert worker.sends[0]["files"] == (files[0].data.path,)
 
 
 async def test_a_connector_whose_sender_attaches_nothing_refuses_a_file_before_any_worker(worker, tmp_path):
     with pytest.raises(ValueError, match="does not send files"):
         await DataDriver.loaded("agent").send(
-            _row(connector="telegram", browser=BROWSER), thread_key="123456789", to="", text="hi", files=_files(tmp_path))
+            _row(connector="telegram", browser=BROWSER),
+            thread_key="123456789",
+            to="",
+            text="hi",
+            files=_files(tmp_path),
+        )
     assert worker.sends == []
 
 
 async def test_a_file_past_the_connectors_limit_is_refused_before_any_worker(worker, tmp_path, monkeypatch):
     profiles = asset_module("agent").CONNECTOR_PROFILES
-    small = profiles["whatsapp"].send_files.model_copy(update={"max_bytes": {k: 100 for k in profiles["whatsapp"].send_files.kinds}})
+    small = profiles["whatsapp"].send_files.model_copy(
+        update={"max_bytes": {k: 100 for k in profiles["whatsapp"].send_files.kinds}}
+    )
     monkeypatch.setitem(profiles, "whatsapp", dataclasses.replace(profiles["whatsapp"], send_files=small))
     with pytest.raises(ValueError, match="at most"):
         await DataDriver.loaded("agent").send(
-            _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi", files=_files(tmp_path))
+            _row(connector="whatsapp", browser=BROWSER),
+            thread_key="972541234567",
+            to="",
+            text="hi",
+            files=_files(tmp_path),
+        )
     assert worker.sends == []
 
 

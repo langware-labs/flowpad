@@ -14,6 +14,7 @@ the manifest's ``limits``, enforced by the engine.
 A send's receipt may say the connector could only DRAFT (``sends_may_draft``): a draft is a real
 outcome, and it comes back with no ``sent_at``.
 """
+
 from __future__ import annotations
 
 import re
@@ -89,33 +90,65 @@ WHATSAPP_WEB_FILES = FileSupport(
 
 CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "gmail": ConnectorProfile(
-        kind="content.message.email", mailbox_noun="mailbox", default_mailbox="INBOX",
-        agent="email-summarizer", subagent="email_analyzer", send_agent="emailer", send_subagent="email_sender",
+        kind="content.message.email",
+        mailbox_noun="mailbox",
+        default_mailbox="INBOX",
+        agent="email-summarizer",
+        subagent="email_analyzer",
+        send_agent="emailer",
+        send_subagent="email_sender",
     ),
     "slack": ConnectorProfile(
-        kind="content.message.chat", mailbox_noun="channel", default_mailbox="",
-        agent="slack-summarizer", subagent="slack_analyzer", send_agent="slack-poster", send_subagent="slack_sender",
-        threads_in_mailbox=True, account_form="member",
+        kind="content.message.chat",
+        mailbox_noun="channel",
+        default_mailbox="",
+        agent="slack-summarizer",
+        subagent="slack_analyzer",
+        send_agent="slack-poster",
+        send_subagent="slack_sender",
+        threads_in_mailbox=True,
+        account_form="member",
     ),
     "linkedin": ConnectorProfile(
-        kind="content.message.chat", mailbox_noun="inbox", default_mailbox="inbox",
-        agent="linkedin-reader", subagent="linkedin_analyzer", send_agent="linkedin-poster", send_subagent="linkedin_sender",
-        browser=True, page="https://www.linkedin.com/messaging/",
+        kind="content.message.chat",
+        mailbox_noun="inbox",
+        default_mailbox="inbox",
+        agent="linkedin-reader",
+        subagent="linkedin_analyzer",
+        send_agent="linkedin-poster",
+        send_subagent="linkedin_sender",
+        browser=True,
+        page="https://www.linkedin.com/messaging/",
     ),
     # Sends one-to-one text through the signed-in browser, as Telegram does. Files and groups are
     # not addressable on this browser channel (text only, a person is their phone number) — they
     # belong to the Meta Cloud-API WhatsApp source.
     "whatsapp": ConnectorProfile(
-        kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
-        agent="whatsapp-reader", subagent="whatsapp_analyzer", send_agent="whatsapp-poster", send_subagent="whatsapp_sender",
-        browser=True, account_form="phone", send_files=WHATSAPP_WEB_FILES, page="https://web.whatsapp.com/",
+        kind="content.message.chat",
+        mailbox_noun="chat list",
+        default_mailbox="chats",
+        agent="whatsapp-reader",
+        subagent="whatsapp_analyzer",
+        send_agent="whatsapp-poster",
+        send_subagent="whatsapp_sender",
+        browser=True,
+        account_form="phone",
+        send_files=WHATSAPP_WEB_FILES,
+        page="https://web.whatsapp.com/",
     ),
     "telegram": ConnectorProfile(
-        kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
-        agent="telegram-reader", subagent="telegram_analyzer", send_agent="telegram-poster", send_subagent="telegram_sender",
-        browser=True, page="https://web.telegram.org/",
+        kind="content.message.chat",
+        mailbox_noun="chat list",
+        default_mailbox="chats",
+        agent="telegram-reader",
+        subagent="telegram_analyzer",
+        send_agent="telegram-poster",
+        send_subagent="telegram_sender",
+        browser=True,
+        page="https://web.telegram.org/",
     ),
 }
+
 
 def _any_send_files() -> FileSupport:
     """The widest file support any connector's sender has: what the application checks against before
@@ -128,8 +161,10 @@ def _any_send_files() -> FileSupport:
         for kind, cap in support.max_bytes.items():
             sizes[kind] = max(sizes.get(kind, 0), cap)
     return FileSupport(
-        kinds=frozenset().union(*(o.kinds for o in own)), per_message=max(o.per_message for o in own),
-        max_bytes=sizes, caption_max=max(o.caption_max for o in own),
+        kinds=frozenset().union(*(o.kinds for o in own)),
+        per_message=max(o.per_message for o in own),
+        max_bytes=sizes,
+        caption_max=max(o.caption_max for o in own),
     )
 
 
@@ -266,8 +301,17 @@ class WorkerTransport(Protocol):
     """A harness worker, as the application launches one."""
 
     async def fetch(
-        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None,
-        limit: int = RUN_ITEMS, forward: bool = False,
+        self,
+        *,
+        source_id: str,
+        name: str,
+        config: Mapping[str, Any],
+        mailbox: str,
+        since: str,
+        account: str = "",
+        reads: Optional[str] = None,
+        limit: int = RUN_ITEMS,
+        forward: bool = False,
     ) -> dict:
         """Run one fetch; the worker's receipt (``high_water``, ``error``) with ``items``: the messages it
         read, as ``MessageItem``s. ``account``: what the source knows its own account by, for a worker
@@ -278,8 +322,19 @@ class WorkerTransport(Protocol):
         ...
 
     async def send(
-        self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "", reads: str = "", files: tuple[str, ...] = (),
+        self,
+        *,
+        source_id: str,
+        config: Mapping[str, Any],
+        channel: str,
+        thread_key: str,
+        to: str,
+        text: str,
+        subject: str,
+        conversation_id: str,
+        account: str = "",
+        reads: str = "",
+        files: tuple[str, ...] = (),
     ) -> dict:
         """Run one send (``files``: local paths the sender attaches, the text as their caption); the confirmed outcome (``external_id``, ``drafted``, ``item``: the sent copy as a
         ``MessageItem`` with the id the reader gives it, when the worker wrote one)."""
@@ -334,7 +389,6 @@ class AgentConfig(SourceConfig):
 
 
 class AgentSource(MessageSource):
-
     Config = AgentConfig
     provider = "agent"
     #: The receipt's high-water is the only thing that says where the worker stopped.
@@ -379,9 +433,20 @@ class AgentSource(MessageSource):
 
         return cls(binding, worker=HarnessWorker())
 
-    def message_for(self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""):
+    def message_for(
+        self,
+        *,
+        thread_key: str,
+        to: str,
+        text: str,
+        subject: str = "",
+        in_reply_to: str = "",
+        conversation_id: str = "",
+    ):
         """The worker is handed the application's arguments as they are: it addresses the connector."""
-        return AgentSendData(text=text, subject=subject or None, thread_key=thread_key, to=to, conversation_id=conversation_id), None
+        return AgentSendData(
+            text=text, subject=subject or None, thread_key=thread_key, to=to, conversation_id=conversation_id
+        ), None
 
     @classmethod
     def outbound_spec_for(cls, config: Mapping[str, Any]) -> Optional[type]:
@@ -413,12 +478,17 @@ class AgentSource(MessageSource):
 
         if field != "browser":
             return []
-        found, selected = await asyncio.gather(asyncio.to_thread(browsers.list_browsers), asyncio.to_thread(selected_browser))
+        found, selected = await asyncio.gather(
+            asyncio.to_thread(browsers.list_browsers), asyncio.to_thread(selected_browser)
+        )
         usable = [b for b in found if b.pickable and not b.hidden]  # as the channel row offers them
         named = next((b.name for b in found if b.id == selected and b.pickable), "")
         state = lambda b: b.state.value.replace("_", " ")  # noqa: E731
-        default = Choice(id=DEFAULT_BROWSER, name=f"Default · {named}" if named else "Default",
-                         detail="selected on this computer" if named else "no browser selected on this computer")
+        default = Choice(
+            id=DEFAULT_BROWSER,
+            name=f"Default · {named}" if named else "Default",
+            detail="selected on this computer" if named else "no browser selected on this computer",
+        )
         return [default, *(Choice(id=b.id, name=b.name, detail=state(b)) for b in usable)]
 
     @classmethod
@@ -474,22 +544,39 @@ class AgentSource(MessageSource):
         return MessageQuery(conversation=self.origin(self.mailbox, self.mailbox))
 
     async def fetch(
-        self, cursor: Optional[str] = None, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
+        self,
+        cursor: Optional[str] = None,
+        *,
+        page_size: Optional[int] = None,
+        narrow: Optional[Mapping[str, Any]] = None,
     ) -> ChangePage:
         """One worker run. With no cursor it samples the newest messages (a first read is not a backfill);
         from a cursor it reads forward from where the last run stopped, oldest first, and a run that
         stopped at its limit says so (``next_cursor``): nothing between two runs is skipped."""
         self._require_open()
-        limit = int(self.config.get("max_items") or RUN_ITEMS) if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
-        if cursor is not None and (not isinstance(cursor, str) or not cursor.startswith(_RESUME) or len(cursor) == len(_RESUME)):
+        limit = (
+            int(self.config.get("max_items") or RUN_ITEMS)
+            if page_size is None
+            else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
+        )
+        if cursor is not None and (
+            not isinstance(cursor, str) or not cursor.startswith(_RESUME) or len(cursor) == len(_RESUME)
+        ):
             raise InvalidCursor("not an agent-transport cursor")
         browser_of(self.config)  # refused before a worker is spent
         query = self.effective_query(narrow)
         floor = query.since.isoformat() if query.since else ""
-        since = cursor[len(_RESUME):] if cursor else floor
+        since = cursor[len(_RESUME) :] if cursor else floor
         receipt = await self.worker.fetch(
-            source_id=self.binding.source_id, name=self.binding.name, config=self.config, mailbox=query.conversation.key, since=since,
-            account=self.binding.account_key, reads=account_read(self.binding), limit=limit, forward=cursor is not None,
+            source_id=self.binding.source_id,
+            name=self.binding.name,
+            config=self.config,
+            mailbox=query.conversation.key,
+            since=since,
+            account=self.binding.account_key,
+            reads=account_read(self.binding),
+            limit=limit,
+            forward=cursor is not None,
         )
         reported = str(receipt.get("error") or "")
         browser = str(receipt.get("browser") or "")
@@ -515,14 +602,22 @@ class AgentSource(MessageSource):
 
             await refuse_same_account(self.binding.source_id, self.config, account)
         # An address beside a member id is the same account: a channel stamped with that alone stays its own.
-        address = re.search(r"[^\s()<>]+@[^\s()<>]+", str(receipt.get("account"))) if account and profile.account_form == "member" else None
+        address = (
+            re.search(r"[^\s()<>]+@[^\s()<>]+", str(receipt.get("account")))
+            if account and profile.account_form == "member"
+            else None
+        )
         await reads_as(address.group() if address else "", account)
         items = tuple(receipt.get("items") or ())
-        stamps = [item.data.sent_at for item in items if isinstance(item, MessageItem) and item.data.sent_at is not None]
+        stamps = [
+            item.data.sent_at for item in items if isinstance(item, MessageItem) and item.data.sent_at is not None
+        ]
         # A forward run that filled its limit stopped mid-way: the next one starts at the last message it
         # RECORDED, whatever newer ones the worker saw.
         full = cursor is not None and len(stamps) >= limit
-        high_water = (max(stamps).isoformat() if full else str(receipt.get("high_water") or "")) or (max(stamps).isoformat() if stamps else "")
+        high_water = (max(stamps).isoformat() if full else str(receipt.get("high_water") or "")) or (
+            max(stamps).isoformat() if stamps else ""
+        )
         # A first read that found nothing newer than its floor has read up to it: the next one reads
         # forward from there, so whatever arrives before it is read whole and not sampled.
         resume = _RESUME + high_water if high_water else cursor or (_RESUME + floor if floor else None)
@@ -556,11 +651,19 @@ class AgentSource(MessageSource):
         # ``plan_parts`` moves the body into the first file's caption; the sender types it there.
         text = data.text or next((f.data.caption for f in data.attachments if f.data.caption), "")
         thread_key = getattr(data, "thread_key", "") or (data.conversation.key if data.conversation is not None else "")
-        to = getattr(data, "to", "") or (data.recipients[0].address or data.recipients[0].origin.key if data.recipients else "")
+        to = getattr(data, "to", "") or (
+            data.recipients[0].address or data.recipients[0].origin.key if data.recipients else ""
+        )
         outcome = await self.worker.send(
-            source_id=self.binding.source_id, config=self.config, channel=channel,
-            thread_key=thread_key, to=to, text=text, subject=getattr(data, "subject", None) or "",
-            conversation_id=getattr(data, "conversation_id", ""), account=self.binding.account_key,
+            source_id=self.binding.source_id,
+            config=self.config,
+            channel=channel,
+            thread_key=thread_key,
+            to=to,
+            text=text,
+            subject=getattr(data, "subject", None) or "",
+            conversation_id=getattr(data, "conversation_id", ""),
+            account=self.binding.account_key,
             reads=account_read(self.binding),
             files=tuple(f.data.path for f in data.attachments),
         )
@@ -569,7 +672,10 @@ class AgentSource(MessageSource):
             return copy  # the worker's copy, keyed as the reader keys it: the engine records it once
         external_id = str(outcome.get("external_id") or "")
         sent = AgentSentData(
-            text=data.text, subject=getattr(data, "subject", None), conversation=data.conversation, attachments=data.attachments,
+            text=data.text,
+            subject=getattr(data, "subject", None),
+            conversation=data.conversation,
+            attachments=data.attachments,
             sent_at=None if drafted else datetime.now(timezone.utc),
         )
         return MessageItem(origin=self.origin(external_id or "unconfirmed", thread_key or "sent"), data=sent)
@@ -578,4 +684,22 @@ class AgentSource(MessageSource):
         raise Unsupported("the agent transport replies into a thread; send to the conversation instead")
 
 
-__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "RUN_ITEMS", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "account_named", "account_read", "browser_of", "phone_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]
+__all__ = [
+    "CONNECTOR_PROFILES",
+    "DEFAULT_BROWSER",
+    "RUN_ITEMS",
+    "MachineBrowsers",
+    "NOT_SELECTED",
+    "PERSON_FIXES",
+    "account_named",
+    "account_read",
+    "browser_of",
+    "phone_of",
+    "pinned_browser",
+    "AgentSendData",
+    "AgentSentData",
+    "AgentSource",
+    "ConnectorProfile",
+    "WorkerTransport",
+    "profile_of",
+]

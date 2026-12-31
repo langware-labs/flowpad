@@ -9,6 +9,7 @@ one spelling across families, that a missing mailbox is `False` rather than an
 exception while a hub outage still raises, and that asking twice for an agent's
 mailbox never allocates twice.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -231,9 +232,7 @@ class TestTheAgentVerb:
 
     @pytest.mark.asyncio
     @pytest.mark.timeout(30)  # do not increase timeout without approval
-    async def test_allocating_without_a_cloud_login_refuses_before_reaching_the_hub(
-        self, monkeypatch
-    ):
+    async def test_allocating_without_a_cloud_login_refuses_before_reaching_the_hub(self, monkeypatch):
         """The address costs money, so a logged-out caller must be stopped here
         rather than discovering it as a 401 halfway through allocation."""
         from flow_sdk.auth import LoginRequired
@@ -280,12 +279,8 @@ def _patch_mailbox(monkeypatch, *, existing, logged_in=True):
                 allocated.append(agent_id)
             return DESCRIPTOR
 
-    monkeypatch.setattr(
-        "flow_sdk.builtin.agent_mailbox_driver.get_agent_mailbox_driver", lambda *_a, **_k: _Driver()
-    )
-    monkeypatch.setattr(
-        "flow_sdk.cli.auth.hub_login.hub_auth_available", lambda *_a, **_k: logged_in
-    )
+    monkeypatch.setattr("flow_sdk.builtin.agent_mailbox_driver.get_agent_mailbox_driver", lambda *_a, **_k: _Driver())
+    monkeypatch.setattr("flow_sdk.cli.auth.hub_login.hub_auth_available", lambda *_a, **_k: logged_in)
 
     async def _no_source(self):
         return None

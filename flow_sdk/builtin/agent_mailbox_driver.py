@@ -15,6 +15,7 @@ The method surface is deliberately the hub's own ABC
 (``flowpad/hub/external_apis/mailbox/providers/agent_mailbox_provider.py``),
 so the same names mean the same things at both tiers.
 """
+
 from __future__ import annotations
 
 from enum import Enum
@@ -99,19 +100,16 @@ class AgentMailboxDriver(Protocol):
         """Release the address. False when there was nothing to release."""
         ...
 
-    async def list_messages(self, agent_id: str, **filters: Any) -> dict:
-        ...
+    async def list_messages(self, agent_id: str, **filters: Any) -> dict: ...
 
     async def get_message(self, agent_id: str, message_id: str) -> dict:
         """The FULL message, including a body — ``list_messages`` carries only a
         preview, and the two must never be mixed into one record."""
         ...
 
-    async def send(self, agent_id: str, body: dict) -> dict:
-        ...
+    async def send(self, agent_id: str, body: dict) -> dict: ...
 
-    async def reply(self, agent_id: str, message_id: str, body: dict) -> dict:
-        ...
+    async def reply(self, agent_id: str, message_id: str, body: dict) -> dict: ...
 
 
 def _build_default_registry(registry: "KindRegistry[AgentMailboxDriver]") -> None:
@@ -129,8 +127,6 @@ HUB_KIND_ALIASES = {
 AGENT_MAILBOX_DRIVERS: "KindRegistry[AgentMailboxDriver]" = KindRegistry(
     "agent mailbox", aliases=HUB_KIND_ALIASES, builder=_build_default_registry
 )
-
-
 
 
 def get_agent_mailbox_driver(kind: Optional[str] = None) -> AgentMailboxDriver:
