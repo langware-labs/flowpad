@@ -32,6 +32,26 @@ export interface EnvVar {
   value?: string; // Context-dependent: full value for writes, visible value for reads
 }
 
+/** One thing a person connects at a provider, with a sign-in of its own. */
+export interface OAuthScopeGroup {
+  name: string;
+  title: string;
+  scopes?: string[];
+  /** The provider's own token is this group's. */
+  default?: boolean;
+  /** False: nobody can sign in to it now; one made before keeps working. An older hub omits it: offered. */
+  offered?: boolean;
+}
+
+/** One account a person signed in to a provider with. */
+export interface OAuthAccount {
+  group: string;
+  account_key?: string;
+  identity?: string;
+  needs_reauth?: boolean;
+  granted_scopes?: string[];
+}
+
 export interface EnvVarStatus {
   name: string;
   description?: string;
@@ -46,6 +66,11 @@ export interface EnvVarStatus {
   oauth_kind?: string;
   /** OAUTH_PROVIDER_ID rows: the scopes the flow requests, when published. */
   oauth_scopes?: string[];
+  /** OAUTH_PROVIDER_ID rows: what a person connects at it, each with a sign-in of its own (Google's Gmail and
+   *  Calendar). Absent or empty: the provider is one thing. */
+  oauth_groups?: OAuthScopeGroup[];
+  /** OAUTH_PROVIDER_ID rows: every account signed in to it, per group, as the hub lists them. */
+  oauth_accounts?: OAuthAccount[];
   /** Explicit provider label; older servers encoded it in `description`. */
   oauth_display_name?: string;
   /** True only when the owning provider declares a live read-only verifier. */

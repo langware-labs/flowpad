@@ -8263,6 +8263,10 @@ msgstr "حسب الفرع"
 msgid "By continuing, you agree to our <0>Terms</0> and <1>Privacy Policy</1>."
 msgstr "المتابعة تعني موافقتكم على <0>Terms</0> و<1>Privacy Policy</1>."
 
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "By default this stays on your computer."
+msgstr "يبقى هذا على جهاز الكمبيوتر الخاص بك افتراضيًا."
+
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "By model"
 msgstr "حسب النموذج"
@@ -31947,6 +31951,10 @@ msgstr "أساسي"
 msgid "Priority"
 msgstr "الأولوية"
 
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "Privacy policy"
+msgstr "سياسة الخصوصية"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/project-deployments/deployment-card.tsx
@@ -38885,6 +38893,11 @@ msgstr "سجّلوا الدخول إلى حساب Flowpad Cloud لعرض صند�
 #: src/components/credentials/CloudAccountRow.tsx
 msgid "Sign in with"
 msgstr "تسجيل الدخول باستخدام"
+
+#. placeholder {0}: ask.providerTitle
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "Sign in with {0}"
+msgstr "تسجيل الدخول باستخدام {0}"
 
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Sign in with a provider"
@@ -46853,6 +46866,10 @@ msgstr "عندما يُبلغ وكيل عن {events}"
 
 #~ msgid "When any of these message tags is assigned"
 #~ msgstr ""
+
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "When an agent works on it, it goes to the AI model you chose. Flowpad never uses it to train AI models."
+msgstr "عندما يعمل عليه وكيل، يُرسَل إلى نموذج الذكاء الاصطناعي الذي اخترته. لا يستخدمه Flowpad أبدًا لتدريب نماذج الذكاء الاصطناعي."
 
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/TagCard.tsx

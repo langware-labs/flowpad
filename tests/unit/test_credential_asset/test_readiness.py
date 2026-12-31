@@ -211,7 +211,7 @@ async def test_missing_connections_block_by_group_in_either_order(project, optio
     from flow_sdk.schema.data_spec.requirement_spec import ReadinessItemSpec
 
     drive = DependencySpec(connection={"provider": "google", "group": "drive", "scopes": [DRIVE]}, optional=True)
-    mail = DependencySpec(connection={"provider": "google", "group": "gmail", "scopes": ["https://mail.google.com/"]})
+    mail = DependencySpec(connection={"provider": "google", "group": "gmail", "scopes": ["https://www.googleapis.com/auth/gmail.modify"]})
     deps = {"files": drive, "suggested": mail.model_copy(update={"optional": True}), "mail": mail}
     agent = Agent(name="reader", project_id=str(project.id))
     agent.dependencies = deps if optional_first else dict(reversed(deps.items()))
@@ -219,7 +219,7 @@ async def test_missing_connections_block_by_group_in_either_order(project, optio
     missing = [ReadinessItemSpec(requirement=r, status="missing") for r in await requirements(agent, project)]
     assert sorted((i.requirement.group, i.requirement.scopes, i.blocks) for i in missing) == [
         ("drive", [DRIVE], False),
-        ("gmail", ["https://mail.google.com/"], True),
+        ("gmail", ["https://www.googleapis.com/auth/gmail.modify"], True),
     ]
 
 

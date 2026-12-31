@@ -104,14 +104,21 @@
       ]
     },
     {
+      "kind": "google",
+      "asset": "google.svg",
+      "tintable": false,
+      "aliases": [
+        "Google"
+      ],
+      "source": "Google sign-in branding guidelines"
+    },
+    {
       "kind": "googledrive",
       "title": "Google Drive",
       "asset": "googledrive.svg",
       "tintable": false,
       "aliases": [
         "GoogleDrive",
-        "Google",
-        "google",
         "gdrive"
       ]
     },

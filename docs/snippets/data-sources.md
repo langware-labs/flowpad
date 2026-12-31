@@ -294,6 +294,9 @@ A Drive source carries no secret in its `config`. Its manifest declares a
 connection**, made on the Connections screen. The scopes it grants,
 `drive.readonly` and `devstorage.read_only`, are what `gdrive` and `gcs` ask for.
 
+The hub gives out no new Drive or Cloud Storage sign-in for now, so neither source is in the add list; a grant made
+before still works. To read a Drive without a sign-in, use `gdrive_mount`: the folder Google Drive for desktop keeps.
+
 ```python
 from pathlib import Path
 

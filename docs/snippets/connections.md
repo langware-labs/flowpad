@@ -64,7 +64,7 @@ A provider that serves several services signs in per **group**, and may hold sev
 ```console
 $ flow connections connect google --group gmail
 $ flow connections connect google --group gmail --add-account
-$ flow connections test google --group gmail --scope https://mail.google.com/
+$ flow connections test google --group gmail --scope https://www.googleapis.com/auth/gmail.modify
 $ flow connections disconnect google --group gmail --account me@example.com
 ```
 

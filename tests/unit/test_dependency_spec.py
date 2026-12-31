@@ -29,7 +29,7 @@ DRIVERS = sorted(p for p in SYSTEM.rglob("data_driver/*/data_driver.json") if "n
         ({"kind": "capability", "match": "gmail"}, "kind"),
         ({"credential": "gmail"}, "credential"),
         ({"credential": {"name": "keys", "schema": 2, "vars": {"OPENAI_API_KEY": {}}}}, "credential"),
-        ({"connection": {"provider": "google", "group": "gmail", "scopes": ["https://mail.google.com/"]}}, "connection"),
+        ({"connection": {"provider": "google", "group": "gmail", "scopes": ["https://www.googleapis.com/auth/gmail.modify"]}}, "connection"),
     ],
 )
 def test_an_entry_names_exactly_one_target(entry, target):

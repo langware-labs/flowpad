@@ -116,9 +116,9 @@ export function AgentCredentialsSection() {
           <AddConnectionDialog
             open
             onOpenChange={setAdding}
-            providers={[]}
+            signIns={[]}
             specs={addable}
-            onPickProvider={() => undefined}
+            onPickSignIn={() => undefined}
             onPickCredential={(spec: Credential) => {
               setAdding(false);
               setDraft(templateDraft(spec, scope));

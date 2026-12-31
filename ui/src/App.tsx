@@ -23,6 +23,7 @@ import { InputPromptModal } from '@src/components/ui/input-prompt-modal';
 import { ImageAnnotatorRoot } from '@src/components/image-annotator/image-annotator-store';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { OAuthCodeFlowModal } from '@src/components/oauth/OAuthCodeFlowModal';
+import { SignInNoticeModal } from '@src/components/oauth/SignInNoticeModal';
 import { GitHubDeviceFlowModal } from '@src/components/oauth/GitHubDeviceFlowModal';
 import { HarnessLoginModalRoot } from '@src/components/harness-login/HarnessLoginModal';
 import { LaunchFailureRoot } from '@src/components/launch-failure/LaunchFailureCard';
@@ -290,6 +291,7 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
         {desk && <AddAssetDialogRoot />}
         <GitHubDeviceFlowModal />
         <OAuthCodeFlowModal />
+        <SignInNoticeModal />
         {/* Harness/LLM-keys setup is a desktop-only concern (local coding CLIs);
             it has no place in hub mode. */}
         {desk && <HarnessLoginModalRoot />}

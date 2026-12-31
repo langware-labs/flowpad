@@ -165,7 +165,7 @@ def test_the_shipped_gmail_definition_is_valid():
     assert ways(manifest.vars) == {"signin": ["GMAIL_SIGNIN"], "app": ["GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"]}
     signin = manifest.vars["GMAIL_SIGNIN"]
     assert signin.is_oauth and signin.provider == "google" and signin.group == "gmail"
-    assert signin.scopes == ["https://mail.google.com/"]
+    assert signin.scopes == ["https://www.googleapis.com/auth/gmail.modify"]
     assert manifest.vars["GMAIL_ADDRESS"].secret is False and manifest.vars["GMAIL_APP_PASSWORD"].secret is True
     # The app-password page belongs to the password alone, not the address beside it.
     assert manifest.vars["GMAIL_APP_PASSWORD"].help_url and not manifest.vars["GMAIL_ADDRESS"].help_url

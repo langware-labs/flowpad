@@ -5,6 +5,7 @@
   "icon_name": "GoogleDrive",
   "description": "Files from Drive — a whole drive or one folder of it — downloaded, indexed, and written back unless the source is read-only. Needs a Google connection.",
   "kind": "datasource.fs.gdrive",
+  "listed": false,
   "dependencies": {
     "connection.google.drive": {
       "connection": {

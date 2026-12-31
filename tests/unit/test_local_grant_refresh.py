@@ -22,7 +22,7 @@ def token_endpoint(monkeypatch):
 
     def handler(request):
         asked.append(dict(httpx.QueryParams(request.content.decode())))
-        return httpx.Response(200, json={"access_token": "new", "expires_in": 3599, "scope": "https://mail.google.com/"})
+        return httpx.Response(200, json={"access_token": "new", "expires_in": 3599, "scope": "https://www.googleapis.com/auth/gmail.modify"})
 
     real = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda *_a, **_kw: real(transport=httpx.MockTransport(handler)))
@@ -35,7 +35,7 @@ async def test_an_expired_local_grant_is_handed_out_refreshed(token_endpoint):
 
     assert fresh["access_token"] == "new" and fresh["refresh_token"] == "r1"
     assert fresh["expires_at"] > time.time() * 1000 + 3000_000
-    assert fresh["scopes"] == ["https://mail.google.com/"]
+    assert fresh["scopes"] == ["https://www.googleapis.com/auth/gmail.modify"]
     (form,) = token_endpoint
     assert form == {"grant_type": "refresh_token", "refresh_token": "r1", "client_id": "cid"}
 

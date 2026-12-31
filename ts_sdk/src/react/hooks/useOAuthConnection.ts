@@ -213,6 +213,8 @@ export const useOAuthConnection = ({
           icon: providerIconUrl(envVar.name, envVar.icon),
           kind: (envVar.oauth_kind as OAuthProvider['kind']) || undefined,
           scopes: envVar.oauth_scopes?.length ? envVar.oauth_scopes : undefined,
+          groups: envVar.oauth_groups,
+          accounts: envVar.oauth_accounts,
         });
       });
 

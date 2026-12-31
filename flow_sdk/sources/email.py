@@ -92,5 +92,7 @@ def calendar_part(message: Message) -> Optional[bytes]:
 
 
 def add_calendar_reply(message: EmailMessage, ics: str) -> None:
-    """Carry an iTIP ``METHOD:REPLY`` body as the ``text/calendar`` alternative calendar servers act on."""
+    """Carry an iTIP ``METHOD:REPLY`` body as the ``text/calendar`` alternative calendar servers act on, and as an
+    ``invite.ics`` file: a mail service that drops the bare alternative (Gmail's API does) still delivers the answer."""
     message.add_alternative(ics, subtype="calendar", params={"method": "REPLY"})
+    message.add_attachment(ics.encode(), maintype="application", subtype="ics", filename="invite.ics")

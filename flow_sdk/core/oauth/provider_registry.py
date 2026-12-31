@@ -282,13 +282,13 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         ),
         # Full Drive, asked for only while a Drive source on this machine writes back (not read-only).
         # A restricted scope: a person connecting only to read never consents to it.
-        # Full mail access, asked for only while a declared credential offers a sign-in with this provider
-        # covering it as one of its ways (``wanted_scopes``).
+        # Reading, sending and marking mail (never deleting it for good), asked for only while a declared credential
+        # offers a sign-in with this provider covering it as one of its ways (``wanted_scopes``).
         # Read-write Storage, asked for only while a dataset keeps its rows in a GCS bucket.
         # The calendar, asked for only while a calendar source reads it.
         optional_scopes=(
             "https://www.googleapis.com/auth/drive",
-            "https://mail.google.com/",
+            "https://www.googleapis.com/auth/gmail.modify",
             "https://www.googleapis.com/auth/devstorage.read_write",
             "https://www.googleapis.com/auth/calendar.events",
             "https://www.googleapis.com/auth/calendar.calendarlist.readonly",

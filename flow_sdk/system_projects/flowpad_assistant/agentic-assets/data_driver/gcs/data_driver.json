@@ -5,6 +5,7 @@
   "icon_name": "GoogleCloudStorage",
   "description": "Objects from a GCS bucket, downloaded and indexed; a dataset's rows can live under a prefix (location gcs:<bucket>/<prefix>). Needs a Google connection.",
   "kind": "datasource.fs.gcs",
+  "listed": false,
   "dependencies": {
     "connection.google.drive": {
       "connection": {

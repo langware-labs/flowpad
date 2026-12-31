@@ -33,6 +33,10 @@ The app password is read from `GMAIL_APP_PASSWORD` when Gmail is contacted. It
 is never copied into the DataSource row or its metadata — which is exactly what
 `tests/unit/test_gmail_snippet.py` runs this page to check.
 
+With a Google sign-in instead, leave both variables out: the same source then works through the Gmail API
+(permission `gmail.modify`: read, send, mark as read; never delete for good). A source can move from the password
+to the sign-in, and no mail is read in twice.
+
 For a report sender that already has a Google `gmail.send` grant, the Gmail
 driver's own `send.py` (`agentic-assets/data_driver/gmail/send.py`) sends
 without an IMAP mailbox source.

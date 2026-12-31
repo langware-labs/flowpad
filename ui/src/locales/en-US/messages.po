@@ -8263,6 +8263,10 @@ msgstr "By child"
 msgid "By continuing, you agree to our <0>Terms</0> and <1>Privacy Policy</1>."
 msgstr "By continuing, you agree to our <0>Terms</0> and <1>Privacy Policy</1>."
 
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "By default this stays on your computer."
+msgstr "By default this stays on your computer."
+
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "By model"
 msgstr "By model"
@@ -31947,6 +31951,10 @@ msgstr "primary"
 msgid "Priority"
 msgstr "Priority"
 
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "Privacy policy"
+msgstr "Privacy policy"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/graph-context/ContextGraphCanvas.tsx
 #: src/components/project-deployments/deployment-card.tsx
@@ -38885,6 +38893,11 @@ msgstr "Sign in to your Flowpad Cloud account to view your stream inbox and conv
 #: src/components/credentials/CloudAccountRow.tsx
 msgid "Sign in with"
 msgstr "Sign in with"
+
+#. placeholder {0}: ask.providerTitle
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "Sign in with {0}"
+msgstr "Sign in with {0}"
 
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Sign in with a provider"
@@ -46853,6 +46866,10 @@ msgstr "When an agent reports {events}"
 
 #~ msgid "When any of these message tags is assigned"
 #~ msgstr "When any of these message tags is assigned"
+
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "When an agent works on it, it goes to the AI model you chose. Flowpad never uses it to train AI models."
+msgstr "When an agent works on it, it goes to the AI model you chose. Flowpad never uses it to train AI models."
 
 #: src/components/tags/StreamInboxTagEditor.tsx
 #: src/components/tags/TagCard.tsx
