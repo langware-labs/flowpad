@@ -45,13 +45,14 @@ from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.sources.families import channel_class
 from flow_sdk.sources.values.subject import normalize_subject
-from flow_sdk.stream_inbox._locks import loop_lock, new_registry, single_flight
+from flow_sdk.stream_inbox._locks import keyed_loop_lock, loop_lock, new_registry, single_flight
 from flow_sdk.utils.serialization import iso_to_utc
 
 if TYPE_CHECKING:
     import asyncio
     import weakref
 
+    from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.tags.envelope import FlowEvent
 
 logger = logging.getLogger(__name__)
@@ -781,6 +782,68 @@ async def _mentions_of(item, source) -> list[str]:
     return [str(local.id)] if local is not None else []
 
 
+async def _write_new_message(
+    payload: dict, conversation_id: str, *, bundle_ts: Optional[str], notify: bool, classify_message: bool
+) -> Optional[FlowMessage]:
+    """``materialize_flow_message`` for a row that does not exist yet, in ONE write transaction: its message, edge,
+    pointer and conversation counts are otherwise a transaction each, and a burst of arrivals queues them all on the
+    writer lock. None when the conversation was deleted meanwhile.
+
+    Only for a payload whose write awaits no network and no record guard beyond the conversation's. That one is taken
+    BEFORE the writer, the order every save uses: the other way round, a save of the conversation holding the guard and
+    this write would wait for each other. What the write announces is said once it is committed: a listener reads the
+    row back, and its task would inherit this session."""
+    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+    from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.conversation import message_pointers, write_pointers  # noqa: PLC0415
+    from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
+
+    placed: Optional[FlowMessage] = None
+    committed = False
+
+    async def announce() -> None:
+        if notify and placed is not None:
+            await _announce_new_message(placed)
+
+    async with Conversation.held(conversation_id) as conversation:
+        if conversation is None:
+            return None
+        driver = get_db_driver()
+        try:
+            async with driver.write_transaction():
+                # Queued first, so a client hears of the message before the saves below that count it.
+                await driver.after_commit(announce)
+                placed = await materialize_flow_message(
+                    payload,
+                    conversation_id,
+                    someone_typeid=None,
+                    bundle_ts=bundle_ts,
+                    notify=False,
+                    classify_message=classify_message,
+                )
+            committed = True
+        finally:
+            if not committed:  # the pointer is a line in a file: a rollback does not take it back
+                rec = FSRecord(type=RecordType.CONVERSATION, id=conversation_id)
+                write_pointers(rec, [p for p in message_pointers(rec) if p.id != payload["id"]])
+    return placed
+
+
+async def _announce_new_message(message: FlowMessage) -> None:
+    """What ``materialize_flow_message`` announces of a new message, in its order: the message, then its conversation."""
+    from flow_sdk.api.api_types.messages import DataOpMessage, OperationType  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.core.network.resource_tracker import handle_entity_op  # noqa: PLC0415
+
+    await handle_entity_op(DataOpMessage(data=message, op=OperationType.CREATE, to_entity=message.typeid))
+    conversation = await Conversation.get_one({"id": message.conversation_id})
+    if conversation is not None:
+        await conversation.emit_child_op(message, OperationType.CHILD_CREATED)
+        await conversation.notify_updated()
+
+
 async def _place_message(
     item,
     source,
@@ -936,14 +999,24 @@ async def _place_message(
 
     # `bundle_ts` becomes the conversation pointer's timestamp, which is what
     # orders the feed — so a backfill lands in message time, not arrival order.
-    placed = await materialize_flow_message(
-        payload,
-        conversation_id,
-        someone_typeid=None,
-        bundle_ts=(item.occurred_at or None),
-        notify=notify,
-        classify_message=announce and first_placement,
-    )
+    # One transaction for a new message, except where its write could wait on something while holding the writer: the hub
+    # mirror may be saving a hub message's id right now, under its guard; enrolling an agent's mail may ask the hub for
+    # the mailbox's allowlist.
+    if first_placement and not getattr(item, "message_id", None) and not is_agent_owner(thread.owner):
+        placed = await _write_new_message(
+            payload, conversation_id, bundle_ts=(item.occurred_at or None), notify=notify, classify_message=announce
+        )
+        if placed is None:
+            return None
+    else:
+        placed = await materialize_flow_message(
+            payload,
+            conversation_id,
+            someone_typeid=None,
+            bundle_ts=(item.occurred_at or None),
+            notify=notify,
+            classify_message=announce and first_placement,
+        )
     if notify and not first_placement and (dirty or item_changed):
         # `materialize_flow_message` leaves an existing local row untouched and
         # silent, and the heal above saved silently: push the re-read (hydrated) row.
@@ -1474,6 +1547,12 @@ def _flush_item_burst(burst: _ItemBurst) -> None:
         _touch()
 
 
+#: Per loop: a data source's turn. Its items are projected one at a time, in the order they were announced. By source,
+#: so one waiting on its provider (a room's name) holds back its own channel only; the message writes of all sources
+#: take turns under ``_thread_lock``.
+_source_turns = new_registry()
+
+
 async def _on_item(event: FlowEvent) -> None:
     import asyncio  # noqa: PLC0415
 
@@ -1485,18 +1564,19 @@ async def _on_item(event: FlowEvent) -> None:
     burst = _item_bursts.setdefault(asyncio.get_running_loop(), _ItemBurst())
     burst.in_flight += 1
     try:
-        item = await SourceItem.get_one({"id": entity_id})
-        if item is None:
-            return
-        # Announce ARRIVAL, not every write. This lane is armed for `.created`
-        # AND `.updated`, and `project_source_item` is an idempotent upsert — so
-        # announcing on an update re-announces a message that is already placed,
-        # and a consumer that acts on the announcement acts twice. For the agent
-        # runner that means a second billable turn answering mail it already
-        # answered. The ingest lane draws the same line one level down, where
-        # `emit_item_tag` returns early on `unchanged`.
-        first_placement = event.tag.rsplit(".", 1)[-1] == "created"
-        await project_source_item(item, announce=first_placement, item_changed=not first_placement)
+        async with keyed_loop_lock(_source_turns, str(event.data.get("source_id") or "")):
+            item = await SourceItem.get_one({"id": entity_id})
+            if item is None:
+                return
+            # Announce ARRIVAL, not every write. This lane is armed for `.created`
+            # AND `.updated`, and `project_source_item` is an idempotent upsert — so
+            # announcing on an update re-announces a message that is already placed,
+            # and a consumer that acts on the announcement acts twice. For the agent
+            # runner that means a second billable turn answering mail it already
+            # answered. The ingest lane draws the same line one level down, where
+            # `emit_item_tag` returns early on `unchanged`.
+            first_placement = event.tag.rsplit(".", 1)[-1] == "created"
+            await project_source_item(item, announce=first_placement, item_changed=not first_placement)
         burst.dirty = True
         if burst.ttl is None:
             burst.ttl = asyncio.get_running_loop().call_later(_ITEM_BURST_TTL_S, _flush_item_burst, burst)
