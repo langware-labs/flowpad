@@ -1,5 +1,6 @@
 """A factory reset brings back the built-in rows only startup makes, and none of the person's own data."""
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -7,12 +8,14 @@ from unittest.mock import AsyncMock
 import pytest
 
 from flow_sdk import system_tools
+from flow_sdk.builtin.agentic_process.cli_drivers.auth_probe import DeviceLoginState
 from flow_sdk.builtin.capability import Capability
 from flow_sdk.builtin.data_source import DataSource, remove_source_folder
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.builtin.tag import SYSTEM_TAG_SEED, Tag
 from flow_sdk.core.capabilities import CapabilityKind
 from flow_sdk.core.capabilities import discovery as capability_discovery
+from flow_sdk.core.capabilities.models import CapabilityResult, CapabilityState, CapabilityValue
 from flow_sdk.db.db_entity import DBEntity
 from flow_sdk.db.db_relationship import DBRelationship
 from flow_sdk.db.drivers import db_driver
@@ -109,3 +112,56 @@ async def test_clearing_the_index_keeps_the_builtin_capabilities(throwaway_db: P
     cleared = await system_tools.clear_index([Capability.get_type()])
     assert cleared.entities_cleared > 0
     assert await Capability.get_by_kind(CapabilityKind.CLAUDE_CLI.value) is not None
+
+
+@pytest.mark.asyncio
+async def test_factory_reset_puts_known_capabilities_back_without_a_sweep(
+    throwaway_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(bootstrap_module, "bootstrap", AsyncMock())
+    monkeypatch.setattr(bootstrap_module, "index_system_content", AsyncMock())
+    monkeypatch.setattr(builtin_triggers, "seed_service_entities", AsyncMock())
+    monkeypatch.setattr(fsop_watcher, "stop", AsyncMock())
+    monkeypatch.setattr(fsop_watcher, "start", AsyncMock())
+    sweep = AsyncMock()
+    monkeypatch.setattr(capability_discovery, "run_discovery", sweep)
+    swept = asyncio.Event()
+    swept.set()
+    monkeypatch.setattr(capability_discovery, "_DISCOVERED_ONCE", swept)
+
+    async def discovered(kind: CapabilityKind, login: DeviceLoginState) -> Capability:
+        folder = {"path": f"/bin-of/{kind.value}"}
+        capability_discovery.set_capability_value(CapabilityValue(kind=kind.value, value=folder))
+        row = await Capability.get_by_kind(kind.value)
+        assert row is not None
+        row.value = folder
+        row.last_check = CapabilityResult(ok=True, available=True, message=kind.value).model_dump(mode="json")
+        row.state = CapabilityState.AVAILABLE.value
+        row.login_state = login
+        row.login_checked_at = "2026-12-31T00:00:00Z"
+        return await row.save(notify=False)
+
+    claude = await discovered(CapabilityKind.CLAUDE_CLI, DeviceLoginState.AUTHENTICATED)
+    claude.auth_mode = "api"  # the person's choice: a reset forgets it
+    await claude.save(notify=False)
+    codex = await discovered(CapabilityKind.CODEX_CLI, DeviceLoginState.AUTHENTICATED)
+    await codex.report_signed_out_action("Not logged in")  # later than the sweep
+    harness = await discovered(CapabilityKind.HARNESS, DeviceLoginState.IDLE)
+    harness.reference_kind = CapabilityKind.CODEX_CLI.value
+    harness.value = codex.value
+    await harness.save(notify=False)
+
+    await system_tools.clear_all_data()
+
+    sweep.assert_not_awaited()
+    claude = await Capability.get_by_kind(CapabilityKind.CLAUDE_CLI.value)
+    assert claude.value == {"path": "/bin-of/harness.claude.cli"}
+    assert claude.state == CapabilityState.AVAILABLE
+    assert claude.login_state == DeviceLoginState.AUTHENTICATED
+    assert claude.auth_mode == "device"
+    codex = await Capability.get_by_kind(CapabilityKind.CODEX_CLI.value)
+    assert codex.login_state == DeviceLoginState.IDLE and codex.login_denied is True
+    # The default harness points at Claude again, so it says what Claude's row says.
+    harness = await Capability.get_by_kind(CapabilityKind.HARNESS.value)
+    assert harness.reference_kind == CapabilityKind.CLAUDE_CLI.value
+    assert harness.value == claude.value

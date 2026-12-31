@@ -16,8 +16,12 @@ from collections.abc import Callable
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.capability import Capability
 
 logger = logging.getLogger(__name__)
 
@@ -471,13 +475,24 @@ async def clear_all_data() -> ClearAllResult:
 
     await PtyRegistry.get_instance().close_all_sessions()
 
+    from flow_sdk.core.capabilities.discovery import (  # noqa: PLC0415
+        discovered_capability_rows,
+        restore_capability_rows,
+        run_discovery,
+    )
+
     # 4. Clear the scan index (FTS + index logs + RecordErrors). Best-effort:
     # this queries the entity DB, and factory reset is exactly the operation
     # that must still work when that DB is broken (e.g. schema-less after an
     # interrupted clear). Its DB-row deletes are redundant with the wipe
     # below, but the on-disk index_log.jsonl cleanup is not — keep the call.
+    #
+    # The capability rows survive that clear and are read here, last before the
+    # wipe: what they say of this machine is still true after it.
+    known_capabilities: list[Capability] = []
     try:
         await clear_index()
+        known_capabilities = await discovered_capability_rows()
     except Exception as e:  # noqa: BLE001
         logger.warning(f"clear_all_data: clear_index failed (continuing with wipe): {e}")
 
@@ -549,13 +564,15 @@ async def clear_all_data() -> ClearAllResult:
 
         # The process-wide capability cache survives a database replacement,
         # but the rows mirrored into the capabilities UI do not.  Bootstrap
-        # deliberately does not wait for discovery, so without an explicit
-        # sweep here a factory reset leaves freshly-seeded rows at state=none
-        # while workers continue using the cached installed values.  Complete
-        # the reset only after the canonical discovery seam has realigned both.
-        from flow_sdk.core.capabilities.discovery import run_discovery  # noqa: PLC0415
-
-        await run_discovery()
+        # deliberately does not wait for discovery, so without this step a
+        # factory reset leaves freshly-seeded rows at state=none and every
+        # login unchecked.  A sweep spawns every CLI, so it runs only when
+        # nothing is known yet: a reset that lands before the startup sweep
+        # is done.
+        if known_capabilities:
+            await restore_capability_rows(known_capabilities)
+        else:
+            await run_discovery()
 
         # Rebuild the shipped system content through the same canonical pass as
         # process startup. The bootstrap() route handler above only restores the
