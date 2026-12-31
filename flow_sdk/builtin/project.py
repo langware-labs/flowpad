@@ -2213,13 +2213,18 @@ class Project(SetupSkippable, Entity):
         teams: Optional[List[str]] = None,
         note: Optional[str] = None,
         via: ShareVia = ShareVia.GIT,
+        link_only: bool = False,
     ) -> "Project":
         """Publish this project to the hub, then invite people and whole teams.
 
         ``via=ShareVia.HUB_REPO`` (opt-in) also pushes the project's HEAD to its
         hub-hosted repository and points the hub row's origin there, so recipients
         clone it with their hub login (``publish_files_to_hub``). The default
-        leaves the origin as the project's own git remote.
+        leaves the origin as the project's own git remote when that is on GitHub, the
+        only one the hub hands to members; a project in any other git repository is
+        published like ``HUB_REPO``. A publish that fails raises, invites nobody and
+        leaves a project that was not linked before unlinked. ``link_only`` is for a
+        caller that publishes one asset itself: the project's files are not published.
 
         Each new invitee gets ONE ``MembershipRequest`` via
         ``POST /graph/project/<id>/members`` — by hub user id when known, else by
@@ -2250,6 +2255,10 @@ class Project(SetupSkippable, Entity):
             origin = await asyncio.to_thread(GitOrigin.for_asset_path, self.fs_storage_mount_path)
             if origin is not None:
                 self.origin = origin  # SHARED: the body carries it under its hub name
+        was_linked = self.remote is True
+        publishes_files = via is ShareVia.HUB_REPO or (not link_only and self._origin_is_not_on_github())
+        if publishes_files and not was_linked:
+            await self._refuse_unfinished_git_work()
         body = self._hub_body()
 
         self._last_share_result = None
@@ -2272,8 +2281,14 @@ class Project(SetupSkippable, Entity):
             # so only this line distinguishes "I published it" from "it was
             # shared to me" — which is what the push-to-cloud gate needs.
             self.hub_published_at = _now_iso()
-            if via is ShareVia.HUB_REPO:
-                await self.publish_files_to_hub()
+            if publishes_files:
+                published = False
+                try:
+                    await self.publish_files_to_hub()
+                    published = True
+                finally:
+                    if not published and not was_linked:
+                        await self._mark_not_linked()
             else:
                 await self._name_own_origin_on_hub()
             if invitees or teams:
@@ -2484,6 +2499,32 @@ class Project(SetupSkippable, Entity):
         await _index_additional_dir(
             self.fs_storage_mount_path, read_only=read_only, project_id=str(self.id), own=True, prune=True
         )
+
+    def _origin_is_not_on_github(self) -> bool:
+        """Whether the project's git repository is one the hub never hands to members. A GitHub reached another way
+        (an SSH host alias, an Enterprise host) counts as GitHub: its files are uploaded only when asked for."""
+        return isinstance(self.origin, GitOrigin) and "github" not in self.origin.provider.lower()
+
+    async def _refuse_unfinished_git_work(self) -> None:
+        """Raise what ``publish_files_to_hub`` would refuse this checkout for, before the hub has a row for it."""
+        from flow_sdk.assets.hub_repo_sync import git_source_state  # noqa: PLC0415
+
+        if not self.fs_storage_mount_path:
+            return
+        state = await asyncio.to_thread(git_source_state, Path(self.fs_storage_mount_path))
+        refusal = state.refusal() if state is not None else None
+        if refusal is not None:
+            raise refusal
+
+    async def _mark_not_linked(self) -> None:
+        """The hub announces a project's row before its files are there, which marks the row here as linked: take that
+        back, so the project is offered for linking again and nobody is invited to one without files."""
+        self.remote = False
+        self.hub_published_at = None
+        row = await Project.get_one({"id": self.id})
+        if row is not None and row.remote:
+            row.remote = False
+            await row.save()
 
     async def _name_own_origin_on_hub(self) -> None:
         """Tell the hub where this project's own git repository is. The hub keeps ``git_origin``

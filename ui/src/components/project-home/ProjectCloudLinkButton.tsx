@@ -12,6 +12,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 
 interface ProjectCloudLinkButtonProps {
   project: Project;
+  /** True once a link starts, false once it succeeded; a failed one stays true. */
+  onUnfinishedChange?: (unfinished: boolean) => void;
 }
 
 /**
@@ -19,24 +21,29 @@ interface ProjectCloudLinkButtonProps {
  *
  * Linking needs a cloud login and nothing else: the project's published assets
  * travel through its hub-hosted repository, so the folder does not have to be a
- * git checkout, have a remote, be clean or pushed, or have GitHub connected.
+ * git checkout, have a remote or have GitHub connected. A checkout whose remote is
+ * not on GitHub is published with the link, so the backend asks for it to be
+ * committed and pushed.
  * The mutation is the ordinary `project.share()` action behind the cloud-login
  * gate; this component never writes `remote` itself.
  */
-export function ProjectCloudLinkButton({ project }: ProjectCloudLinkButtonProps) {
+export function ProjectCloudLinkButton({ project, onUnfinishedChange }: ProjectCloudLinkButtonProps) {
   const { t } = useLingui();
   const hubMode = isHubOnly();
-  const published = project.remote === true;
   const { linkProject: linkToCloud } = useLinkProjectToCloud();
   const [publishing, setPublishing] = useState(false);
+  // `remote` flips as soon as the hub has the row, while the files may still be on their way.
+  const published = project.remote === true && !publishing;
   const publishInFlight = useRef(false);
 
   const linkProject = useCallback(async () => {
     if (publishInFlight.current || project.remote === true) return;
     publishInFlight.current = true;
     setPublishing(true);
+    onUnfinishedChange?.(true);
     try {
       await linkToCloud(project);
+      onUnfinishedChange?.(false);
       notify.success({ title: t`Project linked to cloud`, message: t`This project is now available in the cloud.` });
     } catch (error) {
       notify.error({ title: t`Could not link project to cloud`, message: errorMessage(error, t`Linking failed.`) });
@@ -44,7 +51,7 @@ export function ProjectCloudLinkButton({ project }: ProjectCloudLinkButtonProps)
       publishInFlight.current = false;
       setPublishing(false);
     }
-  }, [project, linkToCloud, t]);
+  }, [project, linkToCloud, onUnfinishedChange, t]);
 
   // The Hub Project page is read-only with respect to desktop publication.
   if (hubMode) return null;

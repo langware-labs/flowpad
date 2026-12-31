@@ -22,15 +22,20 @@ Regression for FLOWPAD-2124.
 """
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
 from flow_sdk.app.actions.share_action import ShareInvitee
+from flow_sdk.assets import hub_repo_sync
+from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError
 from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.shared.errors import HubError
+from tests.unit._project_names import unique_project_name
 
 
 class _FakeResponse:
@@ -241,3 +246,90 @@ async def test_sharing_a_project_tells_the_hub_where_its_own_repository_is(hub):
     await proj.share()
 
     assert ("POST", f"/graph/project/{proj.id}/git_origin") in hub["calls"]
+
+
+_HOSTED = '{"status":"success","data":{"repo":"git_repo-1a2b3c4d-1111-4111-8111-111111111111"}}'
+
+
+def _file_origin_project(tmp_path: Path) -> Project:
+    """A clean, pushed checkout whose remote is a bare repository on this disk."""
+    remote, folder = tmp_path / "remote.git", tmp_path / "course"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(folder)], check=True)
+    (folder / "lesson.md").write_text("# Lesson\n")
+    for args in (
+        ["remote", "add", "origin", remote.as_uri()],
+        ["add", "-A"],
+        ["-c", "user.name=a", "-c", "user.email=a@x", "commit", "-qm", "first"],
+        ["push", "-qu", "origin", "main"],
+    ):
+        subprocess.run(["git", *args], cwd=folder, check=True)
+    return Project(name=unique_project_name("share-file-origin"), fs_storage_mount_path=str(folder))
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_a_project_whose_repository_is_not_on_github_is_published_to_its_hub_repo(hub, tmp_path, monkeypatch):
+    """The hub names only GitHub repositories to members, so any other one travels as the project's hub-hosted copy."""
+    published: list[Path] = []
+
+    async def fake_sync(*, checkout, **_kwargs):
+        published.append(checkout)
+        return SimpleNamespace(came_home=[])
+
+    monkeypatch.setattr(hub_repo_sync, "sync_project_with_hub", fake_sync)
+    monkeypatch.setattr(Project, "_hub_mirror", staticmethod(lambda *_args: SimpleNamespace()))
+    hub["post"] = _FakeResponse(200, _HOSTED)
+    proj = _file_origin_project(tmp_path)
+
+    await proj.share()
+
+    assert published == [Path(proj.fs_storage_mount_path)]
+    assert proj.remote is True
+    assert ("POST", f"/graph/project/{proj.id}/git_origin") not in hub["calls"]
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_a_share_whose_files_did_not_reach_the_hub_invites_nobody_and_stays_unlinked(hub, tmp_path, monkeypatch):
+    """The hub announces the new row, which marks it linked here, before the files are pushed."""
+    proj = _file_origin_project(tmp_path)
+    await proj.save()
+
+    async def announced_then_refused(**_kwargs):
+        await Project.mirror_from_hub({"id": proj.id, "name": proj.name})
+        assert (await Project.get_one({"id": proj.id})).remote is True
+        raise AssetPublishError(AssetPublishCode.HUB_PUBLISH_FAILED, "offline")
+
+    monkeypatch.setattr(hub_repo_sync, "sync_project_with_hub", announced_then_refused)
+    monkeypatch.setattr(Project, "_hub_mirror", staticmethod(lambda *_args: SimpleNamespace()))
+    hub["post"] = _FakeResponse(200, _HOSTED)
+
+    with pytest.raises(AssetPublishError, match="offline"):
+        await proj.share(invitees=[ShareInvitee(email="grace@example.com")])
+
+    assert _member_posts(hub) == []
+    assert (await Project.get_one({"id": proj.id})).remote is not True
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_linking_for_one_asset_publishes_no_project_files(hub, tmp_path, monkeypatch):
+    """``flow record share --link-project`` commits and publishes its asset after the link, so work not yet
+    committed is no obstacle to it."""
+    from flow_sdk.builtin.asset_sharing import _link_project
+
+    async def publishable(_project, _actor):
+        return None
+
+    monkeypatch.setattr("flow_sdk.app.actions.project_publish.assert_project_publishable", publishable)
+    proj = _file_origin_project(tmp_path)
+    (Path(proj.fs_storage_mount_path) / "new.md").write_text("# Not committed\n")
+
+    await _link_project(proj, None)
+
+    assert (await Project.get_one({"id": proj.id})).remote is True
+    assert ("POST", f"/graph/project/{proj.id}/hosted_repo") not in hub["calls"]

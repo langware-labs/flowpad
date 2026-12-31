@@ -243,7 +243,8 @@ async def _link_project(project, actor) -> None:
 
     if origin is not None:
         project.origin = origin
-    await project.share()
+    # The asset is committed and published to the project's hub repo after this, whatever else is uncommitted.
+    await project.share(link_only=True)
     await project.save(actor)
 
 
