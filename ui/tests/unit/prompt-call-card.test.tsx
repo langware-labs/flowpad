@@ -46,4 +46,12 @@ describe('PromptCallCard', () => {
     expect(screen.queryByTestId('prompt-call-approve')).toBeNull();
     expect(screen.queryByTestId('prompt-call-review')).toBeNull();
   });
+
+  it('a click on the prompt shows the sender the whole of it, with no answers', async () => {
+    render(card('sender'));
+    fireEvent.click(screen.getByTestId('prompt-call-text'));
+    const window_ = await screen.findByRole('dialog');
+    expect(window_.querySelector('pre')?.textContent).toBe(call.exe?.prompt);
+    expect(window_.querySelector('[data-testid=prompt-call-approve]')).toBeNull();
+  });
 });

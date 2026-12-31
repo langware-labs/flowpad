@@ -43,8 +43,8 @@ interface PromptCallCardProps {
 
 /**
  * A one-shot prompt riding a message: the receiver runs it (asked every time — no standing grant),
- * once, on their machine, and both sides see its outcome here. Review opens the whole prompt first. The sender sees the status
- * and one sentence, never the output.
+ * once, on their machine, and both sides see its outcome here. Either side can click the prompt to read
+ * all of it. The sender sees the status and one sentence, never the output.
  */
 export function PromptCallCard({
   call,
@@ -88,7 +88,7 @@ export function PromptCallCard({
     declined: t`declined`,
   };
   const look = LOOK[state];
-  // The same two answers on the card and in the window Review opens.
+  // The same two answers on the card and in the window.
   const answerButton = (decision: CallDecision, label: string, primary = false) => (
     <button
       type="button"
@@ -118,9 +118,29 @@ export function PromptCallCard({
           {label[state]}
         </span>
       </div>
-      <div className="min-w-0 truncate font-mono text-muted-foreground" title={prompt}>
+      <button
+        type="button"
+        className="min-w-0 truncate rounded text-start font-mono text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        onClick={() => setReviewing(true)}
+        title={t`Read the full prompt`}
+        data-testid="prompt-call-text"
+      >
         ❯ {prompt}
-      </div>
+      </button>
+      <PromptToRunDialog
+        open={reviewing}
+        onOpenChange={setReviewing}
+        parts={[{ kind: 'text', text: prompt }]}
+        footer={
+          role === 'recipient' &&
+          state === 'waiting' && (
+            <>
+              {run}
+              {decline}
+            </>
+          )
+        }
+      />
       {answer?.detail && state !== 'declined' && (
         <div className="whitespace-pre-wrap font-mono text-[11px] text-foreground/90" data-testid="prompt-call-detail">
           {answer.detail}
@@ -141,19 +161,6 @@ export function PromptCallCard({
                 <Trans>Review</Trans>
               </button>
               {decline}
-              {reviewing && (
-                <PromptToRunDialog
-                  open
-                  onOpenChange={setReviewing}
-                  parts={[{ kind: 'text', text: prompt }]}
-                  footer={
-                    <>
-                      {run}
-                      {decline}
-                    </>
-                  }
-                />
-              )}
             </>
           ) : (
             <button
