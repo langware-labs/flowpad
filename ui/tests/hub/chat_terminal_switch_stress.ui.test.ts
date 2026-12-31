@@ -190,8 +190,10 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
   }
 
   /** Read the switch's presence and rendered chat surface in one
-   *  round-trip. Transport readiness/completion come from the watched process,
-   *  because the URL-first switch intentionally owns no worker lifecycle state. */
+   *  round-trip. The starting overlay has a switch of its own, removed when the
+   *  session opens, so only the ready panel's switch counts. Transport
+   *  readiness/completion come from the watched process, because the URL-first
+   *  switch intentionally owns no worker lifecycle state. */
   async function readToggle(): Promise<{ present: boolean; ptyMode: boolean | null }> {
     return page!.page.evaluate(
       (processPointer) => {
@@ -200,7 +202,10 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
         ).find((candidate) => candidate.dataset.sessionId === processPointer);
         const rawPtyMode = el?.getAttribute('data-pty-mode');
         return {
-          present: !!el && el.querySelector('[data-testid="session-runs-as-switch"]') !== null,
+          present:
+            !!el &&
+            el.querySelector('[data-testid="terminal-panel-starting"]') === null &&
+            el.querySelector('[data-testid="session-runs-as-switch"]') !== null,
           ptyMode: rawPtyMode === 'true' ? true : rawPtyMode === 'false' ? false : null,
         };
       },
@@ -249,12 +254,13 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
   async function switchTransportTo(targetPty: boolean): Promise<void> {
     await waitToggleEnabled();
     // Clicking the segment already lit is a no-op.
-    // Fire onClick directly: el.click() always invokes the production URL-first handler.
+    // A real click finds the button again if React replaces it; a scripted el.click()
+    // on a removed button does nothing. The click spends the same switch budget.
+    const end = Date.now() + SWITCH_BUDGET_MS;
     await page!.page
       .locator('[data-testid="terminal-panel"][data-active="true"]')
       .getByTestId(targetPty ? 'session-surface-terminal' : 'session-surface-chat')
-      .evaluate((el) => (el as HTMLButtonElement).click());
-    const end = Date.now() + SWITCH_BUDGET_MS;
+      .click({ timeout: SWITCH_BUDGET_MS });
     while (Date.now() < end) {
       const browserPty = await currentPty();
       const expectedMode = targetPty ? 'advanced' : 'standard';
