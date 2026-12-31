@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -28,9 +29,8 @@ from flow_sdk.sources import UserProfile
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.errors import NotFound, SourceUnavailable
 from flow_sdk.sources.files import local_file
-from flow_sdk.sources.protocols import Openable
 from flow_sdk.sources.testing import Subject, checks_for
-from flow_sdk.sources.values.items import FileKind, MessageData
+from flow_sdk.sources.values.items import FileItem, FileKind, MessageData, MessageFileData
 
 CloudEmailSource = asset_module("cloud_email").CloudEmailSource
 AppMailbox = asset_module("cloud_email", "transport").AppMailbox
@@ -55,6 +55,8 @@ LIST_ITEM = {
     "in_reply_to": None,
 }
 FULL_TEXT = "Hello there, this is the truncated preview's full body, well past the cut."
+#: What mail text loses and a file must not: leading spaces, a tab, a CRLF, trailing spaces.
+PATCH = b"--- a/shop.py\n+++ b/shop.py\n@@ -1,2 +1,2 @@\n     keep = 1\n-\told\r\n+    new  \n"
 
 
 def _at(stamp: str) -> datetime:
@@ -69,6 +71,8 @@ class _Mailbox:
         self.messages, self.calls, self.fail_hydration, self.sent = list(messages or []), [], fail_hydration, 0
         #: The statuses the hub answers the next listings with, one each.
         self.failures: list[int] = []
+        #: The bytes behind each attachment, by ``(message id, attachment id)``.
+        self.files: dict[tuple[str, str], bytes] = {}
 
     async def list_messages(self, agent_id, **filters):
         self.calls.append(("list", agent_id, filters))
@@ -96,6 +100,11 @@ class _Mailbox:
         if found is None:
             raise NotFound("no such message")
         return {**found, "text": found.get("text") or FULL_TEXT}
+
+    async def get_attachment(self, agent_id, message_id, attachment_id):
+        if (message_id, attachment_id) not in self.files:
+            raise NotFound("no such attachment")
+        return self.files[message_id, attachment_id]
 
     async def send(self, agent_id, body):
         self.calls.append(("send", agent_id, body))
@@ -149,6 +158,7 @@ async def test_conformance(check):
     fake = _Mailbox(
         [{**LIST_ITEM, "message_id": f"<m{n}@x>", "timestamp": f"2026-08-04T08:2{n}:00.000Z"} for n in (1, 2, 3)]
     )
+    fake.files["<m1@x>", "att-1"] = PATCH
     binding = SourceBinding(config={"agent_id": AGENT_ID, "address": ADDRESS})
     probe = CloudEmailSource(binding, mailbox=fake)
     await check.run(
@@ -157,6 +167,8 @@ async def test_conformance(check):
             seeded=tuple(probe.origin(f"<m{n}@x>") for n in (1, 2, 3)),
             conversation=probe.origin(CloudEmailSource.thread_key(AGENT_ID, "t-1")),
             recipient=UserProfile(origin=probe.origin("joe@example.com"), address="joe@example.com"),
+            inbound_file=FileItem(origin=probe.origin("<m1@x>#att-1"), data=MessageFileData(name="fix.patch")),
+            inbound_bytes=PATCH,
         )
     )
 
@@ -200,42 +212,41 @@ class TestMapping:
         (item,) = (await DataDriver.loaded("cloud_email").traverse(_row(), _view())).items
         assert item.body == FULL_TEXT and item.body != LIST_ITEM["preview"]
 
-    async def test_attachments_keep_their_metadata_and_say_why_the_bytes_never_came(self, mailbox):
+    async def test_attachments_land_on_this_machine_byte_for_byte(self, mailbox):
         mailbox.messages = [
             {
                 **LIST_ITEM,
                 "attachments": [
                     {
                         "attachment_id": "att-1",
+                        "filename": "fix.patch",
+                        "content_type": "text/x-patch",
+                        "size": len(PATCH),
+                        "inline": False,
+                    },
+                    {
+                        "attachment_id": "att-2",
                         "filename": "map.png",
                         "content_type": "image/png",
                         "size": 264,
                         "inline": False,
                     },
-                    {
-                        "attachment_id": "att-2",
-                        "filename": "log.pdf",
-                        "content_type": "application/pdf",
-                        "size": 26,
-                        "inline": False,
-                    },
                 ],
             }
         ]
+        mailbox.files["<abc@mail.example>", "att-1"] = PATCH
         async with CloudEmailSource(SourceBinding(config={"agent_id": AGENT_ID}), mailbox=mailbox) as source:
             (item,) = (await source.fetch()).items
-        chart, log = item.data.attachments
         assert [
-            (f.origin.key, f.data.name, f.data.media_type, f.data.size, f.data.as_, f.data.path) for f in (chart, log)
+            (f.origin.key, f.data.name, f.data.media_type, f.data.size, f.data.as_) for f in item.data.attachments
         ] == [
-            ("<abc@mail.example>#att-1", "map.png", "image/png", 264, FileKind.IMAGE, None),
-            ("<abc@mail.example>#att-2", "log.pdf", "application/pdf", 26, FileKind.DOCUMENT, None),
+            ("<abc@mail.example>#att-1", "fix.patch", "text/x-patch", len(PATCH), FileKind.DOCUMENT),
+            ("<abc@mail.example>#att-2", "map.png", "image/png", 264, FileKind.IMAGE),
         ]
-        assert {f.data.fetch_error for f in (chart, log)} == {asset_module("cloud_email").NO_ATTACHMENT_BYTES}
-        assert not isinstance(source, Openable), "no byte route on the hub: nothing to open"
-        # A pass over it stages nothing and still ingests the message.
         (ingested,) = (await DataDriver.loaded("cloud_email").traverse(_row(), _view())).items
-        assert ingested.external_id == "<abc@mail.example>"
+        patch, lost = (f.data for f in ingested.data.attachments)
+        assert Path(patch.path).read_bytes() == PATCH
+        assert lost.path is None and "no such attachment" in lost.fetch_error, "one lost file never loses the message"
 
     async def test_a_message_without_attachments_carries_none(self, mailbox):
         async with CloudEmailSource(SourceBinding(config={"agent_id": AGENT_ID}), mailbox=mailbox) as source:
@@ -424,9 +435,7 @@ def test_a_source_stamped_under_the_retired_key_still_names_its_mailbox():
     assert _mailbox_id_from({"inbox_typeid": stamped}) == "3f1c2a4b-5d6e-4f70-8a9b-0c1d2e3f4a5b"
 
 
-async def test_the_double_lists_files_as_references():
-    from pathlib import Path
-
+async def test_the_double_serves_the_files_it_delivers():
     from flow_sdk.ingest.driver_registry import load_module
 
     Double = load_module(Path(__file__).parent, "matrix").Double  # as the matrix runner loads it
@@ -438,5 +447,7 @@ async def test_the_double_lists_files_as_references():
         )
         async with CloudEmailSource(SourceBinding(config=dict(double.config)), mailbox=double.mailbox) as source:
             (item,) = (await source.fetch()).items
-        (chart,) = item.data.attachments
-        assert (chart.origin.key, chart.data.size, chart.data.path) == (f"{delivered['external_id']}#att-0", 3, None)
+            (chart,) = item.data.attachments
+            assert (chart.origin.key, chart.data.size) == (f"{delivered['external_id']}#att-0", 3)
+            async with source.open(chart) as chunks:
+                assert b"".join([c async for c in chunks]) == b"png"

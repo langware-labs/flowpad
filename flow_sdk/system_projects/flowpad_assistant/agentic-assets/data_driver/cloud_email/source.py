@@ -20,17 +20,17 @@ Three traps the code respects:
 * **A hydration failure stops the page.** Advancing past a message never read would lose it; the
   hydrated prefix is returned and the next pass retries the rest.
 
-**Files are metadata only.** The hub's mailbox API neither sends an attachment nor serves one's bytes,
-so ``files`` takes nothing and an inbound attachment keeps its name, type and size with a
-``fetch_error`` saying why its bytes never came. There is no ``open``.
+**Files come in, never out.** An inbound attachment's bytes are read through the hub (``open``), byte for
+byte as they were sent; the hub's mailbox API sends no attachment, so ``files`` takes nothing.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
+from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Protocol
 
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
@@ -47,7 +47,7 @@ from flow_sdk.sources.errors import (
     Unsupported,
 )
 from flow_sdk.sources.families import MessageSource
-from flow_sdk.sources.files import FileSupport, kind_of
+from flow_sdk.sources.files import FileSupport, chunked, kind_of
 from flow_sdk.sources.values.items import (
     EmailMessageData,
     FileItem,
@@ -69,8 +69,6 @@ BOUNDARY_NUDGE_SECONDS = 1
 #: Messages one backward read fetches in full at once.
 OLDER_CONCURRENCY = 6
 _MARK = "mark:"
-#: Why an inbound attachment has no bytes on this machine.
-NO_ATTACHMENT_BYTES = "the hub mailbox does not serve attachment bytes yet"
 
 
 def _body(data: MessageData) -> dict[str, Any]:
@@ -92,6 +90,8 @@ class MailboxTransport(Protocol):
     async def list_messages(self, agent_id: str, **filters: Any) -> dict: ...
 
     async def get_message(self, agent_id: str, message_id: str) -> dict: ...
+
+    async def get_attachment(self, agent_id: str, message_id: str, attachment_id: str) -> bytes: ...
 
     async def send(self, agent_id: str, body: dict) -> dict: ...
 
@@ -145,7 +145,7 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         send_into_thread=True,
         recipients_max=0,
         people=People.RECIPIENTS,
-        files_in=False,
+        files_in=True,
         files_out=FileSupport(),
         reactions_in=False,
         reactions_out=False,
@@ -340,7 +340,6 @@ class CloudEmailSource(EmailAddressing, MessageSource):
                     media_type=str(a.get("content_type") or "") or None,
                     size=a.get("size") if isinstance(a.get("size"), int) else None,
                     as_=kind_of(str(a.get("content_type") or "")),
-                    fetch_error=NO_ATTACHMENT_BYTES,
                 ),
             )
             for a in message.get("attachments") or []
@@ -362,6 +361,18 @@ class CloudEmailSource(EmailAddressing, MessageSource):
             raw=message,
         )
         return MessageItem(origin=self.origin(message_id), data=data)
+
+    # ── files ───────────────────────────────────────────────────────────────
+    def open(self, file: FileItem, *, chunk_size: int = 65536):
+        self._require_open()
+        return self._stream(file, chunk_size)
+
+    @asynccontextmanager
+    async def _stream(self, file: FileItem, chunk_size: int) -> AsyncIterator[AsyncIterator[bytes]]:
+        message_id, _, attachment_id = self._key_of(file.origin).rpartition("#")
+        if not message_id or not attachment_id:
+            raise NotFound("not a mailbox attachment", origin=file.origin)
+        yield chunked(await self.mailbox.get_attachment(self.agent_id, message_id, attachment_id), chunk_size)
 
     # ── send ────────────────────────────────────────────────────────────────
     async def send(self, data: MessageData) -> MessageItem:
@@ -500,7 +511,6 @@ def _check_outgoing(data: object) -> None:
 __all__ = [
     "BOUNDARY_NUDGE_SECONDS",
     "CHANNEL",
-    "NO_ATTACHMENT_BYTES",
     "PAGE_LIMIT",
     "CloudEmailMessageData",
     "CloudEmailSource",

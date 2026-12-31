@@ -62,8 +62,8 @@ class Double:
     def deliver(
         self, text: str, *, sender: str, thread: str | None = None, subject: str = "Round trip", files=()
     ) -> dict:
-        """An inbound message; ``files`` (``{name, media_type, bytes}``) are listed as the hub lists them —
-        references only, since the hub serves no attachment bytes."""
+        """An inbound message; ``files`` (``{name, media_type, bytes}``) are listed as the hub lists them, their
+        bytes served one at a time."""
         self._delivered += 1
         attachments = [
             {
@@ -77,6 +77,7 @@ class Double:
         ]
         message_id = f"<in-{self._delivered}-{uuid.uuid4().hex[:8]}@mail.example>"
         thread_id = thread or f"t-{uuid.uuid4().hex[:8]}"
+        self.mailbox.files.update({(message_id, f"att-{i}"): f["bytes"] for i, f in enumerate(files)})
         self.mailbox.messages.append(
             {
                 **LIST_ITEM,

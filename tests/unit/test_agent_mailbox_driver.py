@@ -122,6 +122,26 @@ class TestTheHubMember:
 
     @pytest.mark.asyncio
     @pytest.mark.timeout(30)  # do not increase timeout without approval
+    async def test_an_attachment_is_read_raw_by_encoded_ids_and_a_refusal_keeps_its_status(self, monkeypatch):
+        """The bytes as the hub answers them, never decoded as an envelope; both ids ride in the path."""
+        asked: list = []
+
+        async def fake_get(method, _type, agent_id, action, sub_path, *, raw=False, **_k):
+            asked.append((method, agent_id, action, sub_path, raw))
+            if len(asked) > 1:
+                raise HubError(404, "no such attachment")
+            return b" keep\t\r\n"
+
+        monkeypatch.setattr(HubProxy, "call", staticmethod(fake_get))
+
+        assert await HubAgentMailboxDriver().get_attachment(AGENT_ID, "<a/b@x.io>", "att 1") == b" keep\t\r\n"
+        assert asked == [("GET", AGENT_ID, "mailbox", "messages/%3Ca%2Fb%40x.io%3E/attachments/att%201", True)]
+        with pytest.raises(AgentMailboxError) as refused:
+            await HubAgentMailboxDriver().get_attachment(AGENT_ID, "<a/b@x.io>", "gone")
+        assert refused.value.status_code == 404
+
+    @pytest.mark.asyncio
+    @pytest.mark.timeout(30)  # do not increase timeout without approval
     async def test_deleting_a_mailbox_that_is_gone_is_false_not_an_error(self, monkeypatch):
         """Teardown should not care whether it is the first or second attempt —
         the backend answers 404 for an agent with no active mailbox."""

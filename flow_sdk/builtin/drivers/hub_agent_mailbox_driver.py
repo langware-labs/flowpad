@@ -117,6 +117,15 @@ class HubAgentMailboxDriver:
     async def get_message(self, agent_id: str, message_id: str) -> dict:
         return await self._get(agent_id, f"messages/{_path_safe(message_id)}")
 
+    async def get_attachment(self, agent_id: str, message_id: str, attachment_id: str) -> bytes:
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+        sub_path = f"messages/{_path_safe(message_id)}/attachments/{_path_safe(attachment_id)}"
+        try:
+            return await HubProxy.download(BuiltinEntityType.AGENT, agent_id, MAILBOX_ACTION, sub_path)
+        except HubError as exc:
+            raise await _as_email_error(exc) from exc
+
     async def send(self, agent_id: str, body: dict) -> dict:
         return await self._post(agent_id, "send", body)
 

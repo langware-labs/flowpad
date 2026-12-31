@@ -16,6 +16,9 @@ class AppMailbox:
     async def get_message(self, agent_id, message_id):
         return await self._call("get_message", agent_id, message_id)
 
+    async def get_attachment(self, agent_id, message_id, attachment_id):
+        return await self._call("get_attachment", agent_id, message_id, attachment_id) or b""
+
     async def send(self, agent_id, body):
         return await self._call("send", agent_id, body)
 
