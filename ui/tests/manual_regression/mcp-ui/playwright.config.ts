@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Deterministic MCP Apps/Vibe regression.
@@ -12,6 +13,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.md.ts',
   timeout: 300_000,
   expect: { timeout: 30_000 },

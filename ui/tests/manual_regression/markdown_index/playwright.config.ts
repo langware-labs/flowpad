@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Playwright config for manual regression markdown_index tests.
@@ -14,6 +15,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.md.ts',
   timeout: 60_000,
   expect: { timeout: 15_000 },

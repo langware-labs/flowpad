@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Subagent substreams (FLOWPAD-2352), on the real `claude` CLI and the machine's own Claude login:
@@ -12,6 +13,7 @@ import { adjusted } from '../../adjustableTimeout';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: adjusted(90_000),
   expect: { timeout: adjusted(20_000) },

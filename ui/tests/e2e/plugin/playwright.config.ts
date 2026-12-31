@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 import { BE_PORT, DANA, FE_PORT, HUB } from './_rig';
 
 const ui = (fe: string, be: string) => ({
@@ -21,6 +22,7 @@ const ui = (fe: string, be: string) => ({
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: adjusted(90_000),
   expect: { timeout: adjusted(20_000) },

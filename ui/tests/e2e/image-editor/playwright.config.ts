@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Playwright config for the **image-editor** browser scenario: C4 and sequence charts in the chart editor.
@@ -14,6 +15,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: 300_000,
   expect: { timeout: 30_000 },

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Inbound routing E2E: a WhatsApp number on the waha stack (`waha_stack.py`) → the hub webhook chain,
@@ -8,6 +9,7 @@ import { adjusted } from '../../adjustableTimeout';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: adjusted(300_000),
   expect: { timeout: adjusted(20_000) },
