@@ -19,14 +19,16 @@ output, terminal-capability handshake answered):
   "Do you trust the contents of this directory?" interstitial. NO banner.
 - ``codex_pty_composer.bin``    — cold boot in a trusted directory: the
   ``>_ OpenAI Codex (v…)`` banner frame, painted together with the composer
-  input line. The banner never renders before trust is resolved, so it is the
-  composer-ready marker.
+  input line and the status line (``<model> · <folder>``). The banner is not
+  the marker: see ``codex/launch_screen.py``.
 """
 
 import asyncio
 import base64
 import json
 import re
+import tomllib
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -82,17 +84,49 @@ def test_composer_patterns_are_driver_traits():
 # ── the codex marker vs the real captures ───────────────────────────────────
 
 
-def test_codex_pattern_matches_real_composer_frame():
-    text = strip_pty_controls(COMPOSER_SCREEN)
-    assert CodexDriver.pty_composer_ready_pattern.search(text), (
-        "codex composer banner not detected in a real trusted-boot capture"
-    )
+# Cut from real captures: codex-cli 0.180.0, and the status line of 0.160.0, which does not say its state.
+LOADING = b">_ \x1b[1m\x1b[39;49mOpenAI Codex\x1b[22m\x1b[2m (v0.180.0)\x1b[3;1H\x1b[22m     \x1b[2mloading\x1b[4;1H"
+QUESTION = (
+    b"\x1b[8;1H\x1b[7m\x1b[1m\xe2\x80\xba 1. Trust and continue   "
+    b"\x1b]7501;state=blocked:app=codex:kind=permission:id=startup/trust\x1b\\"
+)
+ANSWERED = b"\x1b]7501;state=clear:id=startup/trust\x1b\\>_ \x1b[1mOpenAI Codex\x1b[22m (v0.180.0)\x1b[3;6H/tmp/work"
+IDLE = b"\x1b]7501;state=idle:app=codex\x1b\\"
+STATUS_LINE = b"GPT-6.1-Sol default\x1b[39;23H\x1b[39;49m\xc2\xb7\x1b[39;25H\x1b[38;2;171;223;167;49m/tmp/work"
 
 
-def test_codex_pattern_rejects_real_trust_interstitial():
-    text = strip_pty_controls(TRUST_SCREEN)
-    assert "trust" in text  # the capture really is the trust screen
-    assert not CodexDriver.pty_composer_ready_pattern.search(text), "trust interstitial must NOT read as composer-ready"
+@pytest.mark.parametrize("screen, says", [
+    (LOADING, None),
+    (LOADING + QUESTION, "folder_not_trusted"),
+    (LOADING + QUESTION + ANSWERED, "folder_not_trusted"),  # it loads again: not ready yet
+    (LOADING + QUESTION + ANSWERED + IDLE, "ready"),
+    (LOADING + IDLE, "ready"),
+    (LOADING + STATUS_LINE, "ready"),
+    (TRUST_SCREEN, "folder_not_trusted"),
+    (COMPOSER_SCREEN, "ready"),
+])
+def test_codex_takes_a_message_only_once_it_is_ready(screen, says):
+    text = strip_pty_controls(screen)
+    assert CodexDriver.launch_screen.classify(text) == says
+    assert bool(CodexDriver.pty_composer_ready_pattern.search(text)) == (says == "ready")
+
+
+@pytest.mark.parametrize("before", [
+    "",
+    '# mine\nmodel = "x"\n\n[projects."/other"]\ntrust_level = "untrusted"\n',
+    '[projects."{folder}"]\ntrust_level = "untrusted"\n\n[tui]\n# keep\n',
+], ids=["no-settings", "others-kept", "was-untrusted"])
+async def test_the_trust_button_saves_it_where_codex_keeps_it(tmp_path, monkeypatch, before):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    folder, config = str(tmp_path.resolve() / "work"), tmp_path / "config.toml"
+    config.write_text(before.replace("{folder}", folder))
+
+    await CodexDriver.launch_screen.apply_launch_fix("trust_folder", folder)
+
+    saved = config.read_text()
+    assert tomllib.loads(saved)["projects"][folder] == {"trust_level": "trusted"}
+    kept = [line for line in before.splitlines() if line.startswith("#") or "/other" in line or "model" in line]
+    assert all(line in saved for line in kept)
 
 
 def test_trust_screen_option_cursor_is_not_the_marker():
@@ -230,15 +264,38 @@ async def test_pump_not_ready_when_pty_closes_on_blocking_screen():
 
 @pytest.mark.timeout(5)
 async def test_pump_marker_split_across_paint_chunks():
-    """The banner may arrive split across PTY reads; accumulation must still
+    """The marker may arrive split across PTY reads; accumulation must still
     detect it."""
     pattern = CodexDriver.pty_composer_ready_pattern
-    i = COMPOSER_SCREEN.find(b"OpenAI")
-    assert i > 0
-    next_chunk, _ = _chunk_feed([COMPOSER_SCREEN[:i], COMPOSER_SCREEN[i:]])
+    head, dot, tail = COMPOSER_SCREEN.partition("·".encode())
+    next_chunk, _ = _chunk_feed([head + dot, tail])
 
     ready = await pump_composer_ready(pattern, b"", next_chunk)
     assert ready is True
+
+
+async def test_the_card_goes_when_the_ready_signal_arrives_in_two_reads(monkeypatch):
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+
+    reads, verdicts = [IDLE[:12], IDLE[12:]], []
+
+    @asynccontextmanager
+    async def _output_feed():
+        async def _next():
+            feed.closed = not reads
+            return reads.pop(0) if reads else b""
+
+        feed = SimpleNamespace(initial=LOADING + QUESTION, closed=False, next=_next)
+        yield feed
+
+    async def _apply(self, verdict, text, screen):
+        verdicts.append(verdict)
+
+    monkeypatch.setattr(AgenticProcess, "_apply_launch_screen", _apply)
+    shell = SimpleNamespace(_output_feed=_output_feed)
+    await AgenticProcess(worker_type="codex")._watch_launch_screen(shell, CodexDriver.launch_screen)
+
+    assert verdicts == ["folder_not_trusted", "ready"]
 
 
 async def test_generation_scoped_history_ignores_old_composer_marker(tmp_path):

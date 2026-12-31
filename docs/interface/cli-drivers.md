@@ -185,6 +185,7 @@ a new vendor plugs in by implementing the Protocol, with no edits to `agentic_pr
 | `preassign_interactive_session_id` | `bool` | Reserve a session id before the interactive worker starts (claude/copilot = True; codex omits — it mints its own rollout) |
 | `pty_submits_on_paste` | `bool` | True iff the TUI submits a pasted prompt ending in `\r` (opencode). False → needs a discrete Enter after the paste settles (claude, codex, copilot) — see `Shell.paste_then_submit` |
 | `pty_composer_ready_pattern` | `re.Pattern[str] \| None` | Composer-ready marker in the ANSI-stripped PTY output. When a first prompt must be TYPED (`pty_submits_on_paste` False cold start, or a hot submit), delivery waits for this pattern via `pump_composer_ready` so a boot interstitial (directory trust, login, migration screen) can't eat the prompt. `None` → legacy settle-then-type |
+| `launch_screen` | module or `None` | What this vendor asks at launch (claude, codex). `classify(text)` answers a blocking code (`folder_not_trusted`, …), `"ready"` at the composer, or `None`; `trust_prompt_folder(text)` the folder it asks about; `apply_launch_fix(fix, folder)` saves the launch card's fix |
 | `pty_interrupt_sequence` | `tuple[bytes, ...]` | Key presses that INTERRUPT an in-flight turn in this vendor's TUI, leaving the session alive, each sent as its own write. Read via `getattr(..., (b"\x03",))`, so a vendor that omits it keeps Ctrl-C. OpenCode declares Escape twice: a single Ctrl-C QUITS its TUI — measured on 1.18.16, the process exits and prints its `opencode -s <id>` resume hint — so the shared cancel path was destroying the session instead of stopping the turn |
 | `pins_resume_cwd` | `bool` | True iff, on resume/fork, the worker's launch cwd (`CLAUDE_PROJECT_DIR` + `workdir`) is pinned to the source session's recorded cwd (claude only) |
 | `device_login_spec` | `DeviceLoginSpec` | How this CLI runs its link(+code) login flow — consumed by the generic engine in `device_login.py`, so no orchestration code branches on vendor |
@@ -248,7 +249,7 @@ and a `cli_worker.py`/`code_agentic_worker.py` PTY pair; codex adds `session_det
 | Plan mode (`supports_plan_mode`) | **Yes** — `--permission-mode plan` + `ExitPlanMode`/`AskUserQuestion` | No (follow-up) | No (follow-up) |
 | Fork | **Yes** — `--resume <src> --fork-session --session-id <new>`; gated by `pins_resume_cwd` | No | No |
 | `pty_submits_on_paste` | False | False | False |
-| `pty_composer_ready_pattern` | `❯ Try "` / `❯ ───` | `>_ OpenAI Codex` | `Session: <n> AIC used` |
+| `pty_composer_ready_pattern` | `❯ Try "` / `❯ ───` | its own state (OSC 7501 `state=idle`), or the status line `<model> · <folder>` before 0.178 | `Session: <n> AIC used` |
 | `pins_resume_cwd` | True | False | False |
 | Login probe (`auth_probe`) | `claude auth status` → JSON `loggedIn` (exit code is 0 either way, so never read it); `verified` | `codex login status` → exit 0 = logged in; `verified` | no status subcommand — heuristic on `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN` then a past-login marker in `~/.copilot/config.json`; never `verified` |
 | Login flow (`device_login_spec`) | auth-code + PKCE — the browser shows a code the user pastes back into the CLI | RFC-8628 device flow (URL + one-time code, CLI polls) | RFC-8628 device flow |

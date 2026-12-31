@@ -2124,21 +2124,26 @@ class AgenticProcess(Entity):
         """Launch prompts until the composer, then done. Screen text after that is the transcript,
         which a TUI repaints on resume and resize, so nothing after the composer is read: a quoted
         "401" in the history is not a refusal. Detection only reports; it never stops the worker."""
-        from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import strip_pty_controls
+        from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
+            _COMPOSER_SCAN_WINDOW,
+            strip_pty_controls,
+        )
 
         async with shell._output_feed() as feed:
-            text, shown = strip_pty_controls(feed.initial[-16384:]) if feed else "", None
+            held, shown = feed.initial if feed else b"", None
             while feed is not None:
+                # The bytes are held, not the text: a read may end inside an escape sequence.
+                held = held[-_COMPOSER_SCAN_WINDOW:]
+                text = strip_pty_controls(held)
                 if (verdict := screen.classify(text)) != shown:
                     if verdict in BLOCKING_CODES or shown in BLOCKING_CODES:
                         await self._apply_launch_screen(verdict, text, screen)
                     if verdict == "ready":
                         return
                     shown = verdict
-                chunk = await feed.next()
+                held += await feed.next()
                 if feed.closed:
                     return
-                text = (text + strip_pty_controls(chunk))[-16384:]
 
     async def _watch_permission_prompts(self, shell: "Shell") -> None:
         """For a worker whose only sign of a permission prompt is what it announces in its terminal (Codex)."""
@@ -3583,6 +3588,7 @@ class AgenticProcess(Entity):
         *,
         reason: str = "boot failed; re-queued",
         source: str = "launch-requeue",
+        first: bool = False,
     ) -> None:
         """Put a consumed prompt back when it never reached the worker.
 
@@ -3594,7 +3600,8 @@ class AgenticProcess(Entity):
 
         Re-queues at the TAIL, which can reorder against prompts added while
         the failed delivery was in flight. Losing FIFO position is strictly
-        better than losing the prompt.
+        better than losing the prompt. ``first`` puts it at the head: a first
+        prompt that was still waiting to be typed.
 
         Best-effort — a re-queue failure must not mask the original error.
         """
@@ -3602,7 +3609,7 @@ class AgenticProcess(Entity):
             return
         try:
             self.queue.log("error", source, entry_id=head.get("id"), error=reason)
-            self.queue.enqueue(str(head.get("prompt", "")), source=source)
+            self.queue.enqueue(str(head.get("prompt", "")), source=source, first=first)
         except Exception:
             pass
 
@@ -5643,8 +5650,8 @@ class AgenticProcess(Entity):
         turn landed while we waited (e.g. the launch-arg path already injected
         it), nothing is typed (no duplicate). Returns False when the gate could
         not confirm composer-readiness (no shell, or the PTY closed before the
-        marker appeared) — the caller then falls back to a blind, last-resort
-        delivery rather than dead-ending the turn with the prompt undelivered.
+        marker appeared) — the caller then decides where the undelivered prompt
+        goes: a blind, last-resort delivery, or back to the queue.
         """
         shell = await self.shell()
         if shell is None:
@@ -5653,8 +5660,7 @@ class AgenticProcess(Entity):
         if pattern is not None:
             if not await shell.wait_for_composer_ready(pattern):
                 logger.warning(
-                    "prompt-pty: composer never became ready for %s — gated delivery "
-                    "skipped; caller will fall back to blind delivery",
+                    "prompt-pty: composer never became ready for %s — gated delivery skipped",
                     self.id,
                 )
                 return False
@@ -5701,12 +5707,15 @@ class AgenticProcess(Entity):
         _TRANSCRIPT_SIZE_AT_PROMPT[str(self.id)] = size
 
     def _schedule_gated_pty_delivery(self, message: str) -> None:
-        """Type ``message`` once the composer is ready, without blocking ``prompt()``."""
+        """Type ``message`` once the composer is ready, without blocking ``prompt()``. When the terminal closes
+        before that (a launch question whose fix restarts it), the next start takes it from the queue."""
         from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
         async def _deliver() -> None:
             if not await self._typed_pty_delivery(message, landed=asyncio.Event()):
-                logger.warning("prompt: PTY for %s closed before its composer was ready — prompt not typed", self.id)
+                self._requeue_undelivered(
+                    {"prompt": message}, reason="terminal closed before its composer was ready", first=True
+                )
 
         create_detached_task(_deliver(), name=f"pty-prompt-delivery-{self.id}")
 

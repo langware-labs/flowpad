@@ -173,6 +173,7 @@ _LAUNCH_ONLY_FIELDS: dict[str, set[str]] = {
         "system_prompt_file",
         "developer_instructions",
         "extra_config_overrides",
+        "user_writable_roots",
     }
     | _MCP_LAUNCH_ONLY,
     "copilot": {"fork_session_id", "system_prompt_file"} | _MCP_LAUNCH_ONLY,

@@ -1786,10 +1786,12 @@ def interactive_launch_command(worker_type: str, workdir: str | None = None) -> 
 # dozen bytes; 64 KiB of tail is orders of magnitude more than one frame.
 _COMPOSER_SCAN_WINDOW = 65536
 
-# Order matters: OSC first (its payload may contain '[' etc.), then CSI
+# Order matters: OSC 7501 first (an agent's CLI says its own state, kept as
+# ``[state=idle:app=codex]``), then any other OSC (its payload may contain '[' etc.), then CSI
 # (parameter + intermediate + final byte), then bare two-byte ESC sequences,
 # then residual C0 controls (keep \t\n\r as separators is unnecessary — the
 # markers are single-line, so drop them all except nothing).
+_AGENT_STATE_RE = re.compile(rb"\x1b\]7501;(state=[^\x07\x1b]*)(?:\x07|\x1b\\)")
 _OSC_RE = re.compile(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 # A TUI may paint the gap between words as a horizontal cursor jump instead of
 # a space: Claude Code renders ``Try "fix lint errors"`` as
@@ -1809,8 +1811,9 @@ def strip_pty_controls(data: bytes) -> str:
     jump becomes one space), then decodes as UTF-8 with replacement. Good enough for marker *search* — it does not
     reconstruct screen layout (a TUI that paints word-by-word yields the words
     concatenated in paint order), so patterns must match text the TUI paints
-    contiguously (e.g. the codex ``>_ OpenAI Codex`` banner).
+    contiguously.
     """
+    data = _AGENT_STATE_RE.sub(rb"[\1]", data)
     data = _OSC_RE.sub(b"", data)
     data = _CURSOR_GAP_RE.sub(b" ", data)
     data = _CSI_RE.sub(b"", data)
@@ -1899,7 +1902,7 @@ class WorkerDriver(Protocol):
     # (QA C09b). None → no grounded marker; delivery keeps the legacy
     # settle-then-type behaviour. Matched via ``pump_composer_ready``.
     pty_composer_ready_pattern: "re.Pattern[str] | None"
-    # Module with classify / trust_prompt_folder / apply_launch_fix (claude), or None.
+    # Module with classify / trust_prompt_folder / apply_launch_fix (claude, codex), or None.
     launch_screen: Any
     # The key that switches this vendor's interactive TUI into its own shell mode (claude's
     # ``!``), or None. ``AgenticProcess.run_shell_command`` types it, then the command: the

@@ -91,7 +91,7 @@ class PromptQueue:
 
     # ── mutate (each persists + logs) ────────────────────────────────────────
 
-    def enqueue(self, prompt: str, source: str = "ui") -> dict:
+    def enqueue(self, prompt: str, source: str = "ui", *, first: bool = False) -> dict:
         q = self.read()
         entry = {
             "id": uuid.uuid4().hex,
@@ -99,7 +99,7 @@ class PromptQueue:
             "source": source,
             "created_at": _now_iso(),
         }
-        q["entries"].append(entry)
+        q["entries"].insert(0 if first else len(q["entries"]), entry)
         self._write(q)
         self.log("enqueue", source, entry_id=entry["id"], prompt=prompt[:200])
         return entry

@@ -92,7 +92,9 @@ once, and the `open` of the terminal it mounts pops the head and boots the worke
 Seeding inside `createProcess` — before its `visible` auto-start — is what
 makes this race-free. A post-create enqueue would land after the worker
 already booted empty. If the boot fails, the popped head is re-enqueued
-(`_requeue_failed_launch`, source `launch-requeue`) so the prompt isn't lost.
+(`_requeue_undelivered`, source `launch-requeue`) so the prompt isn't lost. A
+first prompt still waiting to be typed when its terminal closes goes back to the
+front, for the next start.
 
 ### Follow-up drain (prompt added while the agent works or idles)
 

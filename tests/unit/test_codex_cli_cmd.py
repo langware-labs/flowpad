@@ -134,6 +134,26 @@ def test_interactive_fork_names_no_add_dirs():
     assert argv[-2:] == ["fork", "parent-session"]
 
 
+@pytest.mark.parametrize("settings, folders", [
+    ("", ['sandbox_workspace_write.writable_roots=["/extra"]']),
+    # The setting replaces the user's own list, so it carries theirs too.
+    ('[sandbox_workspace_write]\nwritable_roots = ["/theirs"]', ['sandbox_workspace_write.writable_roots=["/theirs","/extra"]']),
+    ('default_permissions = ":workspace"', ["--add-dir", "/extra"]),  # a permission profile does not read the setting
+])
+def test_a_session_that_asks_gets_its_folders_with_no_flag_codex_exits_on(tmp_path, monkeypatch, settings, folders):
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "config.toml").write_text(settings)
+    process = AgenticProcess(
+        worker_type="codex", pty_mode=True, workdir=str(tmp_path), additional_dirs=["/extra"],
+        load_flowpad_assistant=False, cli_config={"permission_mode": "default"},
+    )
+    argv, _ = CodexDriver().cli_options(process).to_spawn_args()
+
+    assert [arg for arg in argv if arg == "--add-dir" or "/extra" in arg] == folders
+
+
 def test_interactive_spawn_args_use_bare_codex():
     cmd = CodexAgentOptions(
         session_id="abc-123",

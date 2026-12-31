@@ -81,9 +81,13 @@ SIGNED_OUT_STATES = {DeviceLoginState.IDLE.value, DeviceLoginState.ERROR.value}
 @pytest.fixture(autouse=True)
 async def _restore_claude_login():
     """These tests write claude's login verdict into the session DB; put it back, or a signed-in
-    claude left behind decides the funding ladder in whichever test file runs next."""
+    claude left behind decides the funding ladder in whichever test file runs next. Each starts
+    from "not checked": a turn in an earlier file may have left a verdict too."""
     before = await Capability.get_by_kind(CLAUDE_KIND)
     saved = (before.login_state, before.login_denied, before.login_message) if before else None
+    if before:
+        before.login_state = before.login_denied = before.login_message = None
+        await before.save(notify=False)
     yield
     after = await Capability.get_by_kind(CLAUDE_KIND)
     if after is None:
