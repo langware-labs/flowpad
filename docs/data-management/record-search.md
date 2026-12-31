@@ -36,7 +36,7 @@ Entity.search(query, limit, record_type, status, calibration)
               LIMIT :limit
 ```
 
-Each query term is prefix-expanded (`poin` → `poin*`); terms containing FTS5 special characters are double-quoted as phrases (`sqlite_driver.py:_fts_term`).
+Each query term is double-quoted and prefix-expanded (`poin` → `"poin"*`), so punctuation in it (`what's`, `v1.2`) is never syntax; `AND` / `OR` / `NOT` stay operators and a `"quoted phrase"` is one term (`sqlite_driver.py:_fts_term`).
 
 ---
 

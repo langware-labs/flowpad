@@ -211,7 +211,42 @@ touched thread recounted or destroyed when empty, and a conversation with no
 messages and no threads left goes with it. Mandatory under the reference
 model, not hygiene: an orphaned reference renders blank. Hub-native messages
 never carry `source_item_id`, so a mixed conversation loses only its channel
-half.
+half. An item removed while it is being placed leaves nothing either: its first
+placement asks for the item again once the message is written.
+
+## Filing — a new message gets its project and its group
+
+When a message's classification succeeds (`message_tags.process_message`), `filing_trigger.note`
+schedules one run of the `message-filing` agent for its conversation: the small model on Claude's own
+sign-in, one JSON reply, no tool, in the instance's runs folder, deleted afterwards — the session
+recap's launch rules (`builtin/agentic_process/recap_trigger`). It follows the classifier's switch:
+no classification, no filing. At most three run at once, two minutes each.
+
+* **A link says it with no agent** (`filing.file_by_link`, before the run): a message that links to a page of
+  ONE repository checked out in a project here (its own address on the channel, or a link in its text) is in that
+  project. Two checkouts: the one used last. Two repositories, or none: the agent's question. The run still
+  follows, for the group.
+* **An automation that starts an agent waits for the project** (`filing_trigger.project_for`), see
+  [message automations](../tags.md#incoming-message-classification-and-automations).
+* **What it reads** (`filing.build_context`, plain parsing): the message as the classifier sees it
+  (`message_context`) and its address on the channel, the personal Stream Inbox's conversations of the last week that began
+  earlier (the scope of `StreamInboxQuery`, newest 150, never a child), and the current projects
+  (worked in during the last 30 days, shared, or already holding one of those conversations) with
+  their members and git address.
+* **What it answers**: a `stream_inbox.filing` value (`MessageFilingSpec`) — `project`,
+  `duplicate_of`, `confidence`, `reason`.
+* **What is applied** (`filing.apply`): only a `high` confidence answer. The project is set when
+  the conversation has none; the conversation is grouped under the earlier one. The answer is kept
+  on `Conversation.filing`, and a conversation that has one is never filed again — so an Ungroup,
+  or a group a person made by hand, stays.
+* **What one session sent together needs no agent** (`sent_together.group_sent_together`): when a
+  session opens a conversation (`link_origin_session`, before its first message is saved), the
+  conversations it opened this week under the same title are grouped under the first of them. A title
+  that is only the people's names is not a subject, and one already filed or ungrouped by hand stays.
+* **One writer for the group**: `Conversation.set_stream_inbox_parent`. The agent, that rule, the row's
+  Ungroup and a drag in the Stream Inbox (action `stream-inbox-group`) all go through it. One level: a
+  drop on a child lands under its parent, and a conversation with children cannot be grouped. The
+  generic update of a conversation still refuses a change of `parent_conversation_id`.
 
 ## The rest of `flow_sdk/stream_inbox/`
 

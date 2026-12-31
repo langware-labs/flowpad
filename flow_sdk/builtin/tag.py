@@ -180,8 +180,12 @@ class Tag(Entity):
         # Another ontology's tag used here is written with its marker, and counted here only.
         counts |= {name: n for name, n in used.get(here.project_id, {}).items() if not here.owns(here.full(name))}
         names = {*counts, *(here.written(full) for full in _defined(known, here))}
+        was: dict[str, list[str]] = {}
+        for old in sorted(here.written(full) for full in known.rows if here.owns(full)):
+            if (now := known.canonical(old, here)) != old:
+                was.setdefault(now, []).append(old)
         return TagTreeSpec(project=here.project_id, tags=[
-            TagNodeSpec(name=name, count=counts.get(name, 0), **_shown(known.of(here.full(name)))) for name in sorted(names)])
+            TagNodeSpec(name=name, count=counts.get(name, 0), was=was.get(name, []), **_shown(known.of(here.full(name)))) for name in sorted(names)])
 
     @classmethod
     async def usage(cls, name: str, *, project: Any = None) -> TagUsageSpec:
@@ -569,6 +573,8 @@ SYSTEM_TAG_SEED: tuple[tuple[str, str, str], ...] = (
     ("application", "Applications", "Deployable application compositions"),
     ("application.web", "Web application", "A web app (folder or checkout that serves)"),
     ("application.web.editor", "Asset editor", "A web app nested in an asset, which edits that asset"),
+    ("application.web.viewer", "Value viewer", "A web app that shows a value of a kind inside another view"),
+    ("application.web.conversation", "Conversation app", "A web app a conversation is shown through"),
     ("workload", "Workloads", "Running compute shapes"),
     ("workload.service", "Service", "A long-running service"),
     ("workload.service.http", "HTTP service", "A long-running HTTP service"),

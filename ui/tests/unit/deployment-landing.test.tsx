@@ -1,6 +1,6 @@
 /**
- * `/deployment/<id>`, where an accepted invitation lands: a private deployment goes straight into the person's own
- * machine, a shared one into their conversation with its agent; whoever the hub refuses gets the generic landing.
+ * `/deployment/<id>`, where an accepted invitation lands: straight into the machine, the person's own of a private
+ * deployment or the one everybody enters of a shared one; whoever the hub refuses gets the generic landing.
  */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -9,14 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentMode, Deployment } from '@sdk';
 
-const talk = vi.hoisted(() => vi.fn<(deploymentId: string, name: string) => Promise<string>>());
-vi.mock('@sdk', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sdk')>()),
-  ownDeploymentConversation: talk,
-}));
-
 const AGENT = 'agent-cac4b592-3aec-4609-b262-2637123216cc';
-const CONVERSATION = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
 const ID = 'a74e685c-348b-48fa-87fa-f84f742c7e06';
 const URL = 'https://hub.example/open';
 let deployment: Deployment;
@@ -41,7 +34,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  talk.mockReset();
   Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
 });
 
@@ -55,7 +47,7 @@ function arrive(agent_mode: AgentMode, answer: () => Promise<string>, main_agent
     status: { sync_state: 'current' },
   } as never);
   open = vi.fn(answer);
-  deployment.openOwnMachine = open as never;
+  deployment.openMachine = open as never;
   render(
     <MemoryRouter initialEntries={[`/deployment/${ID}`]}>
       <Routes>
@@ -73,33 +65,26 @@ describe('DeploymentLanding', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it('goes to the conversation with the agent of a shared deployment, and asks for no machine', async () => {
-    talk.mockResolvedValue(CONVERSATION);
+  it('goes into the one machine of a shared deployment', async () => {
     arrive(AgentMode.Shared, () => Promise.resolve(URL));
     expect(screen.getByTestId('deployment-opening')).not.toHaveTextContent('of your own');
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(`/dock/hub/conversation/${CONVERSATION}`));
-    expect(talk.mock.calls).toEqual([[ID, 'Movie Studio']]);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(URL));
+  });
+
+  it('opens nothing where no agent answers', () => {
+    arrive(AgentMode.Shared, () => Promise.resolve(URL), null);
+    expect(screen.getByTestId('generic-landing')).toBeInTheDocument();
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('shows the generic landing on a shared deployment that is not theirs to use', async () => {
-    talk.mockRejectedValue(refusal(404));
-    arrive(AgentMode.Shared, () => Promise.resolve(URL));
-    expect(await screen.findByTestId('generic-landing')).toBeInTheDocument();
-    expect(assign).not.toHaveBeenCalled();
-  });
-
-  it('starts no conversation where no agent answers', () => {
-    arrive(AgentMode.Shared, () => Promise.resolve(URL), null);
-    expect(screen.getByTestId('generic-landing')).toBeInTheDocument();
-    expect(talk).not.toHaveBeenCalled();
-  });
-
-  it('shows the generic landing to someone who was not invited', async () => {
-    arrive(AgentMode.Private, () => Promise.reject(refusal(403)));
-    expect(await screen.findByTestId('generic-landing')).toBeInTheDocument();
-    expect(assign).not.toHaveBeenCalled();
-  });
+  it.each([AgentMode.Private, AgentMode.Shared])(
+    'shows the generic landing to someone who was not invited (%s)',
+    async (mode) => {
+      arrive(mode, () => Promise.reject(refusal(403)));
+      expect(await screen.findByTestId('generic-landing')).toBeInTheDocument();
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
 
   it('says why it did not open, and tries again on a click', async () => {
     arrive(AgentMode.Private, () => (open.mock.calls.length > 1 ? Promise.resolve(URL) : Promise.reject(refusal(409))));

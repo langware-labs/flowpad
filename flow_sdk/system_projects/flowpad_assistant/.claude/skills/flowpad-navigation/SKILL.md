@@ -9,7 +9,8 @@ description: Shows a file, entity or screen to the user in Flowpad with `flow sh
   run (`flow show snippet`). Never use the operating system's `open`
   command for this; Flowpad has its own surface. NOT for building the deliverable
   itself (building-deliverables), or creating and indexing records
-  (flowpad-assistance). Never open anything unless the user or another explicit
+  (flowpad-assistance). Generate means generate and open, after every change too.
+  Never open anything else unless the user or another explicit
   instruction asks for it — "X won't open" is a bug to fix, not a request to open X.
 ---
 
@@ -38,8 +39,8 @@ Key on the **intent**, not on the mode and not on who authored the file:
 
 Between the two, when in doubt, `flow show` — the failure mode of showing is a tab the
 user ignores; the failure mode of navigating is yanking them out of their work. Whether
-to show at all is a separate question: show only what they asked to see or the
-deliverable they asked for; a file saved for them is reported by its path.
+to show at all is a separate question: show what they asked to see and what they asked
+you to generate, after every change too; a file saved for them is reported by its path.
 
 **A session opens as a live-session tab, not its transcript.** `flow show entity` opens
 nothing for a `claude_session` or `agentic_process`, and `flow navigate entity` lands
@@ -285,6 +286,19 @@ automations` is wrong and will fail.
   do when several rows match; show the TypeId it settles on.
 
 Do not invent a TypeId and do not ask the user — that is what those actions are for.
+
+## Your tab's icon and color
+
+Both act on the tab of the session you run in, never on another one; when to change it is in the app instructions
+(`instructions/common_ui.md`):
+
+```bash
+flow tab icon rocket         # a lucide name, a tag (`brands.slack`) or an emoji; --none = its normal icon
+flow tab color blue          # a wrong one is refused with the list; --none = no color
+flow tab icon                # no name: what the tab has now, icon and color
+```
+
+Exit 2 = no such icon or color, and nothing changed. An icon that has to be drawn is the **icon-maker** skill.
 
 ## Closing your own tab
 

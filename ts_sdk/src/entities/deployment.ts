@@ -503,8 +503,11 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     return new Deployment((await this.post('resume')) as IDeployment);
   }
 
-  /** The address of the caller's own machine of this private deployment, made on their first visit (hub only). */
-  async openOwnMachine(): Promise<string> {
+  /**
+   * The address that enters the machine it answers the caller on: their own of a private deployment, made on their first
+   * visit, or the one everybody shares (hub only).
+   */
+  async openMachine(): Promise<string> {
     return (await this.post<{ workspace_url: string }>('open')).workspace_url;
   }
 

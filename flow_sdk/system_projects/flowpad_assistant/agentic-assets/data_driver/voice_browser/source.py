@@ -15,7 +15,16 @@ import secrets
 from typing import Any, ClassVar, Optional
 
 from flow_sdk.external_apis.voice import live
-from flow_sdk.sources.capabilities import Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
+from flow_sdk.sources.capabilities import (
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.values.call import IncomingCall
@@ -53,6 +62,8 @@ class VoiceBrowserSource(VoiceChannel):
         reactions_out=False,
         reactions_per_actor=0,
         read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
         edits=Seen.NEVER,
         deletes=Seen.NEVER,
         echoes_sends=False,

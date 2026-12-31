@@ -170,6 +170,14 @@ def set_selected_browser(name: object) -> str:
     return browser
 
 
+def select_if_none(name: object) -> str:
+    """The browser selected on this computer; with none, ``name`` becomes it ("" when it cannot be selected)."""
+    try:
+        return selected_browser() or set_selected_browser(name)
+    except ValueError:
+        return ""
+
+
 def known_browser(name: object, *, unlisted: bool = False) -> str:
     """``name`` as a choice holds it — a browser's id — or "" for none. ``unlisted``: a browser
     no list shows may be named, or none at all (:data:`NO_BROWSER`): a person's order for one session.

@@ -113,7 +113,7 @@ export interface MessageRule {
 export type ReportTo = 'conversation' | 'automations';
 
 /** What one step of a message rule does. `prompt` is `run_agent` on the shipped prompt worker. */
-export type RuleStepKind = 'mark_read' | 'archive' | 'run_script' | 'run_agent' | 'prompt';
+export type RuleStepKind = 'mark_read' | 'archive' | 'find_pull_requests' | 'run_script' | 'run_agent' | 'prompt';
 export interface RuleStep {
   kind: RuleStepKind;
   /** `agent-<uuid>` (run_agent). */
@@ -123,8 +123,16 @@ export interface RuleStep {
 }
 /** The shipped agent a bare prompt runs on. */
 export const PROMPT_WORKER = 'prompt-runner';
+/** "Run a skill": the prompt the shipped prompt worker gets — the skill, then what the person told it. The backend
+ *  reads it back into a step's `skill` (`_SKILL_PROMPT` in `flow_sdk/automations/describe.py`). */
+export const skillPrompt = (skill: string, words = ''): string =>
+  `Use the ${skill} skill.${words.trim() ? `\n${words.trim()}` : ''}`;
 /** The ready-made steps, each the shipped block it names (`READY_STEPS` in `automation_spec.py`). */
-export const READY_STEPS: Partial<Record<RuleStepKind, string>> = { mark_read: 'mark-message-read', archive: 'archive-conversation' };
+export const READY_STEPS: Partial<Record<RuleStepKind, string>> = {
+  mark_read: 'mark-message-read', archive: 'archive-conversation', find_pull_requests: 'find-pull-requests',
+};
+/** What the prompts after a ready-made step write for its answer (`READY_ANSWERS` in `automation_spec.py`). */
+export const READY_ANSWERS: Partial<Record<RuleStepKind, string>> = { find_pull_requests: '{{PULL_REQUESTS}}' };
 const readyKindOf = (ref: string) => (Object.keys(READY_STEPS) as RuleStepKind[]).find((kind) => READY_STEPS[kind] === ref);
 
 const agentOf = (step: RuleStep): string =>
@@ -692,6 +700,11 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     action.bodyParameters = { parent_type_id: parentTypeId, on };
     const data = await dataManager.callAction<{ parent_type_id: string; on: boolean }, { changed: number }>(action);
     return data?.changed ?? 0;
+  }
+
+  /** End an automation now (status `cancelled`): it never runs again; the row and its runs stay. */
+  static async cancel(triggerId: string): Promise<void> {
+    await dataManager.callAction(byId(new ActionInfo('cancel', Trigger.type, triggerId, 'POST' as HttpMethod)));
   }
 
   /** Delete an automation; the backend disarms it first. */

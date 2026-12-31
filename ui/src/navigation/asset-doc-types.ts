@@ -26,6 +26,7 @@ export {
   isFilelessEditor,
   isPreviewEditor,
   primaryTypeForEditor,
+  rereadsItsFile,
 } from '@sdk';
 
 /** How `<value>` identifies the asset — the `<method>` URL segment (editor mode only). */

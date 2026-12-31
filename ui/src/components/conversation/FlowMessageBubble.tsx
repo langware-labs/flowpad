@@ -35,6 +35,7 @@ import {
   type AnyEntity,
   isRemoteControlAssistant,
   FlowpadDiagnosis,
+  textBeforeDiagnosis,
   personOf,
   type AddressKind,
 } from '@sdk';
@@ -45,8 +46,9 @@ import { profileLabel, type IUserProfile } from '@sdk/models/MessageEnvelope';
 import { SenderKind, senderOf, ticketSenderId } from '@sdk/models/MessageSender';
 import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useStagedMessageReview } from '@src/components/conversation/StagedMessageReview';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { type ITask, TaskKind } from '@sdk/entities/task';
 import type { ConversationMessage, ConversationParticipant } from '@sdk/entities/conversation';
 import {
@@ -66,9 +68,11 @@ import { Braces, Download, File, Forward, Loader2, Play, X, Zap } from 'lucide-r
 import { useValueKind } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { MessageRunStatus } from './MessageRunStatus';
-import { ActionButtons } from './ConversationActions';
+import { RequestDiagnosisStatus } from './RequestDiagnosisStatus';
+import { ActionButtons } from '@src/components/action-buttons/ActionButtons';
 import type { AppAction } from '@sdk/apps/conversation-app';
 import { AttachmentChip, AttachmentChipState } from './AttachmentChip';
+import { MessageAttachmentsChip } from './MessageAttachmentsChip';
 import { isLightboxMedia } from '@src/components/ui/media-lightbox';
 import { AssetEditor, LOCAL_COMPUTE_NODE, editorForPath } from '@src/navigation/asset-doc-types';
 import { basename } from '@src/components/asset-manager/asset-row-helpers';
@@ -80,8 +84,7 @@ import { chipStateFor } from './useMessageAttachments';
 import { useLocalProject } from './asset-review/ProjectInstallAction';
 import { AssetReviewDialog } from './asset-review/AssetReviewDialog';
 import { MessageValueCard } from './MessageValueCard';
-import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
-import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
+import { MessageWidget } from './MessageWidget';
 import type { MessageMenuExtra } from './MessageActionsMenu';
 import { byContextOrder, contextFile, useFileLook } from './context-files';
 import { namesOfMentioned } from './mentions';
@@ -91,6 +94,7 @@ import { useLocalUser } from './useLocalUser';
 import { localBundleUrl } from './flow-message-drafts';
 import { MessageComposer } from './MessageComposer';
 import {
+  diagnosisSenderName,
   participantLabelByUserId,
   personName,
   unresolvedSenderLabel,
@@ -266,8 +270,12 @@ interface FlowMessageBubbleProps {
   deskName?: string | null;
   /** The parent conversation's title — names a new conversation this message is forwarded into. */
   conversationTitle?: string | null;
-  /** The buttons the conversation's app puts under this message, and what a press does. */
-  appActions?: { actions: readonly AppAction[]; press: (action: AppAction, words: string) => Promise<void> } | null;
+  /** What the conversation's app puts under this message: its buttons, what a press does, and what it draws itself. */
+  appWidget?: {
+    buttons: readonly AppAction[];
+    press: (action: AppAction, words: string) => Promise<void>;
+    view: ReactNode;
+  } | null;
   /** The viewer's hub user id. A hub-mirrored row names its sender by hub
    *  id while a locally written row names the local user, so "this is me"
    *  has to accept both — otherwise my own replies wear two names. */
@@ -338,7 +346,10 @@ interface FlowMessageBubbleProps {
 
 /** The rule an automation's conversation belongs to (its `channel_source_id`); nothing for no conversation. */
 function useAutomationRule(conversationId: string | null | undefined): TypeId | null {
-  const typeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
+  const typeId = useMemo(
+    () => (conversationId ? new TypeId(Conversation.type, conversationId) : null),
+    [conversationId],
+  );
   const { data: conversation } = useEntity<Conversation>(typeId);
   const rule = conversation?.automationId;
   return rule ? new TypeId(Trigger.type, rule) : null;
@@ -369,7 +380,7 @@ export function FlowMessageBubble({
   requesterId = null,
   deskName = null,
   conversationTitle,
-  appActions = null,
+  appWidget = null,
   viewerCloudUserId = null,
   attachmentProjectId,
   messageAttachments,
@@ -584,7 +595,8 @@ export function FlowMessageBubble({
   // Identity is hub-authoritative — but the bubble must NOT flash the alert
   // glyph on legitimate gaps (cold-load before roster fetch returns,
   // departed members, cross-instance bundle imports). Tiered chain:
-  //   1. local self-edit override (always wins)
+  //   0. a diagnosis is Flowpad's, whoever's machine sent it
+  //   1. local self-edit override (always wins over a person's name)
   //   2. the desk brand on a help desk ticket — the hub masks `sender_name`
   //      to it, and that masking is the contract the requester is shown; the
   //      roster may still resolve the responder once they picked the ticket
@@ -610,14 +622,20 @@ export function FlowMessageBubble({
   // assistant. The hub signs what it relays as one of the two; only my own line may not have been to the hub yet.
   const deskBrand =
     isHelpdesk && (requesterId ? ticketSenderId(fm) !== requesterId : !isCurrentUser)
-      ? (isCurrentUser ? deskName || wireSenderName : wireSenderName || deskName)
+      ? isCurrentUser
+        ? deskName || wireSenderName
+        : wireSenderName || deskName
       : null;
+  const diagnosisName = diagnosisSenderName(fm);
   // The person who wrote it: nobody for an agent, the assistant, or a brand that stands for nobody in particular.
+  // For a diagnosis, whose computer ran it.
   const writer =
     agentSender || fromAssistant || deskBrand ? null : personOf(fm, channelTraits?.addressKind, participants);
   const { knownAs, isMe: fromMyAccount } = known?.(writer) ?? {};
   let displayName: string;
-  if (overrideName) {
+  if (diagnosisName) {
+    displayName = diagnosisName;
+  } else if (overrideName) {
     displayName = overrideName;
   } else if (honourSenderName && wireSenderName) {
     displayName = wireSenderName;
@@ -666,19 +684,22 @@ export function FlowMessageBubble({
       ? (attachmentItems.find((i) => match(i.filename) && !!i.localPath)?.localPath ?? null)
       : null;
   const cardPath = localFile((name) => name === CARD_FILE);
-  // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block slot
-  // (NanoAppFrame), opened with the message's own state key; its text — the app's header as text — stays the fallback.
+  // An app message (`fm.app`, set only for a message posted on this machine) is its nano-app's block
+  // (MessageWidget), opened with the message's own state key; its text — the app's header as text — stays the fallback.
   const appPath = fm.app ? localFile((name) => name === APP_FILE) : null;
-  // The value the app opens on, for the ⋮ menu's "Open the value" only: the app itself reads it through its key.
   // A nano-app another person sent: its bytes are here, but it was not posted on this machine, so it is foreign
-  // HTML — shown scripts-only (ReceivedNanoAppFrame), never with this person's API.
+  // HTML — shown scripts-only, never with this person's API.
   const receivedAppPath = !fm.app && !isCurrentUser ? localFile((name) => name === APP_FILE) : null;
-  const appValuePath = appPath ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
+  const messageApp = appPath ?? receivedAppPath;
+  // The value the app opens on: handed to a received app; one of this machine reads it through its key.
+  const appValuePath = messageApp ? localFile((name) => name.endsWith('.value.json') && name !== CARD_FILE) : null;
+  const isHelpRequest = messageKind(fm) === FlowMessageKind.HELP_REQUEST;
+  // A help request sent before its diagnosis ended: the line saying so is drawn live (RequestDiagnosisStatus).
+  const requestText = textBeforeDiagnosis(fm);
   const message: ConversationMessage = {
-    role,
-    content:
-      isConvIdPointer || cardPath || appPath ? '' : (fm.text ?? ''),
-    sender_id: fm.sender_id ?? '',
+    role: diagnosisName ? 'recipient' : role,
+    content: isConvIdPointer || cardPath || appPath ? '' : (requestText ?? fm.text ?? ''),
+    sender_id: diagnosisName ? FlowMessageKind.DIAGNOSIS : (fm.sender_id ?? ''),
     timestamp,
   };
 
@@ -697,7 +718,7 @@ export function FlowMessageBubble({
   );
   // A help request asked of someone: its task lives in the bar above the composer (HelpRequestBar), not here.
   const helpTask =
-    messageTask?.kind === TaskKind.VIBE && messageKind(fm) === FlowMessageKind.HELP_REQUEST ? messageTask : null;
+    messageTask?.kind === TaskKind.VIBE && isHelpRequest ? messageTask : null;
   const hasAttachments = attachmentItems.length > 0 || entities.length > 0;
   const bodyStatus = fm.body_status ?? BodyStatus.NA;
   const hasBody = bodyStatus !== BodyStatus.NA;
@@ -839,16 +860,10 @@ export function FlowMessageBubble({
             body-download/login round-trip for a same-machine forward (the
             entity is already on disk). A not-yet-local (cross-user) entity stays
             hidden until the bundle is downloaded (`forceShow`), where the
-            DownloadAttachmentsButton below still drives materialization. */}
-        {entityChips.length > 0 && <div className="flex flex-wrap gap-1">{entityChips}</div>}
-        {/* Received raw files: dashed staged chip → review modal → install
+            DownloadAttachmentsButton below still drives materialization.
+            Received raw files: dashed staged chip → review modal → install
             (solid). No project gate — the review modal resolves the target. */}
-        {fileChips.length > 0 && <div className="flex flex-wrap gap-1">{fileChips}</div>}
-        {localValueChips.length > 0 && (
-          <div className="flex flex-wrap gap-1" data-testid="sender-value-chips">
-            {localValueChips}
-          </div>
-        )}
+        <MessageAttachmentsChip chips={[...entityChips, ...fileChips, ...localValueChips]} />
         {/* Sender's own local files (no staged row): open/reveal off local_path. */}
         {senderLocalFileItems.map((item) => (
           <LocalAttachmentChip
@@ -918,9 +933,11 @@ export function FlowMessageBubble({
             onDownload={triggerDownload}
           />
         ) : null}
-        {!dataContext.caps.terminals && fm.conversation_id && shownEntities.some((entity) => TESTABLE_TYPES.has(entity.type)) && (
-          <RunSkillOnHomeMachine conversationId={fm.conversation_id} />
-        )}
+        {!dataContext.caps.terminals &&
+          fm.conversation_id &&
+          shownEntities.some((entity) => TESTABLE_TYPES.has(entity.type)) && (
+            <RunSkillOnHomeMachine conversationId={fm.conversation_id} />
+          )}
       </div>
     ) : null;
 
@@ -934,6 +951,7 @@ export function FlowMessageBubble({
     : [];
   const footer = (
     <>
+      {requestText !== null && fm.conversation_id && <RequestDiagnosisStatus conversationId={fm.conversation_id} />}
       {promptCall && (
         <PromptCallCard
           {...promptCall}
@@ -962,20 +980,22 @@ export function FlowMessageBubble({
         />
       )}
       {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} foreign={!postedHere} />}
-      {appPath && fm.id && <NanoAppFrame path={appPath} messageId={fm.id} title={fm.text ?? undefined} />}
-      {receivedAppPath && fm.conversation_id && (
-        <ReceivedNanoAppFrame path={receivedAppPath} conversationId={fm.conversation_id} title={fm.text ?? undefined} />
-      )}
-      {appActions && (
-        <ActionButtons
-          actions={appActions.actions}
-          run={appActions.press}
-          testId="message-action"
-          className="mt-1.5"
+      {messageApp && fm.id && fm.conversation_id && (
+        <MessageWidget
+          path={messageApp}
+          messageId={fm.id}
+          conversationId={fm.conversation_id}
+          title={fm.text ?? undefined}
+          received={!appPath}
+          valuePath={appValuePath}
         />
       )}
+      {appWidget?.view && <div className="mt-1.5">{appWidget.view}</div>}
+      {!!appWidget?.buttons.length && (
+        <ActionButtons actions={appWidget.buttons} run={appWidget.press} testId="message-action" className="mt-1.5" />
+      )}
       {/* An app message's files are the app and its value: the block shows them, ⋮ opens the value. */}
-      {!appPath && !receivedAppPath && attachmentFooter}
+      {!messageApp && attachmentFooter}
       {lostChannelFiles.map((a) => (
         <p
           key={a.data}
@@ -1028,13 +1048,15 @@ export function FlowMessageBubble({
     .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
 
   // A person's name opens their contact card, the user's own included (an agent's opens the agent).
-  const personSender = canOpenContact(writer) ? { ...writer, name: displayName } : null;
+  const personSender = !diagnosisName && canOpenContact(writer) ? { ...writer, name: displayName } : null;
   // A mail's address line, each by the name the user knows them by.
   const mailbox = (p: IUserProfile | null | undefined) =>
     profileLabel(
       p && {
         ...p,
-        name: known?.({ channel: p.origin?.kind, address: p.address, address_kind: channelTraits?.addressKind }).knownAs || p.name,
+        name:
+          known?.({ channel: p.origin?.kind, address: p.address, address_kind: channelTraits?.addressKind }).knownAs ||
+          p.name,
       },
     );
 
@@ -1072,6 +1094,15 @@ export function FlowMessageBubble({
         run={run}
         task={task ?? undefined}
         senderName={displayName}
+        automatic={
+          diagnosisName
+            ? {
+                Icon: iconForType(FlowpadDiagnosis.type),
+                // Whose computer ran it: only a person this screen can name, never "You" or a stand-in for an unknown id.
+                from: writer ? (knownAs ?? rosterLabel ?? wireSenderName) : null,
+              }
+            : null
+        }
         onSenderClick={
           agentSender
             ? () => navigation.openDock(agentSender.dockPointer)
@@ -1081,7 +1112,7 @@ export function FlowMessageBubble({
         }
         onEditName={
           // A channel's sender is who they are on the channel — not a Flowpad name to edit.
-          isCurrentUser && channelTraits?.native !== false
+          isCurrentUser && !diagnosisName && channelTraits?.native !== false
             ? (newName) => {
                 setOverrideName(newName);
                 void updateName(newName);

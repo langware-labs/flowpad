@@ -152,8 +152,16 @@ identity, its own durable row, and the replaceable one is left alone.
 `restoreDisplayRedirect` (`ui/src/routes/loaders/load-shell.ts`) redirects a
 landing on a Vibe process URL (`/dock/vibe/<process>`, whose address states the mode
 — the effective mode is not settled at loader time) to the display it left off on,
-`replace()`, **unconditionally, every time** — there is no once-per-session memory
-any more. `NavigationActions.openDock`'s same-URL no-op is what stops it looping.
+`replace()`, on every visit. A display the user closed or moved out stays that way: when
+the session already had a tab and the display's tab is not open inside it, there is no
+redirect. The dock loader opens the session's tab before this check and passes `newTab`,
+the backend's `created`: true only when this navigation created the tab, so none of its
+children was ever closed and the display is restored. A closed tab is a hidden row, so
+reopening the session is not `newTab`: only the children that closed together with it come
+back, and something shown while it was closed is not opened.
+`NavigationActions.openDock`'s same-URL no-op stops the redirect from looping.
+A framed `/win/` view (forkit's per-issue terminal) is the exception: it stays on its
+session, because the last display can be the very page that frames it.
 
 An earlier version required the workspace's active-display Tab row to be visible,
 as a record that the user still HAS a display. It does not work: the row is minted
@@ -266,6 +274,13 @@ the workspace-local view of the children, so the component stays dumb —
 `parent_tab_id` is minted by the opener context at the tab chokepoint. Closing the
 Vibe tab closes its children (backend `Tab.close` cascade).
 
+### A document's times (`doc-times.tsx`)
+
+The left of the display's strip says when the shown document was updated and last viewed; hovering
+gives the exact times and when it was created. "Viewed" is the view before this one. It is kept per
+file path in the browser (`use-last-viewed.ts`), not read from the tab: the display's row is
+re-pointed at each new file, and landing on a tab overwrites its `last_active_at`.
+
 ### Display precedence
 
 The URL is the first tier now, so most of the old ladder is gone:
@@ -281,8 +296,9 @@ The URL is the first tier now, so most of the old ladder is gone:
    mounted whenever the stack is non-empty: it is workspace chrome, not viewer chrome,
    so stepping back to the Display home must not lose the way back into the stack.
 
-`showNonce` and `refreshStamp` remain component state and reach the body through
-`ContentPanel`'s `contentEpoch` key. They cannot be URL state: a re-show of the SAME
+Each show, and each turn end that may have written, raises the session's `contentEpoch` (`useContentEpoch`), which
+reaches the body through `ContentPanel`. It is counted per session, outside the component: a workspace that Back builds
+again must not count from 0, or the page it comes back to reloads. It cannot be URL state: a re-show of the SAME
 target is a no-op navigation, yet the file behind it may have been rebuilt, and the
 iframe registry keys by `src`. A nonce in the URL would make every re-show a distinct
 address, re-introducing the history churn `replaceDock` exists to avoid.
@@ -353,8 +369,8 @@ live Display). The Display pane keeps showing the latest.
   `useEntity(process.typeId)` re-renders on the `context_data` broadcast, and
   `displayStack = reactiveProcess.data?.displayStack`. It is **not** a hand-appended
   local mirror (that would drift from the authoritative server timestamps).
-- The **`shown` pin** is gone for addressable targets; what survives is a `showNonce`
-  bumped on every show. It has two jobs, and both are load-bearing:
+- The **`shown` pin** is gone for addressable targets; what survives is the
+  `contentEpoch`, raised on every show. It has two jobs, and both are load-bearing:
   1. **Render trigger.** The SDK mutates cached entities IN PLACE, so a new
      `display_stack` arrives behind a referentially identical object and React never
      re-renders. The old pane got this for free (every show called `setShown`);

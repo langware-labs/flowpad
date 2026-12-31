@@ -3,8 +3,9 @@ import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, Repeat, Zap } from 'lucide-react';
 import type { DataDriver } from '@sdk';
-import { CHIP_FAILED, ROW_CHIP, RunChip, RunsMenu } from './run-rows';
-import { useRunSource } from './run-words';
+import { CHIP_FAILED, isOff, NowChip, ROW_CHIP, ROW_OFF, RunChip, RunsMenu, tally } from './run-rows';
+import { useEndsIn, useRunSource } from './run-words';
+import { useNow } from './use-calendar';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
@@ -35,6 +36,9 @@ interface Props {
 export function CalendarEntryList({ entries, now, past, specOf, selectedId, onOpen }: Props) {
   const { t, i18n } = useLingui();
   const locale = i18n.locale || undefined;
+  // `now` is the day the lists are split on; a meeting going on is told by the minute.
+  const minute = useNow();
+  const endsIn = useEndsIn();
   const days = useMemo(() => byDay(entries, now, past), [entries, now, past]);
 
   const dayLabel = (day: Date): string => {
@@ -93,6 +97,7 @@ export function CalendarEntryList({ entries, now, past, specOf, selectedId, onOp
                   locale={locale}
                   selected={entry.id === selectedId}
                   narrow={!!selectedId}
+                  ends={endsIn(entry, minute)}
                   onOpen={onOpen}
                 />
               ),
@@ -129,8 +134,7 @@ const RunsRow = memo(function RunsRow({
   onOpen: (row: CalendarRow) => void;
 }) {
   const { t } = useLingui();
-  const count = runs.length;
-  const failed = runs.filter((r) => r.run.status === 'failed').length;
+  const { count, failed, off } = tally(runs);
   const names = [...new Set(runs.map((r) => r.run.name).filter(Boolean))].join(', ');
   return (
     <RunsMenu runs={runs} locale={locale} selectedId={selectedId} onOpen={onOpen}>
@@ -150,6 +154,9 @@ const RunsRow = memo(function RunsRow({
             <span className={cn(ROW_CHIP, CHIP_FAILED)} data-testid="calendar-runs-failed">
               {t`${failed} failed`}
             </span>
+          )}
+          {off > 0 && (
+            <span className="shrink-0 text-muted-foreground" data-testid="calendar-runs-off">{t`· ${off} off`}</span>
           )}
         </span>
         <span dir="auto" className={rowEnd(narrow)}>
@@ -182,7 +189,7 @@ const RunRow = memo(function RunRow({
       type="button"
       onClick={() => onOpen(row)}
       aria-current={selected || undefined}
-      className={cn(ROW, selected ? 'bg-primary/10' : 'bg-muted/20')}
+      className={cn(ROW, selected ? 'bg-primary/10' : 'bg-muted/20', isOff(row) && ROW_OFF)}
       data-testid="calendar-run-row"
       data-entry={row.id}
       data-status={run.status}
@@ -211,6 +218,7 @@ const EntryRow = memo(function EntryRow({
   locale,
   selected,
   narrow,
+  ends,
   onOpen,
 }: {
   entry: CalendarEntry;
@@ -219,6 +227,8 @@ const EntryRow = memo(function EntryRow({
   selected: boolean;
   /** An entry is open beside the list, which leaves every row less room. */
   narrow: boolean;
+  /** Going on now: "Ends in 48 min". */
+  ends?: string;
   onOpen: (entry: CalendarRow) => void;
 }) {
   const { t } = useLingui();
@@ -237,13 +247,17 @@ const EntryRow = memo(function EntryRow({
       data-testid="calendar-entry-row"
       data-entry={entry.id}
       data-status={data.status}
+      data-now={ends ? true : undefined}
     >
       <IconWithBadge Base={Base} Badge={Badge} className="size-3.5 shrink-0" />
-      <span className={ROW_TIME}>{data.all_day ? t`All day` : timeRange(entry, locale)}</span>
+      <span className={cn(ROW_TIME, ends && 'text-foreground')}>
+        {ends ?? (data.all_day ? t`All day` : timeRange(entry, locale))}
+      </span>
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span dir="auto" className={cn('truncate text-foreground', cancelled && 'line-through')}>
           {data.title || t`Untitled event`}
         </span>
+        {ends && <NowChip />}
         {data.series && <Repeat className="size-3.5 shrink-0 text-muted-foreground" aria-label={t`Repeats`} />}
         {chip && (
           <span

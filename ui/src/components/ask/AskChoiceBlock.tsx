@@ -1,14 +1,13 @@
 import { LogIn, Loader2, Play } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Shell } from '@sdk';
+import { type AskChoice, Shell } from '@sdk';
 import { useProviderSignIn } from '@src/components/oauth/use-provider-sign-in';
 import { errorMessage } from '@src/lib/error-message';
 import { ShellTerminal } from '@src/components/terminal/interactive-terminal/ShellTerminal';
 import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
 import { AskValueInput } from './AskValueInput';
-import type { AskChoice } from './use-ask-question';
 
 /**
  * A question with more than one way to answer it ("a key file, OR sign in with gcloud") —

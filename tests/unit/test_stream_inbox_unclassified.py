@@ -25,6 +25,7 @@ def test_a_conversation_waits_while_its_newest_message_has_no_tag_of_the_tree():
         conversation("other-tree", 11),
         conversation("archived", 14, archived_at=datetime(2026, 11, 20, tzinfo=timezone.utc)),
         conversation("automation", 15, channel="automations"),
+        conversation("app-access", 18, channel="app_access"),
         conversation("invited", 16),
         conversation("theirs", 17, owner=TypeId("user-22222222-2222-4222-8222-222222222222")),
     ]

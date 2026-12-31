@@ -368,6 +368,11 @@ async def _on_server_startup():
     # expiry rebuild every schema on the HTTP path (~500 ms).
     await initialize_bootstrap()
     await _start_app_ready_signal()
+    # Last, so worker starts do not compete with the rest of startup: carry on what the restart cut.
+    from flow_sdk.request_context.detached import create_detached_task
+    from flow_sdk.server.pty_recovery import resume_cut_sessions
+
+    create_detached_task(resume_cut_sessions(), name="resume-cut-sessions")
 
 
 async def _start_keep_alive_loop() -> None:
@@ -744,8 +749,10 @@ async def _start_fsop_watcher() -> None:
         from flow_sdk.builtin.tag_triggers import start_tag_triggers
 
         await start_tag_triggers()
+        from flow_sdk.stream_inbox import filing_trigger
         from flow_sdk.stream_inbox.message_tags import reconcile as reconcile_message_processing
 
+        filing_trigger.start()   # first: an automation the restart picks up waits for its message's project
         await reconcile_message_processing()
         # Arm graph-level flow subscriptions (flow-events phase 5).
         from flow_sdk.graph_workflow_manager import get_graph_workflow_manager
@@ -976,6 +983,9 @@ async def _shutdown_extras():
         from flow_sdk.builtin.agentic_process import recap_trigger
 
         await recap_trigger.stop()
+        from flow_sdk.stream_inbox import filing_trigger
+
+        await filing_trigger.stop()
         await transcript_streamer_registry.flush_cursors()
     except Exception:
         pass

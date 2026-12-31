@@ -147,6 +147,16 @@ async def test_order_action_reorders_globally() -> None:
     assert await _order(P1) == [c.id, a.id, b.id]
 
 
+async def test_order_action_reorders_a_hosts_children() -> None:
+    host, _ = await _vibe_host()
+    a, b, c = [
+        await ensure_tab('{"viewType":"editor","pointer":"n/%s.md"}' % x, project_id=P1, parent_tab_id=host.id)
+        for x in "abc"
+    ]
+    await _http_order(Tab, reorder_tab_id=a.id, after_tab_id=b.id, before_tab_id=c.id)
+    assert [i for i in await _order(P1) if i != host.id] == [b.id, a.id, c.id]
+
+
 async def test_list_scopes_each_tab_to_exactly_one_view() -> None:
     # Each tab belongs to EXACTLY one scope — a projectless ("global") tab appears
     # only in the None (no active project) view, never inside a project's strip.

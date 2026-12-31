@@ -41,6 +41,7 @@ import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { BrowserProfileItems, ProfileLabel } from './BrowserProfileItems';
 import { browserProfileManager, useBrowserProfiles } from '@src/lib/browser-profiles';
 import { BrowserProfileMenu } from './BrowserProfileMenu';
+import { FileChoiceMenu, type FileChoiceHandle } from './FileChoiceMenu';
 import { commandOf, lightboxMediaName, linkKind } from '@src/lib/link-kind';
 import { COMMAND_MODES, linkActions, type CommandMode, type LinkActionId, type LinkSurface } from './link-actions';
 import type { LinkHandlers, LinkSource } from './link-events';
@@ -110,8 +111,10 @@ export function useLinks(
   const menuRef = useRef<LinkMenuHandle>(null);
   const previewRef = useRef<LinkPreviewHandle>(null);
   const confirmRef = useRef<CommandConfirmHandle>(null);
+  const filesRef = useRef<FileChoiceHandle>(null);
 
   return useMemo(() => {
+    let at = { x: 0, y: 0 }; // where the link was clicked: its file list opens there
     const plan = (link: string) =>
       linkActions({
         kind: linkKind(link, window.location.origin),
@@ -134,17 +137,20 @@ export function useLinks(
         source: source.current,
         host: processRef.current,
         preview: (media) => previewRef.current?.show(media),
+        pickFile: (files) => filesRef.current?.ask(files, at.x, at.y),
         commandBrowser: commandBrowser(),
       });
     };
     return {
       handlers: {
         activate: (event, link) => {
+          at = { x: event.clientX, y: event.clientY };
           const { primary, menu } = plan(link);
           if (primary) void run({ id: primary } as LinkAction, link);
           else menuRef.current?.open(link, event.clientX, event.clientY, menu, primary);
         },
         openMenu: (link, x, y) => {
+          at = { x, y };
           const { menu, primary } = plan(link);
           menuRef.current?.open(link, x, y, menu, primary);
         },
@@ -161,6 +167,7 @@ export function useLinks(
           />
           <CommandConfirm ref={confirmRef} />
           <LinkPreview ref={previewRef} />
+          <FileChoiceMenu ref={filesRef} />
         </>
       ),
     };

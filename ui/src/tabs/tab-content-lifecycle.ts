@@ -16,12 +16,13 @@ export interface TabSetupResult {
 }
 
 export interface TabContentAdapter {
-  setupTab(dock: DockPointer): Promise<TabSetupResult>;
+  /** `newTab`: this navigation created the tab. False for a closed tab it reopened. */
+  setupTab(dock: DockPointer, newTab?: boolean): Promise<TabSetupResult>;
   cleanupTab(dock: DockPointer, tab: Tab): Promise<void>;
 }
 
 export interface SetupTabOptions {
-  setupContent?: () => Promise<void>;
+  setupContent?: (newTab?: boolean) => Promise<void>;
   adapter?: TabContentAdapter;
   onMaterialized?: (tabs: readonly Tab[]) => void;
   /** Explicit workspace parent for a mounted-view adoption pass. */
@@ -30,11 +31,11 @@ export interface SetupTabOptions {
 
 const setupInFlight = new Map<string, Promise<TabSetupResult>>();
 
-/** Tab hashes opened with `NavigationCommitOptions.last`, until the loader mints them. */
-const openingLast = new Set<string>();
+/** Tab hash → the id of the tab it goes right after (null: last), until the loader mints it. */
+const openingAfter = new Map<string, string | null>();
 
-export function openAsLastTab(dock: DockPointer): void {
-  if (dock.tabHash && !tabManager.findByDockKey(dock.tabHash)) openingLast.add(dock.tabHash);
+export function placeNewTab(dock: DockPointer, afterTabId: string | null): void {
+  if (dock.tabHash && !tabManager.findByDockKey(dock.tabHash)) openingAfter.set(dock.tabHash, afterTabId);
 }
 
 const defaultAdapter: TabContentAdapter = {
@@ -72,7 +73,7 @@ function shouldMaterializeDock(dock: DockPointer): boolean {
 async function materializeTab(
   dock: DockPointer,
   options: SetupTabOptions,
-): Promise<{ tab: Tab | null; tabs: readonly Tab[] }> {
+): Promise<{ tab: Tab | null; tabs: readonly Tab[]; newTab?: boolean }> {
   // Every awaited leg below is timed individually — measure per leg before
   // deciding what to cut. The reuse check reads the in-memory snapshot: the tab
   // being switched to is already in it, and a `list_all` here gated every URL
@@ -81,7 +82,8 @@ async function materializeTab(
   // `refresh()`, so this function is the one place the snapshot is adopted.
   const existing = await perfTime('materializeTab.snapshot(reuse-check)', () => tabManager.snapshotOrRefresh());
   const existingTab = tabForDockKey(existing, dock.tabHash);
-  const last = openingLast.delete(dock.tabHash ?? '');
+  const after = openingAfter.get(dock.tabHash ?? '');
+  openingAfter.delete(dock.tabHash ?? '');
   // The URL says which workspace, if any, is hosting this dock. Only workspace
   // CONTENT may be adopted — content assets/files and a plain terminal (a shell
   // opened from inside the workspace belongs in its display, like a file). A
@@ -205,7 +207,7 @@ async function materializeTab(
     tabManager.ensureDock(takesHome ? dock.presentedInProject(existingTab.target_project_id) : dock, {
       parentTabId,
       // Unset, the backend places a new tab right after the one last on screen.
-      afterTabId: last ? existing.at(-1)?.id : null,
+      afterTabId: after === null ? existing.at(-1)?.id : after,
       viewMode: dock.viewMode,
       pingCaller: false,
     }),
@@ -213,12 +215,12 @@ async function materializeTab(
   const scopedTab = tabForDockKey(scoped, dock.tabHash);
   // A new top-level session changes no other row, so its tab need not wait for the full list.
   if (created && scopedTab && !parentTabId && scopedTab.target_type === EntityTypes.AgenticProcess) {
-    return { tab: scopedTab, tabs: await tabManager.adoptCreated(scopedTab, scoped) };
+    return { tab: scopedTab, tabs: await tabManager.adoptCreated(scopedTab, scoped), newTab: created };
   }
 
   await perfTime('materializeTab.refresh(adopt)', () => tabManager.refresh());
   const all = tabManager.getSnapshot();
-  return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all };
+  return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all, newTab: created };
 }
 
 // Only a live first item can consume auto. A stale show must never reverse Exit.
@@ -237,8 +239,8 @@ function adapterFor(dock: DockPointer, options: SetupTabOptions): TabContentAdap
   if (options.setupContent) {
     const cleanupAdapter = options.adapter ?? defaultAdapter;
     return {
-      async setupTab() {
-        await options.setupContent?.();
+      async setupTab(_dock, newTab) {
+        await options.setupContent?.(newTab);
         return { tab: null };
       },
       cleanupTab: (cleanupDock, tab) => cleanupAdapter.cleanupTab(cleanupDock, tab),
@@ -337,7 +339,7 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
       // their tabs. Fire-and-forget: loaders stay fast.
       void tabManager.activate(tab.id).catch(() => {});
       options.onMaterialized?.(tabs);
-      await adapter.setupTab(dock);
+      await adapter.setupTab(dock, materialized.newTab);
       if (!alreadyOpened || opened?.tabId !== tab.id) {
         tabManager.lifecycle.set(key, TabLifecycleState.Opened, { tabId: tab.id });
       }
@@ -455,7 +457,7 @@ export async function setupTabAndAdopt(
 
 export function resetTabContentLifecycleForTests(): void {
   setupInFlight.clear();
-  openingLast.clear();
+  openingAfter.clear();
   adapters.clear();
   tabManager.lifecycle.resetForTests();
 }

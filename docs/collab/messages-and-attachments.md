@@ -300,9 +300,9 @@ Three kinds, one state:
 
 - **A private message** — a message this machine's user reads in the conversation and nobody else has
   (`draft_options.private`; `add_message` with `private`, `flow conversation send … --private`, or an
-  automation's answer). It is drawn as a message inside `PrivateMessageFrame` — "Only you can see this",
-  Share with everyone, Dismiss — never as something being typed, and it is the one draft that counts as
-  unread (`FlowMessage.private_unread`, added beside the unread rule since a draft is in no pointer list).
+  automation's answer). It is drawn as a message inside `PrivateMessageFrame` — an amber box that opens with
+  "NOTE: Only you can see this", with Share with everyone and Dismiss — never as something being
+  typed, and it is the one draft that counts as unread (`FlowMessage.private_unread`, added beside the unread rule since a draft is in no pointer list).
   Share is `send-draft`: the same row, appended last; in a channel conversation its text and files go out
   through `send_external`.
 

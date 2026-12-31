@@ -2948,6 +2948,11 @@ class Entity(DBEntity):
                 # ``flow_message_action`` → ``merge_hub_payload``): hub-owned fields
                 # move, locally-authoritative ones stay.
                 sanitized = cls.merge_hub_payload(existing, sanitized)
+            else:
+                # A new row: what the hub may never set is not taken from it, and the row starts as
+                # one that arrived, not as one made here.
+                refused = cls.fields_not_accepted_from_hub()
+                sanitized = {k: v for k, v in sanitized.items() if k not in refused} | cls.arrived_from_hub()
             with lenient_entity_load():
                 ent = cls.model_validate(sanitized)
             if "remote" in cls.model_fields:
@@ -3045,6 +3050,11 @@ class Entity(DBEntity):
         if local_dt is None:
             return True
         return hub_dt > local_dt
+
+    @classmethod
+    def arrived_from_hub(cls) -> Dict[str, Any]:
+        """Field values of a row the hub created here, where they differ from a row made here."""
+        return {}
 
     @classmethod
     def merge_hub_payload(cls, local: "Entity", hub_payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -3719,10 +3729,10 @@ class Entity(DBEntity):
         next index of the file would put the old list back. Any other type keeps them in
         the row and its record shadow, which ``save`` already writes.
         """
-        before = self.tags
-        self.tags = to_tags(tags)
+        before, tags = self.tags, to_tags(tags)
+        await _write_header_tags(self, tags)   # first: a row with a tag its file refused would say it is done
+        self.tags = tags
         await self.save()
-        await _write_header_tags(self)
         await tags_attached(self, before)
         return self
 
@@ -3732,13 +3742,15 @@ class Entity(DBEntity):
 
         return await current_name(_require_tag(name), self)
 
-    async def add_tag(self: EntityType, name: str) -> EntityType:
-        tag = await self._tag_now(name)
-        return self if tag in self.tags else await self.set_tags([*self.tags, tag])
+    async def add_tag(self: EntityType, *names: str) -> EntityType:
+        """Put the tags on this, all in one write."""
+        new = [tag for name in names if (tag := await self._tag_now(name)) not in self.tags]
+        return await self.set_tags([*self.tags, *new]) if new else self
 
-    async def remove_tag(self: EntityType, name: str) -> EntityType:
-        tag = _require_tag(name)
-        return await self.set_tags([t for t in self.tags if t != tag]) if tag in self.tags else self
+    async def remove_tag(self: EntityType, *names: str) -> EntityType:
+        """Take the tags off this, all in one write."""
+        gone = {_require_tag(name) for name in names}
+        return await self.set_tags([t for t in self.tags if t not in gone]) if gone & {*self.tags} else self
 
     async def replace_tag(self: EntityType, old: str, new: str) -> EntityType:
         """``new`` in the place of ``old``, in one write; just added when ``old`` is not there (any more)."""
@@ -4225,6 +4237,7 @@ from flow_sdk.actions.action_registry import action as _action_registry  # noqa:
 async def _http_resolve_display_target(self: Entity):
     from flow_sdk.core.display_target import (
         DisplayTargetNotFound,
+        SeveralFiles,
         resolve_display_target,
     )
     from flow_sdk.request_context.methods import get_current_request_info
@@ -4237,6 +4250,8 @@ async def _http_resolve_display_target(self: Entity):
     try:
         target = await resolve_display_target(link=link, source=self, discover=True)
         return ApiSuccessResponse(data=target)
+    except SeveralFiles as several:
+        return ApiSuccessResponse(data=several.choices.model_dump())
     except DisplayTargetNotFound as error:
         return ApiFailResponse(message=str(error), status_code=404)
     except (ValueError, OSError) as error:
@@ -4451,8 +4466,8 @@ def _shadow_kept_fields(entity_cls: type, record_type: str, entity_id: Any) -> d
     return {name: held[name] for name in kept if held.get(name) is not None}
 
 
-async def _write_header_tags(entity: Entity) -> None:
-    """Write ``entity.tags`` into the file header of a type that carries them there."""
+async def _write_header_tags(entity: Entity, tags: list[str]) -> None:
+    """Write ``tags`` into the file header of a type that carries them there."""
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
 
     info = SchemaRegistry.get(entity.get_type())
@@ -4467,12 +4482,12 @@ async def _write_header_tags(entity: Entity) -> None:
 
     from flow_sdk.assets.serialization import write_header_field  # noqa: PLC0415
 
-    await asyncio.to_thread(write_header_field, info, info.serializer(origin).root(origin), "tags", list(entity.tags))
+    await asyncio.to_thread(write_header_field, info, info.serializer(origin).root(origin), "tags", tags)
 
 
 async def _http_tag(self: Entity):
-    """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove one tag; answers the full list.
-    ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
+    """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove a tag; answers the full list.
+    ``…/tags/<name>,<name>`` is several in one write. ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
 
     Named ``tags``, not ``tag``: ``tag`` is an entity TYPE, and ``/graph/tag`` must stay its list."""
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -4484,9 +4499,12 @@ async def _http_tag(self: Entity):
     try:
         body = await info.get_post_data() if method == "POST" else None
         old = body.get("replaces") if isinstance(body, dict) else None
-        await (self.remove_tag(name) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(name))
+        names = name.split(",")
+        await (self.remove_tag(*names) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(*names))
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
+    except OSError as exc:
+        return ApiFailResponse(message=f"Its file cannot be written: {exc.strerror}.", status_code=500)
     return ApiSuccessResponse(data={"tags": list(self.tags)})
 
 

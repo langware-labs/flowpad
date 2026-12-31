@@ -1,5 +1,4 @@
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Invitation,
@@ -12,7 +11,7 @@ import {
 } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { usePeople } from '@src/components/contacts/person';
-import { InviteCard, inviteFromInvitation } from '@src/components/conversation/InviteCard';
+import { InviteCard, inviteFromInvitation, type InviteView } from '@src/components/conversation/InviteCard';
 import { cn } from '@src/lib/utils';
 
 /**
@@ -30,6 +29,36 @@ function isExpired(inv: Invitation): boolean {
 }
 
 const isThreaded = (inv: Invitation) => (inv.target_url_path ?? '').startsWith('/conversation/');
+
+const EVERY_INVITATION = new QueryRequest({ type: Invitation.type, query: {} });
+const NONE: Invitation[] = [];
+
+/** `invitations` as the lines to list, newest first: addressed to `recipientEmail`, in no conversation yet, and not dead. */
+function useInviteLines(invitations: Invitation[], recipientEmail: string | null): InviteView[] {
+  const known = usePeople();
+  return useMemo(() => {
+    const email = normalizeEmail(recipientEmail);
+    return invitations
+      .filter((inv) => {
+        if (isThreaded(inv)) return false;
+        if (email && normalizeEmail(inv.recipient_email) !== email) return false;
+        // An unanswered invitation that expired is dead — accepting it would 410 on the hub.
+        return invitationState(inv) !== 'pending' || !isExpired(inv);
+      })
+      .flatMap((inv) => {
+        const line = inviteFromInvitation(inv);
+        const sender = known({ user_id: inv.sender_user_id }).knownAs || line?.senderName;
+        return line ? [{ ...line, senderName: sender }] : [];
+      })
+      .sort((a, b) => lineTime(b) - lineTime(a));
+  }, [invitations, recipientEmail, known]);
+}
+
+/** This computer's copy of the shares that are in no conversation yet. */
+export function useUnthreadedInvites(recipientEmail: string | null): InviteView[] {
+  const { data: mirrored = NONE } = useEntitiesQuery<Invitation>(EVERY_INVITATION);
+  return useInviteLines(mirrored, recipientEmail);
+}
 
 export function MembershipInvitations({
   recipientEmail,
@@ -52,8 +81,7 @@ export function MembershipInvitations({
     };
   }, []);
 
-  const request = useMemo(() => new QueryRequest({ type: Invitation.type, query: {} }), []);
-  const { data: mirrored = [] } = useEntitiesQuery<Invitation>(request, { enabled: hubMode === false });
+  const { data: mirrored = NONE } = useEntitiesQuery<Invitation>(EVERY_INVITATION, { enabled: hubMode === false });
 
   // The hub page has no local mirror: an invitation has no owner, so a role-scoped read returns nothing
   // to the person it is addressed to. The hub's `pending` self-scopes on the recipient's email.
@@ -69,25 +97,8 @@ export function MembershipInvitations({
     if (hubMode) void loadFromHub();
   }, [hubMode, loadFromHub]);
 
-  const invitations = hubMode ? fetched : mirrored;
-  const known = usePeople();
-  const lines = useMemo(() => {
-    const email = normalizeEmail(recipientEmail);
-    return invitations
-      .filter((inv) => {
-        if (isThreaded(inv)) return false;
-        if (email && normalizeEmail(inv.recipient_email) !== email) return false;
-        // An unanswered invitation that expired is dead — accepting it would 410 on the hub.
-        if (invitationState(inv) === 'pending') return !isExpired(inv);
-        return show === 'all';
-      })
-      .flatMap((inv) => {
-        const line = inviteFromInvitation(inv);
-        const sender = known({ user_id: inv.sender_user_id }).knownAs || line?.senderName;
-        return line ? [{ ...line, senderName: sender }] : [];
-      })
-      .sort((a, b) => lineTime(b) - lineTime(a));
-  }, [invitations, recipientEmail, show, known]);
+  const every = useInviteLines(hubMode ? fetched : mirrored, recipientEmail);
+  const lines = show === 'all' ? every : every.filter((v) => v.state === 'pending');
   const pendingCount = lines.filter((v) => v.state === 'pending').length;
 
   useEffect(() => {

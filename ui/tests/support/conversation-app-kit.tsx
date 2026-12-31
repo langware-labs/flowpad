@@ -4,11 +4,13 @@
  */
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { createRef } from 'react';
-import { describe, expect, it } from 'vitest';
-import type { AppActionEvent, AppShown } from '@sdk/apps/conversation-app';
+import { describe, expect, it, vi } from 'vitest';
+import { WebApp } from '@sdk';
+import type { AppActionEvent } from '@sdk/apps/conversation-app';
 import { Conversation, type IConversation } from '@sdk/entities/conversation';
 import { FlowMessage } from '@sdk/entities/flow-message';
 import { ConversationAppFrame, type ConversationAppHandle } from '@src/components/conversation-app/ConversationAppFrame';
+import type { Shown } from '@src/components/conversation-app/shown';
 import { attachedEntities } from '@src/components/conversation/useAttachments';
 import { ME, type Row } from './conversation-screen';
 import { runAppIn } from './locked-app';
@@ -24,7 +26,7 @@ export interface AppUnderTest {
 export interface OpenedApp {
   page: Document;
   /** What it shows now, as Flowpad accepted it. */
-  shown: () => AppShown;
+  shown: () => Shown;
   /** The conversation has these messages now. */
   hears: (messages: Row[]) => void;
   press: (event: AppActionEvent) => void;
@@ -40,7 +42,7 @@ export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' 
   const active = { key: 'under-test', webApp: null };
   const conversation = new Conversation({ id: '33333333-3333-4333-8333-333333333333', title: 'A talk', ...app.conversation } as never);
   const viewer = { selfIds: [ME], nameOf: (m: FlowMessage) => m.sender_name ?? '', entitiesOf: attachedEntities };
-  const said: AppShown[] = [];
+  const said: Shown[] = [];
   let answered = 0;
   const opened = { replies: [], calls: [], stopped: [] } as Pick<OpenedApp, 'replies' | 'calls' | 'stopped'>;
   const handle = createRef<ConversationAppHandle>();
@@ -64,6 +66,7 @@ export async function openApp(app: AppUnderTest, messages: Row[], slot: 'panel' 
       onStopped={(why) => opened.stopped.push(why)}
     />
   );
+  vi.spyOn(WebApp, 'pageData').mockResolvedValue({ input: null, saved: null });
   const { rerender } = render(view(messages));
   const page = await runAppIn(`conversation-app-${slot}`);
   await waitFor(() => expect(said.length + opened.stopped.length, 'the app said what it shows').toBeGreaterThan(0));

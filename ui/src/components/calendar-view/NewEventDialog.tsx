@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Zap } from 'lucide-react';
 import type { ConversationParticipant, DataSource } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { localZone } from '@src/components/automations/time-zone';
@@ -17,6 +17,8 @@ import { useIsMobile } from '@src/hooks/use-mobile';
 import { Textarea } from '@src/components/ui/textarea';
 import { Label } from '@src/components/ui/label';
 import { errorMessage } from '@src/lib/error-message';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { invitedPerson, sendInvite, type EventInvite, type InvitedPerson } from './event-invite';
 import { dayKey } from './week-grid';
 
@@ -46,6 +48,7 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
   const { cloudUser } = useAuth();
   const { localUser } = useLocalUser();
   const mobile = useIsMobile();
+  const { navigation, currentDock } = useDockNavigation();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [unlinked, setUnlinked] = useState<{ id: string; conversation_id: string; message_id: string }>();
@@ -203,6 +206,22 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
           )}
         </fieldset>
         <DialogFooter>
+          {/* An automation instead: its own form opens on this time, and comes back here. */}
+          <Button
+            variant="ghost"
+            className="me-auto text-muted-foreground"
+            title={t`Runs by itself at this time`}
+            disabled={saving || !day || !from}
+            onClick={() =>
+              navigation.openDock(
+                DockPointer.forAutomations({ creating: 'schedule', at: `${day}T${from}`, back: currentDock?.toUrl() }),
+              )
+            }
+            data-testid="new-event-automation"
+          >
+            <Zap />
+            <Trans>New automation</Trans>
+          </Button>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             <Trans>Cancel</Trans>
           </Button>

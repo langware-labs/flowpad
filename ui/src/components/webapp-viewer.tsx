@@ -5,7 +5,10 @@ import { WebappTerminalPanel } from '@src/components/webapp-viewer/webapp-termin
 import { useAgentContext } from '@src/contexts/agent-context';
 import { Button, buttonVariants } from '@src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
+import { askingOrigin } from '@src/components/page-allow/PageAccessCard';
+import { useViewKey } from '@src/components/page-allow/use-view-key';
 import { DockPointer, useDockNavigation } from '@src/navigation';
+import { STATE_KEY_PARAM } from '@src/navigation/DockPointer';
 import { requestTabClose } from '@src/tabs/tab-close-request';
 import { ViewType, WebappSubview } from '@sdk';
 import { useContext as useSdkContext } from '@sdk/react/hooks';
@@ -61,6 +64,9 @@ export const WebappViewer: React.FC<WebappViewerProps> = ({ onAnnotate }) => {
   );
 
   const src = webUrl;
+  // Only a page on this computer is ever handed a key.
+  const asking = askingOrigin(webUrl);
+  const viewKey = useViewKey(asking ? currentDock?.options?.[STATE_KEY_PARAM] : null, asking ?? '');
 
   const handleRefresh = useCallback(() => {
     iframeRef.current?.refresh();
@@ -187,10 +193,12 @@ export const WebappViewer: React.FC<WebappViewerProps> = ({ onAnnotate }) => {
       <div ref={contentRef} className="relative flex h-[calc(100%-36px)] w-full flex-col">
         {/* Main content area - iframe or placeholder */}
         <div className={`relative w-full ${showPanel ? 'h-[60%]' : 'h-full'}`}>
-          {webUrl ? (
+          {webUrl ? !viewKey.checking && (
             <WebUrlDisplay
               ref={iframeRef}
               url={webUrl}
+              stateKey={viewKey.key}
+              tabHash={tabHash}
               testId="web-url-frame"
               onOpenedInBrowser={handleOpenedInBrowser}
             />

@@ -15,18 +15,21 @@ import {
   Cloud,
   Globe,
   HelpCircle,
-  KeyRound,
   LogIn,
   LogOut,
+  Plug,
   Settings,
   User as UserIcon,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { notify } from '@src/notifications';
 
 import { UserMenuHeader } from './user-menu-header';
 import { WorkspaceSubmenu } from '@src/components/workspace/workspace-switcher';
 import { isHubOnly } from '@src/navigation/hub-runtime';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { setDev, useIsDev } from '@src/components/view-mode';
 import { cn } from '@src/lib/utils';
 
@@ -229,6 +232,7 @@ export function UserDropdown() {
   // App-settings dock viewer — relocated here from the footer (which now hosts
   // the data-privacy control in place of the old gear).
   const { navigation } = useDockNavigation();
+  const TagIcon = iconForType('tag');
   const { login, connection, cloudUrl } = useCloudStatus();
   const dotClass = statusDotClass(login.status, connection.status);
   // The avatar needs a hub sign-in, not just the local desktop user (always set) —
@@ -559,13 +563,34 @@ export function UserDropdown() {
                         <Settings className="me-2 h-4 w-4" />
                         <Trans>Preferences</Trans>
                       </DropdownMenuItem>
+                      {/* Desk screens: the hub has neither. */}
+                      {dataContext.caps.localFiles && (
+                        <>
+                          <DropdownMenuItem
+                            onClick={() => navigation.openDock(DockPointer.forAutomations())}
+                            className="cursor-pointer"
+                            data-testid="app-automations-button"
+                          >
+                            <Zap className="me-2 h-4 w-4" />
+                            <Trans>Automations</Trans>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => navigation.openDock(DockPointer.forTagBrowser())}
+                            className="cursor-pointer"
+                            data-testid="app-tags-button"
+                          >
+                            <TagIcon className="me-2 h-4 w-4" />
+                            <Trans>Tags</Trans>
+                          </DropdownMenuItem>
+                        </>
+                      )}
                       <DropdownMenuItem
                         onClick={() => navigation.openCredentials()}
                         className="cursor-pointer"
                         data-testid="app-credentials-button"
                       >
-                        <KeyRound className="me-2 h-4 w-4" />
-                        <Trans>Credentials</Trans>
+                        <Plug className="me-2 h-4 w-4" />
+                        <Trans>Connections</Trans>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() => setIsAccountDialogOpen(true)}

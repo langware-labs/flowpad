@@ -54,7 +54,7 @@ whenever the desk ships an agent.
 | `AskForHelpRequest` | `conversation_id` (client-minted, adopted only via `is_valid_entity_id`, kept by the dialog across resubmits — the idempotency key); `recipient: HelpRecipient`; `title`; `text`; `project_id \| None` (where the user was; for listing only); `context: list[TypeId]` (exactly what the caller names; no server-side inference); `files` (multipart on the action); `origin: HelpOrigin{vibe, footer, portal, portal_agent_chat, load_failure}` |
 | `HubFailure` | `kind: HubFailureKind{offline, not_configured, signed_out, rejected, server_error}`; `status: int \| None`; `code: str \| None` (hub `error_code` such as `target_not_found`, `unauthenticated`; local codes `local_source_missing`, `hub_too_old`); `message` (one sentence, never HTML) |
 | `DeliveryState` | `header: DeliveryStatus`, `body: BodyStatus \| None`, `failure: HubFailure \| None` |
-| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Both kinds: the task's status decides — a desk ask's task is the hub's (`desk_id` set, minted with the ticket, pulled by `catch_up_desk_tasks`). A desk ask not on the hub yet has no task: it waits on the desk and is listed, never counted as needing you. |
+| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Both kinds: the task's status decides — a desk ask's task is the hub's (`desk_id` set, minted with the ticket, pulled by `catch_up_desk_tasks`). A desk ask with no task here (not on the hub yet, or from before tickets had one) waits on the desk: it counts under "Open tasks", never as needing you. `help-requests` lists what I opened, never a ticket I only answered. |
 | `HelpdeskTarget` | becomes a frozen `DataSpec` schema (it is a NamedTuple today) |
 
 **Enums and fields**
@@ -308,6 +308,8 @@ Task · [New | In progress | Done] · owner · note                             
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
   The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
   delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
+  A sent message never changes, so its "Diagnosis: on its way" line is not shown as text: the bubble draws the
+  Diagnosis line there instead (`RequestDiagnosisStatus`), live from the conversation's `diagnosis` messages.
   A quit ends the run: the next outbox flush says it could not run before it sends the request
   (`settle_interrupted_request`).
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
@@ -365,24 +367,57 @@ The kinds live in the skill, not in code: a crash, a button that never works and
 - The excerpts that prove the cause go into a temporary folder; the runner puts them first in the request's
   `logs.value.json`. Every log line that travels loses secrets, emails, the name in a home folder, and addresses beyond
   the kind of screen (`hide_personal`). Logs the person left out stay out, the excerpts too.
-- A cause it cannot prove is said to be unknown, with the exact question to ask or file to get.
-- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks.
+- **It goes on until the cause is proven** (`report.py --proven`; `--cause` only says whose problem it is). Until then
+  the same session gets up to two more turns (`REVIEW_TURNS`), each told to answer its own open questions from this
+  computer. A turn that fails keeps the diagnosis recorded before it; one that records again replaces it.
+- **It asks the person nothing** (decided 2026-12-28). A question left open goes with the request, and only one that no
+  log, report or file on this computer answers: what the person did or saw, with two or three ready answers.
+- **What Flowpad said is checked too** (2026-12-28). "Stopped responding" is its own check's decision and can be wrong: the
+  fixed checks say for each freeze whether the window was in use and whether the page was caught stuck, and how often the
+  page did not answer all week. The desktop logs `[window] entered` / `left`, never which other app was used.
+- **An unproven cause never tells the person to close, delete or reinstall something.**
+- **The evidence is of the time of the fault.** The five newest window failures of the last 7 days
+  (`flow_sdk/diagnose/app_freezes.py`) travel, each with its report and the log lines around it, beside today's log tail.
+  The report holds the code the page was stuck in, or why there is none.
+- **Terminal output never travels** (2026-12-28). The agent reads it on this computer and writes only what it shows.
+- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks. Until then the
+  outbox leaves it alone, a reconnect to the hub included.
 
-### What the top bar button counts (2026-12-13)
+### What the top bar button counts (2026-12-30)
 
-The badge is how many things wait on me, and the "Asked of you" tab lists them. One rule, in
-`ui/src/hooks/use-my-vibe-tasks.ts`, read by the badge and the list alike:
+Each open request is in exactly one of two tabs of My tasks. The rule is `waitsOn`
+(`ui/src/hooks/use-my-vibe-tasks.ts`), and every screen lists and counts through `useMyRequests`
+(`ui/src/hooks/use-my-requests.ts`). The button lists and counts the first tab, less what the person dismissed or put
+off there ([the "needs you" list](../needs-you.md)); "New request" and the way to My tasks are beside it.
 
-| Waits on me | Leaves my list when |
+| "Needs you" | Leaves it when |
 |---|---|
-| A request someone asked of me | I mark it Waiting for reply (`waiting_reply`), or it is done |
-| A request I asked that was handed back to me (`waiting_reply`), or a shared task I hold myself | I answer, reassign it, or it is done |
-| My own desk ticket with an unread reply | I read it, or it is closed |
+| A request someone asked of me, or a desk ticket I picked up | I answer (`waiting_reply`), or it is done |
+| A request or a desk ticket I asked that was answered (`waiting_reply`), or a shared task I hold myself | I answer, reassign it, or it is done |
 | A plain task of this machine only, assigned to me or to nobody | it gets another assignee, or it is done or archived |
-| A desk ticket I staff that nobody picked up, or that I picked up | another staffer picks it up, or it is closed or archived |
 
-Never counted: a task assigned to someone else, a task an agent owns (delegated), a group task's member
-rows. "Open tasks" lists all of the above plus the requests that wait for the other side.
+"Open tasks" is the rest of them: what waits on the other side, and my desk tickets with no task here. A desk ticket's
+turn follows who wrote last, on the hub (`turn_ticket_task`). Never counted: a ticket I neither asked nor hold, a task
+assigned to someone else, a task an agent owns (delegated), a group task's member rows.
+
+**"Ask for help" in the footer (2026-12-29)** opens the same dialog as the top bar's icon (`ScreenAskForHelp`, one
+component for both). Its number is a different one: my open requests, the ones waiting for the other side included, so
+sending a request raises it at once. While there are any, a click lists exactly those (`OpenRequests`).
+
+### On the hub (2026-12-29)
+
+The hub's pages have the same icon, footer text and dialog. What differs, because no Claude runs there:
+
+- **No diagnosis, and only a help desk is asked**: Flowpad support first, then the desks this person added. A person or
+  a private conversation on "this computer" is not offered.
+- **What goes with it** is the page's title and address (never its query, which can carry a code that signs its reader
+  in), what is open on it, and the browser: `HelpScreen` (`help.screen`), sent as `screen.value.json`. The person's own
+  files go too, up to 25 MB.
+- **The message says so**: "Sent from the hub (<host>), page <address>" and "Diagnosis: not requested".
+- **The hub answers it itself**: `ask-for-help`, `help-request-preview` and `help-recipients`
+  (`flowpad/hub/app/actions/ask_for_help_actions.py`), for a signed-in person only. It opens an ordinary ticket, whose
+  task is what the button counts and lists.
+- **Not there**: opening a message's files. The desk's staff open them in the app.
 
 ## 7. Plan
 

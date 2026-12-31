@@ -32,8 +32,6 @@ export interface VibeTaskRow {
   /** The conversation the task was asked in (`Task.conversationId`); null when none was sent
    *  (assigned to yourself). */
   conversationId: string | null;
-  /** Messages waiting in that conversation — the backend's `Conversation.unread_count`. */
-  unread: number;
   /** How many messages that conversation has; undefined while it is not loaded, null when there is none. */
   messages?: number | null;
 }
@@ -56,10 +54,10 @@ export function incomingHelpTasks(tasks: Task[], me: TaskViewer): Task[] {
 }
 
 /**
- * A plain task two people hold: the hub has it (`remote`, what assigning to a person makes) and I did not
- * give it to myself. One I gave myself is my own task, even when the hub holds it.
+ * A plain task two people hold: the hub has it (`remote`, what assigning to a person makes; a desk's ticket is
+ * always shared, and on the hub itself nothing is `remote`) and I did not give it to myself. One I gave myself is my own task, even when the hub holds it.
  */
-export const isSharedPlainTask = (task: Task) => !!task.remote && !isSelfAssigned(task);
+export const isSharedPlainTask = (task: Task) => (!!task.remote || !!task.desk_id) && !isSelfAssigned(task);
 
 /**
  * Of the open plain tasks, the ones not shared ({@link isSharedPlainTask}) that are mine to do: assigned to me ("Task it",
@@ -79,28 +77,23 @@ export function myCompletedTasks(tasks: Task[], me: TaskViewer): Task[] {
   return tasks.filter((task) => {
     if (task.status !== TaskStatus.DONE || isTaskArchived(task)) return false;
     if (task.kind === TaskKind.STANDARD && !isSharedPlainTask(task)) return isMyLocalTask(task, me);
-    return (task.kind === TaskKind.VIBE || task.kind === TaskKind.STANDARD) &&
-      (isTaskReporter(task, me) || isTaskAssignee(task, me));
+    return (
+      (task.kind === TaskKind.VIBE || task.kind === TaskKind.STANDARD) &&
+      (isTaskReporter(task, me) || isTaskAssignee(task, me))
+    );
   });
 }
 
-/** Each open task with its conversation's waiting messages, and the total — what the button shows. */
+/** Each open task with how many messages its conversation has. */
 export function vibeTaskRows(
   open: Task[],
-  conversations: Pick<Conversation, 'id' | 'unread_count' | 'message_count'>[],
-): { rows: VibeTaskRow[]; unread: number } {
-  const unreadById = new Map(conversations.map((c) => [c.id, c.unread_count ?? 0]));
+  conversations: Pick<Conversation, 'id' | 'message_count'>[],
+): VibeTaskRow[] {
   const countById = new Map(conversations.map((c) => [c.id, c.message_count]));
-  const rows = open.map((task) => {
+  return open.map((task) => {
     const conversationId = task.conversationId;
-    return {
-      task,
-      conversationId,
-      unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0,
-      messages: conversationId ? countById.get(conversationId) : null,
-    };
+    return { task, conversationId, messages: conversationId ? countById.get(conversationId) : null };
   });
-  return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
 }
 
 /** A person's task that waits for the person who asked: picked on its status, or an agent's named outcome. */
@@ -127,13 +120,12 @@ export function splitHelpRows(
   };
 }
 
-/** The two tabs, as every surface counts and lists them: the button, its popover and My tasks. */
+/** The two tabs, of the tasks alone. What a screen lists and counts is `useMyRequests`. */
 export function waitsOn({ rows, incoming, local }: Pick<MyVibeTasks, 'rows' | 'incoming' | 'local'>) {
   const me = splitHelpRows(rows, incoming);
   const them = splitHelpRows(rows, incoming, false);
   return {
     me,
-    them,
     needs: [...me.incoming, ...me.outgoing, ...local],
     tracked: [...them.incoming, ...them.outgoing],
   };
@@ -198,19 +190,26 @@ export interface MyVibeTasks {
   incoming: VibeTaskRow[];
   /** My own tasks of this machine only: all of them wait on me. */
   local: VibeTaskRow[];
-  unread: number;
 }
 
 /**
  * The "Ask for help" button's state: every open help task I opened or was asked, every plain task I share
  * with someone (a desk ticket is one: the hub's task for it), and my own tasks of this machine, in any project
- * or none, each task with its conversation's unread count. Live: a new reply, a read, an assignment, a
+ * or none, each task with its conversation's message count. Live: a new reply, a read, an assignment, a
  * pickup or a close repaints it.
  */
 export function useMyVibeTasks(): MyVibeTasks {
   const started = useAfterPrimaryContent();
-  const { data: help = NO_TASKS, isLoading: loadingHelp, isError: failedHelp } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
-  const { data: plain = NO_TASKS, isLoading: loadingPlain, isError: failedPlain } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
+  const {
+    data: help = NO_TASKS,
+    isLoading: loadingHelp,
+    isError: failedHelp,
+  } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
+  const {
+    data: plain = NO_TASKS,
+    isLoading: loadingPlain,
+    isError: failedPlain,
+  } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
   const me = useTaskViewer();
 
   const { open, asked, local } = useMemo(() => pendingTaskGroups(help, plain, me), [help, plain, me]);
@@ -221,16 +220,12 @@ export function useMyVibeTasks(): MyVibeTasks {
   const conversations = useEntityBatch<Conversation>(Conversation.type, conversationIds);
 
   return useMemo(() => {
-    const mine = vibeTaskRows(open, conversations);
-    const theirs = vibeTaskRows(asked, conversations);
-    const own = vibeTaskRows(local, conversations);
     return {
       loading: !started || loadingHelp || loadingPlain,
       failed: failedHelp || failedPlain,
-      rows: mine.rows,
-      incoming: theirs.rows,
-      local: own.rows,
-      unread: mine.unread + theirs.unread + own.unread,
+      rows: vibeTaskRows(open, conversations),
+      incoming: vibeTaskRows(asked, conversations),
+      local: vibeTaskRows(local, conversations),
     };
   }, [open, asked, local, conversations, started, loadingHelp, loadingPlain, failedHelp, failedPlain]);
 }

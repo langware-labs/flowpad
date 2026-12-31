@@ -22,7 +22,7 @@ vi.mock('@src/components/persistent-iframe', async () => {
   const { forwardRef } = await import('react');
   return {
     __esModule: true,
-    default: forwardRef((_props: Record<string, unknown>, _ref) => <div data-testid="stub-iframe" />),
+    default: forwardRef((props: Record<string, unknown>, _ref) => <div data-testid="stub-iframe" data-src={props.src as string} />),
   };
 });
 
@@ -75,6 +75,17 @@ describe('WebUrlDisplay', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it('hands the page the key an agent showed it with, and checks its address without it', async () => {
+    const page = 'http://localhost:5099/x?a=1#top';
+    mocks.post.mockResolvedValue(status({ url: page }));
+    const { rerender } = render(<WebUrlDisplay url={page} stateKey="agents-key" />);
+    const src = () => screen.getByTestId('stub-iframe').getAttribute('data-src');
+    await waitFor(() => expect(src()).toBe('http://localhost:5099/x?a=1&state=agents-key#top'));
+    expect(JSON.stringify(mocks.post.mock.calls)).not.toContain('agents-key');
+    rerender(<WebUrlDisplay url={page} />);
+    expect(src()).toBe(page);
   });
 
   it('checks the page with this app as the embedder', async () => {

@@ -13,12 +13,12 @@ Seed: Tom's message tagged `intro`, no automation on it; Dana's tagged `refund` 
 one of them failed; Noa's with no tag.
 
 ## 1. By hand
-- Tom's tag opens a menu with **Create new automation** and the wand. No "You have …" line. **Advanced** is closed.
+- Tom's tag opens a menu with **Create new automation** and the wand. No **Automations** list. **Advanced** is closed.
 - Advanced holds Classify, Edit tags… and Done. Closing and opening the menu closes it again.
 - In a short window the menu goes where there is room, and Done is in view.
 - Create new automation → the tag is filled in, no step yet. No chat on the page, only **Open in Vibe**.
 - Add step lists Mark as read, Archive, Run a script, Run an agent, Prompt. Archive → Save.
-- Back in the Stream Inbox, the menu open, "You have 1 automation". It is on.
+- Back in the Stream Inbox, the menu open, the automation listed under **Automations**. It is on.
 - A new message with that tag leaves the Stream Inbox.
 
 ## 2. With the Vibe button
@@ -39,7 +39,7 @@ one of them failed; Noa's with no tag.
 - "Turn it off" → the switch on the page goes off.
 
 ## 4. A failed automation
-- Dana's menu: "You have 3 automations"; the list says which one failed, and opens its run, then the automation.
+- Dana's menu lists 3 under **Automations**; the list says which one failed, and opens its run, then the automation.
   In a short window this menu too stays whole and in view.
 - **Open in Vibe** → "Why did it fail?" → the script's own error, and a fix in the form. The saved automation has not
   changed.
@@ -50,3 +50,10 @@ one of them failed; Noa's with no tag.
 
 ## 6. The chat cannot start
 - It says why, and the wand works the next time.
+
+## 7. The tag has automations already
+- Dana's tag → Create new automation: beside the form, "Already on refund" with what each one does. Add an Archive step.
+- Open one from the list: it is in the form, and marked in the list. Add Mark as read, then open another: the first says
+  "Not saved". **New automation** → the new one, its Archive step still there.
+- Browser Back, twice → the first one, its new step still there. Save → the message, its menu open. That automation
+  changed, and no new one was made.

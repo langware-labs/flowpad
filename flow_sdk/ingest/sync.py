@@ -19,7 +19,8 @@ multiplier anywhere in this path.
 traversal) runs under the source's read limit and can be stopped (``read_run.ReadRun``); the
 saving half (placing, write-back, the cursor) is ours and local, and is never cut short. A stopped
 read is transient health ``read_stopped``: the lock is released at once and the next check reads
-again. A driver never holds a deadline of its own.
+again, under twice the limit when the limit is what stopped it; after a few of those in a row the
+source is parked (``_read_stopped``). A driver never holds a deadline of its own.
 """
 from __future__ import annotations
 
@@ -35,10 +36,10 @@ from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth, classify, stamp_
 from flow_sdk.ingest.ingest_on_tag import emit_sync_tag
 from flow_sdk.ingest.ingestor import ingest_items
 from flow_sdk.ingest.models import IngestMode, IngestReport
-from flow_sdk.ingest.read_run import ReadRun, ReadStopped, current_run, enter, leave, limits_for, turn_for
+from flow_sdk.ingest.read_run import READ_STOPS_BEFORE_PARK, ReadRun, ReadStopped, current_run, enter, leave, limits_for, turn_for
 from flow_sdk.ingest.reflect import get_reflector, keep_out_of_git, reflect_refs
 from flow_sdk.ingest.write_back import write_back
-from flow_sdk.schema.data_spec.read_progress_spec import ReadStage
+from flow_sdk.schema.data_spec.read_progress_spec import ReadStage, StopReason
 from flow_sdk.sources.errors import SignInRefused, SourceUnavailable
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
@@ -118,7 +119,7 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
             # The provider answered (no): an earlier "did not answer" is no longer true. The row says setup.
             if source.health == SourceHealth.TRANSIENT_ERROR.value:
                 source.health, source.error_code, source.error_detail = SourceHealth.OK.value, None, None
-                source.consecutive_failures = 0
+                source.consecutive_failures = source.read_timeouts = 0
                 await source.save_runtime()
             emit_sync_tag(source.provider, source.id, "completed", report=report)
             return report
@@ -128,9 +129,7 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
         # source does not write back). A held or refused file is a person's to resolve, said on the card.
         written = await write_back(source)
     except ReadStopped as stopped:
-        # Past its limit or stopped by a person: one stop. Transient -- the next check reads again.
-        source.consecutive_failures = (source.consecutive_failures or 0) + 1
-        await _fail_source(source, "read_stopped", stopped.sentence, now, health=SourceHealth.TRANSIENT_ERROR)
+        await _read_stopped(source, stopped, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
@@ -156,7 +155,6 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
     source.manifest = found.manifest or {}
     if found.high_water:
         source.high_water = found.high_water
-    source.consecutive_failures = 0
     source.last_synced_at = now
     _stamp_source(source, SourceHealth.OK, *waiting, now)
     await source.save_runtime()
@@ -194,15 +192,13 @@ async def _verify_only(source: DataSource, stype, report: IngestReport, now: dat
                 emit_sync_tag(source.provider, source.id, "completed", report=report)
                 return report
     except ReadStopped as stopped:
-        source.consecutive_failures = (source.consecutive_failures or 0) + 1
-        await _fail_source(source, "read_stopped", stopped.sentence, now, health=SourceHealth.TRANSIENT_ERROR)
+        await _read_stopped(source, stopped, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
         await _record_failure(source, exc, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
-    source.consecutive_failures = 0
     source.last_synced_at = now
     _stamp_source(source, SourceHealth.OK, None, None, now)
     await source.save_runtime()
@@ -309,6 +305,21 @@ async def _drop_gone(source: DataSource, listed: frozenset) -> int:
     return len(gone)
 
 
+async def _read_stopped(source: DataSource, stopped: ReadStopped, now: datetime) -> None:
+    """One stopped read, recorded. Transient: the next check reads again, under twice the limit when the limit
+    is what stopped it. After ``READ_STOPS_BEFORE_PARK`` of those in a row the source is parked: a read that
+    fits no limit saves nothing however often it is repeated, and each repeat spends a whole run."""
+    source.consecutive_failures = (source.consecutive_failures or 0) + 1
+    if stopped.reason == StopReason.TIMEOUT:
+        source.read_timeouts = (source.read_timeouts or 0) + 1
+        if source.read_timeouts >= READ_STOPS_BEFORE_PARK:
+            detail = (f"{stopped.sentence}, {source.read_timeouts} times in a row, each with a longer limit: "
+                      "it stopped trying. Pull to try again")
+            await _fail_source(source, "read_too_long", detail, now)
+            return
+    await _fail_source(source, "read_stopped", stopped.sentence, now, health=SourceHealth.TRANSIENT_ERROR)
+
+
 async def _fail_source(
     source: DataSource,
     code: str,
@@ -339,6 +350,8 @@ async def _record_failure(source: DataSource, exc: BaseException, now: datetime)
 
 def _stamp_source(source: DataSource, health: SourceHealth, code: Optional[str], detail: Optional[str], now: datetime) -> None:
     """The source row's verdict fields, written in ONE place — both endings of a run stamp them."""
+    if health is SourceHealth.OK:
+        source.consecutive_failures = source.read_timeouts = 0
     source.health = health.value
     stamp_error(source, code, detail)
     source.schedule_next(now)

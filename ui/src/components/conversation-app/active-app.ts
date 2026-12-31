@@ -13,11 +13,10 @@ export interface ActiveApp {
   webApp: TypeId | null;
 }
 
-/** The app's page, from Flowpad itself or from its folder here. */
+/** The app's page: from Flowpad itself, or the one on this computer. */
 export async function pageOf(app: ActiveApp, here: WebApp | null): Promise<string> {
   if (!app.webApp) return SHIPPED_APPS[app.key]();
-  const page = [here?.folder, here?.build && here.build !== '.' ? here.build : null, 'index.html'].filter(Boolean).join('/');
-  return new FSRef(page, LOCAL_COMPUTE_NODE).read();
+  return new FSRef(here?.pagePath ?? '', LOCAL_COMPUTE_NODE).read();
 }
 
 /**

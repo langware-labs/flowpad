@@ -19,6 +19,7 @@ from flow_sdk.builtin.agent_auto_open import (
 from flow_sdk.builtin.agent_run import AGENT_GAVE
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.tab import Tab
+from flow_sdk.core.webapp import page_key
 from flow_sdk.schema.data_spec.dock_pointer_spec import DockPointerSpec
 from flow_sdk.schema.data_spec.mcp_spec import McpSpec
 from tests.unit.agent._seed import seed_agent, seed_project
@@ -85,6 +86,21 @@ async def test_every_entry_is_a_workspace_tab_and_the_first_is_shown(tmp_path):
     assert all(json.loads(t.pointer)["tabHash"].endswith(f"|@agentic_process-{process.id}") for t in children)
     shown = (await AgenticProcess.get_by_id(process.id)).context_data["last_shown"]
     assert shown["path"].endswith("/a.html")
+    assert page_key.lookup(shown["state_key"]).context["process"] == f"agentic_process-{process.id}", "it opens unasked"
+
+
+async def test_a_page_has_its_key_however_the_session_shows_it_and_a_document_has_none():
+    process = AgenticProcess(pty_mode=False)
+    await process.save()
+    for target, has_key in (
+        ({"kind": "vfs", "path": "/a.html"}, True),
+        ({"kind": "url", "url": "http://localhost:5099/"}, True),
+        ({"kind": "url", "url": "http://localhost:5099/", "state_key": None}, False),  # an address a person clicked
+        ({"kind": "url", "url": "https://example.com/"}, False),
+        ({"kind": "vfs", "path": "/a.md"}, False),
+    ):
+        await process.on_show(target)
+        assert bool(process.context_data["last_shown"].get("state_key")) is has_key, target
 
 
 async def test_resume_opens_only_what_is_missing_and_keeps_the_display(tmp_path):

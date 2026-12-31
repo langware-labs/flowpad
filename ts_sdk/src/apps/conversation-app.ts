@@ -1,25 +1,25 @@
 /**
  * A conversation app: a nano-app that works with the conversation it is shown beside. It is handed the messages,
  * and it answers with DATA; Flowpad draws the buttons, the fold line and the tab, and the app draws only its own
- * panel and page.
+ * views.
  *
  * ```js
  * const app = await conversationApp.start();
  * app.onMessages(({ all, changed, removed, current }) => app.show({
  *   toolbar: [{ id: 'close', label: 'Close' }],            // buttons on the whole conversation
- *   actions: { [messageId]: [{ id: 'rerun', label: 'Run again' }] },   // buttons under one message
+ *   actions: { [messageId]: [{ id: 'rerun', label: 'Run again' }] },   // under one message: buttons, or a widget
  *   panel: { title: 'Findings', badge: 3 },                // or null: nothing to show beside the chat
  *   page: true,                                            // it has a full page for this conversation
  *   fold: [messageId2],                                    // drawn as one line that opens in place
+ *   notification: { buttons: [{ id: 'later', label: 'Later' }] },      // in the notice of the current message
  * }));
  * app.onAction(({ id, messageId }) => app.proposeReply('…'));        // the person presses Send
  * ```
  *
  * Built on a nano-app and nothing else (`nano-core.ts`): this file reaches no backend.
  */
-import type { IActionSpec } from '../models/ChannelSpec';
-import type { ItReplyMeta, ItRequestMeta } from '../entities/agent';
-import type { IMessageMark, IssueReplyMeta } from '../entities/flow-message';
+import type { ActionButton, IActionSpec } from '../models/ChannelSpec';
+import type { IMessageMark } from '../entities/flow-message';
 import type { NanoApp } from './nano-core';
 import type { NanoSlot } from './nano-protocol';
 
@@ -41,10 +41,8 @@ export interface AppMessage {
   mark: IMessageMark | null;
   /** The typeids it carries. */
   entities: string[];
-  /** The issue it is about, in a Monitoring conversation. */
-  issue: IssueReplyMeta | null;
-  it_request: ItRequestMeta | null;
-  it_reply: ItReplyMeta | null;
+  /** What it carries as data, and the kind that says what that is (`acme.lead`). A value kept in a file is not here: ask for it with `message.value`. */
+  value: { kind: string; value: unknown } | null;
 }
 
 /** The conversation as an app reads it. */
@@ -81,26 +79,29 @@ export interface AppCall {
 
 /** A button Flowpad draws for the app: the channel's own shape, so both are drawn by one toolbar. With `act`
  *  Flowpad does that itself on the press, and the app hears the press (`onAction`) once it is done. */
-export type AppAction = IActionSpec & { act?: AppCall; done?: ActionDone };
+export type AppAction = ActionButton & { act?: AppCall };
 
-/** A button whose work is done is drawn as this and takes no press: "✓ Resolved · 5m ago". */
-export interface ActionDone {
-  label: string;
-  /** When (ISO). */
-  at?: string;
+/** What an app puts in a slot: buttons, as data that Flowpad draws; a view, the app itself in a frame there; or both. */
+export interface AppWidget {
+  buttons?: AppAction[];
+  /** Draw the app's template for the slot (its `block` under a message). */
+  view?: boolean;
 }
 
 /** What the app wants shown for this conversation and the message the person is on: it decides per slot, and what it
- *  leaves out is not drawn. */
+ *  leaves out is not drawn. Where buttons may stand, a list is short for `{ buttons: [...] }`. */
 export interface AppShown {
   /** Buttons on the whole conversation. Left out: the channel's own. */
-  toolbar?: AppAction[];
-  /** Buttons under a message, by its id. */
-  actions?: Record<string, AppAction[]>;
+  toolbar?: AppAction[] | { buttons: AppAction[] };
+  /** Under a message, by its id. Its view is the app with that message as `current`; the newest few have one. */
+  actions?: Record<string, AppAction[] | AppWidget>;
   /** The app's tab beside the chat; null while there is nothing to show. */
   panel?: { title: string; badge?: number } | null;
   /** It has something to show on its full page here, so the person is offered to open it. */
   page?: boolean;
+  /** In the notice that says the current message arrived. There the app is handed that message alone, and its view is
+   *  the `notification` template, else the `block`. */
+  notification?: ({ text?: string } & AppWidget) | null;
   /** Messages drawn as one line. The person opens it in place; nothing is removed. */
   fold?: string[];
 }
@@ -123,7 +124,8 @@ export const APP_REPLY = 'conversation.reply';
 export const APP_CALL = 'conversation.call';
 export const APP_CALL_DONE = 'conversation.call-done';
 
-/** What Flowpad does for any app: a verb of the conversation's channel, on a button of the app's toolbar only. */
+/** What Flowpad does for any app: a verb of the conversation's channel, on a button of the app's
+ *  toolbar or of an arrival's notice. */
 export const CHANNEL_ACT = 'channel.act';
 
 /** The answer to a call: `value`, or why not. */

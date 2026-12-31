@@ -871,26 +871,16 @@ class SQLiteDBDriver(DBDriver):
         if not query:
             return []
         # Not open yet is not empty: ``_session_ctx`` opens the database, like every other read.
-        # Append * to each term for prefix matching (so "poin" matches "pointer").
-        # Terms with FTS5 special chars (. + ^ : etc.) must be double-quoted so the
-        # tokenizer sees them as phrase searches rather than syntax errors.
-        _FTS5_SPECIAL = frozenset(".+^(){}[]~?\\/:!-")
-
+        # Every term is quoted, so no punctuation in it is syntax (what's, v1.2, a,b), and the * after it
+        # matches by prefix ("poin" finds "pointer"). A "phrase" the caller quoted is one term.
         _FTS5_OPS = ("AND", "OR", "NOT")
 
         def _fts_term(t: str) -> str:
             if t in _FTS5_OPS:
                 return t  # an FTS5 operator the caller wrote, not a word to prefix-match
-            already_prefix = t.endswith("*")
-            bare = t.rstrip("*")
-            if any(c in bare for c in _FTS5_SPECIAL):
-                # Escape any embedded double-quotes in the term, then quote it.
-                # Don't add * — prefix search on a dotted version string is not useful.
-                escaped = bare.replace('"', '""')
-                return f'"{escaped}"'
-            return t if already_prefix else t + "*"
+            return '"' + t.strip('"*').replace('"', '""') + '"*'
 
-        words = [t for t in query.split() if match == "all" or t not in _FTS5_OPS]
+        words = [t for t in re.findall(r'"[^"]*"|\S+', query) if match == "all" or t not in _FTS5_OPS]
         fts_query = (" OR " if match == "any" else " ").join(map(_fts_term, words))
         async with self._session_ctx(write=False) as session:
             # Build the SQL — snippet() on title (col 3) and content (col 5)
@@ -1346,7 +1336,7 @@ class SQLiteDBDriver(DBDriver):
         return found
 
     async def list_own_icons(self) -> list[dict[str, str]]:
-        """Every row with an icon of its own (``TypeInfo.icon_field``): ``[{id, type, path, icon, icon_pack}]``."""
+        """Every row with an icon of its own (``TypeInfo.icon_field``): ``[{id, type, path, icon, icon_pack, color}]``."""
         if not self.session_factory:
             return []
         from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
@@ -1355,14 +1345,16 @@ class SQLiteDBDriver(DBDriver):
         async with self._session_ctx(write=False) as session:
             for info in SchemaRegistry.with_own_icon():
                 icon = f"json_extract(data, '$.{info.icon_field}')"
+                color = f"json_extract(data, '$.{info.icon_color_field}')" if info.icon_color_field else "NULL"
                 sql = (
-                    f"SELECT id, COALESCE(json_extract(data, '$.asset_ref'), json_extract(data, '$.abs_path')), {icon}, "
-                    f"json_extract(data, '$.icon_pack') "
+                    f"SELECT id, COALESCE(NULLIF(json_extract(data, '$.asset_ref'), ''), json_extract(data, '$.page')), {icon}, "
+                    f"json_extract(data, '$.icon_pack'), {color} "
                     f"FROM entities WHERE type = :type AND {icon} <> ''"
                 )
-                for row_id, path, own, pack in (await session.execute(text(sql), {"type": info.type_name})).fetchall():
+                for row_id, path, own, pack, tone in (await session.execute(text(sql), {"type": info.type_name})).fetchall():
                     found.append({
                         "id": row_id, "type": info.type_name, "path": path or "", "icon": own, "icon_pack": pack or "",
+                        "color": tone or "",
                     })
         return found
 
@@ -2222,6 +2214,10 @@ class SQLiteDBDriver(DBDriver):
     async def get_by_id(self, eid: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by ID."""
         return await self.get_by_prop("id", eid, entity_type)
+
+    async def type_of(self, eid: str) -> Optional[str]:
+        async with self._session_ctx(write=False) as session:
+            return (await session.execute(select(EntitySchema.type).where(EntitySchema.id == eid))).scalar_one_or_none()
 
     async def get_by_namespace(self, namespace: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by namespace."""

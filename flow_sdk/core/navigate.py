@@ -324,21 +324,21 @@ def with_state_key(target: dict[str, Any], process: Optional["AgenticProcess"]) 
 
     Whoever shows a page on this machine (`flow show`, an agent) is its opener: it mints the key, naming the
     session the page was shown beside, and the UI passes it to the page. A link from outside has no key, so
-    the app asks first. The caller's own copy of the target stays free of the key.
+    the app asks first. The caller's own copy of the target stays free of the key. A target that says it has none
+    (``state_key: None``: an address a person clicked) stays so.
     """
     from flow_sdk.core.display_target import runs_a_page  # noqa: PLC0415
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
     from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
-    from flow_sdk.server import page_state  # noqa: PLC0415
 
-    if not runs_a_page(target) or target.get("state_key"):
+    if not runs_a_page(target) or "state_key" in target:
         return target
     path = str(target.get("path") or "")
     context = {"process": f"agentic_process-{process.id}"} if process is not None else {}
-    from flow_sdk.builtin.flow_message import app_message_at  # noqa: PLC0415
+    from flow_sdk.core.webapp.nano import opened_on  # noqa: PLC0415
 
-    if message := app_message_at(path):   # an app message's own page: its nano-app opens on the message
-        context["message"] = message
-    key = page_state.mint(PageState(context=context, title=Path(path).name if path else str(target.get("typeid") or "")))
+    context |= opened_on(path)
+    key = page_key.mint(PageState(context=context, title=Path(path).name if path else str(target.get("typeid") or target.get("url") or "")))
     return {**target, "state_key": key}
 
 
@@ -351,20 +351,19 @@ async def deliver(
 ) -> NavigateResult:
     """Hand a resolved target to a session's display or a browser tab. ``OK`` when
     delivered, else why not; the target's health is ``probe_target``'s question."""
-    opened = with_state_key(target, process)
     connection = pick_connection(connection_id)
     if isinstance(connection, NavigateResult):
         if process is not None:
-            await process.on_show(opened)  # retain display history, even offline
+            await process.on_show(target)  # retain display history, even offline
         return connection.model_copy(update={"pointer": pointer})
     if process is not None and not _confirms_shows(connection[0]):
-        placement = await process.on_show(opened)
+        placement = await process.on_show(target)
         return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
     if process is not None:
         from flow_sdk.notifications.tab_script import tab_request  # noqa: PLC0415
 
         with tab_request(connection[0]) as (request_id, waiter):
-            placement = await process.on_show(opened, request_id=request_id, receiver=connection[0])
+            placement = await process.on_show(target, request_id=request_id, receiver=connection[0])
             try:
                 # Fail before the CLI's five-second request deadline, including on older UIs.
                 answer = await asyncio.wait_for(waiter, 2)
@@ -380,7 +379,7 @@ async def deliver(
         if not answer["ok"]:
             return NavigateResult.not_yet(answer["error"], verdict="show_failed", pointer=pointer)
         return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
-    await _send_to_tab(connection, opened)
+    await _send_to_tab(connection, with_state_key(target, None))
     return NavigateResult.satisfied(pointer=pointer, connection_id=connection[0], delivered=True)
 
 

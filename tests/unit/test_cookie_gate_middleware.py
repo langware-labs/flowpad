@@ -10,7 +10,7 @@ import pytest
 from starlette.requests import HTTPConnection
 
 from flow_sdk.server import grants
-from flow_sdk.server.middleware.sandbox_cookiegate_middleware import _refusal
+from flow_sdk.server.middleware.sandbox_cookiegate_middleware import _decide
 from tests.utils.gate import ENDPOINT, SECRET, armed, grant_cookie, ticket
 
 COOKIE_NAME = grants.COOKIE_NAME
@@ -27,11 +27,14 @@ def _armed():
 
 def _presents(conn, secret) -> bool:
     """The gate admits when it has no reason to refuse."""
-    return _refusal(conn, secret) is None
+    _grant_held, refusal = _decide(conn, secret)
+    return refusal is None
 
 
-def _conn(*, cookie=None, header=None, query=""):
-    headers = []
+def _conn(*, cookie=None, header=None, query="", origin=None):
+    headers = [(b"host", b"box.example")]
+    if origin:
+        headers.append((b"origin", origin.encode()))
     if cookie:
         headers.append((b"cookie", f"{COOKIE_NAME}={cookie}".encode()))
     if header:
@@ -53,6 +56,13 @@ def test_header_presents_the_secret():
 
 def test_a_system_grant_cookie_presents():
     assert _presents(_conn(cookie=_grant()), SECRET) is True
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "null"])
+def test_a_grant_cookie_presents_only_from_the_boxs_own_pages(origin):
+    assert _presents(_conn(cookie=_grant(), origin="https://box.example"), SECRET) is True
+    assert _presents(_conn(cookie=_grant(), origin=origin), SECRET) is False
+    assert _presents(_conn(header=SECRET, origin=origin), SECRET) is True  # a machine caller is not a page
 
 
 def test_a_system_ticket_in_the_query_presents():

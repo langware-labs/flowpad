@@ -151,8 +151,8 @@ export const UI_ACTIONS: Record<string, Handler> = {
   'new-terminal': (h) => h.navigation.openNewShell(),
   'restart-session': () => dataContext.agenticProcess?.restart(),
   'fork-session': async (h) => {
-    const forked = await dataContext.agenticProcess?.fork(true);
-    if (forked) await h.navigation.openShellProcess(forked.id);
+    const session = dataContext.agenticProcess;
+    if (session) await h.navigation.forkSession(session);
   },
   ...Object.fromEntries(Object.entries(HOSTS).map(([id, address]) => [id, hosted(id, address)])),
   ...Object.fromEntries(

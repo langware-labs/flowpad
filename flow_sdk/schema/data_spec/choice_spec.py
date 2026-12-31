@@ -14,10 +14,11 @@ show an error where it should show a fallback.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import ClassVar, Optional
 
 from pydantic import ConfigDict
 
+from flow_sdk.schema.data_spec.setup_stage_spec import SetupNeedSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -47,6 +48,8 @@ class ChoiceSet(DataSpec):
     #: Why ``items`` is empty, when it is — rendered beside the text input the field
     #: falls back to. Empty when the list is the whole answer.
     detail: str = ""
+    #: What the person can do to get the list, when one thing fixes it: a refused sign-in names its connection.
+    need: Optional[SetupNeedSpec] = None
 
 
 __all__ = ["Choice", "ChoiceSet"]

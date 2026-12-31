@@ -81,6 +81,7 @@ class QAIterationSpec(_QAChildDocument):
     status: str = "running"
     commit_sha: Optional[str] = None
     cost_usd: Optional[float] = None
+    active_s: Optional[float] = None
     started_at: Optional[str] = None
     ended_at: Optional[str] = None
     notes: Optional[str] = None

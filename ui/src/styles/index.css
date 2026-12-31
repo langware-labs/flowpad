@@ -58,6 +58,12 @@
 
     --radius: 0.5rem;
 
+    /* What a colour says, on a tint and an edge, in both themes; the words over it stay the text colour. */
+    --tone-good: 152 60% 42%;
+    --tone-warn: 38 92% 50%;
+    --tone-bad: 0 72% 51%;
+    --tone-info: 200 90% 48%;
+
     --chart-1: 12 76% 61%;
 
     --chart-2: 173 58% 39%;

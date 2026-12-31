@@ -1,4 +1,4 @@
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { matchesProjectQuery, tildePath } from '@src/components/open-project-component/open-project-component';
 import { useProjectListSource } from '@src/components/open-project-component/use-project-list-source';
 import { useProjectOpener } from '@src/components/open-project-component/use-open-project';
@@ -8,7 +8,7 @@ import { useIsMobile } from '@src/hooks/use-mobile';
 import { usePreference } from '@src/hooks/use-preference';
 import { useProjects } from '@src/hooks/use-projects';
 import { errorMessage } from '@src/lib/error-message';
-import { projectRecencyMs } from '@src/lib/project-recency';
+import { projectEntityRecencyMs, projectRecencyMs } from '@src/lib/project-recency';
 import { PrefKey, Project, type ProjectListItem } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2 } from 'lucide-react';
@@ -45,7 +45,7 @@ function knownProjectRows(projects: readonly Project[] | undefined, includeSyste
       cwd: p.fs_storage_mount_path ?? null,
       session_count: 0,
       modified_at: null,
-      last_active_at: projectRecencyMs({ last_active_at: p.last_active_at, modified_at: p.updated_date }),
+      last_active_at: projectEntityRecencyMs(p),
     }));
 }
 
@@ -89,7 +89,6 @@ function QuickOpenResults({ menu, q }: { menu: ProjectListMenu; q: string }) {
   const { ensureProjectAndSetContext, openExistingProject } = useProjectOpener();
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const ProjectIcon = iconForType(Project.type);
 
   const matches = useMemo(() => {
     if (hub) return rankProjects(listed, q);
@@ -134,7 +133,7 @@ function QuickOpenResults({ menu, q }: { menu: ProjectListMenu; q: string }) {
             {openingId === project.id ? (
               <Loader2 className="!size-3.5 animate-spin text-muted-foreground" />
             ) : (
-              <ProjectIcon className="!size-3.5 text-muted-foreground" />
+              <ProjectIcon projectId={project.id} className="!size-3.5" />
             )}
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate">{projectName(project)}</span>

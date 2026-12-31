@@ -3,9 +3,8 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { getIconPacks, loadIconPacks, resolveIcon } from '@sdk/icons';
+import { COMMON_ICONS, getIconPacks, loadIconPacks, resolveIcon } from '@sdk/icons';
 import { IconGrid, IconPicker, ICON_PICKER_EMOJI } from '@src/components/ui/icon-picker';
-import { COMMON_ICONS } from '@src/lib/pickable-icons';
 
 describe('IconPicker (generic, lucide + emoji tabs)', () => {
   it('offers only names the shipped icon packs can render', () => {
@@ -71,5 +70,15 @@ describe('IconGrid: every icon pack', () => {
   it.each(['Github', 'brands.github'])('marks the icon a stored %s draws', (value) => {
     render(<IconGrid value={value} onChange={vi.fn()} />);
     expect(screen.getAllByRole('option', { selected: true }).map((o) => o.title)).toEqual(['Github']);
+  });
+
+  it.each([
+    ['rocket', 'Rocket'],
+    ['brands.googledrive', 'Google Drive'],
+    ['🚀', '🚀'],
+    [null, 'Agentic Process'],
+  ])('names the current icon: %s is %s', (value, name) => {
+    render(<IconGrid value={value} onChange={vi.fn()} unpicked="Agentic Process" />);
+    expect(screen.getByTestId('icon-current').textContent).toBe(`Current${name}`);
   });
 });

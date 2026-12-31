@@ -7,7 +7,6 @@
  */
 import { expect, test } from '@playwright/test';
 import { graphCall, skipLlmSetup } from '../../manual_regression/_shared/conversation';
-import { withViewMode } from '../../manual_regression/_shared/view-mode';
 
 const BE = `http://localhost:${process.env.SS_BE_PORT || '6002'}`;
 
@@ -44,8 +43,9 @@ for (const mode of ['vibe', 'standard'] as const) {
     await page.goto(`/dock/project/${projectId}`);
     await expect(page).toHaveURL(/\/dock\/(shell|vibe)\/agentic_process-[0-9a-f-]+/);
     if (mode === 'standard') {
-      const session = /agentic_process-[0-9a-f-]+/.exec(page.url())![0];
-      await page.goto(withViewMode(`/dock/shell/${session}`, mode));
+      // The session opens in Vibe and remembers it, over any `?viewMode=` in a URL: leave by the switch.
+      await expect(page.locator('html')).toHaveAttribute('data-view', 'vibe');
+      await page.locator('[data-testid="vibe-switch"]:visible').click();
     }
     await expect(page.locator('html')).toHaveAttribute('data-view', mode);
     const panel = page.locator(`[data-testid="${CHATS[mode]}"]:visible`);

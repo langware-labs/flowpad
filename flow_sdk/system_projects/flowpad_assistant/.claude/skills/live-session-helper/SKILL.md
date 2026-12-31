@@ -42,7 +42,7 @@ To ask for one, run it without `--status`, in the conversation you work in:
 A session started from a help-desk ticket asks in that ticket, never in a private conversation with the
 customer: they and the team then follow it in one place. Waiting, and turning triggers off, follow the standing "Waiting" rules.
 `--kinds prompt,command` asks for less than all three; the host sees a tick per kind.
-A refused request is reported to the user as it is (the common rule for a failed command) —
+A refused request is reported to the user as it is (the failed-command rule of `flowpad-assistance`, message.md) —
 e.g. `a live session runs on the other participant's machine — this conversation has none`.
 
 ## 2. Pick the cheapest kind that answers the question

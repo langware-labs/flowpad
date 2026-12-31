@@ -275,7 +275,7 @@ def _start_declared_page(request: str) -> dict | None:
     load: dict = {"setup_available": True}
     # A failed load goes on to setup, once (``bring_up`` reads the failure); the setup-fixer is a step of it.
     while load.get("state") != "ready" and load.get("setup_available"):
-        row = (_project_action("app-start", {"app": name}).get("apps") or [{}])[0]
+        row = (_project_action("app-start", {"app": name, "asked": True}).get("apps") or [{}])[0]
         load = _follow(row.get("load") or {}, str(row.get("asset") or ""))
     if load.get("state") != "ready":
         _fail(EXIT_START_FAILED, "APP_NOT_STARTED", f"{name}: {load.get('detail') or load.get('state') or 'failed'}")
@@ -401,7 +401,7 @@ def handling_test_cmd(
 
 @app_app.command("restart", help="Stop an app of this project and start it again on its port.")
 def app_restart_cmd(name: Annotated[str, typer.Argument(help="The app's name.")]) -> None:
-    _ok(_project_action("app-stop", {"app": name, "restart": True}))
+    _ok(_project_action("app-stop", {"app": name, "restart": True, "asked": True}))
 
 
 def _resolve_root(root: str | None) -> Path:

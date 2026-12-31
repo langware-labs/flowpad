@@ -40,7 +40,7 @@ from flow_sdk.schema.types import EntityType
 from flow_sdk.sources import UserProfile
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
-from flow_sdk.sources.errors import Rejected
+from flow_sdk.sources.errors import Rejected, SignInRefused
 from flow_sdk.sources.files import local_file
 from flow_sdk.sources.testing import Subject, checks_for
 from flow_sdk.sources.values.items import (
@@ -159,6 +159,9 @@ class _FakeSlack:
         self.posts: list[dict] = []
         #: ``users.info``'s handle per member id; a member not here has no profile.
         self.people: dict[str, str] = {"U1": "dana", self.me: "flowpad"}
+        #: ``users.list``'s members, and the people of another organization in every channel, by member id.
+        self.workspace: list[dict] = []
+        self.guests: dict[str, dict] = {}
         #: file id → {name, length, bytes}: every file that exists here, uploaded or arrived.
         self.files: dict[str, dict] = {}
         #: The Authorization header of every download.
@@ -248,6 +251,16 @@ class _FakeSlack:
                 channels=rows[start : start + limit],
                 response_metadata={"next_cursor": str(start + limit) if more else ""},
             )
+        if method == "users.list":
+            return (
+                self._ok(members=self.workspace)
+                if self.workspace
+                else self._ok(ok=False, error="missing_scope", needed="users:read")
+            )
+        if method == "users.info" and params.get("user") in self.guests:
+            return self._ok(user=self.guests[params["user"]])
+        if method == "conversations.members" and params.get("channel") in self.channels:
+            return self._ok(members=[*(u["id"] for u in self.workspace), *self.guests])
         if method == "users.info":
             name = self.people.get(params.get("user") or "")
             return (
@@ -802,10 +815,15 @@ async def test_verify_passes_when_the_channel_reads(serve):
 
 
 async def test_verify_names_a_channel_still_waiting_on_an_invite(serve):
-    serve([{"ok": False, "error": "not_in_channel"}])
+    outside = {"ok": False, "error": "not_in_channel"}
+    serve([outside, {"ok": True, "user": "counter", "user_id": "U1", "bot_id": "B1"}])
     verdict = await DataDriver.loaded("slack").verify(_source())
     assert verdict.ready is False and verdict.pending == (CHANNEL,) and CHANNEL in verdict.detail
+    assert "`/invite @counter`" in verdict.detail  # its own name, ready to copy
     assert not verdict.refused  # the token is fine: an invite is owed, not a new token
+
+    serve([outside, {"ok": True, "user": "dana", "user_id": "U2"}])  # a person joins; nobody invites them as a bot
+    assert "Join it" in (await DataDriver.loaded("slack").verify(_source())).detail
 
 
 async def test_verify_separates_a_missing_scope_from_a_missing_invite(serve, monkeypatch):
@@ -1286,6 +1304,33 @@ def test_a_pass_reads_changed_conversations_first_and_rotates_through_the_rest()
     assert state.due(3) == ["P1", "C1", "C2"], "and wraps around"
 
 
+async def test_the_people_offered_are_the_workspace_and_the_channels_outsiders(fake_slack, monkeypatch):
+    slack = fake_slack.slack
+    slack.channels[CHANNEL] = []
+    driver = DataDriver.loaded("slack")
+    # A sign-in that lacks the permission: signing in again fixes it, and the form offers that.
+    with pytest.raises(SignInRefused) as refused:
+        await driver.choices(_source(base_url=fake_slack.base), "allowed_senders")
+    assert (refused.value.connection.provider, refused.value.missing_scopes) == ("slack", ("users:read",))
+    monkeypatch.setattr(driver, "credentials_for", _own_app)
+    with pytest.raises(Rejected, match="users:read"):  # the person's own app: the permission is added there
+        await driver.choices(_source(base_url=fake_slack.base), "allowed_senders")
+
+    slack.workspace = [
+        {"id": "U0000DANA", "team_id": "T1", "name": "dana", "profile": {"real_name": "Dana Levi"}},
+        {"id": "U0000GONE", "team_id": "T1", "name": "gone", "deleted": True},
+        {"id": "U00000BOT", "team_id": "T1", "name": "bot", "is_bot": True},
+    ]
+    slack.guests = {"U0000AMIR": {"id": "U0000AMIR", "team_id": "T2", "name": "amir", "real_name": "Amir Cohen"}}
+    offered = await driver.choices(_source(base_url=fake_slack.base), "allowed_senders")
+    assert [(p.id, p.name, p.detail) for p in offered] == [
+        ("U0000AMIR", "Amir Cohen", "external"),
+        ("U0000DANA", "Dana Levi", "@dana"),
+    ]
+    everywhere = await driver.choices(_source(base_url=fake_slack.base, channel=None), "allowed_senders")
+    assert [p.id for p in everywhere] == ["U0000DANA"], "no channel picked yet: the workspace alone"
+
+
 async def test_everything_reads_every_conversation_from_the_window_then_only_what_is_new(fake_slack):
     slack = fake_slack.slack
     slack.channels["D1"] = [_message("120.000120", "a dm")]
@@ -1325,6 +1370,19 @@ async def test_everything_reads_every_conversation_from_the_window_then_only_wha
         )
         == 2
     )
+
+
+async def test_a_sign_in_that_lacks_a_permission_fails_the_pass_instead_of_forgetting_the_conversation(monkeypatch):
+    async def refuse(self, method, _payload, **_):
+        if method == "users.conversations":
+            return {"ok": True, "channels": [{"id": "D1", "updated": 1000}]}
+        return {"ok": False, "error": "missing_scope", "needed": "im:history"}
+
+    monkeypatch.setattr(SlackSource, "_api", refuse)
+    monkeypatch.setattr(SlackSource, "_through_sign_in", lambda self: True)
+    async with SlackSource(_everything("")) as source:
+        with pytest.raises(SignInRefused, match="im:history"):
+            await source.fetch(None)
 
 
 async def test_a_busy_conversation_is_paged_across_passes_without_skipping(fake_slack, monkeypatch):

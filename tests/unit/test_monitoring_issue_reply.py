@@ -11,6 +11,7 @@ import uuid
 
 import pytest
 
+from flow_sdk.app.actions.flow_message_action import _process_single_hub_message
 from flow_sdk.builtin.conversation import ConversationKind
 from flow_sdk.builtin.flow_message import FlowMessage, derive_issue_reply
 from flow_sdk.cloud_client.hub_bridge import HubWsBridge
@@ -52,6 +53,16 @@ def test_issue_reply_rides_the_hub_metadata():
     other = FlowMessage.model_validate({"text": "hi"})
     derive_issue_reply(other, {"metadata": {"issue": {"title": "no typeid"}}})
     assert other.issue_reply is None
+
+
+async def test_an_issue_that_is_caught_up_with_reaches_its_message():
+    """The pull after being offline, not the live push: the Monitoring app has nothing to show without it."""
+    issue, fm_id = _issue(), str(uuid.uuid4())
+    await _process_single_hub_message(
+        {"id": fm_id, "conversation_id": str(uuid.uuid4()), "text": "Token limit reached", "sender_id": "hub",
+         "updated_date": "2030-01-01T00:00:00+00:00", "metadata": {"issue": issue}}
+    )
+    assert (await FlowMessage.get_one({"id": fm_id})).issue_reply == issue
 
 
 async def _saved(text: str, issue: dict | None) -> FlowMessage:

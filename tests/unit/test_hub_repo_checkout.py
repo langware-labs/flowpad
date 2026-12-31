@@ -3,6 +3,7 @@ cloned once, only ever fast-forwarded — never reset, cleaned or deleted like t
 asset cache (``HubRepoMirror``). Driven against a local bare repo; the hub's own
 auth header is ``_git_env``'s job and rides the same ``git()``.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -11,12 +12,15 @@ import pytest
 
 from flow_sdk.assets.git_publish import AssetPublishError, GitAuthor
 from flow_sdk.assets.hub_repo_sync import HubRepoCheckout, HubRepoMirror, sync_project_with_hub
+from flow_sdk.builtin.faas.git_repo import GitRepo
 from flow_sdk.fs_store.origin.field import as_project_origin
 from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
 
 
 def _git(cwd, *args):
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True
+    )
 
 
 @pytest.fixture
@@ -50,7 +54,9 @@ async def test_never_clones_over_a_folder_with_content(tmp_path, upstream):
     (tmp_path / "taken").mkdir()
     (tmp_path / "taken/keep.txt").write_text("x")
     with pytest.raises(RuntimeError, match="not empty"):
-        await HubRepoCheckout(root=tmp_path / "taken", clone_url=upstream[0].as_uri(), branch="main", token="t").checkout()
+        await HubRepoCheckout(
+            root=tmp_path / "taken", clone_url=upstream[0].as_uri(), branch="main", token="t"
+        ).checkout()
     assert (tmp_path / "taken/keep.txt").read_text() == "x"
 
 
@@ -72,7 +78,7 @@ def _out(cwd, *args) -> str:
 
 async def test_a_git_project_is_published_as_its_own_commits_and_again_after_the_hub_moved(tmp_path):
     """A checkout publishes its HEAD — never an ignored file, never uncommitted work — and a second
-    publish replaces the snapshot commit an asset publish left on the hub in between."""
+    publish keeps, and brings here, what an asset publish left on the hub in between."""
     bare, author = tmp_path / "hub.git", tmp_path / "author"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
     project = tmp_path / "project"
@@ -83,7 +89,9 @@ async def test_a_git_project_is_published_as_its_own_commits_and_again_after_the
     (project / "secret.env").write_text("KEY=1")
     _git(project, "add", "-A")
     _git(project, "commit", "-qm", "first")
-    mirror = HubRepoMirror(root=tmp_path / "mirror", clone_url=bare.as_uri(), branch="main", token="t")
+    mirror = HubRepoMirror(
+        root=tmp_path / "mirror", clone_url=bare.as_uri(), branch="main", token="t", open_repo=GitRepo.local
+    )
     who = GitAuthor(name="t", email="t@t")
 
     first = await sync_project_with_hub(mirror=mirror, checkout=project, author=who, project_typeid="project-1")
@@ -102,24 +110,37 @@ async def test_a_git_project_is_published_as_its_own_commits_and_again_after_the
 
     _git(author, "fetch", "-q", "origin")
     _git(author, "reset", "-q", "--hard", "origin/main")
-    assert first == _out(project, "rev-parse", "HEAD~1")
-    assert second == again == _out(project, "rev-parse", "HEAD") == _out(author, "rev-parse", "HEAD")
+    assert first.head_commit == _out(project, "rev-parse", "HEAD~2"), "HEAD is the merge, HEAD~1 the person's v2"
+    assert second.head_commit == _out(project, "rev-parse", "HEAD") == _out(author, "rev-parse", "HEAD")
+    assert (second.came_home, again.head_commit, again.came_home) == (["asset.md"], second.head_commit, [])
     assert (author / "app.py").read_text() == "v2"
     assert not (author / "secret.env").exists()
-    assert not (author / "asset.md").exists()
+    assert (author / "asset.md").read_text() == (project / "asset.md").read_text() == "an asset"
 
 
 async def test_non_git_project_publish_carries_agent_context_not_secrets(tmp_path, upstream):
     project = tmp_path / "plain"
-    included = ["flow.json", ".agents/skills/check/SKILL.md", "docs/policy.md", "agentic-assets/mcp/tool/mcp.json", "agentic-assets/data_source/wa/data_source.json"]
+    included = [
+        "flow.json",
+        ".agents/skills/check/SKILL.md",
+        "docs/policy.md",
+        "agentic-assets/mcp/tool/mcp.json",
+        "agentic-assets/data_source/wa/data_source.json",
+    ]
     excluded = [".env.local", ".flow/runtime.json", "node_modules/pkg/file", "private.txt", "nested/hidden.txt"]
     for rel in [*included, *excluded, ".gitignore", "nested/.gitignore"]:
         path = project / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("private.txt\n" if rel == ".gitignore" else "hidden.txt\n" if rel == "nested/.gitignore" else "fixture")
+        path.write_text(
+            "private.txt\n" if rel == ".gitignore" else "hidden.txt\n" if rel == "nested/.gitignore" else "fixture"
+        )
     (project / "env-link").symlink_to(".env.local")
-    mirror = HubRepoMirror(root=tmp_path / "mirror", clone_url=upstream[0].as_uri(), branch="main", token="t")
-    await sync_project_with_hub(mirror=mirror, checkout=project, author=GitAuthor(name="t", email="t@t"), project_typeid="project-1")
+    mirror = HubRepoMirror(
+        root=tmp_path / "mirror", clone_url=upstream[0].as_uri(), branch="main", token="t", open_repo=GitRepo.local
+    )
+    await sync_project_with_hub(
+        mirror=mirror, checkout=project, author=GitAuthor(name="t", email="t@t"), project_typeid="project-1"
+    )
     assert all((mirror.root / rel).is_file() for rel in included)
     assert all(not (mirror.root / rel).exists() for rel in excluded)
     assert not (project / ".git").exists()
@@ -138,17 +159,26 @@ async def test_project_publish_preserves_declared_mcp_identity(tmp_path, upstrea
     server.mkdir(parents=True)
     agent.mkdir(parents=True)
     server_id = ensure_id(server)
-    (server / "mcp.json").write_text(json.dumps({"name": "calculator", "command": "fastmcp", "args": ["run"], "entrypoint": "server.py"}))
+    (server / "mcp.json").write_text(
+        json.dumps({"name": "calculator", "command": "fastmcp", "args": ["run"], "entrypoint": "server.py"})
+    )
     (server / "server.py").write_text("# shared server\n")
     (agent / "agent.json").write_text(json.dumps({"name": "travel", "mcp_servers": [f"mcp-{server_id}"]}))
-    excluded = [".flow/runtime.json", "agentic-assets/mcp/calculator/.flow/capsules/runtime.json",
-                ".flow/runtime/.flow/capsules/identity.json"]
+    excluded = [
+        ".flow/runtime.json",
+        "agentic-assets/mcp/calculator/.flow/capsules/runtime.json",
+        ".flow/runtime/.flow/capsules/identity.json",
+    ]
     for rel in excluded:
         path = project / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("private runtime")
-    mirror = HubRepoMirror(root=tmp_path / "mirror", clone_url=upstream[0].as_uri(), branch="main", token="t")
-    await sync_project_with_hub(mirror=mirror, checkout=project, author=GitAuthor(name="t", email="t@t"), project_typeid="project-1")
+    mirror = HubRepoMirror(
+        root=tmp_path / "mirror", clone_url=upstream[0].as_uri(), branch="main", token="t", open_repo=GitRepo.local
+    )
+    await sync_project_with_hub(
+        mirror=mirror, checkout=project, author=GitAuthor(name="t", email="t@t"), project_typeid="project-1"
+    )
     received = tmp_path / "received"
     _git(tmp_path, "clone", "-q", upstream[0].as_uri(), str(received))
     received_id = FolderCapsule().read(received / server.relative_to(project))

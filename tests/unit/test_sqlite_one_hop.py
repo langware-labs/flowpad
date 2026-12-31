@@ -53,7 +53,7 @@ PRAGMAS = {
     "synchronous": 1,
     "busy_timeout": 15000,
     "temp_store": 2,
-    "cache_size": -64000,
+    "cache_size": -8000,
     "mmap_size": 268435456,
     "foreign_keys": 0,
 }

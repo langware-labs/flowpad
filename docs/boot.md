@@ -124,9 +124,10 @@ in several rows, a call without its result) and delivers only what follows. The
 last lines carry a checksum: a file that was rewritten is read and delivered
 whole. A checkpoint is saved only once the owner has worked through everything
 it was given, so a crash repeats the lines after the last save and never skips
-one. A reader that needs more of the conversation (all prompts, the full
-transcript) asks `TranscriptStreamer.whole()`. Rows of deleted transcripts are
-dropped once per server run, a minute after its start.
+one. A reader of all prompts asks `TranscriptStreamer.prompts()`, which reads the
+earlier ones once and keeps only them; a reader of the full transcript asks
+`_caught_up_transcript()`, which parses the file for that reader and keeps nothing. Rows of
+deleted transcripts are dropped once per server run, a minute after its start.
 
 History: before these fixes the walk parsed all 3,054 JSONLs synchronously on
 the event loop every boot — one measured boot froze the entire loop for 68

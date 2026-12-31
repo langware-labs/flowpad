@@ -120,6 +120,25 @@ def _unanswered(cmd: list[str], verb: str, exc: Exception, **fields) -> CliResul
     return CliResult.of_process(" ".join(cmd), None, "", str(exc), detail=f"Git {verb} error: {exc}", **fields)
 
 
+#: checkout root -> (when its config file last changed, its origin then).
+_ORIGINS: dict[str, Tuple[int, str]] = {}
+
+
+def checkout_origin(path: str) -> str:
+    """The origin URL of the checkout *path* is in, or "". For a caller that asks about every project at once:
+    git is asked again only when the checkout's config file changed, and never outside a checkout."""
+    root = find_project_root(path) if path else None
+    if root is None:
+        return ""
+    try:
+        changed = (Path(root) / ".git" / "config").stat().st_mtime_ns
+    except OSError:   # a linked worktree: its config is elsewhere
+        return git_remote_url(root)
+    if _ORIGINS.get(root, (None, ""))[0] != changed:
+        _ORIGINS[root] = (changed, git_remote_url(root))
+    return _ORIGINS[root][1]
+
+
 def find_project_root(file_path: str) -> Optional[str]:
     """Walk up from file_path to find the nearest .git directory."""
     p = Path(file_path).resolve()

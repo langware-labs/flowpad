@@ -160,24 +160,25 @@ describe('ProjectSetupDialog — skipping', () => {
   });
 
   it("checking rows hides each row's Skip and shows one bar that skips them all, then selects none", async () => {
-    const mapbox = req({
-      name: 'mapbox',
-      title: 'Mapbox',
-      typeid: 'credential-7f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f',
-      required: false,
-    });
-    await open({ ...NOT_READY, optional: [mapbox] });
-    const skip = vi.spyOn(Project, 'skipSetup').mockResolvedValue({ ...NOT_READY, optional: [mapbox] });
+    const typeid = 'project-7f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
+    const optional = ['drive', 'gmail'].map((group) =>
+      req({ typeid, name: 'google', title: 'Google', credential_kind: 'oauth', group, required: false }),
+    );
+    const readiness = { ...NOT_READY, optional };
+    await open(readiness);
+    const skip = vi.spyOn(Project, 'skipSetup').mockResolvedValue(readiness);
     expect(screen.queryByTestId('project-setup-selection-bar')).toBeNull();
+    expect(screen.getByTestId('project-setup-req-google:gmail')).toHaveTextContent('Google (gmail)');
+    fireEvent.click(screen.getByTestId('project-setup-select-google:gmail'));
+    expect(screen.getByTestId('project-setup-selection-bar')).toHaveTextContent('1 selected');
     fireEvent.click(screen.getByTestId('project-setup-select-google-cloud'));
-    fireEvent.click(screen.getByTestId('project-setup-select-mapbox'));
     expect(screen.getByTestId('project-setup-selection-bar')).toHaveTextContent('2 selected');
     expect(screen.queryByTestId('project-setup-skip-google-cloud')).toBeNull();
-    expect(screen.queryByTestId('project-setup-skip-mapbox')).toBeNull();
+    expect(screen.queryByTestId('project-setup-skip-google:drive')).toBeNull();
     await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('project-setup-skip-local-selected'))));
     expect(skip.mock.calls).toEqual([
       ['p1', GCP_TYPEID, 'local', { name: 'google-cloud' }],
-      ['p1', mapbox.typeid, 'local', { name: 'mapbox' }],
+      ['p1', typeid, 'local', { name: 'google', group: 'gmail' }],
     ]);
     expect(screen.queryByTestId('project-setup-selection-bar')).toBeNull();
     expect(screen.getByTestId('project-setup-skip-google-cloud')).toBeInTheDocument();
@@ -226,7 +227,7 @@ describe('ProjectSetupDialog — skipping', () => {
     const unskip = vi.spyOn(Project, 'unskipSetup').mockResolvedValue(NOT_READY);
     fireEvent.click(screen.getByTestId('project-setup-skipped-toggle'));
     await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('project-setup-undo-google-cloud'))));
-    expect(unskip).toHaveBeenCalledWith('p1', GCP_TYPEID, 'google-cloud');
+    expect(unskip).toHaveBeenCalledWith('p1', GCP_TYPEID, 'google-cloud', undefined);
   });
 
   it('lists optional requirements in their own section', async () => {
@@ -555,7 +556,7 @@ describe('ProjectSetupDialog — connecting', () => {
       to_do: [gmail, req({ name: 'slack', credential_kind: 'oauth', satisfied: true, typeid: '' })],
     });
 
-    expect(screen.getByTestId('project-setup-connect-google')).toBeInTheDocument();
+    expect(screen.getByTestId('project-setup-connect-google:gmail')).toBeInTheDocument();
     expect(screen.queryByTestId('project-setup-connect-slack')).toBeNull();
   });
 });

@@ -31,21 +31,24 @@ vi.mock('@sdk', async (orig) => {
     ...real,
     isHubOnly: () => state.hubOnly,
     dataManager: {
-      callAction: vi.fn(async (action: { name?: string; _name?: string; bodyParameters?: unknown }) => {
+      callAction: vi.fn((action: { name?: string; _name?: string; bodyParameters?: unknown }) => {
         const name = action.name ?? action._name ?? '';
         state.calls.push({ name, body: action.bodyParameters });
         if (name === 'current-user-desktops') {
           const online = state.online.length > 1 ? state.online.shift() : state.online[0];
-          if (online === 'fail') throw new Error('422 Unknown entity type or action: current-user-desktops');
-          return { online };
+          if (online === 'fail')
+            return Promise.reject(new Error('422 Unknown entity type or action: current-user-desktops'));
+          return Promise.resolve({ online });
         }
-        return null;
+        return Promise.resolve(null);
       }),
-      getCurrentUser: vi.fn(async () => null),
+      getCurrentUser: vi.fn(() => Promise.resolve(null)),
     },
   };
 });
 
+// The files of a run share one document: a stylesheet another page left there would dress this one too.
+document.head.querySelectorAll('style').forEach((style) => style.remove());
 const { default: MessageLanding } = await import('@src/pages/entry/MessageLanding');
 
 const MESSAGE = {
@@ -88,6 +91,13 @@ it('the old card: Open in FlowPad, the agents, Download — and a connected line
   await waitFor(() => expect(line()).toHaveTextContent('FlowPad is connected'));
 });
 
+// RCA: the page is its own lazy chunk, so a stylesheet only another entry page imports never reaches it.
+it('brings its own look: the card has its colors with no other entry page loaded', () => {
+  open();
+  const header = screen.getByTestId('landing-title').parentElement!;
+  expect(getComputedStyle(header).backgroundColor).toBe('rgb(79, 70, 229)');
+});
+
 it('not connected: says so, and Open stays the deep link', async () => {
   state.online = [false];
   open();
@@ -114,9 +124,9 @@ it('flips live when the hub announces a desktop came or went — no reload, no c
   state.online = [false, true, false];
   open();
   await waitFor(() => expect(line()).toHaveTextContent("FlowPad isn't connected"));
-  act(() => ConnectionManager.getInstance().onMessage({ message_type: 'desktop_presence' } as never));
+  void act(() => ConnectionManager.getInstance().onMessage({ message_type: 'desktop_presence' } as never));
   await waitFor(() => expect(line()).toHaveTextContent('FlowPad is connected'));
-  act(() => ConnectionManager.getInstance().onMessage({ message_type: 'desktop_presence' } as never));
+  void act(() => ConnectionManager.getInstance().onMessage({ message_type: 'desktop_presence' } as never));
   await waitFor(() => expect(line()).toHaveTextContent("FlowPad isn't connected"));
   expect(desktopChecks()).toBe(3);
 });
@@ -134,9 +144,7 @@ it('on a phone, a conversation message opens straight in the conversation, on th
   const mm = mockMobile(true);
   state.entity = { ...state.entity, data: { ...MESSAGE, conversation_id: CONV } };
   openWithProbe();
-  expect(await screen.findByTestId('location')).toHaveTextContent(
-    `/conversation/${CONV}/message/${MSG}`,
-  );
+  expect(await screen.findByTestId('location')).toHaveTextContent(`/conversation/${CONV}/message/${MSG}`);
   mm.mockRestore();
 });
 

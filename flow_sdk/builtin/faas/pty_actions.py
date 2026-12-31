@@ -416,7 +416,7 @@ class PtyActionsMixin:
             current_pty_key = (self.id, self.node_provider_id, shell_id)
 
             # Advance the per-session output counter (activity signal; no data stored)
-            seq = session_state_holder[0].next_seq() if session_state_holder else 0
+            seq = session_state_holder[0].next_seq(len(data)) if session_state_holder else 0
             chunk_timestamp = time.time()
             chunk_awake = time.monotonic()  # lag in awake time: a sleep between read and send is not loop lag
 
@@ -662,24 +662,9 @@ class PtyActionsMixin:
                 s.error_message = "PTY session not found"
                 await s.save()
 
+        # Each row carries the process that owns it (``agentic_process_id``).
         active = [s for s in all_sessions if s.status not in ("closing", "closed", "error")]
-        result = [s.model_dump(mode="json") for s in active]
-
-        # Enrich with agentic_process_id from AgenticProcess
-        try:
-            from flow_sdk.builtin.agentic_process import AgenticProcess
-
-            all_procs = await AgenticProcess.get_all()
-            pty_to_proc = {p.pty_pid: p.id for p in all_procs if p.pty_pid}
-            if pty_to_proc:
-                for r in result:
-                    proc_id = pty_to_proc.get(r.get("pty_pid"))
-                    if proc_id:
-                        r["agentic_process_id"] = proc_id
-        except Exception as e:
-            logging.debug(f"Failed to enrich shell sessions with process IDs: {e}")
-
-        return ApiSuccessResponse(data=result)
+        return ApiSuccessResponse(data=[s.model_dump(mode="json") for s in active])
 
     async def _pty_session_transcript(self) -> ApiResponse:
         """Return transcript entries for a Claude session.
@@ -1278,15 +1263,15 @@ class PtyActionsMixin:
         # Find all sessions for this compute node
         active_sessions = self.compute_provider.list_pty_sessions(self.id)
 
-        # Enrich sessions with agentic_process_id when an AgenticProcess owns the PTY
+        # Enrich sessions with agentic_process_id when an AgenticProcess owns the PTY: the shell's row says it
         if active_sessions:
-            from flow_sdk.builtin.agentic_process import AgenticProcess
+            from flow_sdk.builtin.shell import Shell
 
             try:
-                all_procs = await AgenticProcess.get_all()
-                pty_to_proc = {p.pty_pid: p.id for p in all_procs if p.pty_pid}
+                rows = await Shell.get_all_rows(["agentic_process_id"], [s["shell_id"] for s in active_sessions])
+                owners = {row["id"]: row["agentic_process_id"] for row in rows}
                 for s in active_sessions:
-                    proc_id = pty_to_proc.get(s["shell_id"])
+                    proc_id = owners.get(s["shell_id"])
                     if proc_id:
                         s["agentic_process_id"] = proc_id
             except Exception as e:

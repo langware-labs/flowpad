@@ -15,7 +15,6 @@ import re
 from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -27,7 +26,6 @@ from flow_sdk.schema.data_spec.icon_draft_spec import IconSavedSpec
 from flow_sdk.schema.data_spec.icon_spec import IconPackDocSpec
 
 if TYPE_CHECKING:
-    from flow_sdk.builtin.annotation import Annotation
     from flow_sdk.core import Entity
 
 Owner = Literal["mine", "project"]
@@ -193,37 +191,23 @@ async def _remove_icon(file: Path) -> None:
         await row.delete()
 
 
-async def _tab_mark(entity: "Entity") -> "Annotation":
-    """The entity's tab mark, new when it has none: the row the tab's icon picker writes
-    (``ui/src/hooks/use-entity-notes.ts``)."""
-    from flow_sdk.builtin.annotation import Annotation  # noqa: PLC0415
-
-    target = {"target_type": entity.get_type(), "target_id": str(entity.id), "subkind": "note"}
-    marks = [note for note in await Annotation.get_all({"match": target}) if (note.data or {}).get("tab_color")]
-    return max(marks, key=lambda note: note.iso_timestamp, default=None) or Annotation(
-        **target,
-        iso_timestamp=datetime.now(timezone.utc).isoformat(),
-        data={"tab_color": True, "color": None, "icon_color": None},
-    )
-
-
 async def put_icon(entity: "Entity", icon: str, *, pack: str = "", tab: bool = False) -> tuple[str, str]:
     """Show ``icon`` on ``entity`` or its ``tab`` (empty: as it was before anybody chose one). ``pack`` names the pack of
     an icon that is not here. Answers the icon and pack it showed before."""
     from flow_sdk.builtin.annotation import Annotation  # noqa: PLC0415
+    from flow_sdk.builtin.tab_mark import mark_tab  # noqa: PLC0415
 
-    holder = await _tab_mark(entity) if tab else entity
-    if isinstance(holder, Annotation):
-        data = holder.data or {}
-        if not icon and tab and not data.get("color"):
-            await holder.delete()  # a tab mark that says nothing: the tab is as it was
-        else:
-            # Empty, not None: a field that is not sent stays what it was in an open window.
-            holder.data = {**data, "icon": icon}
-            await holder.save()
+    if tab:
+        before, _ = await mark_tab(entity, icon=icon)
+        return before["icon"], ""
+    if isinstance(entity, Annotation):
+        data = entity.data or {}
+        # Empty, not None: a field that is not sent stays what it was in an open window.
+        entity.data = {**data, "icon": icon}
+        await entity.save()
         return data.get("icon") or "", ""
-    before = getattr(holder, icon_field(holder), None) or "", getattr(holder, PACK_FIELD, None) or ""
-    await set_icon(holder, icon or None, pack=pack)
+    before = getattr(entity, icon_field(entity), None) or "", getattr(entity, PACK_FIELD, None) or ""
+    await set_icon(entity, icon or None, pack=pack)
     return before
 
 

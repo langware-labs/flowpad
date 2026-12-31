@@ -1,10 +1,13 @@
 import { Loader2, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 
 export interface ProjectSelectorItem {
   /** Stable identifier the consumer cares about (encoded_name, project id, etc). */
   id: string;
+  /** The project's own id, for its icon, when `id` is something else. */
+  projectId?: string;
   name: string;
   /** Full filesystem path, shown as the row's sub-line. */
   path?: string;
@@ -120,7 +123,8 @@ export function ProjectSelector({
                   }`}
                   title={p.path || p.name}
                 >
-                  <div className="flex items-baseline gap-2">
+                  <div className="flex items-center gap-2">
+                    <ProjectIcon projectId={p.projectId ?? p.id} />
                     <span className="truncate text-sm font-medium">{p.name}</span>
                     {ago && <span className="ms-auto shrink-0 text-[10px] text-muted-foreground">{ago}</span>}
                   </div>

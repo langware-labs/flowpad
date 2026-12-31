@@ -90,7 +90,7 @@ def emitted_names() -> dict[str, set[str]]:
     # emitted icon just as surely as a TypeInfo or provider manifest is. Read
     # the source array itself: the generator must not grow a second,
     # hand-maintained copy of the picker vocabulary.
-    picker = REPO / "ui" / "src" / "lib" / "pickable-icons.ts"
+    picker = REPO / "ts_sdk" / "src" / "icons" / "pickable.ts"
     picker_text = picker.read_text(errors="ignore")
     match = re.search(
         r"\bCOMMON_ICONS\b[^=]*=\s*\[(.*?)\]\s*as const",

@@ -49,6 +49,9 @@ The asymmetry is the load-bearing idea, and it repeats at every layer:
 posted), while **status frames target or honor the sender** depending on
 visibility. Hold that distinction; the rest is bookkeeping.
 
+The 'sent' status goes to every machine of the sender and carries the whole message. A machine that does not have it
+(it was written in the browser or on another computer) stores it from that UPDATE.
+
 ## 1. Hub fan-out (HUB repo)
 
 > The hub is a **separate checkout**. Paths in this section are
@@ -237,7 +240,12 @@ heals the edge when the parent lands (see §4a).
 
 ### §4a Catch-up subtree sync + rebind (`conversation-message-sync`)
 
-Push is an optimization; **pull is correctness**. Each
+Push is an optimization; **pull is correctness**. An open conversation pulls on open, on Refresh and when the hub
+connection is back, and otherwise only when it lists a message this machine does not have
+(`useConversationMessageSync`; the `missing` ids it sends are checked here before the hub is read, and the call fails
+when the hub could not be read, so they are asked for again). A live message that could not be stored has its
+conversation read from the hub at once (`hub_bridge`). Installing a shared doc runs the link and rebind steps below
+for its conversation without reading the hub (`link_installed_shared_docs`). Each
 `conversation-message-sync` call runs `_sync_shared_context_subtree`
 (`flow_message_action.py`), which for every registry type flagged
 `shared_child=True`:

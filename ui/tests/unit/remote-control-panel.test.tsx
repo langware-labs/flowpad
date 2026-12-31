@@ -18,9 +18,14 @@ const svc = vi.hoisted(() => ({
 }));
 vi.mock('@sdk', () => ({
   remoteControlService: svc,
+  cloudManager: { cloudAppUrl: 'https://hub.test/' },
   decodeAssertion: (text: string) => JSON.parse(text),
 }));
 vi.mock('@sdk/react/hooks', () => ({ useAuth: () => ({ currentUser: { email: 'dev-7@local.test' } }) }));
+// The address itself is built by the app's one dock grammar, which the mocked `@sdk` cannot load.
+vi.mock('@src/lib/hub-page-url', () => ({
+  hubMachinesUrl: (hub: string, node: string) => `${hub}dock/hub/machines?node=${node}`,
+}));
 // The countdowns read the app's one clock (`useClock`); its module also holds the activity readers, not used here.
 vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
 
@@ -162,7 +167,7 @@ describe('RemoteControlPanel', () => {
     expect(screen.getByTestId('remote-control-switch').getAttribute('data-state')).toBe('checked');
     expect(screen.getByTestId('remote-control-locked').textContent).toBe('Locked. Unlock it from an allowed device.');
     expect(screen.getByTestId('remote-control-device-count').textContent).toBe('1');
-    expect(screen.getByTestId('remote-control-device-row').textContent).toBe('iPhone · Safariadded just nowRemove');
+    expect(screen.getByTestId('remote-control-device-row').textContent).toBe('iPhone · Safariadded just now');
     expect(screen.getByTestId('remote-control-add-device').textContent).toBe('Add a device');
     expect(screen.queryByTestId('remote-control-hint')).toBeNull();
     // Nothing here turns it on: that is the phone's Unlock.
@@ -180,10 +185,34 @@ describe('RemoteControlPanel', () => {
     expect(screen.getByTestId('remote-control-state').textContent).toBe('off');
   });
 
-  it('Remove: the phone is named as removed, and the list is empty again', async () => {
+  it('the code of a device opens this machine on the hub, in a dialog', async () => {
+    await show(status({ devices: [PHONE], locked_node: true }));
+    expect(screen.queryByTestId('remote-control-open-dialog')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Open on iPhone · Safari'));
+    const dialog = await screen.findByTestId('remote-control-open-dialog');
+    expect(dialog.textContent).toContain('Open on iPhone · Safari');
+    expect(screen.getByTestId('remote-control-open-code').getAttribute('data-url')).toBe(
+      'https://hub.test/dock/hub/machines?node=compute_node-n1',
+    );
+    // Showing it asks the machine for nothing: no request to add a device is made.
+    expect(svc.deviceRequest).not.toHaveBeenCalled();
+  });
+
+  it('Remove asks in the row first, and Cancel removes nothing', async () => {
+    await show(status({ devices: [PHONE], locked_node: true }));
+    fireEvent.click(screen.getByLabelText('Remove iPhone · Safari'));
+    const ask = screen.getByTestId('remote-control-device-confirm');
+    expect(ask.textContent).toBe('Remove iPhone · Safari?RemoveCancel');
+    fireEvent.click(screen.getByTestId('remote-control-device-remove-cancel'));
+    expect(screen.getByTestId('remote-control-device-row')).toBeTruthy();
+    expect(svc.deviceRemove).not.toHaveBeenCalled();
+  });
+
+  it('Remove, confirmed: the phone is named as removed, and the list is empty again', async () => {
     const section = await show(status({ devices: [PHONE], locked_node: true }));
     svc.deviceRemove.mockResolvedValue(status());
     fireEvent.click(screen.getByTestId('remote-control-device-remove'));
+    fireEvent.click(screen.getByTestId('remote-control-device-remove-confirm'));
     await waitFor(() => expect(section.getAttribute('data-state')).toBe('no-device'));
     expect(svc.deviceRemove).toHaveBeenCalledWith('dev-abc');
     expect(screen.getByTestId('remote-control-notice').textContent).toBe(

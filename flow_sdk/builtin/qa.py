@@ -137,6 +137,8 @@ class QAIteration(QAEntity):
     commit_sha: Optional[str] = APIField(default=None)
     #: What it cost, in USD; the cycle's cost is the sum of its iterations'.
     cost_usd: Optional[float] = APIField(default=None)
+    #: How long its agents worked, in seconds, idle time left out; the cycle's is the sum of its iterations'.
+    active_s: Optional[float] = APIField(default=None)
     started_at: Optional[str] = APIField(default=None, description="ISO-8601 UTC")
     ended_at: Optional[str] = APIField(default=None, description="ISO-8601 UTC")
     #: The notes of whoever closed it, on what it did.

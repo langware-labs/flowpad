@@ -741,8 +741,9 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     # Deployment keeps them, else this computer. An explicitly-set env var wins —
     # except one an MCP server's ``${VAR}`` names: its credential (vault first) is
     # the authority there. The CLI expands ``${VAR}``; no config file gets a value.
-    with called_by(process.id):  # a sealed vault says this session waits for it
-        await apply_credential_env(env, project, process=process)
+    if not (process.cli_config or {}).get("ignore_user_env"):
+        with called_by(process.id):  # a sealed vault says this session waits for it
+            await apply_credential_env(env, project, process=process)
 
     # API-key auth (harness in "api" mode): inject the provider env block + key.
     # Lazy import avoids a cycle with the driver registry. This wins over device
@@ -865,6 +866,8 @@ class AgenticContext(BaseModel):
     permission_mode: str = "bypassPermissions"
     #: The agent's ``ignore_user_instructions``: the harness leaves the machine owner's instruction files out.
     ignore_user_instructions: bool = False
+    #: The agent's ``ignore_user_env``: the worker gets no stored credential and none of the backend's environment.
+    ignore_user_env: bool = False
     #: The agent's ``disallowed_tools`` (Claude-shaped: ``Write``, ``Bash(rm -rf:*)``), for a harness that
     #: enforces them itself rather than through a CLI flag built elsewhere.
     disallowed_tools: list[str] = Field(default_factory=list)
@@ -931,7 +934,7 @@ class AgenticContext(BaseModel):
     @classmethod
     def from_cli_config(cls, cli_config: Mapping[str, Any], **turn: Any) -> "AgenticContext":
         """Copy shared launch options, leaving omitted fields at their context defaults."""
-        for key in ("model", "effort", "permission_mode"):
+        for key in ("model", "effort", "permission_mode", "ignore_user_env"):
             if key in cli_config:
                 turn.setdefault(key, cli_config[key])
         return cls(**turn)
@@ -1582,10 +1585,21 @@ def no_worker_message(worker_type: str) -> str:
     )
 
 
+#: All a worker keeps of the backend's environment when its agent sets ``ignore_user_env``: what the OS, the
+#: locale and the network need. Nothing a person or the backend was handed (a key, a token) is in this list.
+OS_ENV = frozenset(
+    "PATH HOME USER LOGNAME SHELL LANG LC_ALL LC_CTYPE TMPDIR TEMP TMP TERM TZ "
+    "USERNAME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA SYSTEMROOT SYSTEMDRIVE WINDIR "
+    "COMSPEC PATHEXT HTTP_PROXY HTTPS_PROXY NO_PROXY SSL_CERT_FILE SSL_CERT_DIR NODE_EXTRA_CA_CERTS".split()
+)
+
+
 def build_worker_spawn_env(
     worker_type: str,
     env_from_opts: dict[str, str],
     base_env: dict[str, str] | None = None,
+    *,
+    os_only: bool = False,
 ) -> dict[str, str]:
     """Spawn env for a per-turn worker subprocess: base ⊕ options env, with the
     discovered CLI bin folder pinned FIRST on PATH.
@@ -1607,6 +1621,8 @@ def build_worker_spawn_env(
             no_worker_message(worker_type),
         )
     env = dict(os.environ if base_env is None else base_env)
+    if os_only:  # the agent's ``ignore_user_env``
+        env = {name: value for name, value in env.items() if name.upper() in OS_ENV}
     env.update(env_from_opts)
     env["PATH"] = insert_capability_path_dir(folder, env.get("PATH"))
     return hide_flowpad_interpreter(env)
@@ -2058,6 +2074,12 @@ class WorkerDriver(Protocol):
     # Optional ``live_session_id(pid) -> str | None``: the session the running worker
     # ``pid`` reports now, for a harness that can move a worker off the id it was
     # launched with. Read via ``getattr``; without it the launch id stands.
+
+    # Optional ``continued_session_id(process) -> str | None``: the session the harness moved the
+    # conversation to while no worker was followed there. Adopted before a launch resumes.
+
+    # Optional ``background_workers(process) -> list[psutil.Process]``: the process's workers that
+    # run its session outside its terminal. Ended with the terminal's own.
 
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         """Where this driver's worker writes its JSONL/event log for the

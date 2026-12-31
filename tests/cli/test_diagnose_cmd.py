@@ -1093,3 +1093,65 @@ def test_the_process_name_says_what_was_reported():
     assert _diagnose_process_name("the app shows a blank page after the update") == (
         "flow diagnose · the app shows a blank page…"
     )
+
+
+# --------------------------------------------------------------------------- #
+# A help request's run: an unproven cause is looked into again
+# --------------------------------------------------------------------------- #
+
+
+def _triage_ap(transcript, turns: list[tuple[bool, str]], prompts: list[str]):
+    """A worker whose turn ``n`` records ``turns[n]`` (proven, title) as report.py does: a real diagnosis row, its ids
+    printed in the session's transcript."""
+    from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
+
+    said: list[dict] = []
+
+    class _AP(_TakesTurns):
+        def __init__(self, **_kw):
+            self.id, self.session_id, self.cli_config = "triage", "triage", None
+            self.driver = SimpleNamespace(transcript_path=lambda _ap: transcript)
+
+        async def send_turn(self, text):
+            prompts.append(text)
+            proven, title = turns[len(prompts) - 1]
+            row = await FlowpadDiagnosis(name=title, title=title, summary=title, reported_by="me").save()
+            printed = {"diagnosis_id": row.id, "status": "needs_action", "cause": "flowpad", "proven": proven}
+            said.append(
+                {"message": {"role": "user", "content": [{"type": "tool_result", "content": json.dumps(printed)}]}}
+            )
+            return PromptResult.satisfied("ok", executor="agentic_process-triage")
+
+        async def stream_transcript(self, timeout=0):
+            for entry in list(said):  # re-read from the session's start, as the real one is
+                yield entry
+
+        @classmethod
+        async def get_by_id(cls, _id):
+            return None
+
+    return _AP
+
+
+@pytest.mark.parametrize("second", [True, False], ids=["proven", "never-proven"])
+async def test_an_unproven_cause_is_looked_into_again_and_one_diagnosis_is_left(tmp_path, second):
+    from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
+    from flow_sdk.cli.commands import diagnose_cmd
+
+    turns = [(False, f"Likely: a terminal {second}"), (second, "The terminal replays 7 MB"), (False, "Still unclear")]
+    transcript, prompts, events = tmp_path / "t.jsonl", [], []
+    transcript.write_text('{"type":"system"}\n')
+    with (
+        patch("flow_sdk.builtin.agentic_process.AgenticProcess", _triage_ap(transcript, turns, prompts)),
+        patch("flow_sdk.migrations.runner._bootstrap_local", new=AsyncMock(return_value=None)),
+    ):
+        rc = await asyncio.wait_for(
+            diagnose_cmd._run_diagnose("it froze", 1800.0, emit=events.append, triage=True, feed=False), timeout=5
+        )
+
+    assert rc == 0
+    assert len(prompts) == (2 if second else 1 + diagnose_cmd.REVIEW_TURNS) and "record AGAIN" in prompts[1]
+    done = events[-1]
+    assert done["diagnosis"]["title"] == turns[len(prompts) - 1][1]
+    assert await FlowpadDiagnosis.get_by_id(done["diagnosis_id"]) is not None
+    assert await FlowpadDiagnosis.get_one({"title": turns[0][1]}) is None, "the superseded record is gone"

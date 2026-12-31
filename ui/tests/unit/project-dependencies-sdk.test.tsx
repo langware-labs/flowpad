@@ -7,7 +7,16 @@
  * server canonicalizes paths, so a local guess can diverge.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dataManager, onProjectDependenciesChanged, Project, type DependencyState } from '@sdk';
+import {
+  dataManager,
+  DEPENDENCIES_CHANGED_TAG,
+  onDependencyLoaded,
+  onProjectDependenciesChanged,
+  Project,
+  type DependencyState,
+} from '@sdk';
+import { EventBus } from '@sdk/tags/EventBus';
+import { settle } from './watch_test_utils';
 
 let seq = 0;
 function makeProject(dirs: string[] = []): Project {
@@ -48,7 +57,12 @@ const CONTEXT = {
   ],
 };
 
-type Call = { name?: string; method?: string; bodyParameters?: Record<string, unknown> };
+type Call = {
+  name?: string;
+  method?: string;
+  bodyParameters?: Record<string, unknown>;
+  queryParameters?: Record<string, unknown>;
+};
 const callOf = (spy: { mock: { calls: unknown[][] } }, i = 0) => spy.mock.calls[i][0] as Call;
 
 afterEach(() => {
@@ -100,6 +114,32 @@ describe('Project.addDependency', () => {
   it('rejects when the backend refuses the source', async () => {
     vi.spyOn(dataManager, 'callAction').mockRejectedValue(new Error('not a dependency source: ftp://x'));
     await expect(makeProject().addDependency('ftp://x')).rejects.toThrow('not a dependency source');
+  });
+});
+
+describe('a package added in the background', () => {
+  it('is announced once, when its resolve ended, without asking in between', async () => {
+    const project = makeProject();
+    const loaded = vi.fn();
+    const off = onDependencyLoaded(loaded);
+    let resolving = true;
+    const spy = vi.spyOn(dataManager, 'callAction').mockImplementation(((action: Call) =>
+      Promise.resolve(
+        action.name === 'add-dependency' ? { dependency: STATE } : { dependencies: [STATE], warnings: [], resolving },
+      )) as never);
+
+    await project.addDependency('/x');
+    await settle();
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(callOf(spy, 1)).toMatchObject({ name: 'dependencies', queryParameters: { now: '1' } });
+    expect(loaded).not.toHaveBeenCalled();
+
+    resolving = false;
+    EventBus.emit(DEPENDENCIES_CHANGED_TAG, `project:${project.id}`, {});
+    EventBus.emit(DEPENDENCIES_CHANGED_TAG, `project:${project.id}`, {});
+    await settle();
+    expect(loaded.mock.calls).toEqual([[STATE, project.id]]);
+    off();
   });
 });
 

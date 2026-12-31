@@ -618,6 +618,25 @@ PLAN_ROLE = {"role": "plan"}
 SENT_ROLE = {"role": "sent"}
 
 
+async def _link_sent_message(
+    process_id: str, flow_message_id: Optional[str], someone_typeid: Optional[str], tasks: Sequence[TypeId] = ()
+) -> bool:
+    """The session learns the message it sent (``SENT_ROLE``: no chip on the message -- only a launch from a
+    message starts its own session there), and the tasks it carries (``--task``). False for no such session."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+
+    proc = await AgenticProcess.get_one({"id": process_id})
+    if proc is None:
+        return False
+    changed = bool(flow_message_id) and proc.add_shared_context_entities(
+        TypeId(f"{BuiltinEntityType.FLOW_MESSAGE.value}-{flow_message_id}"), data=SENT_ROLE
+    )
+    changed = proc.add_shared_context_entities(*tasks) or changed
+    if changed:
+        await proc.save(someone_typeid)
+    return True
+
+
 async def link_origin_session(
     conversation_id: str,
     flow_message_id: Optional[str],
@@ -627,27 +646,19 @@ async def link_origin_session(
 ) -> None:
     """A session wrote into this conversation (``flow conversation send/new/attach/reply``): link it the
     way a launch from the conversation does — the conversation learns its session, the session learns the
-    message it sent (``SENT_ROLE``: no chip on the message — only a launch from a message starts its own
-    session there). Local links only: the session never rides the message, whose shared context is
-    what ships. Best-effort: a stale id or a failed save never undoes the send."""
-    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    message it sent (``_link_sent_message``). Local links only: the session never rides the message, whose
+    shared context is what ships. A conversation it opens joins the others it sent under the same title
+    (``group_sent_together``). Best-effort: a stale id or a failed save never undoes the send."""
+    from flow_sdk.stream_inbox.sent_together import group_sent_together  # noqa: PLC0415
 
     try:
-        proc = await AgenticProcess.get_one({"id": process_id})
-        if proc is None:
+        if not await _link_sent_message(process_id, flow_message_id, someone_typeid, tasks):
             return
-        changed = bool(flow_message_id) and proc.add_shared_context_entities(
-            TypeId(f"{BuiltinEntityType.FLOW_MESSAGE.value}-{flow_message_id}"), data=SENT_ROLE
-        )
-        # A task the message carries (``--task``) is the session's task too.
-        changed = proc.add_shared_context_entities(*tasks) or changed
-        if changed:
-            await proc.save(someone_typeid)
         conv = await Conversation.get_one({"id": conversation_id})
-        if conv is not None and conv.add_shared_context_entities(
-            TypeId(f"agentic_process-{process_id}"), data=SESSION_ROLE
-        ):
+        session = TypeId(f"agentic_process-{process_id}")
+        if conv is not None and conv.add_shared_context_entities(session, data=SESSION_ROLE):
             await conv.save(someone_typeid)
+            await group_sent_together(conv, session)
     except Exception as e:  # noqa: BLE001
         logger.warning(
             "[link_origin_session] %s → conversation %s failed (non-fatal): %s",
@@ -656,6 +667,18 @@ async def link_origin_session(
             e,
             exc_info=True,
         )
+
+
+async def _link_made_by(message: "FlowMessage", made_by: Sequence[TypeId], someone_typeid: Optional[str]) -> None:
+    """What a message Flowpad wrote for a run came from: its run, its automation, the message it answers. PRIVATE
+    context, so none of it ships when the message is shared. The run learns the message it wrote; the conversation
+    does not take the run as its own session (``SESSION_ROLE``), which would make it the header's worker."""
+    message.add_private_context_entities(*made_by)
+    for run in (t for t in made_by if t.type == BuiltinEntityType.AGENTIC_PROCESS.value):
+        try:
+            await _link_sent_message(str(run.id), message.id, someone_typeid)
+        except Exception as e:  # noqa: BLE001 -- the answer is posted whether or not its run could be told
+            logger.warning("[link_made_by] %s → message %s failed (non-fatal): %s", run, message.id, e, exc_info=True)
 
 
 @action.post(action_name="index-plan-sessions", types=["conversation"])
@@ -1059,6 +1082,7 @@ async def handle_add_message(
     origin_process: Optional[str] = None,
     draft: Optional["FlowMessage"] = None,
     app: Optional["MessageAppSpec"] = None,
+    made_by: Sequence[TypeId] = (),
 ) -> ApiResponse:
     """Append a message to a Conversation — the single message-send handler.
 
@@ -1077,6 +1101,8 @@ async def handle_add_message(
 
     ``app``: the message is an app message (``post_app_message``): the row is written with its ``app``. A
     server-side argument, never read from the body.
+
+    ``made_by``: what a message Flowpad writes for a run came from (``_link_made_by``). Server-side too.
 
     ``draft``: send THIS row instead of building one (``handle_send_draft``). Its files, assets and
     session carrier are already on it; the body restates its text, quote and thread, so the send
@@ -1337,6 +1363,8 @@ async def handle_add_message(
         # tells its own sends from replies by this link, and the check runs on the save's event.
         carried_tasks = [t for t in context_typeids if t.type == BuiltinEntityType.TASK.value]
         await link_origin_session(conv.id, reply_fm.id, origin_process, someone_typeid, carried_tasks)
+    if made_by:
+        await _link_made_by(reply_fm, made_by, someone_typeid)
 
     if start_settings is not None:
         # Guest-side row for the session this prompt opens. The host adopts the

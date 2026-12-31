@@ -8,7 +8,8 @@ import { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axio
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { apiClient, htmlPage, isBackendUnreachable } from '@sdk';
-import { offlineTagFollows, showPageStateError, stateKey, stateRefusal, STATE_HEADER } from '@sdk/page-state';
+import { stateKey, stateRefusal, STATE_HEADER } from '@sdk/apps/page-key';
+import { offlineTagFollows, showPageStateError } from '@sdk/apps/page-notice';
 
 const PROCESS = 'agentic_process-3b241101-e2bb-4255-8caf-4136c566a962';
 const KEY = 'k'.repeat(32);

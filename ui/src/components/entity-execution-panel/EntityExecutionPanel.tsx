@@ -212,8 +212,13 @@ interface EntityExecutionPanelProps {
   defaultModel?: string | null;
   /** Default worker/vendor for newly-created processes. */
   defaultWorkerType?: WorkerType | null;
-  /** Rendered first among the composer's own controls, for the session on screen. */
-  composerLeadingSlot?: (process: AgenticProcess) => React.ReactNode;
+  /** Rendered just before the composer's Send, for the session on screen. */
+  composerTrailingSlot?: (session: {
+    process: AgenticProcess;
+    /** Send a prompt as if it was typed here: nothing while the composer is held shut. */
+    send: (text: string) => void;
+    lastPrompt: string | null;
+  }) => React.ReactNode;
   /** Optional model control for surfaces that expose model selection. */
   modelSelectSlot?: (args: {
     value: string | null;
@@ -341,7 +346,7 @@ export function EntityExecutionPanel({
   defaultWorkdir,
   defaultModel,
   defaultWorkerType,
-  composerLeadingSlot,
+  composerTrailingSlot,
   modelSelectSlot,
   workerSelectSlot,
   onActiveWorkerChange,
@@ -1084,13 +1089,24 @@ export function EntityExecutionPanel({
         disabled={sendDisabled}
         running={busy}
         onStop={handleStop}
-        statusSlot={statusSlot}
+        statusSlot={
+          <>
+            {statusSlot}
+            {activeProcess &&
+              composerTrailingSlot?.({
+                process: activeProcess,
+                send: (text) => {
+                  if (!sendDisabled) void handleSend(text);
+                },
+                lastPrompt: inputHistory.entries.at(-1) ?? null,
+              })}
+          </>
+        }
         placeholder={placeholder}
         onAttachFiles={attachFiles}
         allowAttachments={allowAttachments}
         leadingSlot={
           <div className="flex items-center gap-2">
-            {activeProcess && composerLeadingSlot?.(activeProcess)}
             <QueueChip process={activeProcess} />
             <BackgroundWorkChip process={activeProcess} />
           </div>

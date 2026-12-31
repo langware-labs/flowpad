@@ -9,6 +9,7 @@ import { Button } from '@src/components/ui/button';
 import { AskAssist, type AssistState } from './AskAssist';
 import { AskChoiceBlock } from './AskChoiceBlock';
 import { AskSkipButton, SKIPPED } from './AskSkipButton';
+import { AskGuide } from './AskGuide';
 import { AskItems, type AskItem } from './AskItems';
 import { AskOrigin } from './AskOrigin';
 import { AskValueInput } from './AskValueInput';
@@ -83,13 +84,7 @@ export function AskForm({
       setError('');
       try {
         await apiClient.post(`/api/v1/ask/${questionId}${path}`, body);
-        setSettled(
-          path === '/cancel'
-            ? _(msg`Cancelled.`)
-            : path === '/skip'
-              ? _(SKIPPED)
-              : _(msg`Thank you — sent.`),
-        );
+        setSettled(path === '/cancel' ? _(msg`Cancelled.`) : path === '/skip' ? _(SKIPPED) : _(msg`Thank you — sent.`));
         onSettled?.(path === '/cancel' ? 'cancelled' : 'answered');
       } catch (reason) {
         // A 422 means the value did not match the shape the op declared. The
@@ -115,7 +110,10 @@ export function AskForm({
       setVerdict(null);
       try {
         const names = fieldsOf(question.fields);
-        const answer = await verifyWith(question.verify.source_step, Object.fromEntries(names.map((n) => [n || 'value', current[n] ?? ''])));
+        const answer = await verifyWith(
+          question.verify.source_step,
+          Object.fromEntries(names.map((n) => [n || 'value', current[n] ?? ''])),
+        );
         setVerdict({ ok: isOk(answer), detail: answer?.detail ?? '' });
       } catch (reason) {
         setVerdict({ ok: false, detail: reason instanceof Error ? reason.message : String(reason) });
@@ -155,7 +153,10 @@ export function AskForm({
     <div className="flex flex-col gap-4" data-testid="ask-view">
       <div>
         {question.stage ? (
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground" data-testid="ask-stage">
+          <p
+            className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+            data-testid="ask-stage"
+          >
             {question.stage.index} of {question.stage.total}
             {question.stage.label ? ` · ${question.stage.label}` : ''}
           </p>
@@ -278,16 +279,7 @@ export function AskForm({
         onAnswered={agentAnswered}
       />
 
-      {question.guide ? (
-        <details className="text-sm" data-testid="ask-guide">
-          <summary className="cursor-pointer text-muted-foreground">
-            <Trans>How do I get it?</Trans>
-          </summary>
-          <div className="mt-2 rounded border bg-muted/30 p-3">
-            <MarkdownView value={question.guide} compact />
-          </div>
-        </details>
-      ) : null}
+      <AskGuide guide={question.guide} />
     </div>
   );
 }

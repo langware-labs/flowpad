@@ -76,6 +76,7 @@ vi.mock('@sdk/react/hooks', async (original) => ({
   useProject: () => ({ project: null }),
 }));
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   launcher.launch.mockReset();
   vi.restoreAllMocks();
@@ -179,6 +180,27 @@ describe('Agent profile document adapter', () => {
     expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', body: 'Full prompt' });
     expect(screen.queryByTestId('full-screen-view')).toBeNull();
     expect(screen.getByRole('textbox', { name: 'System prompt' })).toHaveValue('Full prompt');
+  });
+  it('saves what was typed when another tab is opened, with no blur', async () => {
+    const f = fixture();
+    fireEvent.change(await openInstructions(), { target: { value: 'My prompt' } });
+    fireEvent.mouseDown(screen.getByTestId('agent-tab-advanced'), { button: 0 });
+    await waitFor(() => expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', body: 'My prompt' }));
+    await waitFor(() => expect(f.markEdit).toHaveBeenCalledTimes(1));
+  });
+  it('saves by itself after the typing stops', async () => {
+    const f = fixture();
+    const prompt = await openInstructions();
+    vi.useFakeTimers();
+    fireEvent.change(prompt, { target: { value: 'My' } });
+    await vi.advanceTimersByTimeAsync(1900);
+    fireEvent.change(prompt, { target: { value: 'My prompt' } });
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(f.update).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    vi.useRealTimers();
+    expect(f.update).toHaveBeenCalledExactlyOnceWith({ expected_revision: 'first', body: 'My prompt' });
+    expect(f.markEdit).toHaveBeenCalledTimes(1);
   });
   it('keeps a conflicting field draft and does not retry on another blur', async () => {
     const f = fixture();

@@ -192,17 +192,20 @@ def test_connection(
     The completion check of a setup step: it prints no token, only the verdict.
     """
     from flow_sdk.core.connections import test as test_provider  # noqa: PLC0415
+    from flow_sdk.core.connections.specs import coverage  # noqa: PLC0415
 
     try:
         result = _run(test_provider(provider, group, account))
-        rows = _run(list_connections("", include_unconnected=True)) if scope else []
+        ok = bool(result.ok)
+        missing: list[str] = []
+        if scope:
+            rows = _run(list_connections("", include_unconnected=True))
+            state, missing = coverage(rows, provider, scope, group, account, tested=result)
+            ok = ok and state == "connected"
     except ConnectionConnectError as error:
         _error_exit(error, json_output=json_output)
         return
-    from flow_sdk.core.connections.specs import coverage  # noqa: PLC0415
 
-    missing = coverage(rows, provider, scope, group)[1] if scope else []
-    ok = bool(result.ok) and not missing
     payload = {"ok": ok, "provider": provider, "group": group, "identity": result.identity, "missing_scopes": missing,
                "detail": result.detail}
     if json_output:

@@ -8,6 +8,7 @@ import {
   SHARED_FILE_KIND,
   TypeId,
   ViewType,
+  WebApp,
   WorldViewProjection,
   dataManager,
   workerFromSessionType,
@@ -82,6 +83,12 @@ export function buildDockPointer(
       }
       const typeId = new TypeId(resolved.type, resolved.id);
       return DockPointer.forWorldView(WorldViewProjection.DEPLOYMENT, { focus: typeId, selected: typeId.toString() });
+    }
+    case WebApp.type: {
+      // A nano-app is its page: it opens as that file.
+      const { page } = resolved as { page?: string };
+      if (page) return DockPointer.forAssetEditor('file', page);
+      return AssetDocPointer.forTypeId(editorForType(resolved.type)!, new TypeId(resolved.type, resolved.id)).toDockPointer();
     }
     case 'folder': {
       // A folder has no page of its own: it opens in the files browser, which needs its path from the row.

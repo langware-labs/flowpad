@@ -335,6 +335,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "it_request",
                 # `issue_reply`: a Monitoring message's issue, re-derived from the hub's metadata on every arrival.
                 "issue_reply",
+                # `value`: what this machine wrote the message about, for the conversation's app; a sender's is dropped.
+                "value",
                 # `guest_message` / `steer`: a ticket team conversation's screening reference and steer status,
                 # re-derived from the hub's metadata on every arrival.
                 "guest_message",
@@ -373,6 +375,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
             # `guest_message` / `steer` are a nested GuestMessageRef / SteerRef, None but on those two kinds.
             # `draft_options` is a nested MessageDraftOptions, None on every message but a draft.
             # `app` is a nested MessageAppSpec, None on every message but an app message.
+            # `value` is a value of any registered kind, None on every message this machine wrote about nothing.
             [
                 "app",
                 "attachment",
@@ -398,6 +401,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "shared_context_entities",
                 "steer",
                 "ticket_event",
+                "value",
             ],
         ),
         (
@@ -472,10 +476,12 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "attachment_count",
                 "owner",
                 "parent_conversation_id",
+                "filing",
                 "channel_source_id",
                 "is_unread",
                 "unread_count",
                 "archived",
+                "needs_you_message",
                 "channel_spec",
                 "address",
                 "participants",
@@ -525,6 +531,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "is_unread",
                 "unread_count",
                 "archived",
+                "needs_you_message",
                 # Stamped by the local projection with `channel_source_id`, never by a caller.
                 "channel_answered",
                 # A list of profile values, and a projection like `unread_count`: only the trust recount writes it.
@@ -534,6 +541,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "untrusted_count",
                 "blocked",
                 "sender_contact",
+                # A filing value: the harness fills strings, not specs.
+                "filing",
                 "private_context_entities_",
                 "shared_context_entities",
             ],

@@ -86,6 +86,14 @@ vi.mock('@src/components/entity-execution-panel', () => ({
     );
   },
 }));
+vi.mock('@src/components/notes/QuickPromptsMenu', () => ({
+  QuickPromptsMenu: ({ lastPromptText, onSend }: { lastPromptText: string | null; onSend: (text: string) => void }) => (
+    <button data-testid="note" onClick={() => onSend(`run after ${lastPromptText}`)} />
+  ),
+}));
+vi.mock('@src/components/terminal/interactive-terminal/SessionRunsAsSwitch', () => ({
+  SessionRunsAsSwitch: () => <div data-testid="runs-as" />,
+}));
 vi.mock('@src/components/help/AskForHelpButton', () => ({
   AskForHelpButton: () => null,
 }));
@@ -131,6 +139,18 @@ describe('VibeChatPane', () => {
     // Recent resumes the picked session in its saved presentation and position.
     expect(mocks.openVibeTabBeside).not.toHaveBeenCalled();
     expect(mocks.openShellProcess).toHaveBeenCalledWith('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+  });
+
+  it('puts the quick prompts note and Chat | Terminal before Send; a quick prompt is sent to this chat', () => {
+    render(<VibeChatPane process={hostProcess()} />);
+    const slot = mocks.panelProps?.composerTrailingSlot as (session: Record<string, unknown>) => React.ReactNode;
+    const send = vi.fn();
+    render(<>{slot({ process: hostProcess(), send, lastPrompt: 'commit' })}</>);
+
+    const note = screen.getByTestId('note');
+    expect(note.nextElementSibling).toBe(screen.getByTestId('runs-as'));
+    fireEvent.click(note);
+    expect(send).toHaveBeenCalledWith('run after commit');
   });
 
   it('FLOWPAD-2027: "New" eagerly creates a fresh session and rebinds navigation', async () => {

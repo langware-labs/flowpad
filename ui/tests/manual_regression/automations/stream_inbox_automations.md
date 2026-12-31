@@ -33,7 +33,7 @@ cd ui && FLOW_INSTANCE=auto-7 VITE_PORT=5056 AUTOMATIONS_SHOTS=/tmp/stream-inbox
 ## 3. A second message is caught
 
 - Deliver another refund message. The rule's runs show one caught fire with a session.
-- The stream inbox row wears "⚡ Billing helper"; the message shows the chip; the lifecycle line reads
+- The stream inbox row wears the session's **Open** button; the message shows the chip; the lifecycle line reads
   *Handling* then *Replied* (the mock worker answers at once).
 - The chip opens the session (`/dock/process-runs?run=…`).
 - The automations list row shows "N caught · M passed over" and a mark.

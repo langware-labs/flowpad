@@ -1,10 +1,13 @@
 """page access — a page Flowpad did not open asks to use it; only the user, in Flowpad, lets it in.
 
-Over a bare app with both gates (no lifespan, no DB): writing the message is patched, the rest is real.
+Over a bare app with both gates (no lifespan, no DB): the message is patched, the rest is real. What the message
+says and does: ``test_app_access.py``.
 """
 
 from __future__ import annotations
 
+import os
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -13,13 +16,12 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from flow_sdk.core.webapp import page_access, page_key
 from flow_sdk.instance_settings import cookie_gate
 from flow_sdk.schema.data_spec.page_state_spec import PageState
-from flow_sdk.server import page_access, page_state
 from flow_sdk.server.middleware.local_cookiegate_middleware import LocalCookieGateMiddleware
 from flow_sdk.server.middleware.state_key_middleware import StateKeyMiddleware
-from flow_sdk.server.routes.page_access import router as page_access_router
-from flow_sdk.server.routes.page_state import router as page_state_router
+from flow_sdk.server.routes.pages import router as pages_router
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
@@ -33,17 +35,22 @@ ASK, WAIT = page_access.ASK_PATH, page_access.WAIT_PATH
 def written(monkeypatch, tmp_path):
     """Both gates on, an empty key file, a clock the test moves; the messages written, as their requests."""
     monkeypatch.delenv("FLOWPAD_COOKIE_GATE", raising=False)
-    page_state.reset_for_tests()
+    page_key.reset_for_tests()
     page_access.reset_for_tests()
     write = AsyncMock(side_effect=lambda request: ("conversation", request.id))
     with (
         patch.object(cookie_gate, "_token", return_value="machine-token"),
-        patch.object(page_state, "_path", return_value=tmp_path / "page_states.json"),
+        patch.object(page_key, "_path", return_value=tmp_path / "page_states.json"),
         patch("flow_sdk.instance_settings.runtime.get_assigned_runtime", return_value=None),
         patch.object(page_access, "_write_message", write),
+        patch.object(page_access, "_bring_up", AsyncMock()),
+        patch.object(page_access, "_keep", AsyncMock()),
+        patch.object(page_access, "_apps", AsyncMock(return_value=[])),
+        patch.object(page_access, "_who_on", AsyncMock(return_value=None)),
+        patch("flow_sdk.notifications.notify_message_arrival", AsyncMock()),
     ):
         yield write
-    page_state.reset_for_tests()
+    page_key.reset_for_tests()
     page_access.reset_for_tests()
 
 
@@ -62,19 +69,19 @@ def client() -> TestClient:
     async def thing():
         return PlainTextResponse("ok")
 
-    def remove():
-        page_access.decide(next(iter(page_access._requests)), "remove")
+    async def remove():
+        await page_access.decide(next(iter(page_access._requests)), "remove")
 
     @app.post("/api/v1/slow")
     async def slow():
-        remove()
+        await remove()
         return PlainTextResponse("ok")
 
     @app.post("/api/v1/stream")
     async def stream(length: str = ""):
         async def turn():
             yield "before "
-            remove()
+            await remove()
             yield "after"
 
         return StreamingResponse(turn(), headers={"content-length": length} if length else None)
@@ -86,8 +93,7 @@ def client() -> TestClient:
         async for text in websocket.iter_text():
             await websocket.send_text(text)
 
-    app.include_router(page_state_router)
-    app.include_router(page_access_router)
+    app.include_router(pages_router)
     app.add_middleware(StateKeyMiddleware)
     app.add_middleware(LocalCookieGateMiddleware)
     return TestClient(app, base_url=FLOWPAD)
@@ -102,11 +108,15 @@ def _status(client, ticket: str, origin: str = PAGE) -> dict:
 
 
 def _app_headers() -> dict:
-    return {page_state.HEADER: page_state.app_key(), "origin": FLOWPAD}
+    return {page_key.HEADER: page_key.app_key(), "origin": FLOWPAD}
 
 
 def _decide(client, request_id: str, decision: str, headers: dict | None = None):
     return client.post(f"/api/v1/page-access/{request_id}", json={"decision": decision}, headers=headers or _app_headers())
+
+
+def _pages(client) -> list[dict]:
+    return client.get("/api/v1/page-access", headers=_app_headers()).json()["data"]
 
 
 def _last(written) -> str:
@@ -131,7 +141,7 @@ def test_a_page_with_no_key_and_no_cookie_asks_waits_and_gets_a_key_that_works(c
     key = _status(client, asked["ticket"])["key"]
 
     assert client.post("/api/v1/thing", headers={"origin": PAGE}).status_code == 403
-    assert client.post("/api/v1/thing", headers={"origin": PAGE, page_state.HEADER: key}).status_code == 200
+    assert client.post("/api/v1/thing", headers={"origin": PAGE, page_key.HEADER: key}).status_code == 200
 
 
 def test_a_refresh_and_a_second_tab_join_the_open_request_and_one_approval_serves_both(client, written):
@@ -185,8 +195,9 @@ def test_nobody_answers_in_time(client, written, clock):
 
 
 def test_the_button_announces_an_open_request_again_but_not_on_every_press(client, written, clock):
-    _ask(client)
     with patch("flow_sdk.notifications.notify_message_arrival", AsyncMock()) as announced:
+        _ask(client)
+        announced.reset_mock()
         _ask(client, again=True)
         assert announced.await_count == 0, "it was announced just now"
         clock[0] += page_access.REMIND_EVERY_S
@@ -198,19 +209,19 @@ def test_the_button_announces_an_open_request_again_but_not_on_every_press(clien
 def test_a_restart_closes_the_request_and_ends_the_approval(client, written):
     ticket = _ask(client).json()["data"]["ticket"]
     key, request_id = _approved_key(client, written), _last(written)
-    assert key not in page_state._path().read_text(), "an approval is not written down"
+    assert key not in page_key._path().read_text(), "an approval is not written down"
 
-    page_state.reset_for_tests()
+    page_key.reset_for_tests()
     page_access.reset_for_tests()
 
     assert _status(client, ticket)["status"] == "unknown"
-    assert client.get(f"/api/v1/page-access/{request_id}", headers=_app_headers()).status_code == 404
-    assert client.post("/api/v1/thing", headers={"origin": PAGE, page_state.HEADER: key}).status_code == 403
+    assert _decide(client, request_id, "approve").status_code == 404 and _pages(client) == []
+    assert client.post("/api/v1/thing", headers={"origin": PAGE, page_key.HEADER: key}).status_code == 403
 
 
 def test_a_page_that_holds_a_key_is_told_so_and_nobody_is_asked(client, written):
-    key = page_state.mint(PageState())
-    asked = client.post(ASK, json={}, headers={"origin": PAGE, page_state.HEADER: key})
+    key = page_key.mint(PageState())
+    asked = client.post(ASK, json={}, headers={"origin": PAGE, page_key.HEADER: key})
 
     assert asked.json()["data"]["status"] == "allowed" and written.await_count == 0
 
@@ -225,7 +236,7 @@ def test_removing_access_ends_the_key_the_open_socket_and_the_automatic_asking(c
         with pytest.raises(WebSocketDisconnect):
             socket.receive_text()
 
-    assert client.post("/api/v1/thing", headers={"origin": PAGE, page_state.HEADER: key}).status_code == 403
+    assert client.post("/api/v1/thing", headers={"origin": PAGE, page_key.HEADER: key}).status_code == 403
     assert _ask(client).json()["data"]["status"] == "declined" and written.await_count == 1
 
 
@@ -236,10 +247,47 @@ def test_removing_access_ends_the_key_the_open_socket_and_the_automatic_asking(c
 ])
 def test_removing_access_ends_what_is_still_being_answered(client, written, path, status, text):
     key = _approved_key(client, written)
-    answer = client.post(f"/api/v1/{path}", headers={"origin": PAGE, page_state.HEADER: key})
+    answer = client.post(f"/api/v1/{path}", headers={"origin": PAGE, page_key.HEADER: key})
 
     assert answer.status_code == status
     assert answer.text == text if text else "state=unknown" in answer.headers["x-flowpad-gate"]
+
+
+def test_a_key_ends_when_another_program_takes_the_apps_port(client, written, monkeypatch):
+    app = SimpleNamespace(
+        id="a", typeid="micro_app-a", title="Desk", name="desk", project_id=None, asset_ref="/desk", served_from="", is_nano=False
+    )
+    on = page_access._Holder(app, 5099, pid=os.getpid(), started=0)  # that process has ended
+    page_access._who_on.return_value = on
+    monkeypatch.setattr(page_access, "_remember", AsyncMock())
+    monkeypatch.setattr(page_access.app_ports, "port_open", lambda _port: False)
+    key = _approved_key(client, written)
+    calls = {"origin": PAGE, page_key.HEADER: key}
+    assert client.post("/api/v1/thing", headers=calls).status_code == 200, "nobody took the port: the tab is still the app's"
+
+    monkeypatch.setattr(page_access.app_ports, "port_open", lambda _port: True)
+    assert client.post("/api/v1/thing", headers=calls).status_code == 200, "the app itself came back"
+    page_access._who_on.return_value = None
+    refused = client.post("/api/v1/thing", headers=calls)
+    assert refused.status_code == 403 and "state=unknown" in refused.headers["x-flowpad-gate"]
+    assert _ask(client).json()["data"]["status"] == "waiting", "and what is there now asks for itself"
+
+
+def test_a_page_is_listed_once_and_says_who_has_access_now(client, written, clock):
+    _approved_key(client, written)
+    _ask(client, "http://localhost:7000")
+    _ask(client)  # a second tab of the page that was let in: it waits, and the first tab still has its key
+
+    first, other = _pages(client)
+    assert (first["origin"], first["status"], other["status"]) == (PAGE, "open", "open")
+    assert first["id"] == _last(written) and first["closes_at"]
+
+    _decide(client, first["id"], "reject")
+    first = _pages(client)[0]
+    assert first["status"] == "approved", "the second tab was refused; the page can still use Flowpad"
+    _decide(client, first["id"], "remove")
+    clock[0] += page_access.OPEN_FOR_S + 1
+    assert [page["status"] for page in _pages(client)] == ["rejected", "expired"]
 
 
 # ── who may ask ──────────────────────────────────────────────────────────
@@ -288,20 +336,22 @@ def test_the_pages_path_can_hold_no_sentence(client, written):
 
 def test_only_flowpads_own_window_answers(client, written):
     ticket = _ask(client).json()["data"]["ticket"]
-    request_id, app = _last(written), page_state.app_key()
-    approved = page_state.mint(PageState(grant="approved", title="http://localhost:7000"))
-    page_key = page_state.mint(PageState())
+    request_id, app = _last(written), page_key.app_key()
+    approved = page_key.mint(PageState(grant="approved", title="http://localhost:7000"))
+    shown = page_key.mint(PageState())
 
     for refused in (
         {"origin": PAGE},  # the page itself
-        {"origin": PAGE, page_state.HEADER: app},  # a page elsewhere that got hold of the app's key
-        {"origin": FLOWPAD, page_state.HEADER: page_key},  # a page Flowpad opened with a key of its own
-        {"origin": FLOWPAD, page_state.HEADER: approved},  # a page the user let in
+        {"origin": PAGE, page_key.HEADER: app},  # a page elsewhere that got hold of the app's key
+        {"origin": FLOWPAD, page_key.HEADER: shown},  # a page Flowpad opened with a key of its own
+        {"origin": FLOWPAD, page_key.HEADER: approved},  # a page the user let in
         MACHINE,  # the CLI, an agent
-        {**MACHINE, "origin": FLOWPAD, page_state.HEADER: app},
+        {**MACHINE, "origin": FLOWPAD, page_key.HEADER: app},
     ):
         assert _decide(client, request_id, "approve", refused).status_code == 403, refused
-        assert client.get(f"/api/v1/page-access/{request_id}", headers=refused).status_code == 403, refused
+        assert client.get("/api/v1/page-access", headers=refused).status_code == 403, refused
+        file = {"path": "/tmp/a.html", "allow": "always"}
+        assert client.post("/api/v1/page-access/open", json=file, headers=refused).status_code == 403, refused
     assert _status(client, ticket)["status"] == "waiting"
 
 
@@ -331,5 +381,5 @@ def test_the_hook_socket_needs_a_key_too(client):
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/ws/hooks", headers=host):
             pass
-    with client.websocket_connect(f"/ws/hooks?state={page_state.mint(PageState())}", headers=host):
+    with client.websocket_connect(f"/ws/hooks?state={page_key.mint(PageState())}", headers=host):
         pass

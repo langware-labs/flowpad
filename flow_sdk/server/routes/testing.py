@@ -1,5 +1,7 @@
 """
 Testing/debugging routes for the local server.
+
+The two that write are POST under ``/api/``: a link on another site is a GET, and a page needs a state key there.
 """
 
 import time
@@ -12,7 +14,7 @@ from .. import state
 router = APIRouter()
 
 
-@router.get("/ping")
+@router.post("/api/v1/ping")
 async def ping(ping_str: str):
     """
     Ping endpoint that receives a ping string for testing hooks.
@@ -50,7 +52,7 @@ async def get_pings():
     return JSONResponse(content={"pings": list(state.ping_results)})
 
 
-@router.get("/prompt")
+@router.post("/api/v1/prompt")
 async def prompt(prompt_text: str):
     """
     Prompt endpoint that receives a user prompt for testing hooks.

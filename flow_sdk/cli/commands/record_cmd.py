@@ -24,6 +24,10 @@ import typer
 from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import (
+    WINDOW_HELP,
+    parse_time_window,
+)
+from flow_sdk.cli.commands._common import (
     bad_response_message as _bad_response_message,
 )
 from flow_sdk.cli.commands._common import (
@@ -370,30 +374,6 @@ def share_record(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-# Window → seconds. ``all`` and ``0`` disable the time filter.
-_TIME_WINDOWS = {
-    "all": None,
-    "0": None,
-    "1h": 3600,
-    "6h": 6 * 3600,
-    "12h": 12 * 3600,
-    "1d": 86400,
-    "7d": 7 * 86400,
-    "1w": 7 * 86400,
-    "1m": 30 * 86400,
-}
-
-
-def _parse_time_window(time_arg: str) -> "int | None":
-    """Resolve a ``time`` argument into a seconds-cutoff; None = no filter."""
-    if time_arg is None:
-        return None
-    key = time_arg.strip().lower()
-    if key in _TIME_WINDOWS:
-        return _TIME_WINDOWS[key]
-    raise ValueError(f"Unknown time window: {time_arg!r}. Use one of: {', '.join(_TIME_WINDOWS.keys())}")
-
-
 def _filter_by_time(results: list[dict], window_seconds: "int | None") -> list[dict]:
     """Drop rows whose ``modified_at`` is older than now - window_seconds."""
     if window_seconds is None:
@@ -432,18 +412,22 @@ def search_record(
     ],
     time: Annotated[
         str,
-        typer.Argument(
-            help=(
-                "Time window for ``modified_at``. One of: "
-                "all | 1h | 6h | 12h | 1d | 7d | 1w | 1m. "
-                "Pass ``all`` to disable the filter."
-            ),
-        ),
-    ],
+        typer.Argument(help=f"{WINDOW_HELP} Compared with ``modified_at``."),
+    ] = "all",
     limit: Annotated[
         int,
         typer.Argument(help="Maximum results to return (must be >= 1)."),
-    ],
+    ] = 20,
+    record_type: Annotated[
+        str,
+        typer.Option(
+            "--type",
+            help=(
+                "Only this ``record_type``, or a comma list: agent, skill, task, markdown, "
+                "conversation, agentic_process (a session) …"
+            ),
+        ),
+    ] = "",
 ) -> None:
     if not query or not query.strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "query is required")
@@ -451,7 +435,7 @@ def search_record(
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "limit must be >= 1")
 
     try:
-        window_seconds = _parse_time_window(time)
+        window_seconds = parse_time_window(time)
     except ValueError as e:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", str(e))
         return
@@ -462,7 +446,7 @@ def search_record(
 
     port = _discover_port()
     url = f"http://127.0.0.1:{port}/api/v1/search"
-    params = {"q": query, "limit": fetch_limit}
+    params = {"q": query, "limit": fetch_limit, "record_type": record_type}
 
     try:
         resp = _local_get(url, params=params, timeout=15)
@@ -484,6 +468,8 @@ def search_record(
         return
 
     data = body.get("data") or {}
+    if not data.get("indexer_ready", True):
+        _fail(EXIT_ACTION_FAILED, "SEARCH_FAILED", "The search failed, which is not the same as nothing found. If the query has AND, OR or NOT, check them.")
     raw = data.get("results") or []
     filtered = _filter_by_time(raw, window_seconds)[:limit]
 

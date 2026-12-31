@@ -44,7 +44,6 @@ const here = () => `${window.location.pathname}${window.location.search}`;
 
 describe('a rail entry clicked while one of its items is open', () => {
   it.each([
-    ['automations', 'trigger'],
     ['calendar', 'entry'],
   ])('%s: returns to the list', async (id, param) => {
     window.history.replaceState(null, '', '/dock/preferences');

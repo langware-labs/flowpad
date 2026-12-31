@@ -107,6 +107,15 @@ class Double:
         self.mailbox.inbox.append(message)
         return {"external_id": message["internetMessageId"], "thread": message["conversationId"]}
 
+    def _message(self, external_id: str) -> dict:
+        return next(m for m in self.mailbox.inbox if m["internetMessageId"] == external_id)
+
+    def read(self, external_id: str) -> None:
+        self._message(external_id)["isRead"] = True
+
+    def unread(self, external_id: str) -> bool:
+        return not self._message(external_id)["isRead"]
+
     def sent(self) -> list[dict]:
         """Every message the mailbox sent, oldest first."""
         return [

@@ -76,12 +76,21 @@ test('record, share, save to project', async ({ page }) => {
   await expect.poll(() => fs.existsSync(tempFile) && fs.statSync(tempFile).size > 0, { message: 'the WebM landed in the recordings temp folder' }).toBe(true);
   expect(before.has(fileName)).toBe(false);
 
-  // 4. Save to project → moved under <project>/recordings/, Save gone, Share stays.
+  // 4. Discard and Record again are icons named by a tooltip.
+  for (const [testId, name] of [['recording-discard', 'Discard'], ['recording-record-again', 'Record again']]) {
+    // Moved in steps: one jump from an open tooltip's button leaves that tooltip open.
+    const box = (await page.getByTestId(testId).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 });
+    await expect(page.getByRole('tooltip', { name })).toBeVisible();
+  }
+
+  // Save to project → moved under <project>/recordings/, Save gone, Share and Forward to worker stay.
   const save = page.getByTestId('recording-save-to-project');
   await expect(save).toBeEnabled();
   await save.click();
   await expect(save).toHaveCount(0);
   await expect(page.getByTestId('recording-share')).toBeVisible();
+  await expect(page.getByTestId('recording-forward-to-worker')).toBeVisible();
   await expect(dialog).toContainText('recordings/');
   await expect.poll(() => fs.existsSync(tempFile), { message: 'gone from the temp folder' }).toBe(false);
   await expect(page.getByText('Saved to project')).toBeVisible();
@@ -93,8 +102,10 @@ test('record, share, save to project', async ({ page }) => {
   await expect(shareDialog).toBeVisible();
   // A project file's first share offers to link the project to the cloud; a plain share skips it.
   const skipLink = shareDialog.getByTestId('share-skip-link');
-  if (await skipLink.isVisible().catch(() => false)) await skipLink.click();
-  await expect(shareDialog.getByTestId('share-asset-chips')).toContainText(fileName);
+  const chips = shareDialog.getByTestId('share-asset-chips');
+  await expect(skipLink.or(chips)).toBeVisible();
+  if (await skipLink.isVisible()) await skipLink.click();
+  await expect(chips).toContainText(fileName);
   await shareDialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(shareDialog).toHaveCount(0);
   await expect(dialog).toHaveCount(0);

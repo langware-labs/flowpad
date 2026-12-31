@@ -22,7 +22,7 @@ import {
 } from '@sdk';
 import { NavigateFunction } from 'react-router';
 import { isValidIdentifier } from '@sdk/models/TypeId';
-import { stateKey } from '@sdk/page-state';
+import { stateKey } from '@sdk/apps/page-key';
 import { transportAsked } from '@sdk/process/transport/transport-controller';
 import {
   UNSTATED_VIEW_MODE,
@@ -56,17 +56,19 @@ import { isAdoptableChildDock, isWorkspaceAnchorDock } from './adoptable-child-d
 import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
+import { opensOutsideWorkspace } from './open-active-display';
+import { SeveralFiles } from './NavigationError';
 import { withHomePage } from '@src/project-home-page/home-page-state';
-import { makeVibeTab, openAsLastTab } from '@src/tabs/tab-content-lifecycle';
+import { makeVibeTab, placeNewTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
 import { assetDocumentAtOwner } from './asset-document-owner';
 import { highlightTab } from '@src/tabs/tab-highlight';
 import { resumeDock } from '@src/tabs/project-entry';
 import { openExternal } from '@src/lib/open-external';
 import { browserProfileManager } from '@src/lib/browser-profiles';
-import { appLinkPath, bareWebUrl, isWebUrl, localWebUrl } from '@src/lib/link-kind';
+import { appLinkPath, bareWebUrl, isWebUrl, linkKind, localWebUrl, positionOf } from '@src/lib/link-kind';
 import { errorMessage } from '@src/lib/error-message';
-import type { LinkSource } from '@src/components/links/link-events';
+import { resolveLink, type LinkSource } from '@src/components/links/link-events';
 import { notify } from '@src/notifications/notify';
 import { askNotification } from '@src/notifications/ask';
 import { t } from '@lingui/core/macro';
@@ -113,9 +115,11 @@ export interface NavigationCommitOptions {
   topLevel?: boolean;
   /**
    * A tab this opens goes LAST in the strip, as a browser's "+" puts it. Without it a new tab
-   * lands right after the one on screen, as a link's does. A tab already open keeps its place.
+   * lands right after the one last on screen, as a link's does. A tab already open keeps its place.
    */
   last?: boolean;
+  /** Same, right after the tab with this id. */
+  after?: string;
   /**
    * The navigation was asked for by a link from OUTSIDE the app (a deep link): it does not get the app's
    * page key, so a page it names still asks the user first.
@@ -147,6 +151,9 @@ interface PendingDockNavigation {
 }
 
 let pendingDockNavigation: PendingDockNavigation | null = null;
+
+/** The router's promise for the last navigation: done once its loaders ran and the URL moved. */
+let lastNavigation: Promise<void> = Promise.resolve();
 
 // View types whose dock adopts the current project's scope when opened without an
 // explicit one (see openDock). These are the project-aware browser surfaces: the
@@ -249,6 +256,7 @@ function workspaceFailure(title: string, error: unknown): void {
 /** A link that cannot be opened says why — the backend's sentence, not the HTTP status — once,
  *  as a toast that times out. It is about this click, so it never becomes a standing warning. */
 function notifyLinkError(error: unknown): void {
+  if (error instanceof SeveralFiles) throw error; // a question for the click (`runLinkAction`), not a failure
   notify.error({ title: t`Could not open link`, message: errorMessage(error, t`Unknown error`), transient: true });
 }
 
@@ -391,6 +399,19 @@ export class NavigationActions {
     );
   }
 
+  /**
+   * Resolves once the navigation in flight, and any that replaced it meanwhile, has
+   * moved the browser URL. For work that must not run while a refresh would still
+   * reload the page being left.
+   */
+  static async whenSettled(): Promise<void> {
+    let awaited: Promise<void>;
+    do {
+      awaited = lastNavigation;
+      await awaited;
+    } while (awaited !== lastNavigation);
+  }
+
   private commitBrowserNavigation(
     target: DockPointer,
     fullUrl: string,
@@ -419,14 +440,14 @@ export class NavigationActions {
       // A hand-written pushState/popstate updates useLocation but can bypass
       // data-router revalidation, leaving the new URL rendered against stale
       // context. Every dock transition therefore enters through navigate().
-      void this.navigate(routerUrl, {
+      lastNavigation = Promise.resolve(this.navigate(routerUrl, {
         ...(opts?.replace ? { replace: true } : {}),
         ...(opts?.viewModeSwitch ? { state: VIEW_MODE_SWITCH_STATE } : {}),
         // Into or out of Vibe: the session window moves between layouts (`.session-window`, index.css).
         ...(opts?.viewModeSwitch && animatesModeSwitch(NavigationActions.currentBrowserDock().viewMode, target.viewMode)
           ? { viewTransition: true }
           : {}),
-      });
+      }));
     }
   }
 
@@ -465,6 +486,7 @@ export class NavigationActions {
 
   static resetPendingNavigationForTests(): void {
     pendingDockNavigation = null;
+    lastNavigation = Promise.resolve();
   }
 
   /**
@@ -767,7 +789,7 @@ export class NavigationActions {
     const basePath = stripDockPortion(currentPath);
     const url = basePath && fullUrl.startsWith(basePath) ? fullUrl.substring(basePath.length) : fullUrl;
 
-    if (opts?.last) openAsLastTab(targetDock);
+    if (opts?.after || opts?.last) placeNewTab(targetDock, opts.after ?? null);
     this.commitBrowserNavigation(targetDock, fullUrl, url, opts);
   }
 
@@ -908,7 +930,7 @@ export class NavigationActions {
     link = localWebUrl(link) ?? link;
     // An app URL copied from this browser is an internal address, not an iframe.
     link = appLinkPath(link, window.location.origin) ?? link;
-    const dock = dockForDisplayTarget(await source.resolveDisplayTarget(link));
+    const dock = dockForDisplayTarget(await resolveLink(link, source));
     if (!dock) throw new Error(t`This link has no available viewer`);
     return dock;
   }
@@ -933,10 +955,20 @@ export class NavigationActions {
     }
   }
 
-  /** The link in `process`'s Display — the `flow show` channel, so it lands in the Display history too. */
+  /**
+   * The link in `process`'s Display — the `flow show` channel, so it lands in the Display history too.
+   * A project or another session has no place in a Display: a show only adds its tab, so the click
+   * that asked for it goes there.
+   */
   async showLinkInDisplay(link: string, process: AgenticProcess): Promise<void> {
     try {
-      await process.show({ link: appLinkPath(link, window.location.origin) ?? link });
+      const target = appLinkPath(link, window.location.origin) ?? link;
+      const found = await resolveLink(target, process);
+      // A file goes by the path just found, so the show does not search for it again.
+      const path = linkKind(target, window.location.origin) === 'file' && found?.path;
+      await process.show({ link: path ? path + positionOf(target) : target });
+      const dock = dockForDisplayTarget(found);
+      if (dock && opensOutsideWorkspace(dock)) this.openDock(dock);
     } catch (error) {
       notifyLinkError(error);
     }
@@ -949,6 +981,15 @@ export class NavigationActions {
         await this.resolveLinkDock(link, source),
         process.project_id ?? source?.project_id,
       );
+      // The session's tab becomes its Vibe tab first: beside a tab still saved as a chat, the
+      // workspace address is stale and `SessionTransportSync` takes the link out of it.
+      if (dataContext.caps.terminals) {
+        if (!tabManager.sessionTab(process.id)) {
+          await presentDockTab(DockPointer.forVibeSession(process.id), { projectId: process.project_id });
+        }
+        const tab = tabManager.sessionTab(process.id);
+        if (tab && tab.vibe_mode !== 'on') await tabManager.transition(tab, ViewMode.Vibe, 'switch');
+      }
       this.openDock(dock.nestedInVibe(process.typeId.toString()));
     } catch (error) {
       notifyLinkError(error);
@@ -990,7 +1031,7 @@ export class NavigationActions {
       // The plain dock: the loader rebases a document onto its own project (rule 2).
       return this.getDockUrl(await this.resolveLinkDock(link, source));
     } catch (error) {
-      if (web) return web.url;
+      if (web && !(error instanceof SeveralFiles)) return web.url;
       throw error;
     }
   }
@@ -1082,11 +1123,17 @@ export class NavigationActions {
    *  - `{ doc }`: the doc opens beside the latest chat about it (a new one when
    *    there is none), as a child of that chat's Vibe tab.
    *  - `{ link, source, host }`: the link opens as a tab of `host`'s workspace.
+   * A doc answers the chat it opened beside; null when it did not open (and said so).
    */
-  async enterVibe(target: VibeTarget): Promise<void> {
+  enterVibe(target: { doc: DockPointer }): Promise<string | null>;
+  enterVibe(target: VibeTarget): Promise<unknown>;
+  async enterVibe(target: VibeTarget): Promise<unknown> {
     if ('processId' in target) await this.switchSessionSurface(target.processId, ViewMode.Vibe);
     else if ('doc' in target) {
-      await this.enterVibeWithDoc(target.doc).catch((error) => workspaceFailure(t`Could not move the document into Vibe`, error));
+      return this.enterVibeWithDoc(target.doc).catch((error) => {
+        workspaceFailure(t`Could not move the document into Vibe`, error);
+        return null;
+      });
     } else await this.enterVibeWithLink(target.link, target.source, target.host);
   }
 
@@ -1206,8 +1253,8 @@ export class NavigationActions {
    * backend's chat-scratch folder). Viewers that have no chat-beside mode
    * (`offersDocChat`) are a no-op.
    */
-  private async enterVibeWithDoc(asset: DockPointer): Promise<void> {
-    if (!offersDocChat(asset)) return;
+  private async enterVibeWithDoc(asset: DockPointer): Promise<string | null> {
+    if (!offersDocChat(asset)) return null;
     const [tabs, { lastVibeChatQuery, pickLastVibeChat }, { createVibeProcessForProject }] = await Promise.all([
       tabManager.snapshotOrRefresh(),
       import('@src/pages/flow-page/vibe-process-resolver'),
@@ -1238,13 +1285,14 @@ export class NavigationActions {
           sharedContextEntities: doc ? [doc] : undefined,
         })
       ).id;
-    if (!(await this.openDocInChat(asset, processId, projectId))) return;
+    if (!(await this.openDocInChat(asset, processId, projectId))) return null;
     // One document, one tab: the tab the doc was on moves in with it — unless it IS
     // the row now nested (a tab that came out of this same chat goes back in as itself).
     const nested = hostedAssetDock(asset, projectId, processId).tabHash;
     if (own && !own.parent_tab_id && own.dockPointer?.tabHash !== nested) {
       await tabManager.close(own.id);
     }
+    return processId;
   }
 
   /** `asset` beside the chat `processId` — the doc as a child of that chat's Vibe host
@@ -1285,6 +1333,12 @@ export class NavigationActions {
     if (resumed) this.openDock(resumed, undefined, { topLevel: true });
     else this.openDock(process.terminalDockPointer, extraOptions, commit);
     return process;
+  }
+
+  /** Fork `source` and open the fork in a tab right after the session's own. */
+  async forkSession(source: AgenticProcess): Promise<void> {
+    const fork = await source.fork(true);
+    this.openDock(fork.terminalDockPointer, undefined, { after: tabManager.sessionTab(source.id)?.id });
   }
 
   /**

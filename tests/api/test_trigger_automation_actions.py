@@ -139,6 +139,15 @@ async def test_create_rejects_a_bad_schedule_with_422(bootstrapped_client):
     assert resp.status_code == 422 and "can't be read" in resp.json()["message"]
 
 
+@pytest.mark.parametrize("every", ["1s", "0s", "-5s"])
+async def test_create_rejects_a_repeat_shorter_than_ten_seconds(bootstrapped_client, every):
+    body = {"name": _name("fast"), "trigger_type": "schedule", "sched_trigger_type": "interval"}
+    ok = await bootstrapped_client.post("/api/v1/graph/trigger/create", json={**body, "expr": "10s"})
+    assert ok.status_code == 200, ok.text  # control: the shortest allowed repeat is saved
+    resp = await bootstrapped_client.post("/api/v1/graph/trigger/create", json={**body, "expr": every})
+    assert resp.status_code == 422 and "shorter than 10 seconds" in resp.json()["message"]
+
+
 async def test_update_replaces_the_steps_and_keeps_action_in_step(bootstrapped_client):
     client = bootstrapped_client
     row = await _create(client, trigger_type="tag", tag_pattern="apiupd.*")

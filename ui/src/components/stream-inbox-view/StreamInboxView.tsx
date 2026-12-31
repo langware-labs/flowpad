@@ -15,7 +15,6 @@ import {
   Tags,
   Trash2,
   X,
-  Zap,
   Laptop,
 } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
@@ -29,6 +28,7 @@ import { errorMessage } from '@src/lib/error-message';
 import { ViewType } from '@src/types/ViewType';
 import { RefreshStatus, type RefreshBatch, refreshSummary } from './RefreshStatus';
 import './child-conversations.css';
+import { GroupMark, RowProjectChip, UngroupDropZone, useGroupDrag } from './row-filing';
 import { useChannelReads } from './useChannelReads';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
@@ -51,8 +51,6 @@ import {
   leaveConversation,
   unarchiveConversation,
   conversationRowMessageIds,
-  isSessionError,
-  isWorking,
   type AgenticProcess,
   type DataSource,
   drivenMachineOf,
@@ -71,6 +69,7 @@ import { Checkbox } from '@src/components/ui/checkbox';
 import { BulkConfirmDialog } from '@src/components/ui/bulk-confirm-dialog';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { RunSessionButton } from '@src/components/workers/RunSessionButton';
 import {
   DockPointer,
   STREAM_INBOX_CHANNEL_PARAM,
@@ -135,7 +134,7 @@ import {
 import { agentWrote, authoredBy, senderOf } from '@sdk/models/MessageSender';
 import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
+import { CategoryChips } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
 import { ContactName } from '@src/components/contacts/ContactName';
@@ -411,6 +410,8 @@ export const ConversationListRow = memo(function ConversationListRow({
   expanded = false,
   onToggleChildren,
   childPosition,
+  childUnread = false,
+  parentId,
   contextOnly,
   onArchive,
   onUnarchive,
@@ -669,6 +670,14 @@ export const ConversationListRow = memo(function ConversationListRow({
     return () => onVisibilityChange(convId, false);
   }, [convId, isHidden, onVisibilityChange]);
 
+  // Grouping and the project are this machine's and the person's own Stream Inbox's: not an agent's, not the hub page's.
+  const filesHere = desktopStreamInbox && !agentId && !isInvitationRow;
+  const drag = useGroupDrag(filesHere && !mobile && !contextOnly && !selectMode, {
+    id: convId,
+    parentId: parentId ?? null,
+    hasChildren: childCount > 0,
+  });
+
   if (isHidden) return null;
 
   const count = pointers.length || conv.message_count || 0;
@@ -676,6 +685,8 @@ export const ConversationListRow = memo(function ConversationListRow({
   const time = formatGmailTime(conv.recency);
   const ago = formatTimeAgo(conv.recency);
   const isUnread = facets.isUnread;
+  // A grouped message that is unread makes its group's row read as unread; the read toggle stays the row's own.
+  const showsUnread = isUnread || childUnread;
 
   const handleClick = () => {
     // Multi-select mode: a body click toggles this row's selection instead of
@@ -717,7 +728,7 @@ export const ConversationListRow = memo(function ConversationListRow({
     ? plural(childCount, { one: 'Hide # child conversation', other: 'Hide # child conversations' })
     : plural(childCount, { one: 'Show # child conversation', other: 'Show # child conversations' }));
   const subjectText = (
-    <span dir="auto" className={cn(childCount > 0 && 'truncate', isUnread ? 'font-semibold text-foreground' : 'text-foreground/80')}>
+    <span dir="auto" className={cn(childCount > 0 && 'truncate', showsUnread ? 'font-semibold text-foreground' : 'text-foreground/80')}>
       {subject}
     </span>
   );
@@ -863,7 +874,9 @@ export const ConversationListRow = memo(function ConversationListRow({
       data-testid="stream-inbox-conversation-row"
       data-conversation-id={conv.id ?? ''}
       data-focused={isFocused ? 'true' : 'false'}
-      data-unread={isUnread ? 'true' : 'false'}
+      data-unread={showsUnread ? 'true' : 'false'}
+      data-drop-target={drag.over ? 'true' : undefined}
+      {...drag.handlers}
       data-ended={conv.ended_at ? 'true' : 'false'}
       data-kind={isInvitationRow ? 'invitation' : 'user'}
       onClick={handleClick}
@@ -872,7 +885,7 @@ export const ConversationListRow = memo(function ConversationListRow({
         isInvitationRow && !selectMode ? 'cursor-default' : 'cursor-pointer'
       } items-center gap-3 border-b border-border/40 px-3 text-sm transition-colors hover:bg-accent/40 hover:shadow-sm ${
         selected ? 'bg-primary/10' : isFocused ? 'bg-primary/10' : ''
-      } ${isUnread ? 'bg-background' : 'bg-muted/20'} ${isInvitationRow ? 'border-l-2 border-s-violet-500/60' : ''} ${conv.ended_at ? 'opacity-60' : ''}`}
+      } ${showsUnread ? 'bg-background' : 'bg-muted/20'} ${drag.over ? 'outline outline-2 -outline-offset-2 outline-primary' : ''} ${isInvitationRow ? 'border-l-2 border-s-violet-500/60' : ''} ${conv.ended_at ? 'opacity-60' : ''}`}
     >
       {/* Multi-select tick. Stops propagation so ticking a row never opens it.
           Always visible per line with a readable border — a dimmed one (/30 at
@@ -894,7 +907,7 @@ export const ConversationListRow = memo(function ConversationListRow({
         // cheap; when the visible label already shows the full list, the
         // hover-text repeats it harmlessly.
         title={senderLabel}
-        className={`flex ${FROM_WIDTH_CLASS} shrink-0 items-center gap-1 ${isUnread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}
+        className={`flex ${FROM_WIDTH_CLASS} shrink-0 items-center gap-1 ${showsUnread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}
       >
         {isInvitationRow && <MailPlus className="h-3.5 w-3.5 flex-shrink-0 text-violet-500" aria-label="invitation" />}
         {withAgent && (
@@ -926,6 +939,7 @@ export const ConversationListRow = memo(function ConversationListRow({
               className="ms-1 align-middle"
               onTrust={() => conv.trustSenders()}
               onBlock={() => conv.blockSenders()}
+              who={() => conv.heldSenders()}
             />
           </span>
         )}
@@ -960,31 +974,12 @@ export const ConversationListRow = memo(function ConversationListRow({
           </span>
         )}
         {automationMark && (
-          // An automation ran on a message in here: ⚡ + who. Opens that session; the row opens the conversation.
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigation.openDockOnThisPage(DockPointer.forProcessRuns({ run: automationMark.id }));
-            }}
-            className={cn(
-              'me-1 inline-flex items-center',
-              COMPACT,
-              isWorking(automationMark.status) || automationMark.status === 'starting'
-                ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                : isSessionError(automationMark.status)
-                  ? 'border-dashed border-border text-muted-foreground'
-                  : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-            )}
-            title={automationMark.name ?? undefined}
-            data-testid="stream-inbox-row-automation"
-            data-status={String(automationMark.status ?? '')}
-          >
-            <Zap className="h-2.5 w-2.5" aria-hidden />
-            {automationMark.name}
-          </button>
+          // An automation ran on a message in here: its session's button. The row itself opens the conversation.
+          <RunSessionButton process={automationMark} size="row" testId="stream-inbox-row-automation" />
         )}
+        {filesHere && parentId && convId && <GroupMark conversationId={convId} parentId={parentId} />}
         <SourceChip attribution={attribution} className="me-1" expandOnHover room={conv.room?.name} />
+        {filesHere && conv.project_id && convId && <RowProjectChip conversationId={convId} projectId={conv.project_id} />}
         <ConversationMarkChips marks={conv.marks} />
         {/* Accepted is the normal ending — only an unanswered or refused share earns a chip. */}
         {latestMessage?.invite && latestMessage.invite.state !== 'accepted' && (
@@ -2552,6 +2547,7 @@ export function StreamInboxView({
               />
             );
           })}
+        {grouped && <UngroupDropZone />}
         {signedIn && quickSearch && (
           <MobileRelatedResults
             query={quickSearch}

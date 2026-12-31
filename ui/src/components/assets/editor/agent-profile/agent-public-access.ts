@@ -1,9 +1,12 @@
 import {
+  AgentMode,
   clearPublicAccess,
   cloudManager,
+  ComputeProviderType,
   getPublicAccess,
   setPublicAccess,
   type Agent,
+  type Deployment,
   type PublicDeploymentSettings,
   type PublicDeploymentSetup,
 } from '@sdk';
@@ -32,6 +35,14 @@ export async function stopLinkView(agent: Agent): Promise<string | null> {
     : await clearPublicAccess(agent.typeId, 'visitor');
   return access.roles.join(', ') || null;
 }
+
+/** Whether people let into this deployment join its one machine, rather than each getting a machine of their own. */
+export const joinsOneMachine = (deployment: Deployment | undefined): boolean =>
+  deployment?.agent_mode === AgentMode.Shared;
+
+/** Whether it runs on a computer of its owner (`flow connect`): whoever is let in works on that computer. */
+export const onOwnMachine = (deployment: Deployment): boolean =>
+  deployment.target.provider === (ComputeProviderType.USER_MACHINE as string);
 
 /** What sharing starts on: each person's budget, and how many machines may be open at once. */
 export const DEFAULT_CAP_USD = 2;

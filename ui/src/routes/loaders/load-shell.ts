@@ -58,6 +58,9 @@ export interface ProcessRouteCarry {
    *  step 3, before a tab is minted). Resolving again re-reads the process and, for a
    *  projectless one, re-resolves its project path — inside the warm visit's budget. */
   resolved?: boolean;
+  /** This navigation created the session's tab, so no child of it was ever closed. False for a
+   *  closed tab it reopened: the user may have closed its display before. */
+  newTab?: boolean;
 }
 
 /** What a shell route carries through a redirect, read off its dock. */
@@ -311,9 +314,10 @@ export async function resolveWorkspaceDock(dock: DockPointer): Promise<DockPoint
   return saved && saved !== ViewMode.Vibe ? detach() : dock;
 }
 
-/** A cold landing resumes a display pin unless its child was closed or moved. */
+/** A cold landing resumes a display pin unless its child was closed or moved. A framed view (forkit's
+ *  terminal) never does: the pin can be the very page that frames it. */
 export function restoreDisplayRedirect(processId: string, requestPath: string, carry?: ProcessRouteCarry): string | null {
-  if (carry?.viewMode !== ViewMode.Vibe) return null;
+  if (carry?.embedded || carry?.viewMode !== ViewMode.Vibe) return null;
 
   const process = AgenticProcess.getByIdFromCache<AgenticProcess>(processId);
   const lastShown = (process?.context_data as { last_shown?: ShowTarget } | undefined)?.last_shown;
@@ -329,9 +333,10 @@ export function restoreDisplayRedirect(processId: string, requestPath: string, c
     projectId: process?.project_id ?? null,
   });
   if (!placed) return null;
-  // An explicit close or move takes precedence over the last show. A session
-  // without a tab can still carry a pin that was never placed by any client.
-  const host = tabManager.sessionTab(processId);
+  // An explicit close or move takes precedence over the last show. A session that
+  // never had a tab can still carry a pin that was never placed by any client. The
+  // dock loader opens the tab before this runs, so `newTab` says which case it is.
+  const host = carry.newTab ? null : tabManager.sessionTab(processId);
   if (host && tabManager.findByDockKey(placed.tabHash)?.parent_tab_id !== host.id) return null;
   return placed.toUrl(requestPath);
 }

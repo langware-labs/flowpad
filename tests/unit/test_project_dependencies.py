@@ -23,6 +23,7 @@ from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.fs_store.path_utils import canonical_posix_path
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.flow_json_spec import FlowJsonSpec, parse_source
 from flow_sdk.schema.type_info import register_all
 from tests.unit._project_names import unique_project_name
@@ -143,6 +144,30 @@ def test_the_written_form_is_what_a_person_would_write(tmp_path):
     flow_json.drop_dependency(tmp_path, "docs")
     flow_json.drop_dependency(tmp_path, "nothing-here")
     assert json.loads((tmp_path / "flow.json").read_text()) == {"dependencies": {"os": "git+file:///r#main"}}
+
+
+@pytest.mark.parametrize("table", ["dependencies", "optionalDependencies"])
+def test_write_need_preserves_existing_dependencies_on_retry(tmp_path, table):
+    document = {"dependencies": {"chat": {"source": "file:/example", "permissions": ["permission.example.read"]}}}
+    document.setdefault(table, {})["chat-need"] = {"credential": "two"}
+    _declare(tmp_path, document)
+    need = DependencySpec(connection={"provider": "slack"})
+    flow_json.write_need(tmp_path, "chat", need)
+    flow_json.write_need(tmp_path, "chat", need)
+
+    document["dependencies"]["chat-need-2"] = {"connection": {"provider": "slack"}}
+    assert flow_json.read_strict(tmp_path).to_document() == document
+
+
+def test_write_need_keeps_an_optional_match_optional_and_limits_the_new_name(tmp_path):
+    name = "a" * 64
+    _declare(tmp_path, {"optionalDependencies": {name: {"credential": "one"}}})
+    need = DependencySpec(credential="one")
+    flow_json.write_need(tmp_path, name, need)
+
+    saved = flow_json.read_strict(tmp_path)
+    assert saved.optional_dependencies == {name: need}
+    assert saved.dependencies == {name[:-5] + "-need": need}
 
 
 def test_dropping_from_no_file_never_creates_one(tmp_path):

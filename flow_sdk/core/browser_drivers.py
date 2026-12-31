@@ -180,11 +180,11 @@ def setup_url(browser: str, project: str, *, in_flowpad: bool = False) -> str:
     from urllib.parse import urlencode  # noqa: PLC0415
 
     from flow_sdk.cli.auth.cloud_urls import _desktop_base_url, wrap_url_auth_gate  # noqa: PLC0415
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
     from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
-    from flow_sdk.server import page_state  # noqa: PLC0415
 
-    key = page_state.mint(PageState(title=browser))
-    query = {"browser": browser, "project": project, "name": name_of(browser), page_state.QUERY: key}
+    key = page_key.mint(PageState(title=browser))
+    query = {"browser": browser, "project": project, "name": name_of(browser), page_key.QUERY: key}
     page = f"{_desktop_base_url()}{SETUP_PATH}?{urlencode(query)}"
     return page if in_flowpad else wrap_url_auth_gate(page)
 

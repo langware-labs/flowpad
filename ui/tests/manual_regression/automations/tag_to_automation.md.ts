@@ -20,7 +20,7 @@ let api: APIRequestContext;
 let graph: Graph;
 let telegram: Awaited<ReturnType<typeof telegramDouble>>;
 let tom: Arrived, dana: Arrived, noa: Arrived;
-let failing: Rule;
+let failing: Rule, helper: Rule;
 
 const row = (page: Page, message: Arrived) =>
   page.locator(`[data-testid="stream-inbox-conversation-row"][data-conversation-id="${message.conversation_id}"]`);
@@ -44,8 +44,8 @@ async function inVibe(page: Page) {
 const chipOf = (page: Page, message: Arrived) => row(page, message).getByTestId('message-automate-chip');
 const chatsOn = async (message: Arrived) =>
   (await graph<Array<{ context_key?: string }>>('get', 'agentic_process')).filter((chat) => chat.context_key === `automate:${message.id}`);
-/** The automations on Tom's tag: none before each test that makes one. */
-const made = async () => (await graph<Rule[]>('get', 'trigger')).filter((rule) => rule.message_tags?.includes(INTRO));
+/** The automations on a tag. Tom's has none before each test that makes one. */
+const made = async (tag = INTRO) => (await graph<Rule[]>('get', 'trigger')).filter((rule) => rule.message_tags?.includes(tag));
 /** The Stream Inbox, with the menu of this message's tag open. */
 async function menu(page: Page, message: Arrived) {
   await page.goto('/dock/stream_inbox');
@@ -76,7 +76,7 @@ test.beforeAll(async () => {
     graph<Rule>('post', 'trigger', { name: `${name} ${stamp}`, trigger_type: 'tag', tag_pattern: 'stream_inbox.*.message.projected',
       enabled: true, message_tags: [tag], then: { run_script: script } });
   failing = await rule('Draft a reply', REFUND, "echo 'No template for this topic' >&2; exit 1");
-  await rule('Refund helper', REFUND, 'true');
+  helper = await rule('Refund helper', REFUND, 'true');
   await rule('Flag for today', URGENT, 'true');
   telegram = await telegramDouble(api, `Tag automation ${stamp}`);
   [tom, dana, noa] = await telegram.deliver([
@@ -123,7 +123,7 @@ test('1 · by hand: the tag, Create new automation, Archive, Save, and back in t
   await page.getByTestId('rule-step-kind-archive').click();
   await page.getByTestId('automation-save').click();
   await expect(page).toHaveURL(/\/dock\/stream_inbox/);
-  await expect(page.getByTestId('message-tags-automations')).toHaveText('You have 1 automation');
+  await expect(page.getByTestId('message-tags-automations')).toHaveText('Automations');
   expect(await made()).toMatchObject([{ enabled: true, then: { steps: [{ ref: 'archive-conversation' }] } }]);
 
   // It does what it says: the next message that gets that tag leaves the Stream Inbox.
@@ -224,8 +224,7 @@ test('4 · a failed automation: from the tag to why it failed, and a fix to save
   const full = page.viewportSize()!;
   await page.setViewportSize(SHORT);
   const open = await menu(page, dana);
-  await expect(open.getByTestId('message-tags-automations')).toHaveText('You have 3 automations');
-  await open.getByTestId('message-tags-automations').click();
+  await expect(open.getByTestId('message-tags-automations')).toHaveText('Automations');
   const failed = open.locator('li[data-status="failed"]');
   await expect(failed).toContainText('Failed');
   await expect(failed, 'what it does, not its name').toContainText('run the script');
@@ -246,7 +245,7 @@ test('4 · a failed automation: from the tag to why it failed, and a fix to save
   await expect.poll(async () => (await graph<Rule>('get', `trigger/${failing.id}`)).then).not.toEqual(failing.then);
   await inVibe(page);
   await page.getByTestId('message-rule-back').click();
-  await expect(page.getByTestId('message-tags-automations'), 'back on the message it came from').toHaveText('You have 3 automations');
+  await expect(page.getByTestId('message-tags-automations'), 'back on the message it came from').toHaveText('Automations');
   expect(hostOf(page), 'out of the chat').toBeNull();
 });
 
@@ -275,6 +274,36 @@ test('6 · the chat cannot start: it says so, and the button works again', async
   await open.getByTestId('message-tags-automate').click();
   await inVibe(page);
   await expect(ruleTag(page, REFUND)).toBeVisible();
+});
+
+test('7 · the tag has automations already: browse them, and change one instead of making another', async ({ page }) => {
+  const before = (await made(REFUND)).map((rule) => rule.id).sort();
+  await (await menu(page, dana)).getByTestId('message-tags-create-automation').click();
+  const list = page.getByTestId('message-rule-tag-automations');
+  await expect(list.getByRole('listitem')).toHaveCount(before.length);
+  await page.getByTestId('rule-step-add').click();
+  await page.getByTestId('rule-step-kind-archive').click();
+
+  await list.getByTestId(`tag-automation-${helper.id}`).click();
+  await expect(form(page)).toHaveAttribute('data-automation-id', helper.id);
+  await page.getByTestId('rule-step-add').click();
+  await page.getByTestId('rule-step-kind-mark_read').click();
+  await list.getByTestId(`tag-automation-${failing.id}`).click();
+  await expect(form(page)).toHaveAttribute('data-automation-id', failing.id);
+  await expect(list.getByTestId(`tag-automation-${helper.id}`)).toContainText('Not saved');
+  await list.getByTestId('tag-automation-new').click();
+  await expect(form(page)).toHaveAttribute('data-automation-id', 'new');
+  await expect(page.getByTestId('rule-step-0'), 'the new one is as it was left').toHaveAttribute('data-kind', 'archive');
+
+  await page.goBack();
+  await page.goBack();
+  await expect(form(page), 'Back walks the same way').toHaveAttribute('data-automation-id', helper.id);
+  await expect(page.getByTestId('rule-step-1')).toHaveAttribute('data-kind', 'mark_read');
+  await page.getByTestId('automation-save').click();
+  await expect(page).toHaveURL(/\/dock\/stream_inbox/);
+  await expect(page.getByTestId('message-tags-automations')).toHaveText('Automations');
+  expect((await made(REFUND)).map((rule) => rule.id).sort(), 'none was made').toEqual(before);
+  expect((await graph<Rule>('get', `trigger/${helper.id}`)).then.steps).toHaveLength(2);
 });
 
 test('no real agent was started', () => {

@@ -12,16 +12,13 @@ from typing import Any, Iterable
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionNeedSpec
 from flow_sdk.schema.data_spec.credential_contract import is_valid_env_var
 from flow_sdk.schema.data_spec.credential_spec import CURRENT_SCHEMA, CredentialSpec, env_name
-from flow_sdk.schema.data_spec.dependency_spec import DependencySpec, DependentSpec
+from flow_sdk.schema.data_spec.dependency_spec import MACHINE_VAULT, DependencySpec, DependentSpec
 from flow_sdk.schema.data_spec.permission_spec import (
     MECHANISM_API_KEY,
     MECHANISM_IAM,
     MECHANISM_OAUTH,
     provider_of,
 )
-
-#: The vault a machine secret is read from (``ingest/credentials._machine_secret``).
-MACHINE_VAULT = "machine"
 
 
 def _env_name(name: str) -> str:

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from flow_sdk.transcript_analyzer.checkpoint import TranscriptCheckpoint
+from flow_sdk.transcript_analyzer.entries import UserMessageEntry
 from flow_sdk.transcript_analyzer.entry import TranscriptEntry
 from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile
 
@@ -26,7 +27,7 @@ class TranscriptStreamer:
     calls. ``last_activity`` is consulted by the registry's idle sweeper.
 
     With a ``checkpoint`` the file is taken up there: ``transcript`` holds its last
-    lines and landmarks, and ``whole()`` is the conversation from its first line.
+    lines and landmarks, and ``prompts()`` is every prompt of the conversation.
     """
 
     def __init__(self, jsonl_path: Path, worker_type: str, checkpoint: TranscriptCheckpoint | None = None) -> None:
@@ -41,8 +42,9 @@ class TranscriptStreamer:
         )
         self.last_activity: float = time.monotonic()
         self._lock = asyncio.Lock()
-        self._whole: AgentTranscriptFile | None = None
-        self._whole_lock = asyncio.Lock()
+        # The prompts before the checkpoint, once somebody asked for them.
+        self._early_prompts: list[UserMessageEntry] | None = None
+        self._early_lock = asyncio.Lock()
         # Deliveries begun and not finished. One that is cut off is never counted down.
         self.delivering = 0
         # A delivery found no owner: one that comes later needs those entries.
@@ -89,20 +91,24 @@ class TranscriptStreamer:
         async with self._lock:
             return fn(self.transcript)
 
-    async def whole(self) -> AgentTranscriptFile:
-        """The transcript with its beginning, for a reader of the whole conversation.
-
-        ``transcript`` is that, unless the file was taken up at a checkpoint. Then the file is
-        read a second time from its start, once, beside the deliveries and never through them.
-        """
-        if not self.transcript.before.offset:
-            return self.transcript
-        async with self._whole_lock:
-            if self._whole is None:
-                self._whole = await asyncio.to_thread(AgentTranscriptFile, self.transcript.worker_type, self.jsonl_path)
-            else:
-                await asyncio.to_thread(self._whole.parse_delta)
-            return self._whole
+    async def prompts(self) -> list[UserMessageEntry]:
+        """Every prompt of the conversation. What stands before a checkpoint never changes, so its
+        prompts are read once and kept; the later ones are in ``transcript``."""
+        transcript = self.transcript
+        if not transcript.before.offset:
+            return transcript.prompts
+        async with self._early_lock:
+            if self._early_prompts is None:
+                early = await asyncio.to_thread(
+                    AgentTranscriptFile,
+                    transcript.worker_type,
+                    self.jsonl_path,
+                    prompts_only=True,
+                    until=transcript.before.offset,
+                )
+                self._early_prompts = early.prompts
+        # The landmarks hold the last prompt before the checkpoint: it is among the early ones.
+        return [*self._early_prompts, *(p for p in transcript.prompts if p not in transcript.landmarks)]
 
     async def checkpoint(self) -> TranscriptCheckpoint | None:
         """Where the delivered entries end; None while any of them is still being worked on."""

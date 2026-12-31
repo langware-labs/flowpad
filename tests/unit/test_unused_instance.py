@@ -14,12 +14,13 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import psutil
 import pytest
 
-from flow_sdk.builtin.agentic_process import worker_identity
+from flow_sdk.builtin.agentic_process import AgenticProcess, worker_identity
+from flow_sdk.compute.providers.desktop.pty_session_manager import PtyState
 from flow_sdk.discovery.flowpad_discovery import DEFAULT_WEBHOOK_PATH
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.instances import registry, unused
@@ -50,7 +51,7 @@ def ended(monkeypatch, tmp_path) -> list:
     """This process is the backend of a side instance: unused for a day, its session over. Filled when it ends."""
     monkeypatch.setenv("FLOW_HOME", str(tmp_path))
     monkeypatch.setattr(unused, "_last_used", time.monotonic() - 24 * 3600)
-    monkeypatch.setattr(unused, "_has_child", lambda: False)
+    monkeypatch.setattr(unused, "_has_child", lambda resting: False)
     monkeypatch.setattr(worker_identity, "running", lambda of: False)
     out: list = []
     monkeypatch.setattr(unused, "_end", out.append)
@@ -75,7 +76,7 @@ def _used_meanwhile(of: str) -> bool:
     [
         pytest.param(lambda m: m.setattr(unused, "_connected", 1), id="a page is open"),
         pytest.param(lambda m: m.setattr(unused, "_last_used", time.monotonic() - 3600), id="used an hour ago"),
-        pytest.param(lambda m: m.setattr(unused, "_has_child", lambda: True), id="a terminal, worker or agent runs"),
+        pytest.param(lambda m: m.setattr(unused, "_has_child", lambda resting: True), id="a worker or agent runs"),
         pytest.param(lambda m: m.setattr(worker_identity, "running", lambda of: of == SESSION), id="its session runs"),
         pytest.param(lambda m: m.setattr(worker_identity, "running", _used_meanwhile), id="used at the last moment"),
         pytest.param(lambda m: _record(owner_session=""), id="launched by a person or with --keep"),
@@ -99,11 +100,36 @@ async def test_a_restart_of_flowpad_does_not_end_the_instance_of_an_open_session
 
 
 def test_a_child_counts_when_it_lasts_from_one_check_to_the_next(monkeypatch) -> None:
-    scan, zombie, terminal = (Mock(**{"status.return_value": s}) for s in ("running", psutil.STATUS_ZOMBIE, "running"))
-    checks = iter([[scan, zombie], [zombie, terminal], [terminal]])
+    scan, zombie, terminal = (
+        Mock(pid=pid, **{"status.return_value": s})
+        for pid, s in enumerate(("running", psutil.STATUS_ZOMBIE, "running"))
+    )
+    checks = iter([[scan, zombie], [zombie, terminal], [terminal], [terminal]])
     monkeypatch.setattr(unused, "_children", set())
     monkeypatch.setattr(unused.psutil, "Process", lambda: Mock(children=lambda: next(checks)))
-    assert [unused._has_child() for _ in range(3)] == [False, False, True]
+    assert [unused._has_child(resting) for resting in (set(), set(), set(), {terminal.pid})] == [False, False, True, False]
+
+
+@pytest.mark.asyncio
+async def test_a_terminal_rests_while_nothing_runs_in_it(monkeypatch) -> None:
+    """Six Claude sessions whose turns were over kept an instance of 1.5 GB up for days."""
+    at_prompt = {"idle shell": True, "shell running a command": False}
+    agents = {s: AgenticProcess(status=s) for s in ("ready.done", "error.turn.limit", "working", "waiting.question", "ready.background")}
+    names = [*at_prompt, *agents, "deployed agent"]
+    pids = {name: 100 + n for n, name in enumerate(names)}
+    states = {
+        key: PtyState(pty_key=key, pinned=key[2] == "deployed agent") for key in (("node", "@local", name) for name in names)
+    }
+    for name, agent in agents.items():
+        agent.shell_id = name
+    provider = Mock(
+        get_pty_shell_pid=lambda node, shell: pids[shell],
+        get_pty_foreground_pgid=lambda node, shell: pids[shell] if at_prompt[shell] else 999,
+    )
+    monkeypatch.setattr(unused.pty_registry, "states", states)
+    monkeypatch.setattr(unused, "get_compute_provider", lambda kind: provider)
+    monkeypatch.setattr(AgenticProcess, "local_rows", AsyncMock(return_value=list(agents.values())))
+    assert await unused._resting_terminals() == {pids[n] for n in ("idle shell", "ready.done", "error.turn.limit")}
 
 
 @pytest.mark.asyncio
@@ -184,8 +210,10 @@ def test_a_session_is_over_when_only_what_it_left_behind_runs() -> None:
 needs_bash = pytest.mark.skipif(sys.platform == "win32", reason="a bash script")
 TOOLS = {
     "uv": 'env > "$FLOW_HOME/env.tmp"; mv "$FLOW_HOME/env.tmp" "$FLOW_HOME/uv.env"',
+    "npm": ":",
+    "node": 'printf %s "$1" > "$FLOW_HOME/node.tmp"; mv "$FLOW_HOME/node.tmp" "$FLOW_HOME/vite.started"',
     "lsof": "exit 1",  # nobody listens anywhere
-    **dict.fromkeys(("npm", "curl", "sleep", "ps"), ":"),
+    **dict.fromkeys(("curl", "sleep", "ps"), ":"),
 }
 
 
@@ -229,6 +257,16 @@ def test_launch_records_the_session_whose_end_ends_the_instance(tmp_path, name, 
     while not started.exists():
         time.sleep(0.01)
     assert WORKER_ENV not in started.read_text()  # nobody in a terminal there is a worker
+
+
+@needs_bash
+def test_the_frontend_of_an_instance_has_a_heap_limit(tmp_path) -> None:
+    """2026-12-28: six dev servers held 11 GB, most of it garbage node had no reason to collect."""
+    _script(tmp_path, "launch", "x-71", "--no-signup")
+    started = tmp_path / "vite.started"
+    while not started.exists():
+        time.sleep(0.01)
+    assert started.read_text() == "--max-old-space-size=768"
 
 
 @needs_bash

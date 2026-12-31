@@ -32,11 +32,14 @@ export function parseOwnCodes(text: string): { codes: string[]; names: string[] 
  */
 export function InviteCodesDialog({
   agent,
+  joins,
   open,
   onOpenChange,
   onChanged,
 }: {
   agent: Agent;
+  /** The codes let people into the one machine of a shared deployment: they make none, so none is sized. */
+  joins: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChanged: () => void | Promise<void>;
@@ -63,7 +66,7 @@ export function InviteCodesDialog({
   const add = async () => {
     setBusy(true);
     try {
-      setFresh(await agent.addPublicCodes(count, ownLines.names, size, ownLines.codes));
+      setFresh(await agent.addPublicCodes(count, ownLines.names, joins ? undefined : size, ownLines.codes));
       setOwn('');
       await onChanged();
     } catch (e) {
@@ -96,7 +99,11 @@ export function InviteCodesDialog({
             <Trans>Add invites</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>Each code opens its own machine. Give one code to each user.</Trans>
+            {joins ? (
+              <Trans>Every code opens the same machine. Give one code to each user.</Trans>
+            ) : (
+              <Trans>Each code opens its own machine. Give one code to each user.</Trans>
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -143,12 +150,14 @@ export function InviteCodesDialog({
             data-testid="invite-codes-own"
           />
         </div>
-        <div className="flex items-start gap-2">
-          <span className="pt-0.5 text-xs">
-            <Trans>Machine</Trans>
-          </span>
-          <MachineSizeChips value={size} onChange={setSize} disabled={busy} />
-        </div>
+        {!joins && (
+          <div className="flex items-start gap-2">
+            <span className="pt-0.5 text-xs">
+              <Trans>Machine</Trans>
+            </span>
+            <MachineSizeChips value={size} onChange={setSize} disabled={busy} />
+          </div>
+        )}
 
         {fresh.length > 0 && (
           <>

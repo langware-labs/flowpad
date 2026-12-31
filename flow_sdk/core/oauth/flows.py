@@ -95,6 +95,7 @@ class AuthFlowResult(DataSpec):
     status: AuthFlowStatus
     provider: str
     identity: str = ""
+    account_key: str = ""
     #: Machine-readable reason for a non-success (``access_denied``, ``timeout`` …).
     code: str = ""
     detail: str = ""
@@ -106,6 +107,8 @@ class AuthFlow(DataSpec):
     provider: str
     #: The provider's scope group this grant is for (a non-default group keeps its own token); "" = default.
     group: str = ""
+    #: The account a reconnect must return. A new sign-in has no expected account.
+    account: str = ""
     #: TypeId string of the entity the grant should attach to, when a screen asked for one.
     target: str = ""
     #: The browser tab that started the flow; empty for CLI / SDK initiators.
@@ -166,6 +169,7 @@ def start_flow(
     target: str = "",
     initiator_connection_id: str = "",
     group: str = "",
+    account: str = "",
 ) -> AuthFlow:
     """Register a flow. ``flow_id`` is the protocol's own ``state`` where it has one."""
     from flow_sdk.api.api_types.identifier import mint_uuid  # noqa: PLC0415
@@ -176,6 +180,7 @@ def start_flow(
         kind=kind,
         provider=provider,
         group=group,
+        account=account,
         target=target,
         initiator_connection_id=initiator_connection_id,
     )
@@ -282,6 +287,7 @@ def _message_for(flow_id: str, result: AuthFlowResult) -> str:
         message=result.detail or None,
         provider=result.provider,
         identity=result.identity or None,
+        account_key=result.account_key or None,
         code=result.code or None,
     )
     return message.model_dump_json()

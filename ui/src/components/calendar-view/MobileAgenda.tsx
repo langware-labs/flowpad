@@ -2,9 +2,18 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { cn } from '@src/lib/utils';
-import { byDay, formatter, isRun, othersOn, waitsForAnswer, type CalendarRow } from './calendar-entries';
+import {
+  byDay,
+  formatter,
+  isRun,
+  othersOn,
+  waitsForAnswer,
+  type CalendarRow,
+} from './calendar-entries';
 import { addDays, dayKey, daysOf, isGridView, stepDay, type GridView } from './week-grid';
-import { FUTURE_DAYS, PAST_DAYS } from './use-calendar';
+import { isOff, NowChip, ROW_OFF } from './run-rows';
+import { useEndsIn } from './run-words';
+import { FUTURE_DAYS, PAST_DAYS, useNow } from './use-calendar';
 
 type View = GridView | 'upcoming' | 'past';
 
@@ -22,6 +31,8 @@ interface Props {
 export function MobileAgenda({ view, rows, today, day, weekStart, onShow, onOpen }: Props) {
   const { t, i18n } = useLingui();
   const locale = i18n.locale || undefined;
+  const now = useNow();
+  const endsIn = useEndsIn();
   const time = formatter(locale, { hour: 'numeric', minute: '2-digit' });
   const weekday = formatter(locale, { weekday: 'short' });
   const date = formatter(locale, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -111,7 +122,10 @@ export function MobileAgenda({ view, rows, today, day, weekStart, onShow, onOpen
             const allDay = run ? entry.run.all_day : entry.data.all_day;
             const title = run ? entry.run.name : entry.data.title;
             const pending = !run && waitsForAnswer(entry);
-            const note = run ? t`Automation` : [
+            const ends = run ? undefined : endsIn(entry, now);
+            const off = run && isOff(entry);
+            const note = run ? (off ? t`Automation · Off` : t`Automation`) : [
+              ends,
               othersOn(entry.data) || entry.data.location || entry.data.text,
               pending && t`Please respond`,
               entry.data.status === 'cancelled' && t`Cancelled`,
@@ -122,7 +136,7 @@ export function MobileAgenda({ view, rows, today, day, weekStart, onShow, onOpen
                 onClick={() => onOpen(entry)}
                 data-entry={entry.id}
                 data-testid={run ? 'calendar-run-row' : 'calendar-entry-row'}
-                className="mb-3 flex w-full items-start gap-3 text-start"
+                className={cn('mb-3 flex w-full items-start gap-3 text-start', off && ROW_OFF)}
               >
                 <span className="w-[4.5rem] shrink-0 pt-1 text-sm font-medium tabular-nums">
                   {allDay ? t`All day` : time.format(entry.start)}
@@ -130,9 +144,12 @@ export function MobileAgenda({ view, rows, today, day, weekStart, onShow, onOpen
                 </span>
                 <span className={cn(
                   'min-w-0 flex-1 rounded-xl border-s-[3px] p-3',
-                  run ? 'border-amber-500 bg-amber-500/10' : pending ? 'border-primary bg-primary/10' : 'border-teal-500 bg-teal-500/10',
+                  run ? 'border-amber-500 bg-amber-500/10' : ends ? 'border-red-600 bg-red-600/15' : pending ? 'border-primary bg-primary/10' : 'border-teal-500 bg-teal-500/10',
                 )}>
-                  <span className="block truncate font-semibold" dir="auto">{title || t`Untitled event`}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate font-semibold" dir="auto">{title || t`Untitled event`}</span>
+                    {ends && <NowChip />}
+                  </span>
                   {note && <span className="mobile-subtitle block truncate" dir="auto">{note}</span>}
                 </span>
               </button>

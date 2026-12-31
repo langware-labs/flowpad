@@ -226,6 +226,30 @@ async def test_the_agents_proof_joins_the_logs_of_the_request_unless_they_were_l
     assert ("18:41 hung" in "".join(_files(request).values())) is not bool(left_out)
 
 
+async def test_a_reconnect_does_not_send_a_request_before_its_diagnosis(monkeypatch):
+    from flow_sdk.stream_inbox import catchup
+
+    release, delivered = asyncio.Event(), []
+
+    async def diagnose(_ask):
+        await release.wait()
+        return DiagnosisSpec(status="needs_action", title="Froze on a terminal"), None
+
+    async def deliver(self, **_kw):
+        delivered.append(self.id)
+
+    monkeypatch.setattr(afh, "_diagnose", diagnose)
+    with patch.object(Conversation, "deliver", deliver):
+        ask = _ask()
+        await _call(afh.ask_for_help, ask)
+        await catchup._flush("the hub answers again")
+        assert ask["conversation_id"] not in delivered
+        release.set()
+        await _settle()
+
+    assert ask["conversation_id"] in delivered
+
+
 async def test_the_agent_is_handed_the_files_the_person_attached(hub):
     ask = _ask()
     await _call(afh.ask_for_help, {**ask, "files": [afh.Upload("screen shot.png", b"png")]})
@@ -347,6 +371,34 @@ async def test_the_same_request_sent_again_is_one_message():
     assert kinds.count(FlowMessageKind.HELP_REQUEST) == 1
 
 
+async def test_a_repeat_send_while_the_hub_still_answers_the_first_starts_no_second_diagnosis(monkeypatch):
+    asked, answer, runs = asyncio.Event(), asyncio.Event(), []
+
+    async def slow_hub(self):
+        asked.set()
+        await answer.wait()
+
+    async def diagnose(_ask):
+        runs.append(answer.is_set())
+        return DiagnosisSpec(status="needs_action", title="Froze"), None
+
+    monkeypatch.setattr(afh, "_diagnose", diagnose)
+    monkeypatch.setattr(Conversation, "open_on_hub_only", slow_hub)
+    ask = _ask()
+    first = asyncio.create_task(_call(afh.ask_for_help, ask))
+    await asked.wait()
+    asked.clear()
+    again = asyncio.create_task(_call(afh.ask_for_help, ask))
+    asked_again = asyncio.create_task(asked.wait())
+    await asyncio.wait({again, asked_again}, return_when=asyncio.FIRST_COMPLETED)
+    asked_again.cancel()
+    answer.set()
+    await asyncio.gather(first, again)
+    await _settle()
+
+    assert runs == [True], "one diagnosis, and it joins the message only after the hub's answer is written on it"
+
+
 async def test_a_diagnosis_already_taken_is_attached_as_it_stands(diagnose_with):
     from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
 
@@ -438,7 +490,7 @@ async def test_a_desk_and_a_person_each_get_the_request_diagnosed_once(monkeypat
     response = await _call(afh.ask_for_help, ask)
 
     (ticket_id,) = response.data["also"]
-    assert afh._diagnosis_running(ask["conversation_id"]) and afh._diagnosis_running(ticket_id)
+    assert afh.diagnosis_running(ask["conversation_id"]) and afh.diagnosis_running(ticket_id)
     people = await Conversation.get_one({"id": ask["conversation_id"]})
     ticket = await Conversation.get_one({"id": ticket_id})
     assert people.members and str(getattr(ticket.kind, "value", ticket.kind)) == "helpdesk"

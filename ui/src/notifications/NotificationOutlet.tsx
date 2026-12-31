@@ -14,14 +14,16 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@src/components/ui/alert-dialog';
-import { notificationText, type NotificationData, type NotificationLevel } from './types';
+import { notificationText, type NotificationAction, type NotificationData, type NotificationLevel } from './types';
 import { runAction } from './commands';
 import { closeShown, isAlertLevel } from './notify';
 import { useCenterStore } from './center-store';
-import { clearAllHost, useToastStackStore } from './toast-stack-store';
+import { clearAllHost, useToastStackStore, VISIBLE_TOASTS } from './toast-stack-store';
 import { DiagnoseIconButton } from './diagnose/DiagnoseIconButton';
 import { ErrorDetailsButton } from './ErrorDetailsDialog';
 import { NotificationProcessLine } from './NotificationProcessLine';
+import { ToastWidget } from './ToastWidget';
+import { widgetFor } from './widget-registry';
 
 const LEVEL_ICON: Record<NotificationLevel, LucideIcon> = {
   info: Info,
@@ -58,6 +60,12 @@ const ACTION_BTN_BASE = 'rounded px-2 py-1 text-xs font-medium';
 const ACTION_BTN_PRIMARY = `${ACTION_BTN_BASE} bg-primary text-primary-foreground hover:bg-primary/90`;
 const ACTION_BTN_SECONDARY = `${ACTION_BTN_BASE} bg-muted text-muted-foreground hover:bg-muted/80`;
 
+/** Do an action of a notification; one that goes somewhere is done with the notification. */
+function take(data: NotificationData, action: NotificationAction, args?: { remember: boolean }): void {
+  runAction(action, data.id, args);
+  if (action.href) closeShown(data.id);
+}
+
 /**
  * The toast's buttons, and the "Don't ask again" box when the notification carries one. A
  * component (not inline in `renderToast`) because the box is state: its value rides the clicked
@@ -72,10 +80,7 @@ function ToastActions({ data, centered }: { data: NotificationData; centered: bo
           <button
             key={i}
             data-testid={`notification-action-${i}`}
-            onClick={() => {
-              runAction(action, data.id, data.remember ? { remember } : undefined);
-              if (action.href) closeShown(data.id);
-            }}
+            onClick={() => take(data, action, data.remember ? { remember } : undefined)}
             className={i === 0 ? ACTION_BTN_PRIMARY : ACTION_BTN_SECONDARY}
           >
             {action.label}
@@ -85,7 +90,10 @@ function ToastActions({ data, centered }: { data: NotificationData; centered: bo
         {!centered && (
           <button
             data-testid="notification-dismiss"
-            onClick={() => closeShown(data.id)}
+            onClick={() => {
+              if (data.onDismiss) runAction(data.onDismiss, data.id);
+              closeShown(data.id);
+            }}
             className={ACTION_BTN_SECONDARY}
           >
             {t`Dismiss`}
@@ -116,6 +124,8 @@ function ToastActions({ data, centered }: { data: NotificationData; centered: bo
 function NotificationContent({ data, centered = false }: { data: NotificationData; centered?: boolean }) {
   const Title = centered ? AlertDialogTitle : 'div';
   const Description = centered ? AlertDialogDescription : 'div';
+  const Widget = centered ? undefined : widgetFor(data.about?.kind);
+  const actions = !!data.actions?.length && <ToastActions data={data} centered={centered} />;
   return (
     <>
       <div className="mt-0.5 flex-shrink-0">
@@ -136,9 +146,24 @@ function NotificationContent({ data, centered = false }: { data: NotificationDat
             <ErrorDetailsButton data={data} />
           </div>
         )}
-        {data.actions && data.actions.length > 0 ? (
-          <ToastActions data={data} centered={centered} />
+        {Widget ? (
+          <ToastWidget
+            data={data}
+            Widget={Widget}
+            plain={actions}
+            quiet={data.actions?.map((action) => (
+              <button
+                key={action.label}
+                data-testid="notification-action-quiet"
+                onClick={() => take(data, action)}
+                className={`${ACTION_BTN_BASE} text-muted-foreground hover:text-foreground`}
+              >
+                {action.label}
+              </button>
+            ))}
+          />
         ) : (
+          actions ||
           // A centered notification with nothing to answer with must still let the person out.
           centered && (
             <div className="mt-3">
@@ -175,7 +200,8 @@ function ClearAllToasts({ id }: { id: string }) {
  */
 export function renderToast(data: NotificationData, toastId: string) {
   return (
-    <div className="relative flex w-full items-start gap-3 rounded-lg border border-border bg-background p-4 shadow-lg">
+    // One on its way out takes no press.
+    <div className="relative flex w-full items-start gap-3 rounded-lg border border-border bg-background p-4 shadow-lg [[data-removed=true]_&]:pointer-events-none">
       <ClearAllToasts id={data.id} />
       <NotificationContent data={data} />
       <div className="flex flex-shrink-0 items-center gap-0.5">
@@ -242,6 +268,7 @@ export function NotificationOutlet() {
       <Sonner
         theme={theme as React.ComponentProps<typeof Sonner>['theme']}
         position="bottom-right"
+        visibleToasts={VISIBLE_TOASTS}
         className="toaster group"
       />
       <CenterNotification />

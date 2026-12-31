@@ -29,6 +29,7 @@ import { WorkspaceSessionPane } from './workspace-session-pane';
 import { useNewBuild } from './use-new-build';
 import {
   type VibeWorkspaceSession,
+  useContentEpoch,
   useSessionShowState,
   useVibeWorkspaceSessionHost,
 } from './use-vibe-workspace-session';
@@ -114,18 +115,18 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
   // Bumped on every `flow show` — even a re-show of the SAME target, which is a
   // no-op navigation (same URL) yet may sit behind a rebuild. It is the display
   // body's content epoch, which is what reloads it.
-  const [showNonce, setShowNonce] = useState(0);
+  const [contentEpoch, contentChanged] = useContentEpoch(session.processId);
   // The newest show's payload and the first-show push flag, per session.
   const { latestShown, setLatestShown, hasPushedDisplayRef } = useSessionShowState(session.processId);
 
   useEffect(() => {
     if (!activeProcess) return;
     return activeProcess.onShow((payload) => {
-      // The nonce is bumped BEFORE the navigation decision, unconditionally: a
+      // The epoch is raised BEFORE the navigation decision, unconditionally: a
       // re-show of the SAME target is a no-op navigation (same URL), and that is
       // precisely the case it exists for — the iframe registry keys by `src`, so
       // without it a rebuild behind an unchanged address renders stale content.
-      setShowNonce((n) => n + 1);
+      contentChanged();
       setLatestShown(payload);
       const committed = openActiveDisplay({
         target: payload,
@@ -147,6 +148,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
     currentDock,
     setLatestShown,
     hasPushedDisplayRef,
+    contentChanged,
   ]);
 
   // Open a past display as its OWN standard tab (the reusable behavior): convert
@@ -246,14 +248,12 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
   const [newSessionPending, setNewSessionPending] = useState(false);
   const startNewBuild = useNewBuild(activeProcess, newSessionPending, setNewSessionPending);
 
-  const [refreshStamp, setRefreshStamp] = useState(0);
   // The listener is bound once per process, so it reads the stream and the
   // gate through refs — the frames as they are at the edge, not at bind time.
   const streamItemsRef = useRef(streamItems);
   streamItemsRef.current = streamItems;
   const refreshGateRef = useRef<DisplayRefreshGate>(EMPTY_DISPLAY_REFRESH_GATE);
   useEffect(() => {
-    setRefreshStamp(0);
     refreshGateRef.current = EMPTY_DISPLAY_REFRESH_GATE;
     if (!activeProcess) return;
     return activeProcess.on('state_change', (change: { field?: string; newValue?: string }) => {
@@ -261,10 +261,10 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
       if (change.newValue === 'pending_user' || change.newValue === 'complete' || change.newValue === 'background_work') {
         const { refresh, gate } = advanceDisplayRefreshGate(refreshGateRef.current, streamItemsRef.current);
         refreshGateRef.current = gate;
-        if (refresh) setRefreshStamp((s) => s + 1);
+        if (refresh) contentChanged();
       }
     });
-  }, [activeProcess]);
+  }, [activeProcess, contentChanged]);
 
   const displayEl = useMemo(() => {
     // Nothing on the display URL but the stream focus. `nothing shown` no longer
@@ -402,10 +402,10 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
               displayEl
             ) : (
               <DisplayChrome process={activeProcess} latestShown={latestShown}>
-                {/* A re-show AND a turn end that may have written (the gated
-                    `refreshStamp`) both mean "what is shown may have changed
+                {/* A re-show AND a turn end that may have written (the gate's
+                    `refresh`) both mean "what is shown may have changed
                     behind the same address" — see `contentEpoch`. */}
-                <ContentPanel minimalChrome contentEpoch={showNonce + refreshStamp} />
+                <ContentPanel minimalChrome contentEpoch={contentEpoch} />
               </DisplayChrome>
             )}
           </div>

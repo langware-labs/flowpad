@@ -1,6 +1,7 @@
 """The messaging guidance has one owner per rule, and every `flow conversation` it names exists.
 
-Where a message goes: instructions/common.md. Wording: message-formatter. Mechanics: flowpad-assistance/message.md.
+Where a message goes and how it is sent: flowpad-assistance/message.md; instructions/common.md only names the
+skills. Wording: message-formatter.
 A live session: live-session-helper. The CLI enforces what it can (`new` from an attached session, `send` on a
 channel conversation); the md only names the commands -- so a renamed verb or flag fails here, not in a session."""
 
@@ -47,8 +48,8 @@ def test_the_wording_skill_holds_no_routing_or_session_mechanics():
 
 
 def test_the_task_outcome_words_are_the_tables_everywhere():
-    """One table (``TASK_OUTCOMES``) is the rule the backend applies; the skill carries it word for word, the
-    system prompt and both commands name exactly its words (2026-12-21: the texts said a reply moves nothing
+    """One table (``TASK_OUTCOMES``) is the rule the backend applies; the skill carries it word for word, its
+    send rules and both commands name exactly its words (2026-12-21: the texts said a reply moves nothing
     while the backend moved it)."""
     from typer.testing import CliRunner
 
@@ -57,7 +58,7 @@ def test_the_task_outcome_words_are_the_tables_everywhere():
 
     words = " | ".join(TASK_OUTCOMES)
     assert render_task_outcomes() in FILES["message"].read_text()
-    assert f"--outcome <{words}>" in FILES["common"].read_text()
+    assert f"--outcome <{words}>" in FILES["message"].read_text()
 
     def help_of(app, verb):
         return " ".join(CliRunner().invoke(app, [verb, "--help"]).output.replace("│", " ").split())
@@ -69,7 +70,16 @@ def test_the_task_outcome_words_are_the_tables_everywhere():
 
 def test_where_a_message_goes_is_stated_once():
     """The rule copies drifted apart before (most recent vs never most recent; send vs reply)."""
-    for key in ("formatter", "live", "channels"):
+    for key in ("common", "formatter", "live", "channels"):
         text = FILES[key].read_text()
         assert "Start a new conversation only" not in text and "never post into another conversation" not in text, key
-    assert "fails: tell the user its error as it is" in FILES["common"].read_text()
+    assert "fails: tell the user its error as it is" in FILES["message"].read_text()
+    assert "--reply-to" not in FILES["common"].read_text(), "common.md names the skills; the send rules are message.md's"
+
+
+def test_a_wait_on_a_person_is_only_for_a_user_who_asked():
+    """2026-12-28: an unconditional rule put `--on-reply` on every send, and a woken session answered a person
+    in the user's name."""
+    for key in ("common", "formatter", "message"):
+        assert "only when the user asked" in " ".join(FILES[key].read_text().lower().split()), key
+    assert "answer it briefly" not in FILES["common"].read_text()

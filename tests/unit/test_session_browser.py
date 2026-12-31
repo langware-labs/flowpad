@@ -4,6 +4,7 @@ import builtins
 import io
 import json
 import re
+import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -629,3 +630,19 @@ def test_sessions_that_find_the_browser_down_at_once_start_one(tmp_path, monkeyp
     with ThreadPoolExecutor(4) as pool:
         assert list(pool.map(lambda _: ab.ensure_running(), range(4))) == [up] * 4
     assert started == ["agent"]
+
+
+def test_the_browser_server_of_a_session_holds_no_database_layer():
+    """Every session starts one and most never use it: with the layer it held 67 MB, without it 35."""
+    loaded = "import sys, flow_sdk.core.agent_browser; print(sorted({'sqlalchemy', 'fastapi'} & set(sys.modules)))"
+    out = subprocess.run([sys.executable, "-c", loaded], capture_output=True, text=True)
+    assert out.stdout.strip() == "[]", out.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="npx stays there")
+def test_npx_only_finds_playwright_and_does_not_stay_above_it(tmp_path, monkeypatch):
+    server = tmp_path / "playwright-mcp"
+    (tmp_path / "npx").write_text(f'#!/bin/sh\n[ "$4" = -c ] && echo "{server}"\n')
+    (tmp_path / "npx").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert ab._playwright_command.__wrapped__() == [str(server)]

@@ -93,7 +93,8 @@ One mechanism on every site — one control, one hook, two navigation calls.
     (`DockPointer.forVibeSession`, the one spelling of that address).
   - `enterVibe({ doc })` — the latest chat about the document, else a new one,
     with the document as its nested tab. The tab the document was on moves in
-    with it: one document, one tab.
+    with it: one document, one tab. It answers that chat's id; `useAskDocChat`
+    sends a prompt there (a statements block's Analyze button).
   - `enterVibe({ link, source, host })` — a link's "Open in Vibe".
   - `exitVibe(processId)` — the session's own tab, in the mode it runs as (a
     terminal for a PTY session, a chat for a headless one — derived from the

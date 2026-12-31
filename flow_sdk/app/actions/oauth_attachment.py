@@ -211,53 +211,69 @@ async def disconnect_oauth_provider(
     """Delete the user's credential outright, here and at the hub. Distinct from detach: detaching from your
     last project keeps the token. ``group``: that scope group's token only — Google's others stay. ``account``:
     that account's only, of several signed in."""
-    from flow_sdk.core.oauth.hub_oauth import hub_disconnect, resolve_group  # noqa: PLC0415
-    from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
-
-    scope = await resolve_group(provider, group, account) if group or account else None
-    if scope is not None and scope.refusal:
-        return OAuthAttachmentResult(success=False, message=scope.refusal, error=OAuthErrorCode.SOD_NOT_FOUND)
-    if scope is not None and scope.own_token:
-        from flow_sdk.request_context.methods import delete_user_credentials  # noqa: PLC0415
-
-        try:
-            await delete_user_credentials(user, scope.local_name, user.id)
-        except KeyError:
-            pass
-        await hub_disconnect(provider, scope.sent, scope.account)
-        invalidate_hub_providers()  # the hub's list of accounts just changed
-        which = " ".join(filter(None, (scope.sent, scope.identity)))
-        logger.info("[oauth] disconnected %s (%s) from %s", provider, which, user.typeid)
-        return OAuthAttachmentResult(
-            success=True, message=f"Disconnected {provider} ({which})", remaining_attachment_count=0
-        )
-    await hub_disconnect(provider, "", scope.account if scope is not None else "")
-    invalidate_hub_providers()
-    cred_name = await resolve_user_credentials_name(provider)
-    if not cred_name:
-        return _unknown_provider(provider)
-
-    entity_var = user.get_env_var(provider) or user.get_env_var(cred_name)
-    if entity_var is None:
-        return OAuthAttachmentResult(
-            success=False, message=f"SOD for provider '{provider}' not found", error=OAuthErrorCode.SOD_NOT_FOUND
-        )
-
     from flow_sdk.app.actions.desktop_oauth import _drop_credential_row  # noqa: PLC0415
     from flow_sdk.app.actions.env_var import delete_env_var_value  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_mirror import is_hub_mirror  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_oauth import ScopeGroup, hub_disconnect, resolve_group  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
+    from flow_sdk.request_context.methods import delete_user_credentials, stored_user_credentials  # noqa: PLC0415
+
+    if group or account:
+        scope = await resolve_group(provider, group, account)
+        if scope.refusal:
+            return OAuthAttachmentResult(success=False, message=scope.refusal, error=OAuthErrorCode.SOD_NOT_FOUND)
+    else:
+        name = await resolve_user_credentials_name(provider)
+        if not name:
+            return _unknown_provider(provider)
+        scope = ScopeGroup(local_name=name)
+
+    # A separate group or account must never fall back to the provider's default credential.
+    row = user.get_env_var(scope.local_name)
+    if row is None and not scope.own_token:
+        row = user.get_env_var(provider)
+
+    local = get_local_provider(provider)
+    needs_hub = scope.own_token or local is None or local.hub_required
+    if not needs_hub:
+        # A provider that can sign in locally may also have adopted a hub grant.
+        if row is None:
+            return OAuthAttachmentResult(
+                success=False, message=f"SOD for provider '{provider}' not found", error=OAuthErrorCode.SOD_NOT_FOUND
+            )
+        try:
+            needs_hub = is_hub_mirror(await stored_user_credentials(user, scope.local_name, user.id))
+        except KeyError:
+            pass
 
     try:
-        await delete_env_var_value(entity_var, user)
-    except Exception as e:  # noqa: BLE001
-        logger.warning("[oauth] failed to delete credentials during disconnect: %s", e)
-    await _drop_credential_row(user, entity_var.name)
+        if scope.own_token or row is None:
+            await delete_user_credentials(user, scope.local_name, user.id)
+        else:
+            await delete_env_var_value(row, user)
+    except KeyError:
+        pass  # Already gone locally. The hub may still hold it.
+    if row is not None:
+        await _drop_credential_row(user, row.name)
 
-    logger.info("[oauth] disconnected provider '%s' from %s", provider, user.typeid)
-    return OAuthAttachmentResult(
-        success=True,
-        message=f"Disconnected OAuth provider '{provider}'",
-        remaining_attachment_count=0,
-    )
+    which = " ".join(filter(None, (scope.sent, scope.identity)))
+    label = f"{provider} ({which})" if which else provider
+    if needs_hub:
+        try:
+            await hub_disconnect(provider, scope.sent, scope.account)
+        except HubError as exc:
+            return OAuthAttachmentResult(
+                success=False,
+                message=f"Removed {label} locally. Could not confirm removal on the hub. {exc.user_message()}",
+                error=exc.kind.value,
+            )
+        finally:
+            invalidate_hub_providers()
+
+    logger.info("[oauth] disconnected %s from %s", label, user.typeid)
+    return OAuthAttachmentResult(success=True, message=f"Disconnected {label}", remaining_attachment_count=0)
 
 
 async def attach_action(provider: str, shared_entity_var_name: Optional[str] = None) -> OAuthAttachmentResult:

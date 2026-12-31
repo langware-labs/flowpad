@@ -11,6 +11,15 @@ const parse = (html: string | null | undefined) => new DOMParser().parseFromStri
 const asFunction = (module: string) =>
   `(async () => {${module.replace(/import\s*{([^}]*)}\s*from\s*['"]\/sdk\/flowpad-sdk\.js['"];?/g, 'const {$1} = globalThis.flowpadSdk;')}\n})()`;
 
+/** jsdom lays nothing out: what an app watches comes into view when the test says so (`bringIntoView`). */
+type Report = (seen: { target: Element; intersectionRatio: number }[]) => void;
+const watching = new WeakMap<Document, { report: Report; watched: Set<Element> }>();
+
+export function bringIntoView(page: Document, ratio = 1): void {
+  const { report, watched } = watching.get(page)!;
+  report([...watched].map((target) => ({ target, intersectionRatio: ratio })));
+}
+
 export function runLockedApp(frame: HTMLIFrameElement): Document {
   const outer = parse(frame.getAttribute('srcdoc'));
   const app = parse(outer.querySelector('iframe')?.getAttribute('srcdoc'));
@@ -23,6 +32,18 @@ export function runLockedApp(frame: HTMLIFrameElement): Document {
       }),
   };
   Object.defineProperty(realm, 'parent', { value: parent, configurable: true });
+  realm.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  const watched = new Set<Element>();
+  Object.defineProperty(realm, 'IntersectionObserver', {
+    configurable: true,
+    value: class {
+      constructor(report: Report) {
+        watching.set(realm.document, { report, watched });
+      }
+      observe = (element: Element) => void watched.add(element);
+      disconnect = () => watched.clear();
+    },
+  });
   const scripts = [...app.querySelectorAll('script')].filter((s) => s.type !== 'importmap');
   scripts.forEach((s) => s.remove());
   realm.document.body.innerHTML = app.body.innerHTML;

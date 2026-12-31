@@ -34,7 +34,7 @@ fall back to another channel.
 ## Find
 
 ```bash
-flow channels find <channel> ["<text>"] [--since 1h|1d|7d|1w|1m|all] [--limit 20] [--source <id>]
+flow channels find <channel> ["<text>"] [--since 12h|3d|2w|1m|1y|all] [--limit 20] [--source <id>]
 ```
 
 It pulls new messages first, then returns the ones whose text, title or sender contains the text,
@@ -42,6 +42,8 @@ newest first: `author_display`, `recipients` (who our own message was written to
 `body` (a 500-character preview), `thread_key`, `id`. Answer with who, when and what, in a few lines. Nothing found → say so and
 offer a wider `--since`; don't guess.
 
+- Finding leaves the user's unread messages unread on the channel. LinkedIn, and WhatsApp or Telegram read in the
+  user's own Chrome, are the exceptions: the chats it reads become read there.
 - "Check my LinkedIn", "what's new on Gmail" → leave the text out: the newest messages.
 - "Check my messages" names no channel → those are Flowpad messages (`flowpad-assistance`), not a channel.
 - A name that finds nothing may be saved on the channel in another script (the contact is "דנה לוי", the

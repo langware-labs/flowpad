@@ -45,6 +45,19 @@ button {
 button:hover { background: hsl(var(--primary) / 0.9); }
 button:disabled { opacity: 0.5; cursor: default; }
 
+/* `data-tone`: good, warn, bad, info. The words keep the text colour; the tone is the tint and the edge. A button looks
+   like the one Flowpad draws from data (`components/action-buttons/`). */
+[data-tone='good'] { --tone: var(--tone-good); }
+[data-tone='warn'] { --tone: var(--tone-warn); }
+[data-tone='bad'] { --tone: var(--tone-bad); }
+[data-tone='info'] { --tone: var(--tone-info); }
+button:is([data-tone='good'], [data-tone='warn'], [data-tone='bad'], [data-tone='info']) {
+  border-color: hsl(var(--tone) / 0.5);
+  background: hsl(var(--tone) / 0.14);
+  color: hsl(var(--foreground));
+  &:hover { background: hsl(var(--tone) / 0.26); }
+}
+
 input, select, textarea {
   font: inherit;
   padding: 0.4rem 0.55rem;

@@ -178,6 +178,8 @@ class _Imap:
         parts = []
         for uid, thread, raw in entries:
             if uid in wanted:
+                if not self.readonly and ("RFC822" in query or "BODY[" in query):  # IMAP: fetching a body reads it
+                    self.g.flag(uid, True)
                 body = raw if "RFC822" in query else raw.split(b"\n\n", 1)[0] + b"\r\n\r\n"
                 labels = '("\\\\Inbox")' if uid in {e[0] for e in self.g.boxes["INBOX"]} else "()"
                 named = f" X-GM-LABELS {labels}" if "X-GM-LABELS" in query else ""
@@ -320,7 +322,7 @@ async def test_verify_owes_setup_without_an_app_password_and_says_googles_refusa
     source = await DataDriver.loaded("gmail").open(_row())
     async with source:
         verdict = await source.verify()
-    assert not verdict.ready and "Invalid credentials" in verdict.detail
+    assert not verdict.ready and verdict.refused and "Invalid credentials" in verdict.detail
 
 
 async def test_the_password_is_a_credential_with_googles_display_spacing_dropped(monkeypatch):
@@ -686,6 +688,31 @@ def _invite_raw() -> bytes:
     message.set_content("You are invited.")
     message.add_alternative(INVITE_ICS, subtype="calendar", params={"method": "REQUEST"})
     return message.as_bytes()
+
+
+@pytest.mark.parametrize(
+    ("verdict", "named"),
+    [
+        ("mx.google.com; spf=fail smtp.mailfrom=evil.example; dkim=none; dmarc=pass header.from=example.com", True),
+        ("mx.google.com; dkim=pass header.i=@example.com; spf=softfail smtp.mailfrom=list.example", True),
+        ("mx.google.com; spf=pass smtp.mailfrom=sailor@example.com", True),
+        ("mx.google.com; spf=fail smtp.mailfrom=evil.example; dkim=none; dmarc=fail header.from=example.com", False),
+        ("mx.google.com; spf=pass smtp.mailfrom=example.com; dkim=pass header.i=@example.com; dmarc=fail header.from=example.com", False),
+        ("mx.google.com; spf=pass smtp.mailfrom=evil.example; dkim=pass header.i=@notexample.com", False),
+        ("mx.google.com; spf=pass smtp.mailfrom=example.com.evil.example", False),
+    ],
+)
+def test_mail_names_its_sender_only_when_the_receiving_server_vouches_for_it(verdict, named):
+    """``From`` is typed by the writer: mail the server found forged is nobody's on an allowlist or a contact
+    card (pentest 1228-PI-8). Only the server's own header counts, the first one; one the mail brought is below."""
+    mail = BytesParser().parsebytes(_raw())
+    mail["Authentication-Results"] = "mx.google.com; dmarc=pass header.from=example.com"  # brought by the mail
+    raw = f"Authentication-Results: {verdict}\r\n".encode() + mail.as_bytes()
+    item = GmailSource(_binding())._item("44", gmail_source.FetchedMessage(7, "9988", raw))
+    assert (item.data.sender is not None) is named
+    assert item.data.raw["from"] == "Sailor <sailor@example.com>"  # what it claimed is kept either way
+    if named:
+        assert item.data.item_author_id == "sailor@example.com"
 
 
 # ── mail that leaves the inbox in Gmail ─────────────────────────────────────

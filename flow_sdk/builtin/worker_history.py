@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.fs_store.indexer.roots import load_project_mounts
+from flow_sdk.utils.loop_locks import SharedReads
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -1061,6 +1062,19 @@ async def _load_agentic_processes() -> list[_ProcessRow]:
         return []
 
 
+#: One title change reloads the history in every open page: ten pages read every process ten times.
+_PROCESS_READS = SharedReads()
+
+
+async def _read_processes() -> tuple[list[_ProcessRow], ProcessIndex]:
+    """Every process and the index of them, read after this was asked; whoever asks meanwhile shares it."""
+
+    async def read() -> tuple[list[_ProcessRow], ProcessIndex]:
+        processes = await _load_agentic_processes()
+        return processes, _build_agentic_process_index(processes)
+
+    return await _PROCESS_READS.get("all", read)
+
 
 async def _load_processes_by_id(ids: set[str]) -> list["AgenticProcess"]:
     """The named processes as entities (one SQL ``$IN``). Returns ``[]`` on failure."""
@@ -1107,7 +1121,7 @@ async def get_worker_history(
         return entries
     # A joined scan read the processes before this request's latest open (a heal
     # mints the process, `activate` stamps it): re-read the binding for THIS request.
-    return _rebind_processes(entries, _build_agentic_process_index(await _load_agentic_processes()))
+    return _rebind_processes(entries, (await _read_processes())[1])
 
 
 def _rebind_processes(entries: list[WorkerHistoryEntry], index: ProcessIndex) -> list[WorkerHistoryEntry]:
@@ -1147,8 +1161,7 @@ async def _collect_worker_history(
     # always a materialized project).
     cwd_to_pid = dict(await load_project_mounts())
 
-    processes = await _load_agentic_processes()
-    process_index = _build_agentic_process_index(processes)
+    processes, process_index = await _read_processes()
 
     collected: list[WorkerHistoryEntry] = []
     seen: set[tuple[WorkerType, str]] = set()

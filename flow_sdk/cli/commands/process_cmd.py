@@ -66,6 +66,9 @@ from flow_sdk.cli.commands._common import (
     safe_echo,
 )
 from flow_sdk.cli.commands._common import (
+    _graph_json as _delete_graph_json,
+)
+from flow_sdk.cli.commands._common import (
     bad_response_message as _bad_response_message,
 )
 from flow_sdk.cli.commands._common import (
@@ -436,6 +439,14 @@ def unschedule_prompt(trigger_id: Annotated[str, typer.Argument(help="The trigge
     body = {"origin_process": current_process_id() or ""}
     data = _post_graph_json(_graph_url(_discover_port(), f"trigger/{trigger_id}/cancel"), body, on_error=_action_failed)
     _ok({"trigger_id": trigger_id, "status": (data or {}).get("status", "cancelled")})
+
+
+@process_app.command("delete", help="Delete a session: its row, its transcript and its tabs. Cannot be undone.")
+def delete_process(process_id: Annotated[str, typer.Argument(help="The session's id.")]) -> None:
+    _delete_graph_json(
+        "DELETE", _graph_url(_discover_port(), f"agentic_process/{process_id}"), timeout=60, on_error=_action_failed
+    )
+    _ok({"deleted": process_id})
 
 
 class _Printer:

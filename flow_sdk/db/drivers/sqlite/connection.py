@@ -614,7 +614,7 @@ def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
       - synchronous=NORMAL        safe with WAL, fsync only on checkpoint
       - busy_timeout=15000        15s wait on writer-lock contention
       - temp_store=MEMORY         temp tables in RAM
-      - cache_size=-64000         64 MB page cache
+      - cache_size=-8000          8 MB page cache
       - mmap_size=268435456       256 MB memory-mapped I/O for reads
       - foreign_keys=ON           enforce FK constraints
 
@@ -724,12 +724,14 @@ def _writer_label() -> str:
 # rollback-journal — the secondary corruption vector identified during the env-mirror
 # RCA. ``foreign_keys=OFF``: the schema declares no FK constraints in its DDL, they
 # are enforced at app level; set explicitly rather than relying on SQLite's default.
+# ``cache_size`` is per connection, and a burst opens ten: at 64 MB each that was 600 MB the
+# process never gave back. Reads take their pages from the memory map (the first 256 MB) and the system's file cache.
 _SYNC_PRAGMAS: tuple[str, ...] = (
     "PRAGMA journal_mode=WAL",
     "PRAGMA synchronous=NORMAL",
     "PRAGMA busy_timeout=15000",
     "PRAGMA temp_store=MEMORY",
-    "PRAGMA cache_size=-64000",
+    "PRAGMA cache_size=-8000",
     "PRAGMA mmap_size=268435456",
     "PRAGMA foreign_keys=OFF",
 )

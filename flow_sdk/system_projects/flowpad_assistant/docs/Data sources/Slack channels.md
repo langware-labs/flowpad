@@ -31,6 +31,18 @@ finishes it.
 
 Then press **Verify** on the source card.
 
+## Who may write to the agent
+
+**Allowed senders** lists everyone in your workspace by name, and people of other
+organizations who are in the channel you picked (marked *external*). Someone who is
+not in the list: paste their Slack member ID into it — in Slack, their profile › ⋮ ›
+**Copy member ID**. An empty list allows nobody.
+
+The list needs the `users:read` permission. When your Slack sign-in lacks it, press
+**Sign in to Slack again** under the field and the names appear. With your own Slack
+app, add the permission there and reinstall it. Until then the field takes member IDs,
+one per line.
+
 ## What Verify checks
 
 It asks Slack for one message from each channel — the cheapest question with the

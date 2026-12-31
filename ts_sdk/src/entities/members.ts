@@ -114,7 +114,10 @@ export interface InviteLink {
  * Expiry and domain allowlist are left to the hub (it defaults, and clamps
  * expiry to ``invitation_max_expiry_days``).
  */
-export async function mintInviteLink(typeId: TypeId, roles: string[] | string = typeId.type === 'conversation' ? ['reader', 'runner'] : ['reader']): Promise<InviteLink> {
+export async function mintInviteLink(
+  typeId: TypeId,
+  roles: string[] | string = typeId.type === 'conversation' ? ['reader', 'runner'] : ['reader'],
+): Promise<InviteLink> {
   const info = new ActionInfo('members', typeId.type, typeId.id, 'POST');
   info.subpath = 'link';
   info.hubReflect = true; // links are hub-owned — reflect to the hub

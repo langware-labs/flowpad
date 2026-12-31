@@ -29,9 +29,12 @@
         value && typeof value === 'object' && !Array.isArray(value)
           ? h('div', { class: 'row wrap' }, ...Object.entries(value).map(([k, v]) => h('span', { class: 'chip' }, `${k}: ${short(v)}`)))
           : null;
-      const nameOf = (m) => (m.it_reply.code_last4 ? `••••${m.it_reply.code_last4}` : t('machine'));
+      const carried = (m, kind) => (m.value?.kind === kind ? m.value.value : null);
+      /** A message with what it carries of this conversation: a machine's answer, or the request the machines answer. */
+      const read = (m) => ({ ...m, reply: carried(m, 'it.reply'), request: carried(m, 'it.request') });
+      const nameOf = (m) => (m.reply.code_last4 ? `••••${m.reply.code_last4}` : t('machine'));
       /** One button per disabled machine; it is named only where there is more than one. */
-      const runs = (rows) => rows.filter((m) => m.it_reply.state === 'off').map((m, _, off) => ({
+      const runs = (rows) => rows.filter((m) => m.reply.state === 'off').map((m, _, off) => ({
         id: `run-${m.id}`, act: { name: 'it.enable_and_run', args: { message: m.id } },
         label: off.length === 1 ? t('Enable and run') : t('Enable and run on {machine}', { machine: nameOf(m) }),
       }));
@@ -39,13 +42,13 @@
       /** Each request with every machine's latest answer to it, in the order the machines first answered. An answer
        *  that names no request here, or one its request's agent did not write, is on its own. */
       function sendsOf(all) {
-        const sends = all.filter((m) => m.it_request?.send_id).map((m) => ({ ask: m, rows: new Map(), answers: [] }));
+        const sends = all.filter((m) => m.request?.send_id).map((m) => ({ ask: m, rows: new Map(), answers: [] }));
         const alone = [];
-        for (const m of all.filter((m) => m.it_reply)) {
-          const send = sends.find(({ ask }) => ask.it_request.send_id === m.it_reply.send_id);
-          if (!send || (send.ask.it_request.agent_id && m.sender_id !== send.ask.it_request.agent_id)) alone.push(m);
+        for (const m of all.filter((m) => m.reply)) {
+          const send = sends.find(({ ask }) => ask.request.send_id === m.reply.send_id);
+          if (!send || (send.ask.request.agent_id && m.sender_id !== send.ask.request.agent_id)) alone.push(m);
           else {
-            send.rows.set(m.it_reply.node_typeid, m);
+            send.rows.set(m.reply.node_typeid, m);
             send.answers.push(m.id);
           }
         }
@@ -54,8 +57,8 @@
 
       const open = new Set();
       function machine(m) {
-        const [tone, words, canOpen] = view(m.it_reply);
-        const answered = m.it_reply.state === 'done' || m.it_reply.state === 'failed';
+        const [tone, words, canOpen] = view(m.reply);
+        const answered = m.reply.state === 'done' || m.reply.state === 'failed';
         const failed = h('p', { class: 'error', role: 'alert', hidden: true });
         const does = (label, act, args) =>
           h('button', { class: 'quiet', onclick: async ({ currentTarget: button }) => {
@@ -65,19 +68,20 @@
             button.disabled = false;
           } }, label);
         const answer = h('details', { open: open.has(m.id) },
-          h('summary', {}, m.text), fields(m.it_reply.value));
+          h('summary', {}, m.text), fields(m.reply.value));
         answer.addEventListener('toggle', () => (answer.open ? open.add(m.id) : open.delete(m.id)));
-        return h('div', { class: 'item', 'data-machine': m.it_reply.state },
+        return h('div', { class: 'item', 'data-machine': m.reply.state },
           h('div', { class: 'row wrap' }, h('code', {}, nameOf(m)), h('span', { class: 'chip', 'data-tone': tone }, words),
             canOpen && does(t('Open machine'), 'it.open_machine', { message: m.id }),
-            m.it_reply.state === 'off' && does(t('Enable and run'), 'it.enable_and_run', { message: m.id })),
+            m.reply.state === 'off' && does(t('Enable and run'), 'it.enable_and_run', { message: m.id })),
           answered && answer, failed);
       }
 
-      app.onMessages(({ all }) => {
+      app.onMessages((update) => {
+        const all = update.all.map(read);
         const { sends, alone } = sendsOf(all);
-        const newest = all.filter((m) => m.it_request || m.it_reply).at(-1);
-        const operation = newest?.it_request?.op_id ?? newest?.it_reply?.op_id ?? '';
+        const newest = all.filter((m) => m.request || m.reply).at(-1);
+        const operation = newest?.request?.op_id ?? newest?.reply?.op_id ?? '';
         document.querySelector('.app').replaceChildren(
           ...(operation && !UNNAMED.test(operation) ? [h('div', { class: 'row' }, h('span', { class: 'muted' }, t('Operation')), h('code', {}, operation))] : []),
           ...[...sends].reverse().map(({ ask, rows }) =>

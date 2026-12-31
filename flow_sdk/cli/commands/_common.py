@@ -25,6 +25,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, NoReturn, Optional, overload
 
 import typer
@@ -36,6 +37,23 @@ EXIT_INVALID_ARG = 2
 EXIT_CONNECTION_ERROR = 5
 #: Ctrl-C — the shell's own convention (128 + SIGINT), not click's "Aborted!" exit 1.
 EXIT_INTERRUPTED = 130
+
+
+WINDOW_HELP = "How far back: all, 1m (a month), or a number and h, d, w or y (12h, 90d, 2w, 1y)."
+_DAY = 86400
+_WINDOW_UNITS = {"h": 3600, "d": _DAY, "w": 7 * _DAY, "y": 365 * _DAY}
+
+
+def parse_time_window(window: str) -> Optional[int]:
+    """How far back, in seconds; None = no limit (``all``, ``0``, empty). ``1m`` is a month and the only
+    ``m``: elsewhere in the CLI ``30m`` is minutes."""
+    key = window.strip().lower()
+    if key in ("", "all", "0"):
+        return None
+    found = re.fullmatch(r"([0-9]+)([hdwy])", "30d" if key == "1m" else key)
+    if not found:
+        raise ValueError(f"Unknown time window: {window!r}. {WINDOW_HELP}")
+    return min(int(found[1]) * _WINDOW_UNITS[found[2]], 100 * _WINDOW_UNITS["y"])  # a century: still a date
 
 
 def run_async(awaitable: "Awaitable[Any]") -> Any:
@@ -319,6 +337,13 @@ def patch_graph_json(
 def server_error(status_code: int, body: dict) -> NoReturn:
     """The default ``on_error``: any non-success answer is the server's fault."""
     fail(EXIT_CONNECTION_ERROR, "SERVER_ERROR", str(body.get("message") or f"HTTP {status_code}"))
+
+
+def refused(status_code: int, body: dict) -> NoReturn:
+    """An ``on_error`` for a command whose 4xx is the caller's argument (an unknown name); anything else is the server's."""
+    if 400 <= status_code < 500:
+        fail(EXIT_INVALID_ARG, "REFUSED", str(body.get("message") or f"HTTP {status_code}"))
+    server_error(status_code, body)
 
 
 def data_source_create_path(port: int, project_id: "str | None" = None, provider: str = "") -> str:

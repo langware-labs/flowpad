@@ -3,18 +3,17 @@ import { dataContext, editorForPath, FSRef, openTerminalFromComputeNode, type Ta
 import { LOCAL_COMPUTE_NODE as LOCAL_NODE } from '@src/navigation/asset-doc-types';
 import { browserOpenable } from '@src/lib/open-in-browser';
 import { FolderOpen, Globe, PanelTop, SquareTerminal } from 'lucide-react';
-import { useEntity } from '@src/hooks/entity-hooks';
+import { useDocPath } from '@src/hooks/use-doc-path';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { useEntityLocationLabel } from '@src/components/graph-view/ui/EntityIcon';
 import { TabTooltipName } from '@src/components/tabs/TabTooltipName';
 import { SEGMENTED_BUTTON, SEGMENTED_GROUP, SEGMENTED_IDLE } from '@src/components/ui/segmented';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
-import { contentAssetTargetForDock } from '@src/navigation/content-asset-dock';
 import type { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ContentTabTooltip, WorkdirLine } from '@src/tabs/provider-meta';
 import { basename, normalizePath } from '@src/components/asset-manager/asset-row-helpers';
-import React, { useMemo } from 'react';
+import React from 'react';
 
 /**
  * Hover card for a document tab, in every view mode: what the document is and
@@ -32,15 +31,8 @@ export const DocTabCard: React.FC<{
 }> = ({ tab, dock, typeLabel, statusReason, location, name }) => {
   const isAdvanced = useIsAdvanced();
   const locationLabel = useEntityLocationLabel(location);
-  // A path-addressed document carries its path; one addressed by id has it on its entity,
-  // read when the card opens.
-  const dockPath = contentAssetTargetForDock(dock)?.path;
-  const targetTypeId = useMemo(() => dock.targetTypeId, [dock]);
-  const entity = useEntity(targetTypeId, { enabled: !!targetTypeId && !dockPath }).data as
-    | { asset_ref?: string | null }
-    | null
-    | undefined;
-  const path = dockPath || entity?.asset_ref || undefined;
+  const path = useDocPath(dock);
+  const targetTypeId = dock.targetTypeId;
   // What it is: the entity's type, else the editor the dock opens it in (task, markdown, html…),
   // else the file's own kind, else the tab's type label.
   const kind = targetTypeId

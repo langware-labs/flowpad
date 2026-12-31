@@ -82,6 +82,10 @@ to run".
 Write the text with the `message-formatter` skill before any send below (title = the subject in
 a few words; the text never repeats it).
 
+A channel the user names ("a Slack message", "email", "WhatsApp") is the `channels` skill, not this file.
+Add `--on-reply` only when the user asked to be told the answer, to act on it or to follow up (the
+"Waiting" rules of your instructions); asked only to send: send, report and stop.
+
 **Use the CLI first:** `flow conversation send <conv-id> "<text>"` takes `--file <path>` (repeat
 for several files — a report, a `git bundle`), `--prompt`, `--session`, `--reply-to`, `--form` and
 `--on-reply`, in any combination. `flow conversation attach <conv-id> <entity-TypeId> "<text>"`
@@ -109,8 +113,6 @@ GATE="X-Cookie-Gate: $(flow auth get-cookie-gate 2>/dev/null)"   # the backend r
 If `server.json` is missing, that instance's backend is not running — stop and tell the user.
 
 ## Step 1 — find the conversation
-
-Where a message goes is the "Sending a message" rule of your instructions; this is how to find it.
 
 1. **The conversation this session was started from** (named in your launch prompt or the user's first
    message: a help request, a ticket, a message you were asked to answer). An answer, status or fix about it
@@ -251,7 +253,7 @@ when its own command says so**: a plain reply, even "fixed", is a note and moves
 does not close its task. Say it in the send, for one task, by its id:
 
 ```bash
-flow conversation send <conversation> "<text>" --task-id <task id> --outcome <word>
+flow conversation send <conversation> "<text>" --task-id <task id> --outcome <waiting | open | in_progress | done | canceled>
 flow conversation send <conversation> "<text>" --task-id <task id> --hand-to <name | email | user id>
 ```
 
@@ -291,4 +293,4 @@ The outcome words:
 | `message, prompt, files, or asset_references required` | empty send | provide at least one of `message`/`text`, `files`, `asset_references`, `prompt_text` |
 | `ATTACHED` | this session works in another conversation | send there (the error names it); `--force` only when the user asked for the other conversation |
 | `not sent: this conversation is on <channel>` | `send` does not reach a channel's person | use the command the error names (`flow conversation reply …`) |
-| any other failure | — | tell the user the error as it is and stop (the "Sending a message" rule) |
+| any other failure | — | a `flow conversation` or `flow channels` command fails: tell the user its error as it is, and stop. Do only what the error says or what the user then asks, never another conversation, channel or command to get around it |

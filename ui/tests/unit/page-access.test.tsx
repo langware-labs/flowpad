@@ -1,15 +1,16 @@
 /**
- * A page Flowpad did not open asks for permission: what the page says and does (`ts_sdk/src/page-access.ts`), and the
- * card that answers it in Flowpad. (The server half: tests/unit/test_page_access.py.)
+ * A page Flowpad did not open asks for permission: what the page says and does (`ts_sdk/src/apps/page-access.ts`), and what
+ * counts as an answer in Flowpad. (Its table: shipped-conversation-apps; the server half: tests/unit/test_page_access.py.)
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient, FSRef } from '@sdk';
-import { addressWithKey } from '@sdk/page-state';
+import { addressWithKey } from '@sdk/apps/page-key';
+import { runAction, type ActionContext } from '@src/components/conversation-app/actions';
+import { useFocusedFor } from '@src/lib/focused-for';
 import { MessageValueCard } from '@src/components/conversation/MessageValueCard';
-import { PageAccessCard } from '@src/components/conversation/PageAccessCard';
 
 const REQUEST = '3b241101-e2bb-4255-8caf-4136c566a962';
 const notice = () => document.querySelector('[data-testid="flowpad-page-error"]');
@@ -54,6 +55,44 @@ afterEach(() => {
   apiClient.defaults.adapter = undefined;
 });
 
+describe('the answer in Flowpad', () => {
+  const answer = (focusedFor: number, decision: string, request = REQUEST) =>
+    runAction({ shipped: true, pressed: false }, { focusedFor: () => focusedFor } as ActionContext, 'page_access.decide', { request, decision });
+
+  it('approves only for a person who was in this window for a second; the other answers wait for nothing', async () => {
+    const calls = server(() => ({ id: REQUEST }));
+    await expect(answer(999, 'approve')).rejects.toThrow('Read the request first');
+    await answer(1000, 'approve');
+    await answer(0, 'reject');
+    await answer(0, 'remove');
+    expect(calls).toEqual([`${REQUEST} approve`, `${REQUEST} reject`, `${REQUEST} remove`]);
+  });
+  it('is never for a made-up id, a made-up answer, or an app that did not come with Flowpad', async () => {
+    const calls = server(() => ({}));
+    await expect(answer(5000, 'approve', '../graph/shell')).rejects.toThrow();
+    await expect(answer(5000, 'delete')).rejects.toThrow();
+    await expect(
+      runAction({ shipped: false, pressed: true }, {} as ActionContext, 'page_access.decide', { request: REQUEST, decision: 'reject' }),
+    ).rejects.toThrow('may not');
+    expect(calls).toEqual([]);
+  });
+  it('is not for a window that is itself a page that was let in', async () => {
+    server(() => 403);
+    expect(await runAction({ shipped: true, pressed: false }, {} as ActionContext, 'page_access.state')).toBeNull();
+  });
+
+  it('counts the time in the window from when the person came back', () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const { result } = renderHook(() => useFocusedFor(true));
+    const after = (ms: number) => (vi.advanceTimersByTime(ms), result.current());
+    expect(after(1500)).toBeGreaterThanOrEqual(1400);
+    focus.mockReturnValue(false);
+    expect(after(200)).toBe(0);
+    focus.mockReturnValue(true);
+    expect(after(500)).toBeLessThan(1000);
+  });
+});
+
 describe('the page', () => {
   /** A fresh load of the page: its module state starts over. */
   async function load(baseURL = 'http://localhost:9007') {
@@ -87,6 +126,19 @@ describe('the page', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(calls.at(-1)).toBe('ask again');
     expect(notice()?.textContent).toContain('Approve it in Flowpad');
+  });
+
+  it('of an app that was let in before opens again at once, and asks nobody', async () => {
+    const calls = server((path) => (path === 'ask' ? { status: 'approved', ticket: 't', key: 'k'.repeat(32) } : 403));
+    const call = await load();
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, origin: 'http://localhost:5099', pathname: '/x', search: '', hash: '', replace });
+    await call();
+    expect(notice(), 'nobody refused it: it says nothing while Flowpad answers').toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(replace.mock.calls).toEqual([[`http://localhost:5099/x?state=${'k'.repeat(32)}`]]);
+    expect(calls.filter((c) => c === 'wait')).toEqual([]);
+    expect(notice()).toBeNull();
   });
 
   it.each([
@@ -142,106 +194,9 @@ describe('the page', () => {
   });
 });
 
-describe('the card', () => {
-  let show: (inView: boolean) => void;
-  let hasFocus: MockInstance<() => boolean>;
-  beforeEach(() => {
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(report: (entries: { intersectionRatio: number }[]) => void) {
-          show = (inView) => act(() => report([{ intersectionRatio: 0.5 }, { intersectionRatio: inView ? 1 : 0.5 }]));
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-  });
-  const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-  const button = (name: string) => screen.queryByTestId<HTMLButtonElement>(`page-access-${name}`);
-  const open = { id: REQUEST, origin: 'http://localhost:5099', path: '/<b>x</b>', status: 'open' };
-  const card = (value: unknown = { id: REQUEST }) =>
-    render(<PageAccessCard value={value} fallback="localhost:5099 asks to use Flowpad" />);
-
-  it('approves, then removes, and shows the path as plain text', async () => {
-    const calls = server((_, { decision }) => ({
-      ...open,
-      status: { approve: 'approved', remove: 'removed' }[decision ?? ''] ?? 'open',
-    }));
-    card();
-    await settle();
-    expect(screen.getByTestId('page-access-card').textContent).toContain('running commands on this computer');
-    expect(screen.getByTestId('page-access-path').textContent).toBe('/<b>x</b>');
-
-    show(true);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
-    fireEvent.click(button('approve')!);
-    await settle();
-    fireEvent.click(button('remove')!);
-    await settle();
-
-    expect(calls).toEqual([REQUEST, `${REQUEST} approve`, `${REQUEST} remove`]);
-    expect(screen.getByTestId('page-access-card').textContent).toContain('no longer use Flowpad');
-  });
-
-  it('is what a message with a request shows, whatever viewer a project brings for the kind', async () => {
-    server(() => open);
-    vi.spyOn(FSRef.prototype, 'read').mockResolvedValue(
-      JSON.stringify({ spec_kind: 'page.access_request', id: REQUEST }),
-    );
-    render(<MessageValueCard localPath="/m/card.value.json" />);
-    await settle();
-    await settle();
-    expect(button('reject')).not.toBeNull();
-  });
-
-  it('takes no Approve until it was in plain view for a second, and starts over when the window comes back', async () => {
-    const calls = server(() => open);
-    card();
-    await settle();
-    expect(button('approve')!.disabled).toBe(true);
-    const bring = vi.fn();
-    screen.getByTestId('page-access-card').scrollIntoView = bring;
-    fireEvent.click(button('approve')!.parentElement!); // where a click on a disabled button lands
-    expect(bring).toHaveBeenCalled();
-    expect(calls).toEqual([REQUEST]);
-    expect(button('reject')!.disabled).toBe(false);
-
-    for (const [whole, focused] of [
-      [false, true],
-      [true, false],
-    ]) {
-      hasFocus.mockReturnValue(focused);
-      show(whole);
-      await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
-      expect(button('approve')!.disabled).toBe(true);
-    }
-
-    hasFocus.mockReturnValue(true);
-    show(true);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(999)));
-    expect(button('approve')!.disabled).toBe(true);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
-    expect(button('approve')!.disabled).toBe(false);
-
-    fireEvent.focus(window);
-    expect(button('approve')!.disabled).toBe(true);
-  });
-
-  it('offers nothing for a request the server does not know, a made-up id, or a window that may not answer', async () => {
-    for (const [value, reply, says] of [
-      [{ id: REQUEST }, 404, 'no longer open'],
-      [{ id: '../graph/shell' }, open, 'no longer open'],
-      [{ id: REQUEST }, 403, 'in Flowpad itself'],
-    ] as const) {
-      const calls = server(() => reply);
-      card(value);
-      await settle();
-      expect(screen.getByTestId('page-access-card').textContent).toContain(says);
-      expect(button('approve') ?? button('reject')).toBeNull();
-      expect(calls).toHaveLength(value.id === REQUEST ? 1 : 0);
-      cleanup();
-    }
-  });
+it('an old message with a request is its text, whatever viewer a project brings for the kind', async () => {
+  vi.spyOn(FSRef.prototype, 'read').mockResolvedValue(JSON.stringify({ spec_kind: 'page.access_request', id: REQUEST }));
+  const { container } = render(<MessageValueCard localPath="/m/card.value.json" fallback="localhost:5099 asks" foreign={false} />);
+  await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+  expect(container.innerHTML).toBe('localhost:5099 asks');
 });

@@ -37,7 +37,7 @@ For callable work, distinguish the agent definition from the reusable FlowCall b
 
 ## 1. Find it
 
-Use the path or name the user gives. Otherwise search: `flow record search <name>`
+Use the path or name the user gives. Otherwise search: `flow record search "<name>" --type agent`
 (or the `search` action of `flowpad-assistance`), and confirm the folder with the user
 before editing — two agents can share a title.
 

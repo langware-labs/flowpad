@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from dotenv import dotenv_values
 
-from flow_sdk.builtin.credential_resolver import declared_vars, resolve_project_secrets
+from flow_sdk.builtin.credential_resolver import declared_vars, project_own_env, resolve_project_secrets
 from flow_sdk.builtin.credential_service import (
     CredentialError,
     delete_credential,
@@ -187,6 +187,14 @@ async def test_a_project_declaration_overrides_the_user_one(home, project):
     assert _row(status, str(user.typeid)).vars[0].shadowed_by == str(proj.typeid)
     assert _row(status, str(proj.typeid)).vars[0].shadowed_by is None
     assert (await declared_vars(project))["QA_SHARED"].scope.scope == "project"
+
+
+async def test_empty_project_variable_does_not_inherit_a_personal_value(home, project):
+    pid = str(project.id)
+    await save_credential(scope="user", manifest=_manifest("mine", "QA_SHARED"), values={"QA_SHARED": "personal"})
+    await save_credential(scope="project", project_id=pid, manifest=_manifest("team", "QA_SHARED"))
+
+    assert "QA_SHARED" not in await project_own_env(pid)
 
 
 async def test_a_project_does_not_see_another_projects_credentials(home, project, tmp_path):

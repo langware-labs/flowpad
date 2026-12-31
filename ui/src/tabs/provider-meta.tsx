@@ -1,4 +1,6 @@
+import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
 import { SessionTabLine } from '@src/components/tabs/SessionTabLine';
+import { isOnNeedsYou } from '@src/store/session-queries';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -80,7 +82,7 @@ function formatDateTime(date: Date | string | undefined | null): string {
   });
 }
 
-const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+export const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="flex items-baseline gap-2">
     <span className="w-14 shrink-0 text-[10px] text-muted-foreground">{label}</span>
     <span className="text-[10px] text-foreground">{value}</span>
@@ -175,6 +177,7 @@ export const ProcessTabCard: React.FC<{
   const inTabTip = useInTabTip();
   const { data: process } = useEntity<AgenticProcess>(new TypeId(AgenticProcess.type, processId));
   const agent = useLaunchingAgent(process);
+  const needsYou = process && isOnNeedsYou(process) ? <NeedsYouCardActions process={process} /> : null;
   const details = process && isAdvanced ? <ProcessInfoTooltip process={process} statusReason={statusReason} /> : null;
 
   if (!agent) {
@@ -182,6 +185,7 @@ export const ProcessTabCard: React.FC<{
       return (
         <div className="space-y-1.5 p-2.5">
           {details}
+          {needsYou}
           {process && <SessionTabLine process={process} />}
         </div>
       );
@@ -197,6 +201,7 @@ export const ProcessTabCard: React.FC<{
             <span> · {formatTimeAgoShort(process.updated_date)}</span>
           </p>
           {process.workdir && <WorkdirLine workdir={process.workdir} />}
+          {needsYou}
           <SessionTabLine process={process} />
         </div>
       );
@@ -219,7 +224,8 @@ export const ProcessTabCard: React.FC<{
         process?.workdir && <WorkdirLine workdir={process.workdir} className="border-t border-border px-3 py-2" />
       )}
       {process && (
-        <div className="px-3 pb-2">
+        <div className="space-y-1.5 px-3 pb-2">
+          {needsYou}
           <SessionTabLine process={process} />
         </div>
       )}

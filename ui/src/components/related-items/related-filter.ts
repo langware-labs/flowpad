@@ -1,12 +1,13 @@
-import { useState } from 'react';
-import { AgenticProcess, Conversation, FlowMessage, Project, Shell, Task, dataManager } from '@sdk';
+import { AgenticProcess, Conversation, FlowMessage, PrefKey, Project, Shell, Task, Trigger, dataManager } from '@sdk';
+import { usePreference } from '@src/hooks/use-preference';
 
 /** What the Related list can show or hide. `files` is everything the other groups do not name. */
-export type RelatedGroup = 'conversations' | 'sessions' | 'tasks' | 'files' | 'messages' | 'project';
+export type RelatedGroup = 'conversations' | 'sessions' | 'automations' | 'tasks' | 'files' | 'messages' | 'project';
 
 const GROUP_TYPES: Record<RelatedGroup, readonly string[]> = {
   conversations: [Conversation.type],
   sessions: [AgenticProcess.type],
+  automations: [Trigger.type],
   tasks: [Task.type],
   files: [],
   messages: [FlowMessage.type],
@@ -27,35 +28,20 @@ export function typesOf(hidden: ReadonlySet<RelatedGroup>): string[] {
   return hidden.size ? types.filter((type) => hidden.has(relatedGroupOf(type))) : [];
 }
 
-const storageKey = (place: string) => `flowpad.related.${place}.hidden`;
+/** Where a place keeps the groups it hides. */
+const HIDDEN_PREF = { task: PrefKey.RELATED_TASK_HIDDEN, draft: PrefKey.RELATED_DRAFT_HIDDEN } as const;
+export type RelatedPlace = keyof typeof HIDDEN_PREF;
 
-function readHidden(place: string, startsHidden: readonly RelatedGroup[]): ReadonlySet<RelatedGroup> {
-  try {
-    const stored = JSON.parse(localStorage.getItem(storageKey(place)) ?? 'null') as unknown;
-    if (Array.isArray(stored)) return new Set(RELATED_GROUPS.filter((group) => stored.includes(group)));
-  } catch {
-    // Unreadable or blocked storage: the place's own choice.
-  }
-  return new Set(startsHidden);
-}
-
-/** Which groups a place's Related list hides: `startsHidden` until the person chooses, then their choice, kept on
- *  this computer. `changed`: it is not what the place starts with. */
-export function useRelatedFilter(place: string, startsHidden: readonly RelatedGroup[]) {
-  const [hidden, setHidden] = useState(() => readHidden(place, startsHidden));
-  const choose = (next: ReadonlySet<RelatedGroup>) => {
-    setHidden(next);
-    try {
-      localStorage.setItem(storageKey(place), JSON.stringify([...next]));
-    } catch {
-      // The choice still holds for this page.
-    }
-  };
+/** Which groups a place's Related lists hide: `startsHidden` until the person chooses, then their choice.
+ *  `changed`: it is not what the place starts with. */
+export function useRelatedFilter(place: RelatedPlace, startsHidden: readonly RelatedGroup[]) {
+  const [chosen, choose] = usePreference<RelatedGroup[] | null>(HIDDEN_PREF[place]);
+  const hidden: ReadonlySet<RelatedGroup> = new Set(chosen ?? startsHidden);
   return {
     hidden,
     changed: hidden.size !== startsHidden.length || startsHidden.some((group) => !hidden.has(group)),
     toggle: (group: RelatedGroup) =>
-      choose(new Set(RELATED_GROUPS.filter((each) => hidden.has(each) !== (each === group)))),
-    showAll: () => choose(new Set()),
+      choose(RELATED_GROUPS.filter((each) => hidden.has(each) !== (each === group))),
+    showAll: () => choose([]),
   };
 }

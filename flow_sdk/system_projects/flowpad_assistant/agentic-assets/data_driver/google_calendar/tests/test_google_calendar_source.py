@@ -117,19 +117,22 @@ class FakeCalendar:
             return self._error(404, "Not Found")
         if len(parts) == 4:
             hit = next((e for e in calendar["events"] if e["id"] == parts[3]), None)
-            if hit and headers.get("_method") == "PATCH":
-                return self._patch(hit, json.loads(headers["_body"]))
+            # A series is an event too: every occurrence reads what is written on it.
+            hits = [hit] if hit else [e for e in calendar["events"] if e.get("recurringEventId") == parts[3]]
+            if hits and headers.get("_method") == "PATCH":
+                return self._patch(parts[3], hits, json.loads(headers["_body"]))
             return self._ok(hit) if hit else self._error(404, "Not Found")
         return self._list(calendar, params, page)
 
-    def _patch(self, hit: dict, body: dict):
+    def _patch(self, id: str, hits: list[dict], body: dict):
         """As Google does: the listed people replace the event's, unless ``attendeesOmitted`` says they are only some."""
         self.patches.append(body)
-        self.answers[hit["id"]] = next(p["responseStatus"] for p in body["attendees"] if p["email"] == ME)
-        sent = {p["email"]: p for p in body["attendees"]}
-        kept = hit["attendees"] if body.get("attendeesOmitted") else []
-        hit["attendees"] = [sent.pop(p["email"], p) for p in kept] + list(sent.values())
-        return self._ok({"id": hit["id"]})
+        self.answers[id] = next(p["responseStatus"] for p in body["attendees"] if p["email"] == ME)
+        for hit in hits:
+            sent = {p["email"]: dict(p) for p in body["attendees"]}
+            kept = hit["attendees"] if body.get("attendeesOmitted") else []
+            hit["attendees"] = [sent.pop(p["email"], p) for p in kept] + list(sent.values())
+        return self._ok({"id": id})
 
     def _list(self, calendar: dict, params: dict, page: int):
         def at(value: dict) -> datetime:

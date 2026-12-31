@@ -20,6 +20,7 @@ from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.project_manifest import ensure_project_namespace
 from flow_sdk.fs_store import path_utils
 from flow_sdk.fs_store.operations.all_projects import get_cached_projects, invalidate_projects_cache
+from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -45,6 +46,15 @@ async def test_seeding_names_an_existing_project_root(tmp_path: Path, tmp_mounts
     ensure_project_namespace(Project(name="live-proj", fs_storage_mount_path=str(root)))
 
     assert _manifest(root).exists()
+
+
+async def test_seeding_writes_nothing_into_a_members_checkout(tmp_path: Path, tmp_mounts_allowed) -> None:
+    """Its owner's manifest comes with the owner's publish, and git refuses to write it over one made here."""
+    origin = HubRepoOrigin(repo="git_repo-1e4e7b73-ba1f-4077-bd17-78226338643a", rel_path=".")
+
+    ensure_project_namespace(Project(name="shared", fs_storage_mount_path=str(tmp_path), origin=origin))
+
+    assert not _manifest(tmp_path).parent.exists()
 
 
 async def test_seeding_never_recreates_a_removed_project_root(tmp_path: Path, tmp_mounts_allowed) -> None:

@@ -1,5 +1,6 @@
 import { dataManager } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
+import { FlowMessageKind, type IFlowMessage, messageKind } from './flow-message';
 
 /**
  * Asking for help — the one request both channels send (docs/collab/ask-for-help.md).
@@ -19,6 +20,15 @@ export type HelpRecipient = {
   /** The desk's hub queue id; null asks the nearest desk (resolved when delivered). */
   desk_project_id?: string | null;
   name?: string | null;
+};
+
+/** The page the person asked from, as it says itself: all the hub knows of their screen. */
+export type HelpScreen = {
+  title: string;
+  address: string;
+  /** What is open on it (a TypeId). */
+  entity: string;
+  browser: string;
 };
 
 /** What Ask does once the request is written: send it, or keep it here until the person shares it. */
@@ -50,6 +60,8 @@ export type AskForHelpRequest = {
   process?: string | null;
   /** The window asked from (its socket's id): what the context says was on screen. */
   connection_id?: string | null;
+  /** That window's page, for a server that keeps no window of its own (the hub). */
+  screen?: HelpScreen | null;
   /** `repair` fixes what it safely can (Diagnose & fix); `report` only describes (the default). */
   purpose?: 'report' | 'repair';
 };
@@ -139,6 +151,29 @@ export enum DiagnosisAvailability {
   READY = 'ready',
   /** It ran and gave nothing: none will come. */
   FAILED = 'failed',
+}
+
+/** The last line of a request sent while its diagnosis still ran (`diagnosis_line` in `ask_for_help_action.py`). */
+const ON_ITS_WAY_LINE = '\n\nDiagnosis: on its way';
+/** How the message of a diagnosis that gave nothing ends (`_COULD_NOT_RUN` there). */
+const COULD_NOT_RUN = 'could not run. You can still report it.';
+
+type RequestMessage = Pick<IFlowMessage, 'kind' | 'attachment' | 'text'>;
+
+/** A request's own words when it was sent before its diagnosis ended, without the line that says so: a sent message
+ *  never changes, so where the diagnosis stands is drawn beside it (`diagnosisArrival`). null: no such line. */
+export function textBeforeDiagnosis(fm: RequestMessage): string | null {
+  const text = fm.text ?? '';
+  if (messageKind(fm) !== FlowMessageKind.HELP_REQUEST || !text.endsWith(ON_ITS_WAY_LINE)) return null;
+  return text.slice(0, -ON_ITS_WAY_LINE.length);
+}
+
+/** Where the diagnosis of such a request stands, by the diagnosis messages that followed it into the conversation. */
+export function diagnosisArrival(messages: readonly RequestMessage[]): DiagnosisAvailability {
+  const arrived = messages.filter((m) => messageKind(m) === FlowMessageKind.DIAGNOSIS);
+  if (arrived.length === 0) return DiagnosisAvailability.ON_ITS_WAY;
+  const failed = arrived.every((m) => (m.text ?? '').endsWith(COULD_NOT_RUN));
+  return failed ? DiagnosisAvailability.FAILED : DiagnosisAvailability.READY;
 }
 
 /** What a request's diagnosis message offers: its verdict, and whether (and to whom) a report is offered. */

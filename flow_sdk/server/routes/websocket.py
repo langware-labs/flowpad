@@ -120,6 +120,12 @@ def get_connection_infos() -> Dict[str, ConnectionInfo]:
     return _active_connections
 
 
+def on_screen(*ids: str) -> bool:
+    """A window shows one of these entities: its address, or an entity it reports, names it."""
+    shown = json.dumps([info.browser_context for info in list(_active_connections.values())])
+    return any(each in shown for each in ids)
+
+
 def get_active_connection_info() -> Optional[tuple[str, "ConnectionInfo"]]:
     """The 'active' connection with its full ``ConnectionInfo`` (presence +
     browser_context). This is where the selection rule lives; see

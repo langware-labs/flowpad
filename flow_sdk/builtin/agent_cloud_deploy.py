@@ -55,6 +55,14 @@ PERSON_CAP_USD_PER_DAY = 2
 PERSON_MODEL = "md"
 
 
+class MoveSharing(StrEnum):
+    """A shared deployment's public link and invite codes when it comes to a person's own machine: they go on, and open
+    that machine, or they end."""
+
+    KEEP = "keep"
+    CLOSE = "close"
+
+
 class DeployRequest(DataSpec):
     """Where to deploy a project and how. ``provider``: ``local`` is this computer, any other the hub's name for a
     compute provider, empty the hub's default. ``environment``: the credential environment a cloud placement
@@ -101,11 +109,14 @@ class DeployRequest(DataSpec):
     #: default (``agent`` with a main agent, else ``none``).
     identity: Optional[Literal["none", "agent", "deployment", "user"]] = None
     #: The person's own machine (an enrolled ``user_machine`` node) to deploy on instead of a cloud box. Only
-    #: named here: the hub accepts it for a node the caller owns and an agent that is not open to others.
+    #: named here: the hub accepts it for a node the caller owns.
     node_id: Optional[str] = None
     #: The person confirmed moving ``deployment_id`` to the machine this deploy names: the hub sets the same
     #: deployment up there and cleans the old machine only once it runs.
     confirm_move: Optional[bool] = None
+    #: What becomes of the open public link and invite codes of a deployment that comes to ``node_id``: whoever holds
+    #: one enters that machine. The hub refuses the deploy (409 ``sharing_open``) while they are open and this is absent.
+    move_sharing: Optional[MoveSharing] = None
 
     @field_validator("provider", mode="before")
     @classmethod
@@ -136,7 +147,15 @@ class DeployRequest(DataSpec):
         """The agent-mode fields, the own machine and a confirmed move as given, for the hub's ``deploy`` (which
         owns their meaning)."""
         return self.model_dump(
-            include={"agent_mode", "channels", "idle_pause_seconds", "identity", "node_id", "confirm_move"},
+            include={
+                "agent_mode",
+                "channels",
+                "idle_pause_seconds",
+                "identity",
+                "node_id",
+                "confirm_move",
+                "move_sharing",
+            },
             exclude_none=True,
         )
 

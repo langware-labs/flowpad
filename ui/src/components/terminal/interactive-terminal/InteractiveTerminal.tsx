@@ -27,7 +27,6 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { historyEntryDock } from '@src/pages/flow-page/display-stack';
 import { PtySyncSession } from '@sdk/pty-sync/PtySyncSession.js';
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import { useScrollSync } from '@sdk/pty-sync/ui/useScrollSync.js';
 import { XTermHarness } from '@sdk/pty-sync/ui/XTermHarness.js';
 import { useContext } from '@src/hooks/useContext';
 import { useEntity } from '@src/hooks/entity-hooks';
@@ -60,7 +59,7 @@ import { ChatPlanModeProvider } from './chat-plan-mode-context';
 import { FrozenWhenHidden } from './FrozenWhenHidden';
 
 import { useIsAdvanced } from '@src/components/view-mode';
-import { PtySyncProvider, usePtySyncSession } from './PtySyncContext';
+import { GutterSlot, PtySyncProvider, usePtySyncSession } from './PtySyncContext';
 import { TryPluginBar } from '@src/components/project-plugins/TryPluginBar';
 import { TerminalRuntimeErrorBanner } from './TerminalRuntimeErrorBanner';
 import { SIDE_TABS, SideTabId, parseSideTabId } from './side-windows/SideWindowTypes';
@@ -76,7 +75,6 @@ import { calcTimeGutterWidth, TimeGutter } from './TimeGutter';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { TraceGutter } from './TraceGutter';
 import { getAnchors, useAnnotationGutter } from './use-annotation-gutter';
-import { useTimeGutter } from './use-time-gutter';
 import { useTraceGutter } from './use-trace-gutter';
 import {
   clipboardDataHasImage,
@@ -133,6 +131,7 @@ import {
 } from './terminalConfig';
 import { terminalScrollback } from './terminalScrollback';
 import { retireXterm } from './retire-xterm';
+import { trackXterm } from '@src/lib/page-health';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';
 
@@ -250,8 +249,9 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // `pty` toplog: only the first keystroke of a run dropped while disconnected is logged.
   const inputDropRunRef = useRef(false);
   const harnessRef = useRef<XTermHarness | null>(null);
-  // Reactive snapshot — subscribes to ptySyncRef without needing PtySyncProvider context
-  const ptySyncSnapshot = usePtySyncSession(ptySyncRef.current);
+  // Only the adapter (mount / dispose): output must not re-render this view. What is drawn from the
+  // output subscribes for itself (GutterSlot).
+  const ptyAdapter = usePtySyncSession(ptySyncRef.current, (s) => s.adapter);
 
   const shellRef = useRef<Shell | null>(null);
   const terminalLinks = useLinks(shellRef, process);
@@ -264,8 +264,8 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [terminalReady, setTerminalReady] = useState(false);
-  const [bufferFlushCount, setBufferFlushCount] = useState(0);
   const anchorsResolvedRef = useRef(false);
+  const scrollWaitsRef = useRef(false);
 
   const { preferences } = useInstancePreferences();
   const { shell } = useShell(sessionId);
@@ -279,6 +279,18 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Only the view on screen sizes the PTY — its one winsize is shared by every
   // client attached to it, and a hidden view's grid is stale.
   const onScreen = () => activeRef.current && document.visibilityState !== 'hidden';
+  /** Prompt marks, or a line to scroll to, whose text the buffer does not hold yet. */
+  const waitsForText = () => !anchorsResolvedRef.current || scrollWaitsRef.current;
+  // The buffer's text while something waits for it; stands still otherwise, so output re-renders nothing here.
+  const textVersionRef = useRef(0);
+  const textVersion = usePtySyncSession(
+    ptySyncRef.current,
+    (s) => {
+      if (waitsForText()) textVersionRef.current = s.contentVersion;
+      return textVersionRef.current;
+    },
+    active,
+  );
   const shellReadyRef = useRef(false);
   shellReadyRef.current = shellReady;
   // With the chat pane over the xterm, the chat is what the user sees — its
@@ -362,6 +374,8 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, []);
   const [traceFilters, setTraceFilters] = usePreference<TraceFilters>(PrefKey.TRACE_FILTERS);
   const [gutterExpanded, setGutterExpanded] = useState(false);
+  const openTrace = useCallback(() => setGutterExpanded(true), []);
+  const closeTrace = useCallback(() => setGutterExpanded(false), []);
   const [colVis, setColVis] = usePreference<ColVisibility>(PrefKey.COLUMN_VISIBILITY);
   const isMobile = useIsMobile();
   // Open side windows + active are dock state (URL: ?sideWindows&activeSideWindow),
@@ -504,12 +518,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     };
   }, [inputDirInfo, openSideTab, bare]);
 
-  // Scroll metrics from pty-sync library (firstVisibleRow, cellHeight, etc.)
-  const metrics = useScrollSync(terminalRef.current, ptySyncSnapshot.adapter, []);
-  const viewportY = metrics?.firstVisibleRow ?? 0;
-  const metricsCellHeight = metrics?.cellHeight ?? cellHeight;
-  const rows = metrics?.visibleRows ?? terminalRef.current?.rows ?? 24;
-
+  // A phone has no width to spare for the trace column.
+  const traceColumn = colVis.trace && !isMobile;
+  const showGutter = !!process && traceFilters.events && traceColumn;
+  const refLines = usePtySyncSession(ptySyncRef.current, (s) => s.refLines, active && showGutter);
   const {
     entries: gutterEntries,
     totalTraceEvents,
@@ -517,7 +529,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     liveCount,
     sessionStartTime,
     allEvents: allTraceEvents,
-  } = useTraceGutter(process ?? null, terminalReady, ptySyncRef.current, shellReady, ptySyncSnapshot.version);
+  } = useTraceGutter(process ?? null, terminalReady, ptySyncRef.current, shellReady, refLines);
   const lastMessageTime = useMemo(() => {
     // Latest history event timestamp — used to anchor the "time since last
     // message" indicator.
@@ -526,9 +538,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       .reduce<string | null>((max, e) => (max === null || e.timestamp > max ? e.timestamp : max), null);
     return last;
   }, [allTraceEvents]);
-  // A phone has no width to spare for the trace column.
-  const traceColumn = colVis.trace && !isMobile;
-  const showGutter = !!process && traceFilters.events && traceColumn;
   // Reserve gutter space based on user settings even before process resolves,
   // so xterm fits at the correct width from the start (avoids layout shift).
   const reserveGutterSpace = traceFilters.events && traceColumn;
@@ -561,11 +570,11 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   } = useAnnotationGutter(
     process?.session_id,
     terminalReady,
-    ptySyncSnapshot.adapter,
+    ptyAdapter,
     ptySyncRef.current,
     targetTimestamp,
     shellReady,
-    ptySyncSnapshot.version,
+    active,
     process?.workdir ?? undefined,
   );
   const annotationElements = useMemo(
@@ -720,8 +729,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Prompts-icon hover card on both the ribbon and the side window.
   const lastPromptText = mergedPrompts.length ? mergedPrompts[mergedPrompts.length - 1].text : null;
 
-  const timeGutterRows = useTimeGutter(ptySyncSnapshot.vt, viewportY, rows, ptySyncSnapshot.version);
-
   const scrollAnnotationToLine = useCallback((absoluteLine: number) => {
     ptySyncRef.current.getSnapshot().adapter?.scrollToRow(absoluteLine);
   }, []);
@@ -736,26 +743,45 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Wait until the buffer actually contains the target row — during replay
   // the buffer grows progressively and the row may not exist yet.
   useEffect(() => {
+    scrollWaitsRef.current = false;
     if (pendingScrollLine === null) return;
     const adapter = ptySyncRef.current.getSnapshot().adapter;
     if (!adapter) return;
     const maxRow = adapter.getEvictionOffset() + adapter.getBufferLength();
     if (pendingScrollLine <= maxRow) {
       scrollAnnotationToLine(pendingScrollLine);
+    } else {
+      scrollWaitsRef.current = true;
     }
-  }, [pendingScrollLine, scrollAnnotationToLine, bufferFlushCount]);
+  }, [pendingScrollLine, scrollAnnotationToLine, textVersion]);
+
+  // Recalibrate Phase-1 segment when the real session start time becomes known.
+  // Before the effect below, which closes the segment it makes.
+  // sessionStartTime now comes from the earliest FlowData timestamp on
+  // process.flowDataStream (vendor-agnostic), not a Claude-specific record.
+  useEffect(() => {
+    if (!sessionStartTime || !ptyAdapter) return;
+    const startMs = new Date(sessionStartTime).getTime();
+    const term = terminalRef.current;
+    const rows = term ? Math.max(3, term.rows - 4) : 3;
+    ptySyncRef.current.initSegments(startMs, rows, ptyAdapter.getEvictionOffset());
+  }, [sessionStartTime, ptyAdapter]);
 
   // Rebuild anchor-based segments after replay is complete and annotations are loaded.
   // If no annotations, fall back to a default segment: [sessionStartTime → last transcript event].
-  // bufferFlushCount is bumped by the output handler on each write until anchors resolve,
-  // re-triggering this effect as content streams in (e.g. after page refresh).
+  // textVersion moves with the output until anchors resolve, re-triggering this effect as
+  // content streams in (e.g. after page refresh).
   useEffect(() => {
-    if (!terminalReady || !shellReady || !bufferFlushCount || !ptySyncSnapshot.adapter) return;
+    if (!terminalReady || !shellReady || !ptyAdapter) return;
     const anchors = getAnchors(sessionAnnotations);
     if (anchors.length > 0) {
       ptySyncRef.current.buildSegmentsFromAnchors(anchors);
       anchorsResolvedRef.current = ptySyncRef.current.hasAnchorSegments();
-    } else if (sessionStartTime) {
+      return;
+    }
+    // No prompt marks, so no text to wait for. One that arrives later runs this again.
+    anchorsResolvedRef.current = true;
+    if (sessionStartTime) {
       const lastEventMs = allTraceEvents
         .filter((e) => e.source === FlowDataSource.History)
         .reduce((max, e) => Math.max(max, new Date(e.timestamp).getTime()), 0);
@@ -767,10 +793,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     sessionAnnotations,
     terminalReady,
     shellReady,
-    ptySyncSnapshot.adapter,
+    ptyAdapter,
     sessionStartTime,
     allTraceEvents,
-    bufferFlushCount,
+    textVersion,
   ]);
 
   // The size this view last delivered to the PTY. Output drawn while the xterm is at another size
@@ -858,7 +884,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
     // Reset VT state on session switch
     ptySyncRef.current.resetSession();
-    setBufferFlushCount(0);
     anchorsResolvedRef.current = false;
 
     const t = setTimeout(() => {
@@ -873,17 +898,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, [sessionId, fitAndSync]);
 
   // Shell entity is resolved reactively by useShell(sessionId) above.
-
-  // Recalibrate Phase-1 segment when the real session start time becomes known.
-  // sessionStartTime now comes from the earliest FlowData timestamp on
-  // process.flowDataStream (vendor-agnostic), not a Claude-specific record.
-  useEffect(() => {
-    if (!sessionStartTime || !ptySyncSnapshot.adapter) return;
-    const startMs = new Date(sessionStartTime).getTime();
-    const term = terminalRef.current;
-    const rows = term ? Math.max(3, term.rows - 4) : 3;
-    ptySyncRef.current.initSegments(startMs, rows, ptySyncSnapshot.adapter.getEvictionOffset());
-  }, [sessionStartTime, ptySyncSnapshot.adapter]);
 
   /**
    * Terminal init/dispose
@@ -933,6 +947,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       }
 
       const term = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: terminalScrollback() });
+      trackXterm(term);
 
       const fit = new FitAddon();
       term.loadAddon(fit);
@@ -1151,10 +1166,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     if (!term) return;
     try {
       term.write(data, () => {
-        if (!anchorsResolvedRef.current) {
-          ptySyncRef.current.notifyBufferReady();
-          setBufferFlushCount((c) => c + 1);
-        }
+        if (waitsForText()) ptySyncRef.current.notifyBufferReady();
       });
     } catch (e) {
       console.error('[InteractiveTerminal] write failed:', e);
@@ -1234,7 +1246,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         terminalRef.current?.write('', () => {
           anchorsResolvedRef.current = false;
           ptySyncRef.current.notifyBufferReady();
-          setBufferFlushCount((c) => c + 1);
         });
       }
       setShellReady(true);
@@ -1252,10 +1263,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   });
 
   // The chunk window only feeds a live view (re-attach backlog, VT rebuild on resize); the
-  // backend recording is untouched and a restart fills a fresh window.
+  // backend recording is untouched and a restart fills a fresh window. A session at rest has no
+  // worker to write to it either.
+  const resting = process?.resting;
   useEffect(() => {
-    if (processEnded) shell?.releaseOutput();
-  }, [processEnded, shell]);
+    if (processEnded || resting) shell?.releaseOutput();
+  }, [processEnded, resting, shell]);
 
   // ── The dock's command, typed once the PTY is actually at a prompt ─────────
   //
@@ -1837,53 +1850,53 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                     className="absolute bottom-0 left-0 top-0"
                     style={{ width: 48, zIndex: gutterExpanded ? 50 : 1 }}
                   >
-                    <FrozenWhenHidden active={active}>
-                      <TraceGutter
-                        entries={gutterEntries}
-                        totalTraceEvents={totalTraceEvents}
-                        historicalCount={historicalCount}
-                        liveCount={liveCount}
-                        viewportY={viewportY}
-                        rows={rows}
-                        cellHeight={metricsCellHeight}
-                        expanded={gutterExpanded}
-                        onOpen={() => setGutterExpanded(true)}
-                        onClose={() => setGutterExpanded(false)}
-                        hideCounter
-                      />
-                    </FrozenWhenHidden>
+                    <GutterSlot active={active} term={terminalRef.current} cellHeight={cellHeight}>
+                      {(view) => (
+                        <TraceGutter
+                          {...view}
+                          entries={gutterEntries}
+                          totalTraceEvents={totalTraceEvents}
+                          historicalCount={historicalCount}
+                          liveCount={liveCount}
+                          expanded={gutterExpanded}
+                          onOpen={openTrace}
+                          onClose={closeTrace}
+                          hideCounter
+                        />
+                      )}
+                    </GutterSlot>
                   </div>
                 )}
                 {showTimeGutter && (
                   <div className="absolute bottom-0 top-0" style={{ left: 48, width: timeGutterWidth, zIndex: 1 }}>
-                    <FrozenWhenHidden active={active}>
-                      <TimeGutter
-                        rows={timeGutterRows}
-                        cellHeight={metricsCellHeight}
-                        filters={traceFilters}
-                        ptySyncSession={ptySyncRef.current}
-                        viewportY={viewportY}
-                        refLines={ptySyncSnapshot.refLines}
-                      />
-                    </FrozenWhenHidden>
+                    <GutterSlot active={active} term={terminalRef.current} cellHeight={cellHeight}>
+                      {(view, snapshot) => (
+                        <TimeGutter
+                          {...view}
+                          filters={traceFilters}
+                          ptySyncSession={ptySyncRef.current}
+                          snapshot={snapshot}
+                        />
+                      )}
+                    </GutterSlot>
                   </div>
                 )}
                 {showAnnotationGutter && (
                   <div className="absolute bottom-0 right-0 top-0" style={{ width: 24, zIndex: 1 }}>
-                    <FrozenWhenHidden active={active}>
-                      <AnnotationGutter
-                        elements={annotationElements}
-                        viewportY={viewportY}
-                        rows={rows}
-                        cellHeight={metricsCellHeight}
-                        scrollToLine={scrollAnnotationToLine}
-                        createBookmark={createBookmark}
-                        createComment={createComment}
-                        deleteBookmark={deleteBookmark}
-                        onHoverRow={onAnnotationHoverRow}
-                        hideCounter
-                      />
-                    </FrozenWhenHidden>
+                    <GutterSlot active={active} term={terminalRef.current} cellHeight={cellHeight}>
+                      {(view) => (
+                        <AnnotationGutter
+                          {...view}
+                          elements={annotationElements}
+                          scrollToLine={scrollAnnotationToLine}
+                          createBookmark={createBookmark}
+                          createComment={createComment}
+                          deleteBookmark={deleteBookmark}
+                          onHoverRow={onAnnotationHoverRow}
+                          hideCounter
+                        />
+                      )}
+                    </GutterSlot>
                   </div>
                 )}
                 {/* A held-back switch, either direction: says why the pane has

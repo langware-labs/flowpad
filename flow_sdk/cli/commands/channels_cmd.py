@@ -20,8 +20,7 @@ from typing import Any, NoReturn, Optional
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import fail, ok, post_graph_json, rows_of
-from flow_sdk.cli.commands.record_cmd import _parse_time_window
+from flow_sdk.cli.commands._common import WINDOW_HELP, fail, ok, parse_time_window, post_graph_json, rows_of
 from flow_sdk.cli.commands.source_cmd import _get, _source_action, _url
 
 channels_app = typer.Typer(name="channels", help="Find and send messages on a channel by its name (linkedin, whatsapp, gmail …).", add_completion=False, no_args_is_help=True)
@@ -39,7 +38,12 @@ def _refused(status: int, body: dict) -> NoReturn:
 def pick(channel: str, source_id: str, *, sending: bool = False) -> str:
     """The id of the one source to use on *channel*; the backend refuses when it cannot tell."""
     answer = post_graph_json(_url("data_source/pick"), {"channel": channel, "source_id": source_id, "sending": sending}, on_error=_refused)
-    return str(answer["source"]["source_id"])
+    picked = str(answer["source"]["source_id"])
+    # Picked though parked: a park that ends on the page (a sign-in there). A find reads first anyway; a send
+    # reads first here, so it goes out through the page as it is now and never on a verdict from days ago.
+    if sending and answer["source"].get("health") == "config_error" and not source_id:
+        _source_action(picked, "sync", timeout=600)
+    return picked
 
 
 @channels_app.command("list", help="Every channel set up here, with its sources and their health.")
@@ -55,13 +59,13 @@ def list_channels() -> None:
 def find(
     channel: str,
     text: Annotated[str, typer.Argument(help="What to look for: a name, a word. Leave out for the newest messages.")] = "",
-    since: Annotated[str, typer.Option("--since", help="How far back: 1h, 12h, 1d, 7d, 1w, 1m, or all.")] = "7d",
+    since: Annotated[str, typer.Option("--since", help=WINDOW_HELP)] = "7d",
     limit: Annotated[int, typer.Option("--limit")] = 20,
     source: SourceOpt = "",
     no_sync: Annotated[bool, typer.Option("--no-sync", help="Search what is already pulled; skip the sync.")] = False,
 ) -> None:
     try:
-        window = _parse_time_window(since)
+        window = parse_time_window(since)
     except ValueError as e:
         fail(2, "INVALID_ARG", str(e))
     floor = "" if window is None else (datetime.now(timezone.utc) - timedelta(seconds=window)).isoformat()

@@ -46,6 +46,8 @@ All in `flow_sdk/builtin/worker_status.py` unless noted. The frozensets are kept
 
 `_tail_status(path)` (`worker_status.py` ~:451) is the transcript→`WorkerStatus` classifier: mtime-liveness check, expanding tail read (4 KB, widening ×16 up to `_TAIL_MAX_BYTES = 2 MiB` when the window is all content-free envelope lines), then classify with terminal signals taking priority. It returns any value **except** `idle`/`pending_user`: `idle` comes from a `system:init` tail (worker booted, awaiting first turn) or is set externally as the workflow default; `pending_user` is a backend projection (below), not a transcript signal. Fallback is `unknown`, never `running`.
 
+A compaction's own rows say nothing of the turn: Claude compacts a finished session, and by itself one in the middle of a turn, so its rows (`compact_boundary`, the `isCompactSummary` user row) are looked past and what came before them decides. With nothing before them (a fork's transcript starts with one) it is `complete`.
+
 ### Computed vs stored — how the values reach the wire
 
 Three distinct fields, only the first is stored:

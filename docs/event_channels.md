@@ -30,6 +30,11 @@ statements:
     basis: proposed
   - text: An entry keeps its identity when it is moved, renamed or answered.
     basis: proposed
+  - text: An answer on a repeating meeting is for one occurrence or for the whole series.
+    basis: proposed
+    about:
+      - flow_sdk/sources/protocols.py
+      - flow_sdk/sources/account_calendar.py
 ```
 
 ```statements

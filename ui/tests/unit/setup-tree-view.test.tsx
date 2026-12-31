@@ -53,6 +53,13 @@ describe('SetupTreeView', () => {
     expect(screen.getAllByTestId('setup-node-credential:bridge')[0].getAttribute('data-state')).toBe('done');
   });
 
+  it('what a reason writes in backticks is a button that copies it', () => {
+    const detail = 'Invite the bot to #test: send `/invite @counter` there, then try again.';
+    render(<SetupTreeView tree={{ ...TREE, root: node('data_source-w1', 'failed', { detail }) }} />);
+    expect(screen.getByTestId('setup-detail-copy').textContent).toContain('/invite @counter');
+    expect(screen.getByTestId('setup-node-data_source-w1').textContent).toContain(detail.replaceAll('`', ''));
+  });
+
   it('counts the rows it draws: an overview leaves out what sits under the first level', () => {
     render(<SetupTreeView tree={TREE} hideRoot overview />);
 
@@ -67,7 +74,18 @@ describe('SetupTreeView', () => {
   });
 
   it('a setup refused before anything ran says why', () => {
-    render(<SetupTreeView tree={{ state: 'refused', detail: 'the setup tree has a cycle: a -> b -> a', root: null, total: 0, done: 0, ran: false }} />);
+    render(
+      <SetupTreeView
+        tree={{
+          state: 'refused',
+          detail: 'the setup tree has a cycle: a -> b -> a',
+          root: null,
+          total: 0,
+          done: 0,
+          ran: false,
+        }}
+      />,
+    );
     expect(screen.getByTestId('setup-tree-refused').textContent).toBe('the setup tree has a cycle: a -> b -> a');
   });
 

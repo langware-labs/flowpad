@@ -211,6 +211,8 @@ async def launch_step_process(
     #: Keep the prompt on the process row (``context_data.wizard_step_prompt``). Off for a prompt
     #: someone SENT (a message's process call): it is theirs, and the row is indexed and kept.
     remember_prompt: bool = True,
+    #: The project the session belongs to: its packages are mounted. Empty: the agent's own project.
+    project_id: str = "",
 ) -> PromptResult:
     """Spawn a headless agent process for one step and wait for it to settle.
 
@@ -277,6 +279,7 @@ async def launch_step_process(
                 **({OUTPUT_SHAPE_KEY: output_shape} if output_shape is not None else {}),
             },
             target_typeid_str=target_typeid_str,
+            project_id=project_id,
         )
         from flow_sdk.builtin.agentic_process.process_io import declared_output_spec, prepare_io  # noqa: PLC0415
 

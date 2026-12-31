@@ -30,6 +30,7 @@ EXPECTED = {
     "linkedin-poster",
     "linkedin-reader",
     "stream-inbox-classifier",
+    "message-filing",
     "migration-runner",
     "prompt-runner",
     "provisioner",

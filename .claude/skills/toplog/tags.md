@@ -133,6 +133,13 @@ The registry is every `### <tag>` heading below. Add entries in this format:
 - **Needs this checkout's code on the instance**, same as `agentic_process.load`.
 - **Verified:** not yet on a live instance.
 
+### filing
+- **Traces:** a newly arrived message's conversation being filed (its project, and the earlier conversation it is grouped under), backend only: `toplog: [filing] …`.
+  - `filing scheduled message= conversation= running=`, `filing skip conversation=` (already filed, a child, a parent, or not the person's own Stream Inbox), `filed conversation= ms= confidence= project= under=`, `filing none conversation= why=` (not signed in to Claude, nothing to file under, or an answer that is not a filing).
+- **Where:** `flow_sdk/stream_inbox/filing_trigger.py`.
+- **Use for:** a message that was not grouped or got no project: no `scheduled` line means its classification did not succeed (the classifier is off, or failed); `skip` and `none` say why; `filed … under=None` with `confidence=low` means the agent was not sure.
+- **Verified:** on a throwaway instance, 2026-12-29.
+
 ### project_load
 - **Traces:** one `load_project` run, one line per step, each `<project id>: …`: `start`, `N providers loaded, waiting for the lock`, `lock taken`, `tree built, checking prerequisites`, `prerequisites checked (<state>)`, `running the load checks`, `starting the setup|load run`, `done (<state>)`. A provider's own load nests its own lines.
 - **Where:** `flow_sdk/core/setup/load.py` (`load_project`).

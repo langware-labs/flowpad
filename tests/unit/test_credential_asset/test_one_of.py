@@ -474,6 +474,25 @@ def paired() -> dict:
     )
 
 
+@pytest.mark.parametrize("mapping", [{"address": ADDRESS, "password": APP_PASSWORD}, {}])
+async def test_an_inline_sign_in_uses_the_credential_variables_before_renaming_them(project, mapping):
+    from flow_sdk.builtin.credential_store import project_scope
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.ingest.credentials import resolve_credentials
+    from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
+    from flow_sdk.secrets import SecretStore
+
+    driver = DataDriverSpec(name="probe", schema=1, dependencies={"mail": {"credential": paired(), "vars": mapping}})
+    store = SecretStore.from_ref(project_scope(project).env_file_ref())
+    await store.save({ADDRESS: "me@example.test", APP_PASSWORD: "abcd"})
+    source = DataSource(
+        name="probe", provider="probe", project_id=str(project.id), secret_store=store.ref if mapping else None
+    )
+    read = await resolve_credentials(driver, source)
+    assert read.choice == "app_password"
+    assert read.value("password" if mapping else APP_PASSWORD) == "abcd"
+
+
 async def test_a_way_is_its_members_and_a_sign_in_is_alone_in_its_way():
     from flow_sdk.schema.data_spec.credential_status_spec import ways
 
@@ -707,7 +726,7 @@ async def test_a_saved_credential_writes_its_sign_in_methods_and_never_the_view_
     assert CredentialSpec.model_validate(written).signin_methods == spec.signin_methods
 
 
-async def test_an_older_file_is_listed_as_refused_and_one_rewrite_makes_it_a_credential(project):
+async def test_an_older_file_is_rewritten_with_nobody_asked_and_is_a_credential(project):
     from flow_sdk.builtin.credential import Credential
 
     old = {
@@ -724,15 +743,10 @@ async def test_an_older_file_is_listed_as_refused_and_one_rewrite_makes_it_a_cre
     file.parent.mkdir(parents=True)
     file.write_text(json.dumps(old))
 
-    (refused,) = await credential_service.refused_files(project)
-    assert (refused.name, refused.path, refused.scope) == ("mailbox", str(file), "project")
-    assert "flow credentials rewrite mailbox" in refused.reason
-
-    await credential_service.rewrite_file("mailbox", str(project.id))
+    assert await credential_service.rewrite_older_files(project) == [], "nothing is left for a person to fix"
 
     written = json.loads(file.read_text())
     assert written["schema"] == 3 and set(written["signin_methods"]) == {"app_password", "MAIL_TOKEN"}
-    assert await credential_service.refused_files(project) == []
     row = await Credential.get("mailbox", project)
     assert row is not None and set(row.vars) == {ADDRESS, APP_PASSWORD, "MAIL_TOKEN"}
     with pytest.raises(CredentialError, match="written the older way"):

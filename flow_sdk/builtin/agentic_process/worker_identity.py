@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 import os
+import time
 from typing import TYPE_CHECKING, NamedTuple
 
 import psutil
@@ -29,6 +29,7 @@ from flow_sdk.instance_settings import ENV_FLOW_INSTANCE, get_instance_settings
 from flow_sdk.instances.liveness import BACKEND_MARKER
 from flow_sdk.instances.procs import terminate_tree
 from flow_sdk.utils.environment import WORKER_ENV
+from flow_sdk.utils.process_tree import parent_pids
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -38,6 +39,16 @@ logger = logging.getLogger(__name__)
 FIELD = "worker_proc"
 #: Set on every worker (``apply_worker_env``) to its session's process id; its tools inherit it.
 MARKER_ENV = "FLOWPAD_WORKER_OF"
+
+#: What ``apply_worker_env`` stamps to say a process is a Flowpad worker, whose, and of which Flowpad.
+WORKER_IDENTITY_ENV = (
+    WORKER_ENV,
+    MARKER_ENV,
+    ENV_FLOW_INSTANCE,
+    "FLOWPAD_EXECUTION_SCOPE",
+    "FLOWPAD_FLOW",
+    "FLOWPAD_PYTHON",
+)
 #: psutil create_time is a float; two reads of one process agree well inside this.
 _SAME_START = 0.5
 
@@ -124,47 +135,43 @@ def running(of: str) -> bool:
     return False
 
 
-def _get_parent_process_id(p: psutil.Process, start_of: dict[int, float]) -> int:
-    """*p*'s parent pid, or 0 if it started after *p* (Windows reused a dead parent's pid) or is gone."""
-    try:
-        ppid = p.ppid()
-    except psutil.Error:
-        return 0
-    return ppid if start_of.get(ppid, math.inf) <= start_of.get(p.pid, -math.inf) else 0
-
-
 def note_descendants() -> None:
-    """Note what every live worker runs now (the recovery watchdog's tick): one process scan for all."""
+    """Note what every live worker runs now (the recovery watchdog's tick): one read of the process table for all.
+
+    Only a process under a live worker is looked at. Asking every process on the machine for its parent took
+    13-18 s of CPU on Windows, where each answer reads the whole table (FLOWPAD-2448).
+    """
     if not _SEEN:
         return
-    # Read off the process, never ``p.info``: psutil shares it with every scan running at the same time.
-    procs = list(psutil.process_iter())
-    start_of: dict[int, float] = {}
-    for p in procs:
-        try:
-            start_of[p.pid] = p.create_time()
-        except psutil.Error:
-            continue
-    children: dict[int, list[psutil.Process]] = {}
-    for p in procs:
-        children.setdefault(_get_parent_process_id(p, start_of), []).append(p)
+    children: dict[int, list[int]] = {}
+    read_at = time.time()
+    for pid, parent in parent_pids().items():
+        children.setdefault(parent, []).append(pid)
     for ident, seen in _SEEN.values():
         if not alive(ident):
             continue
+        started_at = {ident["pid"]: ident["started_at"]}
         stack = [ident["pid"]]
         while stack:
-            for child in children.get(stack.pop(), []):
-                if child.pid not in seen:
-                    try:
-                        seen[child.pid] = child.create_time()
-                    except psutil.Error:
-                        continue
-                stack.append(child.pid)
+            parent = stack.pop()
+            for child in children.get(parent, []):
+                try:
+                    p = psutil.Process(child)
+                    started = p.create_time()
+                    if started < started_at[parent]:
+                        continue  # older than its parent: Windows gave a dead parent's pid out again
+                    if started > read_at:
+                        continue  # a stranger that got the pid after the table was read, or a tool for the next tick
+                except psutil.Error:
+                    continue
+                seen[child] = started
+                started_at[child] = started
+                stack.append(child)
         for pid in [pid for pid, started in seen.items() if _same(pid, started) is None]:
             del seen[pid]  # finished tools are not kept
 
 
-def _members(ident: dict) -> list[psutil.Process]:
+def members(ident: dict) -> list[psutil.Process]:
     """The worker's session, every process carrying its marker, and what was noted under it — all
     started at or after the worker, none of another instance."""
     sid, since, of = ident.get("sid"), ident.get("started_at"), ident.get("of")
@@ -198,12 +205,12 @@ def kill_session(ident: dict | None) -> int:
     """End the worker's session and what it left behind. Returns how many processes were found."""
     if not ident:
         return 0
-    members = _members(ident)
+    found = members(ident)
     _SEEN.pop(ident.get("of") or "", None)
-    if members:
-        killed, _survivors, _refused = terminate_tree(members)
+    if found:
+        killed, _survivors, _refused = terminate_tree(found)
         logger.info("worker_identity: ended session %s (%d processes)", ident.get("sid"), len(killed))
-    return len(members)
+    return len(found)
 
 
 async def record(process: "AgenticProcess", pid: int | None) -> None:

@@ -66,6 +66,8 @@ export interface TagNode {
   stream_inbox: boolean;
   /** How many things carry exactly this tag. */
   count: number;
+  /** The names it was renamed from: a thing tagged with one of them gets this tag. */
+  was: string[];
 }
 
 /** Whether what a tag says can be changed here: Flowpad's own never, nor one agreed between people. */

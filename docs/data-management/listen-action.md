@@ -434,7 +434,8 @@ def _sync_handle_entity_op(op_message: DataOpMessage):
 | Condition | Recipients |
 |-----------|-----------|
 | `op == "create"`, or no parseable `to_entity` | All active connections |
-| `op` in `update` / `delete` / `child_*`, explicit watchers exist | Only connections in `watch_registry.get_watched_by("{type}:{id}")` that are active |
+| `op` in `update` / `delete` of a `conversation` or a `flow_message` (`_LISTED_EVERYWHERE`) | All active connections: every window lists them without watching each, so one that opens a conversation, or shows the notice of a message, is not the only one that hears of it |
+| any other `update` / `delete`, and `child_*`, explicit watchers exist | Only connections in `watch_registry.get_watched_by("{type}:{id}")` that are active |
 | `op` in `update` / `delete` / `child_created` / `child_updated` / `child_deleted`, no explicit watchers | All active connections (webhook fallback for desktop mode) |
 | any other op with no explicit watchers | Empty set |
 

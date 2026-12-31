@@ -21,6 +21,7 @@ EXPECTED = {
     # subagent rename freed the noun, no existing value changed.
     "AGENT": "agent",
     "BROWSER_TAB": "browser_tab",
+    "NEEDS_YOU_MARK": "needs_you_mark",
     "LOG": "log",
     "AGENTIC_PROCESS": "agentic_process",
     "ARTIFACT": "artifact",

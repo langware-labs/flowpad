@@ -8,6 +8,8 @@
  * `prepareAvatarImage` await an Image load jsdom never fires — RCA a281275c2.)
  * `Image` and React Router's hydration data (left behind, the next file's router skips its
  * loaders on a cold load) are listed by name; the window has too many keys to diff wholesale.
+ * What a file put on the page by hand goes too: React Testing Library's `cleanup` takes only what it
+ * rendered, and the next file's "no textbox here" found the last one's.
  *
  * Snapshot at file start = after the previous file's restore, so always pristine.
  */
@@ -42,4 +44,5 @@ afterAll(() => {
   const known = new Set(urlBefore.map(([key]) => key));
   restore(URL, urlBefore, Object.getOwnPropertyNames(URL).filter((key) => !known.has(key)));
   restore(globalThis, windowBefore);
+  globalThis.document?.body?.replaceChildren();
 });

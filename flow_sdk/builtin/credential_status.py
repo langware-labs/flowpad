@@ -12,7 +12,7 @@ import asyncio
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Sequence
 
 from flow_sdk.builtin.credential_files import credential_file
 from flow_sdk.builtin.credential_resolver import (
@@ -45,6 +45,7 @@ from flow_sdk.schema.data_spec.deployment_secrets_spec import LOCAL_STORE_TYPES,
 if TYPE_CHECKING:
     from flow_sdk.builtin.credential import Credential
     from flow_sdk.builtin.project import Project
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.secrets import SecretStoreRef
 
 
@@ -317,14 +318,26 @@ class _Draft:
 
 
 async def credentials_status(
-    project: Optional["Project"], deployment_id: str = "", *, sign_ins: bool = True, pairs: Optional[list] = None
+    project: Optional["Project"],
+    deployment_id: str = "",
+    *,
+    sign_ins: bool = True,
+    pairs: Optional[list] = None,
+    inline: Sequence["CredentialSpec"] = (),
 ) -> CredentialsStatusSpec:
     """``sign_ins=False``: a ``cli`` variable's check (a process) is not run and it reads as not signed
     in — for a reader that lists what a store can hand over, which a sign-in never is. ``pairs``: the
     project's ``credentials_in_scope``, when the caller read it already."""
+    from flow_sdk.builtin.credential_service import rewrite_older_files, with_inline_credentials  # noqa: PLC0415
+
+    # Before anything is read: a file written an older way is rewritten here, so it is read below.
+    refused = await rewrite_older_files(project)
     placement = await placement_for_deployment(deployment_id)
     environment = placement.environment
     pairs = pairs if pairs is not None else await credentials_in_scope(project)
+    declared_count = len(pairs)
+    if inline:
+        pairs = with_inline_credentials(project, pairs, inline)
     declared = declare(pairs)
     (vault_enabled, vault_names), deployments = await asyncio.gather(
         asyncio.to_thread(_vault_names), known_deployments()
@@ -346,9 +359,10 @@ async def credentials_status(
     grants = await oauth_states([spec for spec, _ in pairs])
     vault_why = _vault_whys(project)
     rows: list["CredentialStatusRowSpec | _Draft"] = []
-    for spec, scope in pairs:
+    for index, (spec, scope) in enumerate(pairs):
         common = dict(
-            typeid=str(spec.typeid),
+            # Inline entries follow the stored rows and have no record of their own.
+            typeid=str(spec.typeid) if index < declared_count else "",
             name=str(spec.name or ""),
             title=spec.title or str(spec.name or ""),
             description=spec.description or "",
@@ -506,6 +520,7 @@ async def credentials_status(
         ],
         vault_enabled=vault_enabled,
         credentials=rows,
+        refused=refused,
         files=[head for head, _ in files],
     )
 

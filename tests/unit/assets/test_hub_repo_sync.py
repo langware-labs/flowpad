@@ -12,6 +12,7 @@ import pytest
 
 from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError, GitAuthor
 from flow_sdk.assets.hub_repo_sync import HubRepoMirror, local_tree, sync_asset_with_hub, sync_project_with_hub
+from flow_sdk.builtin.faas.git_repo import GitRepo
 
 AUTHOR = GitAuthor(name="Alice", email="alice@example.com", typeid="user-alice")
 REL = "agentic-assets/skill/review"
@@ -29,7 +30,9 @@ def world(tmp_path: Path):
     asset = project / REL
     asset.mkdir(parents=True)
     (asset / "SKILL.md").write_text("v1\n")
-    mirror = HubRepoMirror(root=tmp_path / "mirror", clone_url=str(hub), branch="main", token="hub-token")
+    mirror = HubRepoMirror(
+        root=tmp_path / "mirror", clone_url=str(hub), branch="main", token="hub-token", open_repo=GitRepo.local
+    )
     return hub, project, asset, mirror
 
 
@@ -182,3 +185,27 @@ def test_repo_id_keeps_the_whole_uuid():
 
     origin = HubRepoOrigin(repo="git_repo-fbd81993-4fdc-4d8d-ba13-ae0795d13813", rel_path="x")
     assert origin.repo_id == "fbd81993-4fdc-4d8d-ba13-ae0795d13813"
+
+
+async def test_a_link_is_published_as_a_link_and_never_written_through(world, tmp_path):
+    hub, _, asset, mirror = world
+    private = tmp_path / "private"
+    private.mkdir()
+    (private / "key").write_text("private\n")
+    (asset / "key").symlink_to(private / "key")
+    (asset / "sub").symlink_to(private)
+    first = await _publish(mirror, asset, None)
+    assert "private" not in _git(hub, "grep", "-h", "", "main").splitlines()
+
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(hub), str(other))
+    (other / REL / "sub").unlink()
+    (other / REL / "sub").mkdir()
+    (other / REL / "sub" / "key").write_text("from the hub\n")
+    _git(other, "add", "-A")
+    _git(other, "-c", "user.name=hub", "-c", "user.email=hub@x", "commit", "-qm", "a folder now")
+    _git(other, "push", "-q", "origin", "HEAD:main")
+
+    assert (await _publish(mirror, asset, first.tree)).pulled_back
+    assert (asset / "sub" / "key").read_text() == "from the hub\n"
+    assert (private / "key").read_text() == "private\n"

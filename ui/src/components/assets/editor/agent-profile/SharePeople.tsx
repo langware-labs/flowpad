@@ -1,7 +1,7 @@
 /**
- * The people a deployment is shared with: add them by name or email, see who is in, take someone out. Both share
- * dialogs render it; what a person gets (the one machine, or one of their own) is the deployment's mode. The state is
- * `useSharePeople`, the invite logic `share-deployment.ts`.
+ * The people a deployment is shared with: add them by name or email, see who is in, take someone out. What a person gets
+ * (the one machine, or one of their own) is the deployment's mode. The state is `useSharePeople`, the invite logic
+ * `share-deployment.ts`.
  */
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, X } from 'lucide-react';
@@ -14,36 +14,45 @@ import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 
 import type { SharePeopleState } from './use-share-people';
 
-export function SharePeople({ people }: { people: SharePeopleState }) {
+export function SharePeople({
+  people,
+  canAdd = true,
+}: {
+  people: SharePeopleState;
+  /** Off where nobody new is let in: whoever is in is only taken out. */
+  canAdd?: boolean;
+}) {
   const { t } = useLingui();
   const { selected, setSelected, excludeUserId, busy, problems, sharedWith, ownMachines, add, remove } = people;
   const [removing, setRemoving] = useState<(typeof sharedWith)[number] | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
-      <ContactPicker
-        value={selected}
-        onChange={setSelected}
-        excludeUserId={excludeUserId}
-        disabled={busy}
-        includeGroups={false}
-        placeholder={t`Add people by name or email…`}
-        testId="share-people-input"
-        trailing={
-          <>
-            <AddressBookButton value={selected} onChange={setSelected} excludeUserId={excludeUserId} />
-            <Button
-              variant="outline"
-              className="text-xs"
-              onClick={() => void add()}
-              disabled={busy}
-              data-testid="share-people-submit"
-            >
-              <Trans>Add</Trans>
-            </Button>
-          </>
-        }
-      />
+      {canAdd && (
+        <ContactPicker
+          value={selected}
+          onChange={setSelected}
+          excludeUserId={excludeUserId}
+          disabled={busy}
+          includeGroups={false}
+          placeholder={t`Add people by name or email…`}
+          testId="share-people-input"
+          trailing={
+            <>
+              <AddressBookButton value={selected} onChange={setSelected} excludeUserId={excludeUserId} />
+              <Button
+                variant="outline"
+                className="text-xs"
+                onClick={() => void add()}
+                disabled={busy}
+                data-testid="share-people-submit"
+              >
+                <Trans>Add</Trans>
+              </Button>
+            </>
+          }
+        />
+      )}
 
       {sharedWith.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm" data-testid="share-people-members">

@@ -233,7 +233,11 @@ class DataDriver(DriverRuntime, Entity):
     async def on_installed(self) -> None:
         """Load it now. One that only lies in a project waits for its first use, since its code runs in Flowpad;
         pressing Install is that yes. Until it is loaded nothing knows it is a channel, so nobody is offered to add it."""
-        if self.loaded(self.name) is None and await self.find(self.name) is not None:
+        from flow_sdk.ingest.driver_registry import a_person_asked  # noqa: PLC0415
+
+        with a_person_asked():
+            found = self.loaded(self.name) is None and await self.find(self.name) is not None
+        if found:
             await self.notify_updated()
 
     @classmethod

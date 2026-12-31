@@ -48,7 +48,7 @@ vi.mock('@src/pages/flow-page/vibe-chat-pane', () => ({
   VibeChatPane: () => <div data-testid="vibe-chat-pane" />,
 }));
 vi.mock('@src/pages/flow-page/content-panel/content-panel', () => ({
-  ContentPanel: () => <div data-testid="content-panel" />,
+  ContentPanel: ({ contentEpoch }: { contentEpoch: number }) => <div data-testid="content-panel">{contentEpoch}</div>,
 }));
 vi.mock('@src/pages/flow-page/use-vibe-workspace-session', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -104,5 +104,17 @@ describe('two Vibe tabs share one workspace component', () => {
     act(() => listeners.get(B)?.({ kind: 'vfs', path: DOC_B }));
     expect(openDock).toHaveBeenCalledTimes(1);
     expect(replaceDock).not.toHaveBeenCalled();
+  });
+
+  it('a workspace built again says nothing changed: Back to a shown page does not reload it', () => {
+    const at = () => screen.getByTestId('content-panel').textContent;
+    const open = (id: string) => render(<VibeWorkspace session={{ ...sessionOf(id), onProcessUrl: false } as never} />, { wrapper: Wrap });
+    const first = open(A);
+    const before = Number(at());
+    act(() => listeners.get(A)?.({ kind: 'vfs', path: DOC_A }));
+    expect(at()).toBe(String(before + 1));
+    first.unmount();
+    open(A);
+    expect(at()).toBe(String(before + 1));
   });
 });

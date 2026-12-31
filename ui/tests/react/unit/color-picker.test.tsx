@@ -4,7 +4,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ColorPicker } from '@src/components/ui/color-picker';
-import { ENTITY_COLOR_PALETTE } from '@src/lib/color-palette';
+import { ENTITY_COLOR_PALETTE } from '@sdk/utils/color-palette';
 
 describe('ColorPicker (generic, curated palette)', () => {
   it('renders every curated swatch plus the no-color option', () => {

@@ -7,7 +7,8 @@ it decides, for itself alone. It ends when ALL of this holds:
 * its launcher record names the session that launched it (``owner_session``) and this very backend. A person's
   instance, one launched with ``--keep``, prod and a backend started by hand have no such record;
 * nobody used it for :data:`UNUSED_HOURS`: no request, no open connection (a page holds one) and no lasting
-  child process (a terminal, a worker, a deployed agent and a web app are one each);
+  child process (a worker, a deployed agent and a web app are one each). A terminal is one only while something
+  runs in it: an agent whose turn is over keeps its worker for days, and six of those kept a whole instance up;
 * no worker of that session ran in that time either, in whatever instance (``worker_identity.running``). For a
   moment there is none whenever Flowpad restarts.
 
@@ -27,7 +28,10 @@ from dataclasses import replace
 import psutil
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from flow_sdk.builtin.agentic_process import worker_identity
+from flow_sdk.builtin.agentic_process import AgenticProcess, worker_identity
+from flow_sdk.builtin.agentic_process.idle_rest import has_nothing_to_do
+from flow_sdk.compute.providers import get_compute_provider
+from flow_sdk.compute.providers.desktop.pty_session_manager import pty_registry
 from flow_sdk.discovery.flowpad_discovery import DEFAULT_WEBHOOK_PATH
 from flow_sdk.instance_settings import ENV_FLOW_INSTANCE, get_instance_settings
 from flow_sdk.instances import registry
@@ -66,16 +70,31 @@ class ClientMiddleware:
             _last_used = time.monotonic()
 
 
-def _has_child() -> bool:
-    """One that was there at the last check already. What the backend starts for itself, such as the transcript
-    scan of every minute, is gone by then."""
+async def _resting_terminals() -> set[int]:
+    """The pids of the terminals nothing runs in: an agent with nothing to do, a shell at its prompt. Not told by
+    their output: a resting Claude still repaints now and then. A deployed agent's never rests."""
+    terminals = pty_registry.unpinned()
+    agents = {row.shell_id: has_nothing_to_do(row) for row in await AgenticProcess.of_shells(terminals)}
+    provider = get_compute_provider("local_machine")
+    resting = set()
+    for shell, state in terminals.items():
+        node = state.pty_key[1]
+        pid = provider.get_pty_shell_pid(node, shell)
+        if agents[shell] if shell in agents else provider.get_pty_foreground_pgid(node, shell) == pid:
+            resting.add(pid)
+    return resting
+
+
+def _has_child(resting: set[int]) -> bool:
+    """One that was there at the last check already, terminals at rest aside. What the backend starts for itself,
+    such as the transcript scan of every minute, is gone by then."""
     global _children
     before, _children = _children, set()
     for child in psutil.Process().children():
         with contextlib.suppress(psutil.NoSuchProcess):
             if child.status() != psutil.STATUS_ZOMBIE:
                 _children.add(child)
-    return bool(before & _children)
+    return any(child.pid not in resting for child in before & _children)
 
 
 @register_heartbeat_task("unused_instance")
@@ -88,7 +107,8 @@ async def end_if_unused() -> None:
     # The launcher records its ``uv run``, the parent of this process.
     if rec is None or not rec.owner_session or rec.backend.pid not in (os.getpid(), os.getppid()):
         return
-    if await asyncio.to_thread(_has_child) or await asyncio.to_thread(worker_identity.running, rec.owner_session):
+    busy = await asyncio.to_thread(_has_child, await _resting_terminals())
+    if busy or await asyncio.to_thread(worker_identity.running, rec.owner_session):
         _last_used = time.monotonic()
     if not _connected and time.monotonic() - _last_used >= UNUSED_HOURS * 3600:
         await asyncio.to_thread(_end, rec)

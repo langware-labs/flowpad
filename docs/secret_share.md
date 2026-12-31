@@ -358,6 +358,9 @@ and picks **Secured transfer** or **Secret manager** (above). Secured transfer n
   share time (`credentials/sealed/track` → `sent.json`, `route: "vault"`); both sides name it by
   `vault_transfer_id` — a digest of conversation + credential, so the hub never sees the name. A receiver on an
   older Flowpad sends only `filled`: shown "Delivered · not reported".
+- **When the card is read again** — each read fetches the conversation's whole message list from the hub, so an open
+  card reads only on open, on `sealed_values.changed` and when the hub or this page's connection is back
+  (`credentialsService.onSealedChanged`, `cloudManager.onHubBack`); an ordinary message never makes it read.
 - **CLI**: `flow credentials secure [--on|--off] [--rotate]` — receiving on this install and its key (id only).
   Sharing, filling in and getting values are clicks in Flowpad, never the CLI.
 
@@ -380,6 +383,9 @@ hub `flowpad/hub/builtin/device_key.py`. Tests: `tests/unit/test_secrets/test_se
    for a test never replaces the person's. Nothing declared — the common case —
    returns before any deployment lookup.
 5. An explicitly set process variable still wins (`setdefault`).
+6. An agent whose `cli_options` set `ignore_user_env` gets none of this: its worker starts with no stored
+   credential and only the OS part of the backend's environment (`OS_ENV` in `cli_worker_base_driver.py`).
+   For an agent that only reads what someone else wrote (`contact_match`). Claude workers only.
 
 Call sites: worker spawn (`apply_worker_secret_env`), terminals
 (`shell._with_attached_project_secrets`), compute-node connector init

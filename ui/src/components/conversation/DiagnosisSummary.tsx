@@ -21,8 +21,14 @@ function CardLine({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** Whether there is a diagnosis, one is coming, or none will come. */
-export function DiagnosisAvailabilityLine({ availability }: { availability: DiagnosisAvailability | null }) {
+/** Whether there is a diagnosis, one is coming, or none will come; and what it found, when `found` says so. */
+export function DiagnosisAvailabilityLine({
+  availability,
+  found,
+}: {
+  availability: DiagnosisAvailability | null;
+  found?: string | null;
+}) {
   const { t } = useLingui();
   if (!availability) return null;
   const label: Record<DiagnosisAvailability, string> = {
@@ -36,6 +42,7 @@ export function DiagnosisAvailabilityLine({ availability }: { availability: Diag
       <Badge variant={TONE[availability]} data-testid="diagnosis-availability" data-availability={availability}>
         {label[availability]}
       </Badge>
+      {found && <span className="ms-2">{found}</span>}
     </CardLine>
   );
 }

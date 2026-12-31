@@ -3,8 +3,8 @@
 Runs right after the cookie gate (which already admitted the request as coming from this machine).
 Machine callers — the CLI, workers, Electron's main process — present the gate token as a header and
 pass; everything else that reaches ``/api/*`` or any WebSocket, including the app's own windows and
-every page they show, must carry a state key (``flow_sdk/server/page_state.py``). Two calls need none: a page
-Flowpad did not open asking the user for one, and waiting for the answer (``flow_sdk/server/page_access.py``).
+every page they show, must carry a state key (``flow_sdk/core/webapp/page_key.py``). Two calls need none: a page
+Flowpad did not open asking the user for one, and waiting for the answer (``flow_sdk/core/webapp/page_access.py``).
 
 What is guarded is what a page can USE the API for: requests it makes from script (`fetch`, XHR, a
 WebSocket — `Sec-Fetch-Mode: cors|websocket`) and anything that is not a plain read. A browser's own
@@ -13,6 +13,9 @@ GET navigation (a login redirect, a download, a page in a frame) and its passive
 they cannot send a header, and an import's Referer is the importing module, not the page — and pass: a
 page can act through them only by triggering a route that already acts on a GET, and cannot read what
 they return. A navigation that POSTs (a form a page submits) is NOT passed.
+
+One plain read does answer with a page: ``fs/serve`` shows a file from this machine. Opened without a key (a
+link on any site can name a local file) it is given no origin, so it runs as nobody, not as the backend's page.
 
 A refusal is a 403 with ``X-Flowpad-Gate: state=<reason>`` — ``missing`` (no key sent) or ``unknown``
 (a key this server never minted: expired, or from another machine) — which the SDK turns into a clear
@@ -25,8 +28,8 @@ from __future__ import annotations
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from flow_sdk.core.webapp import page_access, page_key
 from flow_sdk.instance_settings import cookie_gate
-from flow_sdk.server import page_access, page_state
 from flow_sdk.utils.networking import is_loopback
 
 from .cookie_gate_middleware import deny
@@ -37,6 +40,8 @@ _MESSAGE = "This page was not opened by Flowpad on this computer, so it may not 
 _PLAIN_MODES = ("navigate", "no-cors")
 _CLOSE = {"type": "websocket.close", "code": 1008, "reason": "state-key"}
 #: What ends a socket, or an answer, in place of its next frame.
+#: A document answered with this runs its scripts in an origin of its own: no cookies, no storage, no API.
+_NO_ORIGIN = (b"content-security-policy", b"sandbox allow-scripts")
 _LAST = {"websocket.send": _CLOSE, "http.response.body": {"type": "http.response.body", "body": b"", "more_body": False}}
 
 
@@ -54,7 +59,7 @@ class StateKeyMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         guarded = scope["type"] == "websocket" or (scope["type"] == "http" and scope["path"].startswith("/api/"))
-        if not guarded or not page_state.enforced():
+        if not guarded or not page_key.enforced():
             await self.app(scope, receive, send)
             return
 
@@ -65,16 +70,29 @@ class StateKeyMiddleware:
 
         # A key that is there is noted either way: a page's own relative link (a plain navigation) still
         # tells `serve_app_bytes` which key to hand the next page.
-        key = page_state.presented_key(conn)
-        state = page_state.lookup(key)
+        key = page_key.presented_key(conn)
+        state = page_key.lookup(key)
+        if state is not None and state.grant == "approved" and not await page_access.key_holds(key):
+            state = None
         if state is not None:
             scope.setdefault("state", {}).update(page_state=state, page_state_key=key)
-            if state.grant == "approved":
+            if state.grant == "approved" or "webapp" in state.context:  # a person let it in, and can take it back
                 receive, send = _while_the_key_holds(key, scope, receive, send)
         elif not _is_plain_read(scope, conn) and not page_access.needs_no_key(scope, conn):
             await deny(scope, receive, send, _MESSAGE, details={"state": "missing" if not key else "unknown"})
             return
+        elif "/fs/serve/" in scope["path"]:
+            send = _without_an_origin(send)
         await self.app(scope, receive, send)
+
+
+def _without_an_origin(send: Send) -> Send:
+    async def sandboxed(message) -> None:
+        if message["type"] == "http.response.start":
+            message = {**message, "headers": [*message.get("headers", ()), _NO_ORIGIN]}
+        await send(message)
+
+    return sandboxed
 
 
 def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -> tuple[Receive, Send]:
@@ -91,7 +109,7 @@ def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -
 
     async def held_receive():
         message = await receive()
-        if message["type"] == "websocket.receive" and page_state.lookup(key) is None:
+        if message["type"] == "websocket.receive" and page_key.lookup(key) is None:
             await end(_CLOSE)
             return {"type": "websocket.disconnect", "code": _CLOSE["code"]}
         return message
@@ -100,7 +118,7 @@ def _while_the_key_holds(key: str, scope: Scope, receive: Receive, send: Send) -
         nonlocal ended, sized
         if ended:
             return
-        gone = page_state.lookup(key) is None
+        gone = page_key.lookup(key) is None
         if message["type"] == "http.response.start":
             if gone:
                 ended = True

@@ -1,6 +1,7 @@
 """Sharing a file-backed asset through the generic ``share`` action publishes it
 into its project's hub repo (``publish_git_asset``) — the entity loaded from the
 URL, never the request body. The hub round trip is recorded in its place."""
+
 from __future__ import annotations
 
 import pytest
@@ -25,7 +26,7 @@ async def test_git_asset_share_loads_url_entity_and_ignores_forged_body(
     agent = await _create_agent(bootstrapped_client, "Q-share-authoritative")
     published: list = []
 
-    async def publish(entity, actor):
+    async def publish(entity, actor, **_):
         published.append(entity)
         return AssetPublishResult(
             project={"id": "project-id"},
@@ -54,7 +55,10 @@ async def test_git_asset_share_refusal_carries_code_and_remedy(bootstrapped_clie
 
     agent = await _create_agent(bootstrapped_client, "Q-share-conflict")
 
-    async def conflict(entity, actor):
+    kept: list = []
+
+    async def conflict(entity, actor, *, on_conflict):
+        kept.append(on_conflict)
         raise AssetPublishError(AssetPublishCode.ASSET_CONFLICT, "changed on the hub and here", data={"rel_path": "q"})
 
     monkeypatch.setattr("flow_sdk.app.actions.share_action._local_mode_share_blocked", lambda: False)
@@ -65,6 +69,8 @@ async def test_git_asset_share_refusal_carries_code_and_remedy(bootstrapped_clie
     assert response.status_code == 409
     assert response.json()["data"] == {"code": "asset_conflict", "rel_path": "q"}
     assert "Keep one version" in response.json()["message"]
+    await bootstrapped_client.post(f"/api/v1/graph/agent/{agent['id']}/share", json={"keep": "theirs"})
+    assert kept == ["undo", "theirs"], "the person's choice reaches the publish"
 
 
 @pytest.mark.asyncio
@@ -76,7 +82,7 @@ async def test_git_asset_share_rejects_recipients_and_missing_url_row(
     monkeypatch.setattr("flow_sdk.app.actions.share_action._local_mode_share_blocked", lambda: False)
     published: list = []
 
-    async def publish(entity, actor):
+    async def publish(entity, actor, **_):
         published.append(entity)
 
     monkeypatch.setattr("flow_sdk.builtin.asset_publishing.publish_git_asset", publish)
@@ -94,3 +100,35 @@ async def test_git_asset_share_rejects_recipients_and_missing_url_row(
         json={},
     )
     assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_local_mode_refuses_to_publish_an_agent_for_sharing_before_anything_is_committed(
+    bootstrapped_client,
+    monkeypatch,
+) -> None:
+    from flow_sdk.app.actions.share_action import LOCAL_MODE_SHARE_MESSAGE
+    from flow_sdk.builtin.project import Project
+
+    agent = await _create_agent(bootstrapped_client, "Q-share-local-mode")
+    published: list = []
+
+    async def publish_current(self, actor, **kwargs):
+        published.append(kwargs)
+
+    monkeypatch.setattr("flow_sdk.instance_settings.privacy_mode.is_local_mode", lambda: True)
+    monkeypatch.setattr(Project, "publish_current", publish_current)
+    monkeypatch.setattr("flow_sdk.builtin.asset_publishing.owning_project", _a_shareable_project)
+
+    response = await bootstrapped_client.post(
+        f"/api/v1/graph/agent/{agent['id']}/publish_for_sharing", json={"commit_changes": True}
+    )
+
+    assert response.status_code == 403 and response.json()["message"] == LOCAL_MODE_SHARE_MESSAGE
+    assert published == []
+
+
+async def _a_shareable_project(_entity):
+    from flow_sdk.builtin.project import Project
+
+    return Project(name="shareable")

@@ -1,4 +1,5 @@
 import type { Terminal as XTerm } from '@xterm/xterm';
+import { forgetXterm } from '@src/lib/page-health';
 
 /**
  * Dispose an xterm together with its screen-resolution monitor: one MediaQueryList
@@ -26,6 +27,7 @@ function disposeXterm(term: XTerm): void {
  */
 export function retireXterm(term: XTerm, onError?: (e: unknown) => void): void {
   term.element?.remove();
+  forgetXterm(term);
   setTimeout(() => {
     try {
       disposeXterm(term);

@@ -166,12 +166,23 @@ platform, repair class, and repair action or workaround.
 - **Detection**: the sweep's `G18.renderer_hangs` finding, from `~/.flow/logs/main_desktop/renderer-failures/*_hang.json`,
   and `main_desktop` log lines `[hang] renderer hung (heartbeat, silent Ns)` →
   `[renderer] process gone: crashed` → `[hang] clean restart done`. Each report has `systemMemory`
-  (KB), `visibility.page`, `detail.probes`, `heartbeatGaps` and `machineProcesses`.
+  (KB), `visibility.page`, `detail.probes`, `heartbeatGaps` and `machineProcesses`. Newer desktops add
+  `rendererMemory` (the window's memory in RAM and out of it), `flowpad` (app version, bundle, and the
+  page's last health sample with its loaded `terminals`) and `terminalOutput` (bytes each terminal printed
+  in the minute before); the finding prints one line per freeze from them, and the diagnosis attaches the
+  server log around each freeze. Other signs in the `main_desktop` log: `[page] blocked Nms` (a block over
+  a second) and `[hang] page answered again Ns after a failed probe` (a stall that ended before the restart).
+  A terminal recording (`<shell>.pty`) carries `["t", <epoch ms>]` time marks: what was printed when.
 - **Root cause**: read the reports. Low free memory at the freezes → **A5** (the machine, not Flowpad).
-  `visibility.page: "hidden"` → a covered window whose timers were throttled; desktop builds before the
-  visibility-aware watchdog misread that as a hang — advise updating Flowpad. A JS stack in
-  `jsCallStack` → a real UI freeze: report it as a Flowpad bug with the stack.
-- **Repair**: nothing to change on disk. Memory → A5 advice. Old desktop → update. Real freeze → bug report.
+  Free memory alone does not rule memory out: a window with more memory out of RAM than in it
+  (`rendererMemory`) stalls when it runs again, whatever is free at that moment.
+  A JS stack in `jsCallStack` → a real UI freeze, in use or not: report it as a Flowpad bug with the stack.
+  **No stack and `visibility.windowFocused: false`** → no freeze: Flowpad closed a window that was only in the
+  background (`problem-types.md` A, "Was it a freeze at all?").
+  No stack in a window in use → its `error` says whether the page ran no JavaScript at all; go on with what happened
+  right before (`problem-types.md` A).
+- **Repair**: nothing to change on disk. Memory → A5 advice. Closed in the background → a desktop version
+  newer than the one in the report, once it is out; until then it can happen again. Real freeze → bug report.
 
 > Build-side desktop issues (unsigned installer, notarization, wrong-arch / broken auto-update
 > manifests) are **D7/D8/E10–E12** — not fixable on the machine; advise + point at the

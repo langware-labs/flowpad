@@ -16,6 +16,7 @@ import uuid
 
 import pytest
 from starlette.testclient import TestClient
+
 from tests.unit._project_names import unique_project_name
 
 pytestmark = pytest.mark.usefixtures("reset_db_for_testclient")
@@ -485,9 +486,26 @@ async def test_navigate_view_forwards_a_retired_view():
 
             msg = _receive_ui_command(ws)
             assert msg["view_type"] == "credentials"
-            # All three retired views land on CONNECTIONS, not on a subview
-            # named after themselves: `environment` and `api-keys` are retired
-            # too, so forwarding onto one leaves anything that reads
-            # `dock.pointer` on a blank pane (see RETIRED_DOCK_VIEWS —
-            # "one hop, one table").
-            assert msg["pointer"] == "connections"
+            # The Environment tab of Credentials; the other retired views land on Connections.
+            assert msg["pointer"] == "environment"
+
+
+@pytest.mark.parametrize("route, body", [("file", {"path": "x.html"}), ("entity", {"typeid": "x"}), ("view", {"view": "events"})])
+async def test_a_page_that_holds_only_a_key_cannot_steer_the_ui(app, local_gate, tmp_path, monkeypatch, route, body):
+    """Showing a page mints its state key, so a key holder asking to be shown one would mint by proxy."""
+    from flow_sdk.core.webapp import page_key
+    from flow_sdk.schema.data_spec.page_state_spec import PageState
+
+    local_gate.parent.mkdir(parents=True, exist_ok=True)
+    local_gate.write_text("gate-token", encoding="utf-8")  # gate on: keys are enforced, as in production
+    monkeypatch.setattr(page_key, "_path", lambda: tmp_path / "page_states.json")
+    page_key.reset_for_tests()
+    key = page_key.mint(PageState(grant="page", title="a page"))
+
+    with TestClient(app) as client:
+        as_page = client.post(f"/api/v1/agent/navigate/{route}", json=body, headers={page_key.HEADER: key, "sec-fetch-mode": "cors"})
+        as_cli = client.post(f"/api/v1/agent/navigate/{route}", json=body, headers={"X-Cookie-Gate": "gate-token"})
+
+    assert as_page.status_code == 403
+    assert as_cli.status_code != 403
+    page_key.reset_for_tests()

@@ -175,6 +175,17 @@ class MockTurn:
         self._tool("Agent", {"subagent_type": name, "prompt": prompt}, result)
         return result
 
+    @property
+    def result_path(self) -> Optional[Path]:
+        """The result file this turn's prompt asks for, or None when it asks for none."""
+        return result_path_in(self.prompt or "")
+
+    def report(self, outcome: str = "Did it.", *, error: str = "") -> None:
+        """Write that file: the work was done, or (*error*) it was not."""
+        said = {"status": "error", "summary": error, "error": error} if error else {
+            "status": "done", "summary": outcome, "data": {"outcome": outcome}}
+        self.write(self.result_path, json.dumps(said))
+
     # ── the process's folders ─────────────────────────────────────────────────────
 
     @property
@@ -392,6 +403,12 @@ class _Heard(list):
     def append(self, entry: dict) -> None:
         super().append(entry)
         self._queue.put_nowait(entry)
+
+
+def result_path_in(prompt: str) -> Optional[Path]:
+    """The result file a prompt asks for (``receipt.result_contract``), or None."""
+    asked = re.search(r"exactly this path:\s*\n\s*(\S[^\n]*)", prompt)
+    return Path(asked[1].strip()) if asked else None
 
 
 #: The context line a channel turn opens with (``agent_serve.turn_body``): where the message came from.

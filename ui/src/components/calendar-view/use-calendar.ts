@@ -11,6 +11,7 @@ import {
   type ReadProgress,
   type SourceItem,
 } from '@sdk';
+import { automationKeys } from '@src/hooks/automations/useAutomations';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useOwnedSources } from '@src/components/data-sources/use-owned-sources';
 import { isCalendarDriverSpec } from '@src/components/data-sources/use-source-specs';
@@ -19,14 +20,17 @@ import {
   calendarEntriesRequest,
   dayOf,
   entriesRequest,
+  isInvitation,
+  runningNow,
   toEntry,
   toRun,
-  unansweredToday,
-  unansweredTodayRequest,
+  soonRequest,
+  unanswered,
   type AutomationRun,
   type CalendarEntry,
 } from './calendar-entries';
 import { ANSWER } from './entry-event';
+import { isCleared, useMeetingMarks } from './meeting-marks';
 import { answerEvent } from './event-invite';
 
 /** The days the calendar shows around today — its runs, and how far Day and Week go: what a calendar source keeps
@@ -99,7 +103,7 @@ export function useCalendarEntries(
 export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) {
   const from = today.getTime() - PAST_DAYS * 86_400_000;
   const query = useQuery<AutomationOccurrence[], Error>({
-    queryKey: ['calendar', 'automation-runs', from],
+    queryKey: [...automationKeys.calendarRuns(), from],
     queryFn: () => Trigger.occurrences(new Date(from), new Date(today.getTime() + FUTURE_DAYS * 86_400_000)),
     refetchInterval: RUNS_POLL_MS,
     enabled: options?.enabled ?? true,
@@ -110,7 +114,7 @@ export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) 
 
 /** The entry of the event `eventId` (its iCalendar UID) on the person's own Flowpad calendar, live, with that
  *  calendar; null until it is there. */
-export function useOwnEvent(eventId: string): { entry: CalendarEntry | null; source: DataSource | null } {
+export function useOwnEvent(eventId: string) {
   const { sources, specFor } = useCalendarSources();
   const own = useMemo(() => sources.filter((s) => specFor(s.provider)?.own_events), [sources, specFor]);
   const requestOf = useCallback(
@@ -121,31 +125,58 @@ export function useOwnEvent(eventId: string): { entry: CalendarEntry | null; sou
     [eventId],
   );
   const { entries } = useCalendarEntries(own, requestOf);
-  const entry = entries[0] ?? null;
-  return { entry, source: (entry && own.find((s) => s.id === entry.sourceId)) || null };
+  const entry: CalendarEntry | null = entries[0] ?? null;
+  const source = entry ? own.find((s) => s.id === entry.sourceId) : undefined;
+  return { entry, source, spec: source && specFor(source.provider) };
 }
 
-/** Answering an invitation to a Flowpad event: on the person's own calendar, and as a reply in the conversation
- *  the invitation came in. */
+/** How the person answers an invitation, as its calendar takes it; null for an entry that takes no answer from here.
+ *  One to a Flowpad event also goes as a reply into the conversation the invitation came in. */
 export function useAnswerEvent() {
   const { t } = useLingui();
   return useCallback(
-    (source: DataSource, entry: CalendarEntry, value: keyof typeof ANSWER) => {
-      const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
-      const title = entry.data.title || t`Untitled event`;
-      return answerEvent(source, entry, ANSWER[value], `${said}: ${title}`);
+    (entry: CalendarEntry, source: DataSource | undefined, spec: DataDriver | undefined) => {
+      if (!source || source.read_only || !spec?.answers_entries || !isInvitation(entry)) return null;
+      return async (value: keyof typeof ANSWER, wholeSeries = false): Promise<void> => {
+        if (!spec.own_events) return void (await source.answerItem(entry.id, ANSWER[value], wholeSeries));
+        const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
+        await answerEvent(source, entry, ANSWER[value], `${said}: ${entry.data.title || t`Untitled event`}`);
+      };
     },
     [t],
   );
 }
 
-/** How many of today's meetings the person has not answered, over all their calendars, live. */
-export function useUnansweredToday(options?: { enabled?: boolean }): number {
+/** What is near on all the person's calendars, live, from one list (`entries`): the invitations not answered, however far
+ *  ahead, and the meetings going on at this minute (`now`), the first to end first. */
+export function useMeetingsSoon(options?: { enabled?: boolean }) {
   const { sources } = useCalendarSources(options);
   const today = useToday();
-  const requestOf = useCallback((ids: string[]) => unansweredTodayRequest(ids, today), [today]);
+  const now = useNow();
+  const requestOf = useCallback((ids: string[]) => soonRequest(ids, today), [today]);
   const { entries } = useCalendarEntries(sources, requestOf);
-  return useMemo(() => unansweredToday(entries, today).length, [entries, today]);
+  const marks = useMeetingMarks();
+  return useMemo(
+    () => ({
+      entries,
+      unanswered: unanswered(entries, now),
+      // One the person dismissed is still on their calendar, and no longer waits for them.
+      running: runningNow(entries, now).filter((entry) => !isCleared(entry)),
+      now,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marks` is what `isCleared` reads
+    [entries, now, marks],
+  );
+}
+
+/** This minute, for a page left open: a new value once a minute. */
+export function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
 }
 
 /** Today, for a page left open: a new value only once the day changes. */

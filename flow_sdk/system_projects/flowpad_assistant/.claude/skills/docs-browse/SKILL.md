@@ -71,7 +71,7 @@ the actual document. Do NOT rebuild the index yourself — rebuilding is the
 If no `index.md` chain exists under the docs root, use full-text search:
 
 ```bash
-flow record search "<query>" 1y 20
+flow record search "<query>" --type markdown
 ```
 
 Each result carries an `asset_ref` — `Read` that file directly rather than

@@ -20,7 +20,9 @@ import { RuntimeChip } from './RuntimeChip';
 import { TopBarActions } from './TopBarActions';
 import { StalePageIndicator } from './StalePageIndicator';
 import { UpdateReadyIndicator } from './UpdateReadyIndicator';
-import { TopBarAskForHelp } from './TopBarAskForHelp';
+import { MeetingReminders } from '@src/components/calendar-view/MeetingReminders';
+import { NowMeetingIndicator } from './NowMeetingIndicator';
+import { ScreenAskForHelp } from '@src/components/help/ScreenAskForHelp';
 import { useEntityBreadcrumbs } from './use-entity-breadcrumbs';
 import { NewWorkspaceDialogHost } from '@src/components/workspace/workspace-switcher';
 import { useActiveWorkspace } from '@src/hooks/use-workspaces';
@@ -32,7 +34,14 @@ import { useActiveWorkspace } from '@src/hooks/use-workspaces';
 function usePlaces(navigation: NavigationActions) {
   const { t } = useLingui();
   return [
-    { key: 'home', id: 'home', title: t`Home`, icon: Home, view: ViewType.HOME, open: () => navigation.goHome({ homePage: true }) },
+    {
+      key: 'home',
+      id: 'home',
+      title: t`Home`,
+      icon: Home,
+      view: ViewType.HOME,
+      open: () => navigation.goHome({ homePage: true }),
+    },
     {
       key: 'files',
       id: 'files',
@@ -70,7 +79,9 @@ const MemoProjectSetupButton = memo(ProjectSetupButton);
 const MemoNewWorkspaceDialogHost = memo(NewWorkspaceDialogHost);
 const MemoStalePageIndicator = memo(StalePageIndicator);
 const MemoUpdateReadyIndicator = memo(UpdateReadyIndicator);
-const MemoTopBarAskForHelp = memo(TopBarAskForHelp);
+const MemoNowMeetingIndicator = memo(NowMeetingIndicator);
+const MemoMeetingReminders = memo(MeetingReminders);
+const MemoScreenAskForHelp = memo(ScreenAskForHelp);
 
 const TopBarHistoryControls = memo(function TopBarHistoryControls() {
   const { t } = useLingui();
@@ -108,7 +119,7 @@ const TopBarPlaceButtons = memo(function TopBarPlaceButtons({ projectId }: { pro
     <>
       <NavIconButton icon={home.icon} label={home.title} onClick={home.open} testId="top-nav-home" />
       {/* Right after Home, where it is found, rather than at the far edge of the bar. */}
-      <MemoTopBarAskForHelp projectId={projectId} />
+      <MemoScreenAskForHelp projectId={projectId} origin="top_bar" />
       <NavIconButton icon={files.icon} label={files.title} onClick={files.open} testId="top-nav-files" />
     </>
   );
@@ -160,6 +171,8 @@ const TopBarAddressAndActions = memo(function TopBarAddressAndActions() {
       )}
       <MemoStalePageIndicator />
       <MemoUpdateReadyIndicator />
+      <MemoNowMeetingIndicator />
+      <MemoMeetingReminders />
       <TopBarActions targetTypeId={targetTypeId} targetTitle={targetTitle} dock={currentDock} />
     </>
   );

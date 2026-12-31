@@ -20,13 +20,8 @@ summary { cursor: pointer; }
 .small { font-size: 11.5px; }
 .pre { white-space: pre-wrap; }
 
-/* A chip inside a toned card has its own tone or none: it never takes the card's. */
-.chip { --tone: initial; }
-/* `data-tone`: good, warn, bad, info. The words keep the text colour; the tone is the tint and the edge. */
-[data-tone='good'] { --tone: 152 60% 42%; }
-[data-tone='warn'] { --tone: 38 92% 50%; }
-[data-tone='bad'] { --tone: 0 72% 51%; }
-[data-tone='info'] { --tone: 200 90% 48%; }
+/* Tones are `app-page.css`'s (`data-tone`). A chip inside a toned card has its own or none: it never takes the card's. */
+.chip:not([data-tone]), .chip[data-tone=''] { --tone: initial; }
 .card[data-tone] { border-inline-start: 3px solid hsl(var(--tone, var(--border))); }
 .chip { flex: none; max-width: 100%; padding: 0.05rem 0.5rem; border: 1px solid hsl(var(--tone, var(--border)) / 0.5); border-radius: 999px; background: hsl(var(--tone, var(--muted)) / 0.14); color: hsl(var(--foreground)); font-size: 11px; font-weight: 500; }
 

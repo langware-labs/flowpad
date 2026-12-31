@@ -34,6 +34,7 @@ driver's own report is empty.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -373,6 +374,8 @@ async def project_source_item(
     # A placed message stays in the thread it was placed in: a re-projection never moves it into
     # the thread its key names NOW, which after a timeout is a newer one.
     existing_fm = None if known_unplaced else await _placed_message(item)
+    if existing_fm is None and await _is_gone(item):
+        return None
     thread = await _thread_of(existing_fm)
     # One hub message, several owners (a desk's two agents and its staff on one machine): the row is shared and
     # stays where it was placed; each other owner gets a thread of its own -- or only the first to place it would
@@ -437,7 +440,7 @@ async def project_source_item(
             existing_fm = await _placed_message(item)
             if existing_fm is None:
                 # First placement stays UNDER the lock — the birth is the race.
-                return await _place_message(
+                placed = await _place_message(
                     item,
                     source,
                     channel,
@@ -454,6 +457,13 @@ async def project_source_item(
                     announce=announce,
                     item_changed=False,
                 )
+        if existing_fm is None:
+            # A removal deletes the item first and looks for its message after. So one of the two always sees the
+            # other, in any process, when the item is asked about again once its message is written.
+            if not await _is_gone(item):
+                return placed
+            await remove_projection_for_items([item.id], notify=notify)
+            return None
         # Placed already: by the other lane just now, or long ago for a sweep that skipped the first look. Another
         # owner's row stays where it is.
         if _anothers(await _thread_of(existing_fm), owner):
@@ -612,12 +622,17 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
     return changed
 
 
-def _room_of(item) -> str:
-    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+def _channel_of(item):
+    """The message channel class ``item`` came in by, or None."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(item, "provider", "") or ""))
-    channel = channel_class(driver.cls if driver is not None else None)
+    return channel_class(driver.cls if driver is not None else None)
+
+
+def _room_of(item) -> str:
+    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+    channel = _channel_of(item)
     return str(channel.room_of(item) or "").strip() if channel is not None else ""
 
 
@@ -692,6 +707,11 @@ async def _thread_of(message):
     return await MessageThread.get_one({"id": thread_id}) if thread_id else None
 
 
+async def _is_gone(item) -> bool:
+    """Whether the item was removed since the caller read it (mail deleted in its mailbox)."""
+    return not await type(item).get_all_rows((), [str(item.id)])
+
+
 async def _placed_message(item):
     """The row this item already landed on, if any. A record carrying a
     `message_id` hint can only ever be on the row of that id — `_place_message`
@@ -748,6 +768,19 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
 
 
+async def _mentions_of(item, source) -> list[str]:
+    """Who a room's message tags, as ``FlowMessage.mentions`` names people: us, or nobody we can name."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    if not _room_of(item):
+        return []
+    body, tag_of = _fold(item.body), _channel_of(item).tag_of
+    if not any(re.search(re.escape(_fold(tag_of(name))) + r"(?!\w)", body) for name in self_addresses(source)):
+        return []
+    local = await User.get_local()
+    return [str(local.id)] if local is not None else []
+
+
 async def _place_message(
     item,
     source,
@@ -786,6 +819,7 @@ async def _place_message(
     # the announcement lands exactly once without either lane knowing who won.
     first_placement = existing_fm is None
     envelope = _envelope_of(item, source)
+    mentions = await _mentions_of(item, source)
     dirty = False
     if existing_fm is not None:
         fm_id = str(existing_fm.id)
@@ -830,6 +864,9 @@ async def _place_message(
             dirty = True
         if existing_fm.rsvp != (rsvp := str(getattr(item, "rsvp", "") or "")):
             existing_fm.rsvp = rsvp
+            dirty = True
+        if mentions and list(existing_fm.mentions or []) != mentions:
+            existing_fm.mentions = mentions
             dirty = True
         # What the message is about is projection-owned too: a row placed before its item named it heals.
         refs = _refs_of(item, source)
@@ -876,6 +913,8 @@ async def _place_message(
         # Born as the provider has it (``stream_inbox.reads``); an existing message keeps its own.
         "is_read": bool(getattr(item, "read", False)),
     }
+    if mentions:
+        payload["mentions"] = mentions
     if refs := _refs_of(item, source):
         payload["shared_context_entities"] = [str(r) for r in refs]
     # A hub message's typed metadata (a ticket event's) rides along, so the row is derived the way the mirror's is.
@@ -1321,6 +1360,7 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
     from flow_sdk.fs_store.operations.conversation import prune_message_pointers  # noqa: PLC0415
@@ -1362,11 +1402,8 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     thread_rows = await MessageThread.get_all(
         QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", sorted(touched_threads)]))
     )
-    survivors = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["thread_id", sorted(touched_threads)])),
-        hydrate=False,
-    )
-    live_threads = {str(m.thread_id) for m in survivors if m.thread_id}
+    in_threads = ExpressionNode(op=QueryOp.IN, operands=["thread_id", sorted(touched_threads)])
+    live_threads = await get_db_driver().field_values([FlowMessage.get_type()], "thread_id", in_threads)
     for thread in thread_rows:
         if str(thread.id) in live_threads:
             await recompute_thread_projection(str(thread.id), thread=thread, notify=notify)
@@ -1376,15 +1413,8 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     # After the thread destroys, so a reaped thread cannot keep its
     # conversation alive.
     conv_ids = sorted(touched_convs)
-    conv_msgs = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids])),
-        hydrate=False,
-    )
-    threads_left = await MessageThread.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids]))
-    )
-    alive = {str(m.conversation_id) for m in conv_msgs if m.conversation_id}
-    alive |= {str(t.conversation_id) for t in threads_left if t.conversation_id}
+    in_convs = ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids])
+    alive = await get_db_driver().field_values([FlowMessage.get_type(), MessageThread.get_type()], "conversation_id", in_convs)
     for conv_id in conv_ids:
         if conv_id in alive:
             continue

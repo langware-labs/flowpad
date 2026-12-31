@@ -2,18 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Loader2, Ellipsis, Play, RotateCw, Tags, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlowMessage, QueryFilter, QueryRequest, Tag, tagIsWithin, tagTreeRows, TypeId } from '@sdk';
+import { FlowMessage, movedTag, QueryFilter, QueryRequest, Tag, tagIsWithin, tagTreeRows, TypeId } from '@sdk';
 import type { MessageClassification, MessageClassificationSettings } from '@sdk/entities/flow-message';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { Switch } from '@src/components/ui/switch';
 import { IfThenLine } from '@src/components/automations/IfThenLine';
 import { useAutomationWords } from '@src/components/automations/automation-words';
-import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogTitle } from '@src/components/ui/dialog';
 import { ConversationPanel } from '@src/components/conversation/ConversationPanel';
 import { errorMessage } from '@src/lib/error-message';
@@ -43,8 +41,9 @@ import { indexStreamInboxTags, outdates } from './tag-browser-model';
 import { TagMap } from './TagMap';
 import { TagMark, draftChanged, renameTag, saveTagDetails, type TagDraft } from './quick/TagEditForm';
 import { TagError } from './quick/TagError';
-import { ModeSwitch, TagBrowserLogo } from './tag-browser-parts';
-import { StreamInboxTagTree, StreamInboxTagEditor } from './StreamInboxTagEditor';
+import { ModeSwitch, TagBrowserLogo, useDockOptions } from './tag-browser-parts';
+import { StreamInboxTagEditor } from './StreamInboxTagEditor';
+import { AddTagForm, DeleteTagDialog, TagTree, tagUnder } from './TagTree';
 import './tag-browser.css';
 import './StreamInboxTags.css';
 
@@ -57,12 +56,7 @@ const recentMessagesQuery = new QueryRequest({
 /** The classification tree under the stream_inbox root: build it, say what each tag means, and try it on a message. */
 export function StreamInboxTags() {
   const { t } = useLingui();
-  const { navigation, currentDock } = useDockNavigation();
-  const options = currentDock?.options ?? {};
-  const open = (patch: Record<string, string | null>) => {
-    if (!currentDock) return;
-    navigation.openDock(Object.entries(patch).reduce((dock, [key, value]) => dock.withOption(key, value), currentDock));
-  };
+  const { navigation, options, open } = useDockOptions();
   const queryClient = useQueryClient();
   const { data: tags, refetch, isLoading, isError } = useEntitiesQuery<Tag>(streamInboxTagsQuery);
   const { settings, root } = useClassificationSettings();
@@ -114,10 +108,14 @@ export function StreamInboxTags() {
   const draft = edit ?? stored;
   const dirty = !!edit && draftChanged(draft, stored);
   const blocked = dirty || iconOpen || mapEditing;
-  const editable =
-    !!selected &&
-    (!!row || tagIsWithin(selected, root)) &&
-    isTagEditable({ name: selected, id: row?.id, system: !!row?.system, status: row?.status ?? null });
+  const canChange = (name: string) => {
+    const tag = byName.get(name);
+    return (
+      (!!tag || tagIsWithin(name, root)) &&
+      isTagEditable({ name, id: tag?.id, system: !!tag?.system, status: tag?.status ?? null })
+    );
+  };
+  const editable = !!selected && canChange(selected);
   useEffect(() => {
     setEdit(null);
     setIconOpen(false);
@@ -134,36 +132,30 @@ export function StreamInboxTags() {
     }
     await refetch();
   };
+  const move = async (name: string, next: string) => {
+    await renameTag(name, next);
+    await refresh(true);
+    if (selected) open({ node: movedTag(selected, name, next) });
+  };
   const save = useMutation({
     mutationFn: async () => {
       if (!editable || !selected) return;
-      if (rename !== null) {
-        await renameTag(selected, rename.trim());
-      } else {
-        await saveTagDetails(selected, draft, { fields: { stream_inbox: true } });
-      }
-      await refresh(rename !== null);
+      if (rename !== null) return move(selected, rename.trim());
+      await saveTagDetails(selected, draft, { fields: { stream_inbox: true } });
+      await refresh();
     },
     onSuccess: () => {
       setEdit(null);
       setError(null);
-      if (rename !== null) {
-        open({ node: rename.trim() });
-        setRename(null);
-      } else setSaved(selected);
+      if (rename !== null) setRename(null);
+      else setSaved(selected);
     },
     onError: (e) => setError(errorMessage(e, t`Could not save tag`)),
   });
   // ── tree: add a child ──
   const adding = options.adding ?? null;
   const [child, setChild] = useState('');
-  const childName =
-    adding && child.trim()
-      ? `${adding}.${child
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9_-]+/g, '-')}`
-      : '';
+  const childName = adding ? tagUnder(adding, child) : '';
   const addChild = useMutation({
     mutationFn: async () => {
       await Tag.define(childName, { title: childName.split('.').at(-1), stream_inbox: true });
@@ -258,7 +250,7 @@ export function StreamInboxTags() {
           </div>
         ) : (
           <>
-            <StreamInboxTagTree
+            <TagTree
               root={root}
               rows={rows}
               index={index}
@@ -269,39 +261,20 @@ export function StreamInboxTags() {
               adding={adding}
               onSelect={(node) => open({ node })}
               onAdd={(name) => open({ adding: name })}
+              moves={{
+                can: (name) => !blocked && !save.isPending && canChange(name),
+                plan: (name, next) => ({ saved: true, run: () => move(name, next) }),
+              }}
             >
-              {adding && (
-                <form
-                  className="flex flex-wrap items-center gap-1.5 py-1"
-                  style={{ marginInlineStart: 20 }}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (childName) addChild.mutate();
-                  }}
-                >
-                  <input
-                    autoFocus
-                    value={child}
-                    onChange={(e) => setChild(e.target.value)}
-                    data-testid="stream-inbox-tag-child-name"
-                    placeholder={t`Name`}
-                    className="w-28 rounded border border-input bg-background px-2 py-1 text-xs"
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!childName || addChild.isPending}
-                    data-testid="stream-inbox-tag-child-save"
-                  >
-                    <Trans>Add</Trans>
-                  </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => open({ adding: null })}>
-                    <Trans>Cancel</Trans>
-                  </Button>
-                  {childName && <span className="w-full text-xs text-muted-foreground">{childName}</span>}
-                </form>
-              )}
-            </StreamInboxTagTree>
+              <AddTagForm
+                name={childName}
+                text={child}
+                onText={setChild}
+                onAdd={() => addChild.mutate()}
+                onCancel={() => open({ adding: null })}
+                saving={addChild.isPending}
+              />
+            </TagTree>
             <div className="stream-inbox-details">
               {isLoading && !row ? (
                 <Loader2 className="animate-spin" />
@@ -431,7 +404,6 @@ export function StreamInboxTags() {
         )}
         <TryPanel
           key={options.message}
-          open={open}
           byName={byName}
           dirty={dirty}
           blocked={blocked || save.isPending}
@@ -490,17 +462,10 @@ export function StreamInboxTags() {
           </DialogContent>
         </Dialog>
       )}
-      <ConfirmDialog
+      <DeleteTagDialog
         open={!!deleting}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setDeleting(null);
-        }}
-        testId="stream-inbox-tag-delete-confirm"
-        variant="destructive"
-        confirmLabel={t`Delete`}
-        title={t`Delete tag`}
-        description={t`Remove this tag's assignments and disable matching automations. Messages are kept.`}
-        onConfirm={() => {
+        onClose={() => setDeleting(null)}
+        onDelete={() => {
           void (async () => {
             if (!deleting) return;
             try {
@@ -520,21 +485,18 @@ export function StreamInboxTags() {
 
 // Each message owns its in-flight requests. Switching Tags / Map keeps this mounted.
 function TryPanel({
-  open,
   byName,
   blocked,
   dirty,
   revision,
 }: {
-  open: (patch: Record<string, string | null>) => void;
   byName: ReadonlyMap<string, Tag>;
   blocked: boolean;
   dirty: boolean;
   revision: number;
 }) {
   const { t } = useLingui();
-  const { currentDock, navigation } = useDockNavigation();
-  const options = currentDock?.options ?? {};
+  const { navigation, currentDock, options, open } = useDockOptions();
   const [error, setError] = useState<string | null>(null);
   const messageId = options.message || null;
   const message = useEntity<FlowMessage>(messageId ? new TypeId(FlowMessage.type, messageId) : null).data;

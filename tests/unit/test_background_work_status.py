@@ -19,6 +19,7 @@ from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agentic_process import AgenticProcess, transcript_cache
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import _DEBOUNCE_TASKS, AgenticProcessContextKey
+from flow_sdk.builtin.agentic_process.idle_rest import SCHEDULES_KEY
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.fs_store.fs_record import record_sync_guard
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
@@ -172,7 +173,8 @@ async def test_a_hook_and_a_whole_save_of_the_session_keep_each_others_news():
 
     await hooked.on_hook(_stop(str(process.id), []))
     stored = await AgenticProcess.get_by_id(process.id)
-    assert stored.context_data == process.context_data  # the key is gone, the rest untouched
+    # the key is gone, the rest untouched (and the hook named no schedules)
+    assert stored.context_data == {**process.context_data, SCHEDULES_KEY: 0}
 
 
 @pytest.mark.long  # 1.1s: the flush's 1s debounce

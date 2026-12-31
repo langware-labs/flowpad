@@ -658,7 +658,7 @@ export class FSManager {
    * @throws Error if the open fails or environment doesn't support it
    */
   async open(typeid: TypeId, path: string): Promise<string> {
-    const actionInfo = this.createFSAction(typeid, 'open', path, 'GET');
+    const actionInfo = this.createFSAction(typeid, 'open', path, 'POST');
     return await dataManager.callAction<undefined, string>(actionInfo);
   }
 

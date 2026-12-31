@@ -52,8 +52,10 @@ from flow_sdk.secrets import access as vault_state
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.credential import Credential
+    from flow_sdk.builtin.credential_resolver import CredentialPairs
     from flow_sdk.builtin.deployment import Deployment
     from flow_sdk.builtin.project import Project
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.project_manifest_spec import CloudLinkSpec
 
 logger = logging.getLogger(__name__)
@@ -78,11 +80,34 @@ _MANIFEST_FIELDS = (
 )
 
 
-def _manifest_of(spec: "Credential") -> dict[str, Any]:
+def _manifest_fields(spec: "Credential | CredentialSpec") -> dict[str, Any]:
+    return {key: getattr(spec, key) for key in _MANIFEST_FIELDS}
+
+
+def with_inline_credentials(
+    project: Optional["Project"], pairs: "CredentialPairs", inline: Iterable["CredentialSpec"]
+) -> "CredentialPairs":
+    """Append missing inline declarations for status and loading without installing an asset."""
+    from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
+
+    seen = {spec.name for spec, _ in pairs}
+    missing = {spec.name: spec for spec in inline if spec.name not in seen}
+    if not missing:
+        return pairs
+    scope = project_scope(project) if project is not None else user_scope()
+    result = list(pairs)
+    for name, spec in missing.items():
+        fields = _manifest_fields(spec)
+        fields["derived"] = True
+        result.append((Credential(name=name, scope=scope.scope, project_id=scope.project_id, **fields), scope))
+    return result
+
+
+def _manifest_of(spec: "Credential | CredentialSpec") -> dict[str, Any]:
     """``spec`` as the manifest ``save_credential`` takes — what re-saving it would write."""
     from flow_sdk.schema.data_spec.credential_spec import authored  # noqa: PLC0415
 
-    manifest = {"name": spec.name, **{field: getattr(spec, field) for field in _MANIFEST_FIELDS}}
+    manifest = {"name": spec.name, **_manifest_fields(spec)}
     return authored(manifest)
 
 
@@ -300,7 +325,7 @@ async def save_credential(
     if clash:
         raise CredentialError(clash)
 
-    fields = {name: getattr(parsed, name) for name in _MANIFEST_FIELDS}
+    fields = _manifest_fields(parsed)
     if existing is not None:
         spec = existing
         for name, value in fields.items():
@@ -436,8 +461,7 @@ async def template_named(name: str) -> Optional["Credential"]:
 async def credential_named(name: str, project: Optional["Project"], *, declare: bool = False) -> Optional["Credential"]:
     """The credential ``name`` as ``project`` sees it (its own, else the user's).
 
-    With ``declare``, a name neither scope has is added from the shipped template of that name —
-    into the project, or the user scope for a provider key — with no values.
+    With ``declare``, add a missing credential from its inline declaration or shipped template.
     """
     from flow_sdk.builtin.credential import Credential, CredentialAmbiguous, CredentialNotFound  # noqa: PLC0415
 
@@ -448,7 +472,8 @@ async def credential_named(name: str, project: Optional["Project"], *, declare: 
     except CredentialNotFound:
         if not declare:
             return None
-    template = await template_named(name)
+    inline = await project.inline_credential(name) if project is not None else None
+    template = inline or await template_named(name)
     if template is None:
         raise CredentialError(f"no credential or template named {name!r}")
     scope = SCOPE_USER if template.lm_provider or project is None else SCOPE_PROJECT
@@ -456,6 +481,7 @@ async def credential_named(name: str, project: Optional["Project"], *, declare: 
         manifest={**_manifest_of(template), "derived": scope == SCOPE_PROJECT},  # for a root's need, gone with it
         scope=scope,
         project_id=str(project.id) if project is not None else None,
+        require_setup=inline is None,
     )
 
 
@@ -576,20 +602,6 @@ def _scopes(project: Optional["Project"]) -> list[CredentialScope]:
     return ([project_scope(project)] if project is not None else []) + [user_scope()]
 
 
-async def refused_files(project: Optional["Project"]) -> list[CredentialFileRefusedSpec]:
-    """The Credential files in scope that are not read because they are written an older way."""
-    from flow_sdk.schema.data_spec.credential_spec import is_signin_kind, refusal_of  # noqa: PLC0415
-
-    return [
-        CredentialFileRefusedSpec(
-            name=name, path=str(file), scope=scope.scope, reason=refusal_of(held).replace("<name>", name),
-            signin=is_signin_kind(held),
-        )
-        for scope in _scopes(project)
-        for name, (file, held) in (await _older_files(scope)).items()
-    ]
-
-
 async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> None:
     """A sign-in kept as a Credential goes. One the project declared itself becomes an entry of its ``flow.json``
     naming the connection; one a source installed (``derived``), or a person's own, is only removed — the source
@@ -606,34 +618,67 @@ async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> No
             connection=ConnectionNeedSpec(provider=str(held.get("provider") or ""), scopes=list(held.get("scopes") or [])),
             why=str(held.get("needed_for") or ""),
         )
-        await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
+        try:
+            await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
+        except (ValueError, OSError) as exc:
+            raise CredentialError(str(exc)) from exc
     await asyncio.to_thread(remove_path, file.parent)
     await reindex_paths([str(file)])
 
 
-async def rewrite_file(name: str, project_id: Optional[str] = None) -> CredentialFileRefusedSpec:
-    """``flow credentials rewrite``: write ``name``'s older ``credential.json`` as it is written today (the
-    project's first, else the user's) and read it again. Variables, labels and values are untouched. A file
-    that keeps a sign-in as a Credential is moved out instead (``_move_signin_out``)."""
+async def _rewrite_one(file: Path, held: dict, scope: CredentialScope) -> None:
+    """Write one older ``credential.json`` as it is written today and read it again. Variables, labels and
+    values are untouched. A file that keeps a sign-in as a Credential is moved out instead (``_move_signin_out``)."""
     from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, is_signin_kind, rewritten  # noqa: PLC0415
 
+    if is_signin_kind(held):
+        await _move_signin_out(file, held, scope)
+        return
+    new = rewritten(held)
+    try:
+        CredentialSpec.model_validate(new)
+    except ValidationError as e:
+        raise CredentialError("; ".join(str(err["msg"]).removeprefix("Value error, ") for err in e.errors())) from e
+    await asyncio.to_thread(file.write_text, json.dumps(new, indent=2) + "\n", "utf-8")
+    await reindex_paths([str(file)])
+
+
+async def rewrite_file(name: str, project_id: Optional[str] = None) -> CredentialFileRefusedSpec:
+    """``flow credentials rewrite``: ``name``'s older file (the project's first, else the user's), rewritten."""
     for scope in _scopes(await get_project(project_id)):
         if (found := (await _older_files(scope)).get(name)) is None:
             continue
-        file, held = found
-        if is_signin_kind(held):
-            await _move_signin_out(file, held, scope)
-            return CredentialFileRefusedSpec(name=name, path=str(file), scope=scope.scope)
-        new = rewritten(held)
-        try:
-            CredentialSpec.model_validate(new)
-        except ValidationError as e:
-            raise CredentialError("; ".join(str(err["msg"]).removeprefix("Value error, ") for err in e.errors())) from e
-        await asyncio.to_thread(file.write_text, json.dumps(new, indent=2) + "\n", "utf-8")
-        await reindex_paths([str(file)])
-        return CredentialFileRefusedSpec(name=name, path=str(file), scope=scope.scope)
+        await _rewrite_one(*found, scope)
+        return CredentialFileRefusedSpec(name=name, path=str(found[0]), scope=scope.scope)
     raise CredentialError(f"no credential named {name!r} is written the older way here")
+
+
+#: Two readers of one project's credentials never rewrite the same file at once.
+_REWRITE_LOCK = asyncio.Lock()
+
+
+async def rewrite_older_files(project: Optional["Project"]) -> list[CredentialFileRefusedSpec]:
+    """Every Credential file in scope that is written an older way is rewritten, with nobody asked: an older
+    file is not read, so leaving it is leaving a credential out. Answers the files that could NOT be
+    rewritten, each with why — the only ones a person is shown."""
+    from flow_sdk.schema.data_spec.credential_spec import is_signin_kind  # noqa: PLC0415
+
+    left: list[CredentialFileRefusedSpec] = []
+    for scope in _scopes(project):
+        if not await _older_files(scope):
+            continue  # the usual read: one look at the folder, no lock held
+        async with _REWRITE_LOCK:
+            for name, (file, held) in (await _older_files(scope)).items():  # again: another reader may have won
+                try:
+                    await _rewrite_one(file, held, scope)
+                except (CredentialError, OSError) as exc:
+                    left.append(
+                        CredentialFileRefusedSpec(
+                            name=name, path=str(file), scope=scope.scope, reason=str(exc), signin=is_signin_kind(held)
+                        )
+                    )
+    return left
 
 
 async def declare_credential(manifest: dict[str, Any], *, project_id: str, require_setup: bool = True) -> "Credential":
@@ -1316,6 +1361,7 @@ async def load(
     placement: Any = None,
     credential: str = "",
     strict: bool = True,
+    pairs: Optional["CredentialPairs"] = None,
     compare: Optional[Mapping[str, str]] = None,
 ) -> dict[str, Any]:
     """``names``' values — THE one read of a Credential's values, for a command, a process and a data source
@@ -1323,11 +1369,16 @@ async def load(
     they are stored for the reader (``placement``: its deployment's store, default this computer's), then the
     vault for what is still missing. ``{values, missing: [{name, why}]}`` — what is not there is named with its
     reason, never dropped in silence. ``project``: the reader's, already read (else by ``project_id``);
+    ``pairs``: declarations already resolved by the caller, including inline ones.
     ``credential``: only that Credential's declarations; ``strict=False``: a vault that cannot answer names its
     variables missing instead of raising (a poll must not fail on it). ``compare``: values the caller already
     holds; also answers ``conflicts``, those of them and of the ones stored here that are not the vault's
     (:func:`_conflicts`). None: nothing is compared."""
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope, declare, resolve_project_secrets  # noqa: PLC0415
+    from flow_sdk.builtin.credential_resolver import (  # noqa: PLC0415
+        credentials_in_scope,
+        declare,
+        resolve_project_secrets,
+    )
     from flow_sdk.core.oauth import provider_registry  # noqa: PLC0415
 
     if read is None:
@@ -1336,7 +1387,9 @@ async def load(
         from flow_sdk.secrets.errors import SecretStoreError as error  # noqa: PLC0415
 
     project = await get_project(project_id) if project is _BY_ID else project
-    pairs = [pair for pair in await credentials_in_scope(project) if not credential or pair[0].name == credential]
+    pairs = pairs if pairs is not None else await credentials_in_scope(project)
+    if credential:
+        pairs = [pair for pair in pairs if pair[0].name == credential]
     # A sign-in's variable is no stored one (``stored_var_names`` leaves it out): found on its Credential.
     signins = {n: v for spec, _ in pairs for n, v in (spec.vars or {}).items() if v.is_oauth}
     values: dict[str, str] = {}
@@ -1402,7 +1455,12 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
     Of several sign-in methods: the one status names (``satisfied_method``); none met, what that one lacks."""
     from flow_sdk.builtin.credential_status import _grant_key, oauth_states  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_order, ways  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_status_spec import (  # noqa: PLC0415
+        active_way,
+        other_method_vars,
+        way_order,
+        ways,
+    )
 
     project = await get_project(project_id)
     spec = await credential_named(name, project)
@@ -1423,7 +1481,7 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
         method, uncovered = verdict.method, verdict.connection
     else:  # a row from before sign-in methods: the either-or is on its variables
         method = active_way(vars, spec.chosen, held.__contains__, grouped) or next(iter(way_order(vars, grouped=grouped)), "")
-    other = {m for way, members in grouped.items() if way != method for m in members}
+    other = other_method_vars(grouped, method)
     # Another method's variable is not asked for, nor an optional one nobody gave.
     missing = [
         m for m in got["missing"]

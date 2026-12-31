@@ -77,7 +77,7 @@ folder is gone leaves the list.
 
 One grid, `IconGrid` (`ui/src/components/ui/icon-picker.tsx`), is behind every
 icon picker: tab, quick prompt, tag, agent, web app, and the icon of any asset or channel. It lists every pack
-(`ui/src/lib/pickable-icons.ts`): the user's and the project's own packs first,
+(`ts_sdk/src/icons/pickable.ts`): the user's and the project's own packs first,
 then the common lucide icons, then the shipped packs; a search also covers every
 other lucide icon. An icon is listed once per resolved tag, so `Slack`, which
 lucide's old name and `brands.slack` both answer for, shows once.
@@ -85,6 +85,18 @@ lucide's old name and `brands.slack` both answer for, shows once.
 What is saved is a lucide name (`Rocket`) or a full tag (`brands.slack`). Both
 resolve through `resolveIcon`, so whatever stores an icon must accept both. A
 `tintable: false` icon keeps its colours, so the colour swatches are off for it.
+
+## A tab's icon and color
+
+The look somebody gave a tab is one `Annotation` row on the thing the tab shows: `data.tab_color: true`, with `data.icon`
+(and its `data.icon_color`) and `data.color`, the tab's own color. A row that says neither is deleted.
+
+- **Two writers**: the pickers in the app (`ui/src/hooks/use-entity-notes.ts`), and `mark_tab` in the backend
+  (`flow_sdk/builtin/tab_mark.py`), which Icon Builder also uses.
+- **A session sets its own**: `flow tab icon <name>` and `flow tab color <color>`, `--none` to reset, no name to read (the
+  `tab-mark` action). An icon or a color that does not exist is refused. The icon's own color is set only in the app.
+- **The picker names the current icon** above its list, by the name the list has for it (`IconGrid`'s `unpicked`).
+- The colors are the note colors; `tests/unit/test_tab_mark.py` keeps `TAB_COLORS` equal to `NOTE_COLOR_TOKENS`.
 
 ## The two shapes
 
@@ -211,9 +223,16 @@ with the asset, and an older file is unchanged.
   comes with Flowpad or a plugin, and says so when the file has a mistake that keeps it from being read.
 - **One list draws it**: `/api/v1/assets/shown-types` gives every row with an own icon, and `use-shown-types.tsx` keeps it
   live. Draw a thing with `ShownEntityIcon` or `useThingIcon()` and pass its id (or path); `iconForType(type)` is for the type.
+- **A project says it itself**, not in a file: its `icon` and `icon_color` are fields of the `Project`, shared with everyone in
+  it through the hub like its language. The drawing is separate: a file in an icon pack, as for anything else, so somebody
+  without that pack sees the default project icon. A shared project asks the hub first; a refusal is shown in the picker and
+  changes nothing. A plain clone, or a project made from a template, starts with the default icon.
+- **A colour too**: a type whose `TypeInfo.icon_color_field` names a field (only a project) gets the tab's picker, with its
+  colours. `useThingIcon()` returns the icon in that colour. Draw a project with `ProjectIcon`, or `ProjectIconChip` with its
+  name: a press on the icon opens the picker, one on the name does what the caller says.
 - **A channel keeps its brand** as a small badge on the icon (`useSourceGlyphs`), so "Work WhatsApp" still reads as WhatsApp.
-- **Where a person changes it**: the icon beside the name in the address bar, and the big icon on a channel's or an app's page
-  (`EntityIconPicker`). An icon set on a tab still wins on that tab.
+- **Where a person changes it**: the icon beside the name in the address bar, the big icon on a channel's or an app's page, and a
+  project's chip and home (`EntityIconPicker`). An icon set on a tab still wins on that tab.
 - **An icon that did not come along**: sharing an asset in a conversation brings the whole pack its icon is in
   ([asset exchange](snippets/asset-exchange.md)). When the pack is missing, the thing shows its type's icon, and the
   conversation it came from (and its picker) offers to ask for the icons or install them.
@@ -246,7 +265,7 @@ Builder is also among a project's agents (`listed` in its `agent.json`). Asking 
 |---|---|---|
 | a tab | **My icons**: `<user assets>/agentic-assets/icon_pack/my-icons-<machine>/` | the pack of the project the thing is in |
 | a quick prompt | My icons | the pack of the project it is kept in, if any |
-| an agent, a web app, a channel, or any other asset in a project | that project's pack: `<project>/agentic-assets/icon_pack/<project>-icons/` | My icons |
+| a project, or an agent, a web app, a channel or any other asset in one | that project's pack: `<project>/agentic-assets/icon_pack/<project>-icons/` | My icons |
 | a tag, a personal channel, or anything in no project | My icons | |
 
 A personal pack has six letters of the machine's id in its name, so two people's icons never answer for one tag. Its `title`

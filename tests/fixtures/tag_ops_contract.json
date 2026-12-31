@@ -33,7 +33,7 @@
         { "call": "rename", "with": { "name": "$.bill.refunds", "new": "$.bill.returns" }, "answer": { "name": "$.bill.returns", "was": "$.bill.refunds", "changed": 3, "failed": [] } }
       ],
       "items": { "a": ["$.bill.returns", "$.ship"], "b": ["$.bill.returns.partial"], "c": ["$.bill.refundsx"], "message": ["$.bill.returns", "$.ship"] },
-      "tree": { "$.bill.returns": { "title": "Refunds", "color": "#445566", "count": 2 }, "$.bill.returns.partial": { "title": "Partial" }, "$.bill.refunds": null, "$.bill.refunds.partial": null }
+      "tree": { "$.bill.returns": { "title": "Refunds", "color": "#445566", "count": 2, "was": ["$.bill.refunds"] }, "$.bill.returns.partial": { "title": "Partial", "was": ["$.bill.refunds.partial"] }, "$.bill.refunds": null, "$.bill.refunds.partial": null }
     },
     {
       "name": "renaming back works",

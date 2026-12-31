@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { useAgentSecrets } from './use-agent-secrets';
 
-/** The keys every machine this deployment opens is given: whoever is let in can read them there. */
+/** The keys on the machine people enter, their own or the shared one: whoever is let in can read them there. */
 export function KeysTheyCanRead({ agent, deployment }: { agent: Agent; deployment?: Deployment }) {
   const { given, unread } = useAgentSecrets(agent);
   // The deployment's own values, over the project's; null when they could not be read.
@@ -26,12 +26,10 @@ export function KeysTheyCanRead({ agent, deployment }: { agent: Agent; deploymen
   return (
     <p className="text-xs text-amber-500" data-testid="share-keys-notice">
       {partial ? (
-        <Trans>
-          Everyone you let in can read this agent&apos;s keys on their machine. The list of keys could not be read.
-        </Trans>
+        <Trans>Everyone you let in can read this agent&apos;s keys. The list of keys could not be read.</Trans>
       ) : (
         <Trans>
-          Everyone you let in can read these keys on their machine: <span className="font-mono">{keys.join(', ')}</span>
+          Everyone you let in can read these keys: <span className="font-mono">{keys.join(', ')}</span>
         </Trans>
       )}
     </p>

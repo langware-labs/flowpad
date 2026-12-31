@@ -18,11 +18,12 @@ the browser (:func:`browser_drivers.record_check`), so its row says which worker
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import secrets
 import threading
 import time
-from typing import Optional
+from typing import Iterator, Optional
 
 from flow_sdk.core import browser_drivers
 from flow_sdk.schema.data_spec.browser_driver_spec import BrowserCheckSpec
@@ -93,6 +94,16 @@ def _set(browser: str, worker: str, **fields: object) -> None:
         _checks[(browser, worker)] = _current(browser, worker).model_copy(update=fields)
 
 
+@contextlib.contextmanager
+def _ending(browser: str, worker: str, **fields: object) -> Iterator[None]:
+    """The check ends with ``fields`` after what is done inside, which saves its result: the page stops
+    asking then, and reads what is saved. It ends even when that fails, or the page would ask forever."""
+    try:
+        yield
+    finally:
+        _set(browser, worker, **fields)
+
+
 def start(browser: str, worker: str = "") -> BrowserCheckSpec:
     """Run the round trip for ``browser`` with ``worker`` (a worker type; none: the first of
     :func:`workers`) in the background; the answer comes as :func:`status`. A check already
@@ -159,17 +170,16 @@ def answered(token: str, found: Optional[str]) -> bool:
         return False
     at = utc_now_iso()
     if found == browser:
-        _set(browser, worker, connect="ok", verify="ok", found=found, found_name=browser_drivers.name_of(found), error="", at=at)
-        browser_drivers.record_check(browser, worker, ok=True, at=at)
-        if not browser_choice.selected_browser():
-            browser_choice.set_selected_browser(browser)
+        with _ending(browser, worker, connect="ok", verify="ok", found=found, found_name=browser_drivers.name_of(found), error="", at=at):
+            browser_drivers.record_check(browser, worker, ok=True, at=at)
+            browser_choice.select_if_none(browser)
     else:
         name = browser_drivers.name_of(found) if found else ""
         where = (name or found) if found else "a browser that was never set up here"
         error = f"The test page opened in {where}, not in this browser."
-        _set(browser, worker, connect="ok", verify="wrong_profile", found=found or "", found_name=name, error=error, at=at)
-        browser_drivers.record_check(browser, worker, ok=False, at=at, error=error,
-                                     report=f"WRONG_PROFILE: setup's test page opened in {where}")
+        with _ending(browser, worker, connect="ok", verify="wrong_profile", found=found or "", found_name=name, error=error, at=at):
+            browser_drivers.record_check(browser, worker, ok=False, at=at, error=error,
+                                         report=f"WRONG_PROFILE: setup's test page opened in {where}")
     return True
 
 
@@ -184,10 +194,10 @@ def _give_up(token: str, *, record: bool = True, **fields: object) -> bool:
     if not browser:
         return False
     at = utc_now_iso()
-    _set(browser, worker, at=at, **fields)
-    if record:
-        error = str(fields.get("error") or "")
-        browser_drivers.record_check(browser, worker, ok=False, at=at, error=error, report=f"{_title(worker)}: {error}")
+    with _ending(browser, worker, at=at, **fields):
+        if record:
+            error = str(fields.get("error") or "")
+            browser_drivers.record_check(browser, worker, ok=False, at=at, error=error, report=f"{_title(worker)}: {error}")
     return True
 
 

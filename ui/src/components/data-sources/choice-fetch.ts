@@ -1,4 +1,4 @@
-import type { DataSourceChoice, DataSourceChoiceSet } from '@sdk';
+import type { DataSourceChoice, DataSourceChoiceSet, SetupNeed } from '@sdk';
 import { errorMessage } from '@src/lib/error-message';
 
 /**
@@ -19,8 +19,8 @@ export type ChoiceFetch =
    *  pair: no reader ever needed to tell a provider's polite no from a failed request —
    *  both hand the field back to typing and print `detail` — and keeping them apart
    *  invited a future reader to render the "error" one as a failure, which is exactly
-   *  the mistake this module exists to prevent. */
-  | { status: 'unpickable'; detail: string };
+   *  the mistake this module exists to prevent. `signIn`: the connection that gets the list once signed in to again. */
+  | { status: 'unpickable'; detail: string; signIn?: SetupNeed };
 
 /** The provider's answer → what the field should draw. */
 export function nextFetch(answer: DataSourceChoiceSet | null | undefined): ChoiceFetch {
@@ -31,6 +31,7 @@ export function nextFetch(answer: DataSourceChoiceSet | null | undefined): Choic
   return {
     status: 'unpickable',
     detail: answer?.detail || 'Nothing to pick here — type the value instead.',
+    signIn: answer?.need?.kind === 'connection' && answer.need.name ? answer.need : undefined,
   };
 }
 
@@ -46,6 +47,20 @@ export function failedFetch(error: unknown): ChoiceFetch {
  *  `boolean` the union never narrows and reading `fetch.detail` does not compile. */
 export const fallsBackToTyping = (fetch: ChoiceFetch): fetch is Extract<ChoiceFetch, { status: 'unpickable' }> =>
   fetch.status === 'unpickable';
+
+/**
+ * What was typed into the picker's search, as a choice of its own: someone (or something) the provider does not
+ * list. Only a value the field's own `pattern` accepts, so a half-typed name is never offered as an id.
+ */
+export function typedChoice(
+  search: string,
+  pattern: string | undefined,
+  offered: DataSourceChoice[],
+): DataSourceChoice | null {
+  const id = search.trim();
+  if (!pattern || !new RegExp(pattern).test(id) || offered.some((c) => c.id === id)) return null;
+  return { id, name: id };
+}
 
 /**
  * What the picker lists: everything offered, plus anything already picked that the

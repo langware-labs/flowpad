@@ -85,7 +85,7 @@ _DIAGNOSING: set[asyncio.Task] = set()
 _STARTED = time.time()
 
 
-def _diagnosis_running(conv_id: str) -> bool:
+def diagnosis_running(conv_id: str) -> bool:
     """Whether a request's background run is still going here: its diagnosis (the task is named for every
     conversation it answers) or its fix (``_fix_task``)."""
     return any(conv_id in t.get_name().split() for t in _DIAGNOSING)
@@ -200,19 +200,23 @@ async def ask_for_help() -> ApiResponse:
 
     # A repeat Send (its first answer was lost) finds the request written and its diagnosis running or done --
     # never a second one. Running: that run delivers when it is done. Done: deliver as without a diagnosis.
-    running = background and not wrote and _diagnosis_running(answers[0][0].id)
+    running = background and not wrote and diagnosis_running(answers[0][0].id)
     if background and not wrote and not running:
         background = not (await _posted_diagnosis(answers[0][0]))[1]
     if running:
         pass
     elif background:
+        # Registered before the hub is asked, which can take long: a repeat Send meanwhile finds it running.
+        conv_ids, opened = [c.id for c, _t, _o in answers], asyncio.Event()
+        _in_background(_diagnose_then_deliver(conv_ids, ask, someone, opened), " ".join(conv_ids))
         # The person is told at once: the task goes to them and the conversation is shared now; only the
         # request message waits for its diagnosis (``_diagnose_then_deliver`` folds it in, then sends it).
-        for conv, _task, _opening in answers:
-            if conv.hub_bound and not _is_ticket(conv):  # a desk ticket opens WITH its opening message: it waits
-                await conv.open_on_hub_only()
-        conv_ids = [c.id for c, _t, _o in answers]
-        _in_background(_diagnose_then_deliver(conv_ids, ask, someone), " ".join(conv_ids))
+        try:
+            for conv, _task, _opening in answers:
+                if conv.hub_bound and not _is_ticket(conv):  # a desk ticket opens WITH its opening message: it waits
+                    await conv.open_on_hub_only()
+        finally:
+            opened.set()
     else:
         for conv, _task, _opening in answers:
             if conv.hub_bound:
@@ -380,7 +384,8 @@ def _shares_context(ask: AskForHelpRequest) -> bool:
 
 
 DIAGNOSIS_LINE = "Diagnosis: "
-#: What that line says while there is no finding to say; ``_availability`` reads the same words back.
+#: What that line says while there is no finding to say; ``_availability`` reads the same words back, and so does
+#: the message's own status (``textBeforeDiagnosis`` / ``diagnosisArrival``, ``ts_sdk/src/entities/help-request.ts``).
 _ON_ITS_WAY, _ATTACHED, _NOT_REQUESTED = "on its way", "attached", "not requested"
 _COULD_NOT_RUN = "could not run. You can still report it."
 
@@ -438,7 +443,8 @@ def bottom_line(d) -> str:
     if d.status in (DiagnosisStatus.OK, DiagnosisStatus.INFORMATIONAL):
         return d.title or d.summary or "Nothing wrong found."
     if d.cause is DiagnosisCause.FLOWPAD:
-        return "This is a Flowpad bug — not something in your project."
+        # Whose problem it is, not a proven cause: nothing here says whether the agent proved it.
+        return "This looks like a Flowpad bug — not something in your project."
     if d.cause is DiagnosisCause.DEPENDENCY:
         name = d.cause_asset or "a dependency"
         return f"This comes from {name}, a dependency — not Flowpad."
@@ -550,11 +556,13 @@ def _diagnosis_files(diagnosis, *, proof: bool) -> dict[str, bytes]:
     return files
 
 
-async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, someone) -> None:
+async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, someone, opened: asyncio.Event) -> None:
     """Diagnose, post the diagnosis into each of the request's conversations, then deliver them. The
-    diagnosis goes with the request only when the person shares the context; otherwise it waits here."""
+    diagnosis goes with the request only when the person shares the context; otherwise it waits here.
+    ``opened``: the hub was asked to open them -- a refusal is written on the message the diagnosis joins."""
     from flow_sdk.diagnose import DiagnosePurpose  # noqa: PLC0415
 
+    await opened.wait()
     try:
         diagnosis, diagnosis_id = await _diagnose(ask.model_copy(update={"conversation_id": conv_ids[0]}))
     except Exception:  # noqa: BLE001 — the request stands without its diagnosis
@@ -637,7 +645,7 @@ def _interrupted(conv_id: str, fm) -> bool:
     return bool(
         (fm.text or "").endswith(diagnosis_line(diagnosing=True, attached=False))
         and fm.written_here
-        and not _diagnosis_running(conv_id)
+        and not diagnosis_running(conv_id)
         and fm.created_date
         and fm.created_date.timestamp() < _STARTED
     )
@@ -909,7 +917,7 @@ def _state(conv, diagnosis, *, diagnosing: bool, reported: bool) -> str:
     """Where a request stands -- the one author of its status chip."""
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisStatus  # noqa: PLC0415
 
-    if _diagnosis_running(_fix_task(conv.id)):
+    if diagnosis_running(_fix_task(conv.id)):
         return "fixing"
     if diagnosing:
         return "diagnosing"
@@ -977,7 +985,7 @@ async def help_request_fix() -> ApiResponse:
     worker, refs = await _diagnosis_worker(messages), frozenset(_diagnosis_refs(messages))
     if not worker:
         return ApiFailResponse(message="The session that diagnosed this is not on this computer", status_code=400)
-    if not _diagnosis_running(_fix_task(conv.id)):
+    if not diagnosis_running(_fix_task(conv.id)):
         shared = _held_diagnosis(conv.id) is None  # held: the details stay here, as the diagnosis did
         _in_background(_fix_then_post(conv.id, worker, refs, shared, request_info.someone_typeid), _fix_task(conv.id))
     return ApiSuccessResponse(data={"conversation_id": conv.id, "state": "fixing"})
@@ -996,7 +1004,7 @@ async def help_request_diagnosis() -> ApiResponse:
     messages = await conv.messages()  # read once: the diagnosis and the desk's last word both come from it
     diagnosis, posted = await _posted_diagnosis(conv, messages)
     reported = _is_ticket(conv) or bool(conv.members)
-    diagnosing = not posted and _diagnosis_running(conv.id)
+    diagnosing = not posted and diagnosis_running(conv.id)
     state = _state(conv, diagnosis, diagnosing=diagnosing, reported=reported)
     desk, pass_on = "", ""
     if not reported and state not in ("diagnosing", "fixing"):  # asked on every poll of a run: no hub call then
@@ -1496,13 +1504,18 @@ async def _portal_queue_id(project_id: Optional[str]) -> Optional[str]:
 @action.post(action_name="help-requests", types=None)
 async def help_requests() -> ApiResponse:
     """My help requests, both kinds, one row shape — including ones not delivered yet."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
     request_info = get_current_request_info()
     body = (await request_info.get_post_data() or {}) if request_info else {}
     project_id = (body.get("project_id") or "").strip() or None
     rows: list[dict] = []
 
     match = {"origin_project_id": project_id} if project_id else {}
-    convs = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
+    tickets = await Conversation.get_all(QueryFilter(match={"kind": ConversationKind.HELPDESK.value, **match}))
+    me = await User.self_ids()
+    # A ticket someone else opened is not my request, even one I answered. One not on the hub yet names no opener.
+    convs = [c for c in tickets if not c.initiated_by or c.initiated_by in me]
     task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
     tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.conversation_id]
     task_ids = sorted({str(t.conversation_id) for t in tasks})
@@ -1519,7 +1532,7 @@ async def help_requests() -> ApiResponse:
     for conv in convs:
         opening = openings.get(str(conv.id))
         if opening is None:
-            continue  # a ticket someone else opened (the desk side), not my request
+            continue  # nothing of it was written here
         rows.append(_request_row(conv, opening, None))
     for task in tasks:
         conv = task_convs.get(str(task.conversation_id))

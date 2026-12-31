@@ -10,6 +10,10 @@ import { fetchStreamInboxGroups, type StreamInboxGroupRequest } from './stream-i
 export interface StreamInboxGroupRow {
   childCount?: number;
   expanded?: boolean;
+  /** A conversation grouped under this one is unread: the row reads as unread. */
+  childUnread?: boolean;
+  /** The group this row sits in, when it is a child. */
+  parentId?: string;
   childPosition?: 'middle' | 'last';
   /** Only a child matched the filter. The parent isn't a bulk action target. */
   contextOnly?: boolean;
@@ -76,10 +80,10 @@ export function useStreamInboxGroups(owner: string, filters: Omit<StreamInboxGro
     const rows = new Map<string, StreamInboxGroupRow>();
     for (const group of page?.groups ?? []) {
       const open = expanded.has(group.id);
-      rows.set(group.id, { childCount: group.count, expanded: open, contextOnly: !group.matches });
+      rows.set(group.id, { childCount: group.count, expanded: open, contextOnly: !group.matches, childUnread: !!group.unread });
       if (open)
         group.children.forEach((id, index) =>
-          rows.set(id, { childPosition: index === group.children.length - 1 ? 'last' : 'middle' }),
+          rows.set(id, { childPosition: index === group.children.length - 1 ? 'last' : 'middle', parentId: group.id }),
         );
     }
     return rows;

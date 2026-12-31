@@ -6,6 +6,7 @@ import { ActionType, JSONSchemaParser } from './FlowSync/schema';
 import { ExpansionType } from './FlowSync/expand';
 import { EntityExpansion } from './FlowSync/store';
 import { EntityTypes } from './schema/types';
+import type { KeepVersion } from './entities/project';
 import type { IWorkspace, Workspace } from './entities/workspace';
 // Aliased: a bare `Record` import shadows the global `Record<K,V>` utility for
 // this entire file, so every `Record<string, unknown>` in it resolved to the
@@ -14,10 +15,10 @@ import { Record as FsRecord, RecordRefs } from './fs/Record';
 import { EntityFactory, type EntityConstructor } from './schema/factory';
 import { ExpansionRequest, QueryRequest } from './FlowSync/query';
 import { DataManager, Manageable } from './FlowSync/store';
-import { FlowData, FlowDataStream } from './flow_processing';
+import { FlowData, FlowDataStream, FlowElementTypes } from './flow_processing';
 import { defaultEntityType, IEntity } from './IEntity';
 import { DockPointerData, type IDockPointer } from './models/DockPointer';
-import type { ShowTarget } from './models/ShowTarget';
+import type { FileChoices, ShowTarget } from './models/ShowTarget';
 import { editorForType } from './models/asset-editor';
 import { TypeId } from './models/TypeId';
 import { ViewType } from './utils/ui/view-types';
@@ -244,6 +245,12 @@ const BASE_WIRE_FIELDS = new Set<string>([
 ]);
 
 /** Backend-owned fields that hydrate into the cache but never ride a full save. */
+/** Ticks that replace the one before them. Kept in a stream, they pile up on an entity that lives as long as the page. */
+const PROGRESS_TICKS = new Set<string>([
+  FlowElementTypes.PROGRESS_REPORT,
+  FlowElementTypes.UPLOAD_PROGRESS,
+  FlowElementTypes.DOWNLOAD_PROGRESS,
+]);
 const SERVER_MANAGED_SAVE_FIELDS = new Set<string>(['last_edited_at']);
 
 /**
@@ -1085,11 +1092,13 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    *
    * On the wire, ``recipients`` mirrors ``users`` exactly (bare string or
    * ``{idOrEmail, role}``) — the local backend's ``share`` action validates it.
+   *
+   * ``keep`` answers a share refused as ``asset_conflict``: whose version of the lines two people changed stays.
    */
-  public async share(users: ShareInvitee[] = []): Promise<T> {
+  public async share(users: ShareInvitee[] = [], keep?: KeepVersion): Promise<T> {
     const recipients = shareRecipients(users);
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
-    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : {};
+    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : { keep };
     // Not one fixed shape — a full entity or a bare receipt, depending on entity type — hence a guarded dict, not a named response type.
     const response = await dataManager.callAction<unknown, Record<string, unknown>>(info);
     return this.adoptShareResponse(response);
@@ -1208,6 +1217,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
        * from `is_notification_required`, which is the recipient's preference.
        */
       notifyByEmail?: boolean;
+      /** The asset of this project that is being shared (an agent): the message and the email name and open it. */
+      opens?: TypeId;
     },
   ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
@@ -1220,6 +1231,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
       ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
       ...(opts?.transfer ? { transfer: true, roles_to_keep: normalizeRetainedRoles(opts.rolesToKeep) } : {}),
       ...(opts?.notifyByEmail === false ? { notify_by_email: false } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;
@@ -1239,12 +1251,19 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * Direction, since it is easy to get backwards: this makes `principal` a MEMBER
    * OF this entity (a class inside a school), not the other way round.
    */
-  public async addGroupMember(principal: TypeId, roles: string[] | string = ['reader']): Promise<void> {
+  public async addGroupMember(
+    principal: TypeId,
+    roles: string[] | string = ['reader'],
+    /** As on {@link inviteMember}. */
+    opts?: { callbackOverride?: string; opens?: TypeId },
+  ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
     info.hubReflect = true; // membership change is hub-owned — reflect to the hub
     info.bodyParameters = {
       principal: `${principal.type}-${principal.id}`,
       invitation_targets: [{ typeid: `${this.typeId.type}-${this.typeId.id}`, roles: normalizeMembershipRoles(roles) }],
+      ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;
@@ -1336,10 +1355,10 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   }
 
   /** Resolve a reference relative to this entity through the shared backend resolver. */
-  public async resolveDisplayTarget(link: string): Promise<ShowTarget | null> {
+  public async resolveDisplayTarget(link: string): Promise<ShowTarget | FileChoices | null> {
     const info = new ActionInfo('resolve-display-target', this.typeId.type, this.typeId.id, 'POST');
     info.bodyParameters = { link };
-    return (await dataManager.callAction<unknown, ShowTarget>(info)) ?? null;
+    return (await dataManager.callAction<unknown, ShowTarget | FileChoices>(info)) ?? null;
   }
 
   /**
@@ -1712,14 +1731,14 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     return [...parsed];
   }
 
-  /** Add a tag to this entity; `tags` becomes the list the backend returns. */
-  public async addTag(name: string): Promise<void> {
-    await this.callTagAction(name, 'POST');
+  /** Add tags to this entity, all in one write; `tags` becomes the list the backend returns. */
+  public async addTag(...names: string[]): Promise<void> {
+    await this.callTagAction(names.join(','), 'POST');
   }
 
-  /** Remove a tag from this entity; `tags` becomes the list the backend returns. */
-  public async removeTag(name: string): Promise<void> {
-    await this.callTagAction(name, 'DELETE');
+  /** Remove tags from this entity, all in one write; `tags` becomes the list the backend returns. */
+  public async removeTag(...names: string[]): Promise<void> {
+    await this.callTagAction(names.join(','), 'DELETE');
   }
 
   /** Put `next` in the place of `old`, in one write; a name nobody defined is defined by this. */
@@ -1985,7 +2004,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * @param flowData - The FlowData to handle
    */
   handleFlowData(flowData: FlowData): void {
-    this.flowDataStream.ingest(flowData);
+    if (!PROGRESS_TICKS.has(flowData.elementType)) this.flowDataStream.ingest(flowData);
     this.emit('flow_data', flowData);
   }
 

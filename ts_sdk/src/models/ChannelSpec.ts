@@ -24,6 +24,8 @@ export interface IActionSpec {
   /** The action takes a sentence from the person (a review comment, a reason). */
   needs_text?: boolean;
   destructive?: boolean;
+  /** Its colour. Without one it is plain, and a destructive action is `bad`. */
+  tone?: ActionTone;
   /** When the action is offered: on an open conversation (default), an ended one, or always. */
   when?: 'open' | 'ended' | 'any';
   /** The message mark key that says it is done: when the newest message the signed-in account sent
@@ -32,6 +34,20 @@ export interface IActionSpec {
   /** It ends the conversation (a call: hang up; a pull request: merge or close). */
   ends?: boolean;
 }
+
+/** What a button's colour says: the tint and the edge, never the words (`--tone-*` in `styles/index.css`). */
+export const ACTION_TONES = ['good', 'warn', 'bad', 'info'] as const;
+export type ActionTone = (typeof ACTION_TONES)[number];
+
+/** A button whose work is done is drawn as this and takes no press: "✓ Resolved · 5m ago". */
+export interface ActionDone {
+  label: string;
+  /** When (ISO). */
+  at?: string;
+}
+
+/** A button as data: whoever says it, one component draws it (`components/action-buttons/`). */
+export type ActionButton = IActionSpec & { done?: ActionDone };
 
 export interface IChannelSpec {
   name: string;
@@ -65,4 +81,6 @@ export interface IChannelSpec {
   /** The conversation app that draws this channel's conversations: a shipped one by name, or the web app in the
    *  channel's own folder by its typeid here; empty for a plain one. */
   app?: string;
+  /** A conversation here opens on its app's full page; the messages are one click away. */
+  opens_on_app?: boolean;
 }

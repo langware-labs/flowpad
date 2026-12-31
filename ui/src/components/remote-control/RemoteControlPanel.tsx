@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Cast, KeyRound, Lock, Smartphone } from 'lucide-react';
+import { Cast, KeyRound, Lock, QrCode, Smartphone, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
+  cloudManager,
   decodeAssertion,
   remoteControlService,
   type MachineDevice,
@@ -12,9 +13,18 @@ import {
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { Button } from '@src/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@src/components/ui/dialog';
 import { Switch } from '@src/components/ui/switch';
 import { useClock } from '@src/hooks/useActivity';
 import { errorDetail } from '@src/lib/error-message';
+import { hubMachinesUrl } from '@src/lib/hub-page-url';
 import { cn } from '@src/lib/utils';
 import { ROW_BUTTON } from './UnlockFailureText';
 
@@ -352,6 +362,140 @@ export function DeviceCode({ code, dashed = false }: { code: string; dashed?: bo
   );
 }
 
+/** An address as a code a camera reads: black on white in both themes, its white border growing with it. */
+function ScanCode({ url, size, testId }: { url: string; size: number; testId: string }) {
+  const { t } = useLingui();
+  return (
+    <>
+      <div className="flex justify-center py-2">
+        <div className="rounded-md bg-white" style={{ padding: size / 18 }}>
+          <QRCodeSVG
+            value={url}
+            size={size}
+            bgColor="#ffffff"
+            fgColor="#000000"
+            title={t`Code to scan`}
+            data-testid={testId}
+            data-url={url}
+          />
+        </div>
+      </div>
+      <p className="text-center text-sm font-medium text-foreground">
+        <Trans>Scan with your phone</Trans>
+      </p>
+    </>
+  );
+}
+
+/**
+ * One allowed device: a code that opens this machine on it (`openUrl`, the hub's Machines page, where it is
+ * unlocked), and Remove, which asks in the row itself. Cancel takes the bin's place, so a double click removes nothing.
+ */
+function DeviceRow({
+  device,
+  openUrl,
+  busy,
+  onRemove,
+}: {
+  device: MachineDevice;
+  openUrl: string | null;
+  busy: boolean;
+  onRemove: () => void;
+}) {
+  const { t } = useLingui();
+  const [confirming, setConfirming] = useState(false);
+  const icon = <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+
+  if (confirming) {
+    return (
+      <div className="flex items-center gap-2 px-1 py-1" data-testid="remote-control-device-confirm">
+        {icon}
+        <span className="min-w-0 flex-1 truncate text-foreground">
+          <Trans>Remove {device.label}?</Trans>
+        </span>
+        <Button
+          size="sm"
+          variant="destructive"
+          className={ROW_BUTTON}
+          onClick={onRemove}
+          disabled={busy}
+          data-testid="remote-control-device-remove-confirm"
+        >
+          <Trans>Remove</Trans>
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className={ROW_BUTTON}
+          onClick={() => setConfirming(false)}
+          autoFocus
+          data-testid="remote-control-device-remove-cancel"
+        >
+          <Trans>Cancel</Trans>
+        </Button>
+      </div>
+    );
+  }
+
+  const openLabel = t`Open on ${device.label}`;
+  const removeLabel = t`Remove ${device.label}`;
+  return (
+    <div
+      className="flex items-center gap-2 px-1 py-1"
+      data-testid="remote-control-device-row"
+      data-device-id={device.device_id}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate text-foreground">
+        {device.label}
+        {device.kind && device.kind !== device.label && (
+          <span className="ms-1.5 text-muted-foreground" data-testid="remote-control-device-kind">
+            {device.kind} ·
+          </span>
+        )}
+        <AddedAgo at={device.added_at} />
+      </span>
+      {openUrl && (
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7 shrink-0"
+              title={openLabel}
+              aria-label={openLabel}
+              data-testid="remote-control-device-open"
+            >
+              <QrCode className="size-4" aria-hidden />
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-xs" data-testid="remote-control-open-dialog">
+            <DialogHeader>
+              <DialogTitle>{openLabel}</DialogTitle>
+            </DialogHeader>
+            <ScanCode url={openUrl} size={208} testId="remote-control-open-code" />
+            <DialogDescription className="text-center">
+              <Trans>The phone must be signed in to Flowpad</Trans>
+            </DialogDescription>
+          </DialogContent>
+        </Dialog>
+      )}
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-7 shrink-0"
+        onClick={() => setConfirming(true)}
+        disabled={busy}
+        title={removeLabel}
+        aria-label={removeLabel}
+        data-testid="remote-control-device-remove"
+      >
+        <Trash2 className="size-4" aria-hidden />
+      </Button>
+    </div>
+  );
+}
+
 const SECTION_TITLE = 'text-[11px] font-semibold uppercase tracking-wide text-foreground';
 
 /**
@@ -360,7 +504,8 @@ const SECTION_TITLE = 'text-[11px] font-semibold uppercase tracking-wide text-fo
  * popover and the state (`useRemoteControl`), so its menu row says the same from the same read.
  *
  * The machine is unlocked from an allowed device, never here: this panel adds a device (a code the
- * phone scans, then Approve against the short code both screens show), removes one, and locks.
+ * phone scans, then Approve against the short code both screens show), shows the code that opens this
+ * machine on a device, removes one, and locks.
  */
 export function RemoteControlPanel({ control, className }: { control: RemoteControl; className?: string }) {
   const { t } = useLingui();
@@ -403,6 +548,7 @@ export function RemoteControlPanel({ control, className }: { control: RemoteCont
 
   const { approved, pending } = devicesOf(status);
   const hasDevice = approved.length > 0;
+  const openUrl = hubMachinesUrl(cloudManager.cloudAppUrl, status.node_typeid);
   // On while a device may unlock it; open only between an unlock and its deadline.
   const armed = isArmed(status);
   const view = pending ? 'approve' : scan ? 'scan' : 'devices';
@@ -487,23 +633,7 @@ export function RemoteControlPanel({ control, className }: { control: RemoteCont
               <Trans>Add a device</Trans>
             </span>
           </div>
-          <div className="flex justify-center py-2">
-            {/* Black on white in both themes: a code a camera reads. */}
-            <div className="rounded-md bg-white p-2">
-              <QRCodeSVG
-                value={scan.url}
-                size={144}
-                bgColor="#ffffff"
-                fgColor="#000000"
-                title={t`Code to scan`}
-                data-testid="remote-control-scan-code"
-                data-url={scan.url}
-              />
-            </div>
-          </div>
-          <p className="text-center text-sm font-medium text-foreground">
-            <Trans>Scan with your phone</Trans>
-          </p>
+          <ScanCode url={scan.url} size={144} testId="remote-control-scan-code" />
           <p className="text-center text-muted-foreground">
             <Trans>The phone must be signed in to Flowpad</Trans>
           </p>
@@ -575,33 +705,13 @@ export function RemoteControlPanel({ control, className }: { control: RemoteCont
             </span>
           </div>
           {approved.map((device) => (
-            <div
+            <DeviceRow
               key={device.device_id}
-              className="flex items-center gap-2 px-1 py-1"
-              data-testid="remote-control-device-row"
-              data-device-id={device.device_id}
-            >
-              <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-foreground">
-                {device.label}
-                {device.kind && device.kind !== device.label && (
-                  <span className="ms-1.5 text-muted-foreground" data-testid="remote-control-device-kind">
-                    {device.kind} ·
-                  </span>
-                )}
-                <AddedAgo at={device.added_at} />
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                className={ROW_BUTTON}
-                onClick={() => void control.removeDevice(device)}
-                disabled={busy}
-                data-testid="remote-control-device-remove"
-              >
-                <Trans>Remove</Trans>
-              </Button>
-            </div>
+              device={device}
+              openUrl={openUrl}
+              busy={busy}
+              onRemove={() => void control.removeDevice(device)}
+            />
           ))}
           <div className="flex items-center gap-2 px-1 py-1">
             <span className="min-w-0 flex-1 text-muted-foreground" data-testid="remote-control-no-devices">

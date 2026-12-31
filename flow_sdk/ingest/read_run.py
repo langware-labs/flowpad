@@ -5,7 +5,8 @@ API, the hub, a Claude worker in a browser. This module owns the parts no driver
 
 * **The limit.** A read may take ``limits.read_seconds`` (the driver's ``data_driver.json``; a
   message channel's default is ``DEFAULT_READ_SECONDS``; a source's ``read_limit_seconds``
-  overrides it). Its clock starts when the read gets a slot, not while it waits for one.
+  overrides it), twice as long after each stop in a row (``limits_for``). Its clock starts when the
+  read gets a slot, not while it waits for one.
 * **The stop.** Passing the limit and a person's Stop are ONE stop: the read is cancelled and the
   engine stops waiting for it at once. Its lock is released and the cursor does not move. Anything
   the abandoned read still returns is never placed -- placing happens only on the cycle's own path.
@@ -77,11 +78,21 @@ def effective_limits(declared: Optional[DriverLimitsSpec], source_cls: Any) -> D
     )
 
 
+#: Reads in a row that their limit may stop before the source is parked. Each stop doubles the next limit
+#: (a 2:00 read ends at 16:00), so a backlog bigger than one limit is caught up, and one that fits no limit
+#: stops being repeated.
+READ_STOPS_BEFORE_PARK = 4
+
+
 def limits_for(source: Any, driver: Any) -> DriverLimitsSpec:
-    """The limits one source runs under: its own ``read_limit_seconds``, else its driver's."""
+    """The limits one source runs under: its own ``read_limit_seconds``, else its driver's; doubled for every
+    read in a row that the limit stopped (``read_timeouts``). The same read under the same limit stops the
+    same way with nothing saved, so the cursor never moves: it has to get longer, or end."""
     limits = effective_limits(getattr(driver, "limits", None), getattr(driver, "cls", None))
     own = getattr(source, "read_limit_seconds", None)
-    return limits.model_copy(update={"read_seconds": int(own)}) if own else limits
+    seconds = int(own) if own else limits.read_seconds
+    stops = min(int(getattr(source, "read_timeouts", 0) or 0), READ_STOPS_BEFORE_PARK - 1)
+    return limits.model_copy(update={"read_seconds": seconds and seconds * 2**stops})
 
 
 # ── slots ──────────────────────────────────────────────────────────────────────
@@ -122,7 +133,8 @@ def turn_for(source: Any, driver: Any) -> Optional[asyncio.Lock]:
 
 class ReadStopped(Exception):
     """A read the engine stopped -- past its limit, or by a person. Recorded as transient health
-    ``read_stopped``; the next check reads again."""
+    ``read_stopped``, so the next check reads again; past ``READ_STOPS_BEFORE_PARK`` limits in a row the
+    source is parked as ``read_too_long``."""
 
     def __init__(self, reason: StopReason, stage: ReadStage, limit_s: Optional[int]) -> None:
         self.reason, self.stage, self.limit_s = reason, stage, limit_s
@@ -460,6 +472,7 @@ __all__ = [
     "last_run",
     "leave",
     "limited_send",
+    "READ_STOPS_BEFORE_PARK",
     "limits_for",
     "stop",
 ]

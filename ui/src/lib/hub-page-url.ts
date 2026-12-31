@@ -1,6 +1,6 @@
 import type { TypeId } from '@sdk';
 import { PageId, ViewType, isHubOnly } from '@sdk';
-import { DockPointer } from '@src/navigation/DockPointer';
+import { DockPointer, NODE_PARAM } from '@src/navigation/DockPointer';
 
 function trimHubHost(hubHost: string): string {
   return hubHost.replace(/\/+$/, '');
@@ -50,10 +50,12 @@ export function hubHomeUrl(hubAppUrl: string | null | undefined): string | null 
   return `${trimHubHost(hubAppUrl)}${HUB_HOME_PATH}`;
 }
 
-/** The cloud's Machines page. Null when there is no hub host. */
-export function hubMachinesUrl(hubAppUrl: string | null | undefined): string | null {
+/** The cloud's Machines page, for one machine when `nodeTypeId` names it (a phone lists that one first). Null when
+ *  there is no hub host. */
+export function hubMachinesUrl(hubAppUrl: string | null | undefined, nodeTypeId?: string | null): string | null {
   if (!hubAppUrl) return null;
-  return `${trimHubHost(hubAppUrl)}${new DockPointer(ViewType.MACHINES, undefined, undefined, undefined, PageId.HUB).toUrl()}`;
+  const dock = new DockPointer(ViewType.MACHINES, undefined, undefined, undefined, PageId.HUB);
+  return `${trimHubHost(hubAppUrl)}${dock.withOption(NODE_PARAM, nodeTypeId ?? null).toUrl()}`;
 }
 
 /** The page this app serves its screens on: the hub page on the hub, the desk on a desktop. */

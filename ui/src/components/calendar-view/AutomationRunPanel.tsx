@@ -4,6 +4,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { CalendarDays, Clock, History, SquareTerminal, X, Zap, type LucideIcon } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
 import { Card } from '@src/components/ui/card';
+import { AutomationSwitch } from '@src/components/automations/AutomationRow';
+import { useAutomationControls } from '@src/components/automations/use-automation-controls';
 import { nextRunOf, useAutomationWords } from '@src/components/automations/automation-words';
 import { useAutomation } from '@src/hooks/automations/useAutomations';
 import { useProjectName } from '@src/hooks/use-project-name';
@@ -36,6 +38,7 @@ export function AutomationRunPanel({ row, onClose }: Props) {
   const ended = useEnded();
   const { navigation } = useDockNavigation();
   const { automation } = useAutomation(row?.run.trigger_id);
+  const controls = useAutomationControls();
   const project = useProjectName(automation?.group === 'project' ? automation.project_id : null);
   const close = (
     <button
@@ -72,16 +75,27 @@ export function AutomationRunPanel({ row, onClose }: Props) {
   const lastStatus = !last ? '' : last.status === 'succeeded' ? t`Done` : words.status(last.status);
   const session = run.session_name || '';
   // A row that already ran says how THAT run went — and, when it failed, why.
-  const ran = run.status !== 'upcoming';
+  const off = run.status === 'off';
+  const ran = run.status !== 'upcoming' && !off;
   const times = run.runs;
   const ranLine = run.all_day ? t`Ran ${times} times` : t`Ran · ${at}`;
   const trigger = run.trigger_id;
   return (
     <Card className="p-5 text-sm" data-testid="calendar-run" data-entry={row.id}>
       <div className="flex items-start justify-between gap-2">
-        <h2 dir="auto" className="min-w-0 break-words text-lg font-semibold">
+        <h2 dir="auto" className="min-w-0 flex-1 break-words text-lg font-semibold">
           {run.name || <Trans>Untitled automation</Trans>}
         </h2>
+        {automation && (
+          <span className="mt-1 flex shrink-0 items-center">
+            <AutomationSwitch
+              automation={automation}
+              busy={controls.switching}
+              onToggle={(on) => controls.setOn(automation, on)}
+              testId="calendar-run-toggle"
+            />
+          </span>
+        )}
         {close}
       </div>
       {ran && (
@@ -102,6 +116,14 @@ export function AutomationRunPanel({ row, onClose }: Props) {
               {run.error}
             </p>
           )}
+        </div>
+      )}
+      {off && (
+        <div className="mt-4 rounded-md border border-border bg-muted/30 p-3" data-testid="calendar-run-off">
+          <div className="font-medium">
+            <Trans>Off</Trans>
+            <span className="text-muted-foreground"> · <Trans>does not run until you turn it on</Trans></span>
+          </div>
         </div>
       )}
       <dl className="mt-4 space-y-3">

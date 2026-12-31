@@ -1,18 +1,23 @@
 """Durable message-tag admission, using the real database and automation executor."""
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.tag import Tag
 from flow_sdk.builtin.trigger import Trigger
 from flow_sdk.builtin.user import User
 from flow_sdk.builtin import trigger_callbacks
+from flow_sdk.schema.data_spec.message_filing_spec import MessageFilingSpec
 from flow_sdk.schema.data_spec.message_processing_spec import MessageClassificationSettings, MessageProcessing, TagAssignment
 from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
 from flow_sdk.schema.data_spec.tag_classification_spec import TagClassification
-from flow_sdk.stream_inbox import message_tags as processing
+from flow_sdk.stream_inbox import filing_trigger, message_tags as processing
 from tests.pytest_plugin import async_context
+from tests.unit.agent._seed import seed_project
 
 
 @pytest.fixture
@@ -289,7 +294,7 @@ async def test_source_scoped_rule_does_not_enqueue_other_channel(explicit_drain)
 
 
 @async_context
-async def test_arrival_enrollment_excludes_own_but_includes_foreign_agents(monkeypatch):
+async def test_arrival_enrollment_excludes_own_and_holds_agents_that_are_not_ours(monkeypatch):
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.user import User
     from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
@@ -307,7 +312,7 @@ async def test_arrival_enrollment_excludes_own_but_includes_foreign_agents(monke
     outgoing = FlowMessage(text="outgoing", outbound=True)
     for row in [foreign, own, outgoing]:
         await processing.enroll(row)
-    assert foreign.message_processing.classification == "pending"
+    assert foreign.message_processing.classification == "blocked"  # nobody's contact: held like a stranger's
     assert own.message_processing is None
     assert outgoing.message_processing is None
 
@@ -613,7 +618,7 @@ async def test_classifier_is_the_first_queue_entry_and_its_switch_decides(explic
 
 
 @async_context
-async def test_run_again_requeues_only_a_failed_entry_as_a_new_run(explicit_drain):
+async def test_run_again_requeues_an_ended_entry_as_a_new_run(explicit_drain):
     tag = f"qa.{mint_uuid()}"
     calls = []
 
@@ -632,7 +637,10 @@ async def test_run_again_requeues_only_a_failed_entry_as_a_new_run(explicit_drai
     await processing.process_message(message.id)
     again = (await FlowMessage.get_by_id(message.id)).message_processing.queue[0]
     assert again.status == "succeeded" and again.id == entry.id and len(set(calls)) == 2
-    assert await processing.run_again(message.id, entry.id) is None  # nothing to run again
+    # A run that ended well runs again too, when a person asks: a third run, queued.
+    queued = (await processing.run_again(message.id, entry.id)).message_processing.queue[0]
+    assert queued.status == "queued" and queued.run_id != again.run_id
+    assert await processing.run_again(message.id, entry.id) is None  # queued: nothing to run again
 
 
 @async_context
@@ -711,3 +719,119 @@ async def test_run_on_existing_of_an_archive_rule_takes_what_is_still_in_the_str
     assert len(await processing.existing_targets(str(archives.id))) == 1
     both = await rule(tag, then={"steps": [{"id": "r", "ref": "mark-message-read"}, {"id": "a", "ref": "archive-conversation"}]})
     assert len(await processing.existing_targets(str(both.id))) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_message_tag_rule_stops_at_its_fire_cap(explicit_drain):
+    tag, runs, statuses = f"qa.{mint_uuid()}", [], []
+    await rule(tag, lambda *_: runs.append(1), max_fires_per_minute=2)
+    for n in range(3):  # three tagged messages inside one minute
+        message = await FlowMessage(text=f"incoming {n}").save()
+        await processing.change_tags(message.id, add=[tag])
+        await processing.process_message(message.id)
+        entry = (await FlowMessage.get_by_id(message.id)).message_processing.queue[0]
+        statuses.append((entry.status, entry.error))
+    assert len(runs) == 2
+    assert statuses == [("succeeded", ""), ("succeeded", ""), ("skipped", "storm")]
+
+
+@pytest.fixture
+async def agent_and_quick(explicit_drain, owner, mock_driver, home, tmp_records_root, tmp_path):
+    """One tag with two automations: one starts an agent, one is quick. ``ran`` is what ran, in order: "quick", or
+    the project the agent's session belongs to."""
+    from flow_sdk.builtin.agent import Agent
+
+    ran, tag = [], f"qa.{mint_uuid()}"
+
+    def work(turn):
+        ran.append(turn.process.project_id)
+        turn.report()
+        return "done"
+
+    mock_driver(work)
+    agent = Agent(name=f"runner-{mint_uuid()}", system_prompt="Run it.")
+    await agent.save()
+    # The agent's rule is queued first: the quick one must not wait behind it.
+    starts = await rule(tag, then={"run_agent": {"agent": str(agent.id), "prompt": "do it"}})
+    await rule(tag, lambda *_: ran.append("quick"))
+    conversation = Conversation(id=mint_uuid(), title="c")
+    await conversation.save(owner)
+    project = str((await seed_project(tmp_path / "repository")).id)
+
+    async def entry(message):
+        """The agent's place in the message's queue."""
+        row = await FlowMessage.get_by_id(message.id)
+        return next(e for e in row.message_processing.queue if e.trigger_id == starts.id)
+
+    yield SimpleNamespace(tag=tag, ran=ran, conversation=conversation, owner=owner, project=project, entry=entry)
+    await filing_trigger.stop()
+
+
+async def test_an_agent_waits_for_the_messages_project_and_a_quick_automation_does_not(agent_and_quick, monkeypatch):
+    it, filed = agent_and_quick, asyncio.Event()
+
+    async def ask(*_args):
+        await filed.wait()
+        return MessageFilingSpec(project=it.project, confidence="high")
+
+    monkeypatch.setattr(filing_trigger, "_ask", ask)
+    filing_trigger.start()
+    message = await FlowMessage(text="incoming", conversation_id=str(it.conversation.id)).save()
+    await processing.change_tags(message.id, add=[it.tag])
+    run = asyncio.create_task(processing.process_message(message.id))
+    while not it.ran:
+        await asyncio.sleep(0.01)
+    assert it.ran == ["quick"] and (await it.entry(message)).status == "queued"
+    filed.set()
+    await run
+    assert it.ran == ["quick", it.project] and (await it.entry(message)).status == "succeeded"
+
+
+async def test_no_project_says_why_and_runs_once_a_person_sets_it(agent_and_quick, monkeypatch):
+    it = agent_and_quick
+
+    async def ask(*_args):
+        raise filing_trigger.NoFiling("not signed in")
+
+    monkeypatch.setattr(filing_trigger, "_ask", ask)
+    message = await FlowMessage(text="incoming", conversation_id=str(it.conversation.id)).save()
+    await processing.change_tags(message.id, add=[it.tag])
+    await processing.process_message(message.id)
+    # Filing is not running (the server is stopping): the next start asks.
+    assert (await it.entry(message)).status == "queued"
+
+    filing_trigger.start()
+    await processing.process_message(message.id)
+    entry = await it.entry(message)
+    assert it.ran == ["quick"] and (entry.status, entry.error) == ("skipped", processing.NO_PROJECT)
+
+    it.conversation.project_id = it.project
+    await it.conversation.save(it.owner)
+    assert await processing.run_again(message.id, entry.id)
+    await processing.process_message(message.id)
+    assert it.ran == ["quick", it.project]
+
+
+async def test_an_unsure_tag_goes_on_and_starts_no_agent_by_itself(agent_and_quick, monkeypatch):
+    it = agent_and_quick
+    it.conversation.project_id = it.project
+    await it.conversation.save(it.owner)
+
+    async def definitions():
+        return [{"name": it.tag, "description": "test"}]
+
+    await Tag(name=it.tag, stream_inbox=True).save()
+    monkeypatch.setattr(processing, "ontology", definitions)
+    for sure, agent_ran in ((processing.SURE - 0.1, False), (processing.SURE, True)):
+        async def classify(*_args, sure=sure):
+            return ReturnedValue.satisfied(value=TagClassification(tag=it.tag, confidence=sure))
+
+        monkeypatch.setattr(processing, "classify", classify)
+        it.ran.clear()
+        message = await FlowMessage(text="incoming", conversation_id=str(it.conversation.id),
+                                    message_processing=MessageProcessing(classification="pending")).save()
+        await processing.process_message(message.id)
+        assert (await FlowMessage.get_by_id(message.id)).tags == [it.tag]
+        entry = await it.entry(message)
+        assert (it.project in it.ran, entry.status) == (agent_ran, "succeeded" if agent_ran else "skipped")
+        assert "quick" in it.ran and ("60%" in entry.error) is not agent_ran

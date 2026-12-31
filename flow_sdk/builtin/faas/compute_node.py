@@ -1111,12 +1111,10 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                 }
             )
 
-        all_shells, all_processes = await asyncio.gather(
-            ShellEntity.get_all(),
-            AgenticProcess.get_all(),
+        dep_shells, dep_procs = await asyncio.gather(
+            ShellEntity.get_all({"project_id": dangling_id}),
+            AgenticProcess.get_all({"project_id": dangling_id}),
         )
-        dep_shells = [s for s in all_shells if getattr(s, "project_id", None) == dangling_id]
-        dep_procs = [p for p in all_processes if getattr(p, "project_id", None) == dangling_id]
         if not dep_shells and not dep_procs:
             return ApiFailResponse(
                 message=f"No dependents reference project {dangling_id}",
@@ -1952,7 +1950,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         ``project_id`` is optional and the answer is honestly smaller without it:
         API-key credentials are identified by ``(project_id, env_var)`` and the
         server has no notion of "the selected project", which lives in the
-        client. See ``core/connections/status.py`` for what each kind costs.
+        client. See ``builtin/connection_status.py`` for what each kind costs.
 
         A pure read. ``status/refresh`` is the verb that asks the vendor
         CLIs; keeping it out of here is what stops a GET from spawning
@@ -1962,8 +1960,8 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         (``connected=False``) — the SDK's ``get_connections()``; the screen and the
         CLI leave it off.
         """
+        from flow_sdk.builtin.connection_status import list_connections  # noqa: PLC0415
         from flow_sdk.builtin.project import Project  # noqa: PLC0415
-        from flow_sdk.core.connections.status import list_connections  # noqa: PLC0415
 
         project = await Project.get_by_id(project_id) if project_id else None
         rows = await list_connections(project=project, include_unconnected=include_unconnected)

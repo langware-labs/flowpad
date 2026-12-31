@@ -69,16 +69,19 @@ export const entriesRequest = (name: string, sourceIds: readonly string[], narro
 export const calendarEntriesRequest = (sourceIds: readonly string[]): QueryRequest =>
   entriesRequest('calendar:entries', sourceIds, []);
 
-/** The unanswered entries on `today` (local midnight), and perhaps an all-day one of tomorrow: `unansweredToday` is
- *  exact. Bounded by the entry's END, so one that began earlier and still runs is in it. */
-export const unansweredTodayRequest = (sourceIds: readonly string[], today: Date): QueryRequest => {
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  return entriesRequest('calendar:unanswered-today', sourceIds, [
-    new ExpressionNode({ op: '$EQ', operands: ['data.my_answer', 'none'] }),
-    new ExpressionNode({ op: '$LT', operands: ['occurred_at', tomorrow.toISOString()] }),
+/** The entries of today and tomorrow, from `today` (local midnight) on, and every later invitation with no answer yet.
+ *  Bounded by the entry's END, so one that began earlier and still runs is in it. */
+export const soonRequest = (sourceIds: readonly string[], today: Date): QueryRequest =>
+  entriesRequest('calendar:soon', sourceIds, [
     new ExpressionNode({ op: '$GE', operands: ['data.end', today.toISOString()] }),
+    new ExpressionNode({
+      op: '$OR',
+      operands: [
+        new ExpressionNode({ op: '$LT', operands: ['occurred_at', addDays(today, 2).toISOString()] }),
+        new ExpressionNode({ op: '$EQ', operands: ['data.my_answer', 'none'] }),
+      ],
+    }),
   ]);
-};
 
 /** An all-day date is a calendar day, not a moment: the day it names, wherever the reader is. */
 function localDay(iso: string): Date {
@@ -97,15 +100,17 @@ export function toEntry(item: SourceItem): CalendarEntry | null {
   return { id: item.id, sourceId: item.data_source_id, start, end, data };
 }
 
-/** "Today, 8:00 AM" / "Tomorrow, 8:00 AM" / "Mon, Dec 21, 8:00 AM": a moment near now, in the reader's zone and words. */
-export function dayAndTime(at: Date, now: Date, locale?: string): string {
+/** "Today" / "Tomorrow" / "Mon, Dec 21": a day near now, in the reader's words. */
+export function nearDay(at: Date, now: Date, locale?: string): string {
   const days = Math.round((dayOf(at).getTime() - dayOf(now).getTime()) / 86_400_000);
-  const time = formatter(locale, { timeStyle: 'short' }).format(at);
-  if (Math.abs(days) > 1)
-    return `${formatter(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(at)}, ${time}`;
+  if (Math.abs(days) > 1) return formatter(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(at);
   const near = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');
-  return `${near.charAt(0).toLocaleUpperCase(locale)}${near.slice(1)}, ${time}`;
+  return `${near.charAt(0).toLocaleUpperCase(locale)}${near.slice(1)}`;
 }
+
+/** "Today, 8:00 AM" / "Mon, Dec 21, 8:00 AM": a moment near now, in the reader's zone and words. */
+export const dayAndTime = (at: Date, now: Date, locale?: string): string =>
+  `${nearDay(at, now, locale)}, ${formatter(locale, { timeStyle: 'short' }).format(at)}`;
 
 /** A run as a row of the calendar; null for one whose time does not read. */
 export function toRun(run: AutomationOccurrence): AutomationRun | null {
@@ -119,6 +124,7 @@ const allDay = (row: CalendarRow): boolean => (isRun(row) ? row.run.all_day : !!
 const titleOf = (row: CalendarRow): string => (isRun(row) ? row.run.name : (row.data.title ?? ''));
 
 export const dayOf = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate());
+export const addDays = (day: Date, n: number): Date => new Date(day.getFullYear(), day.getMonth(), day.getDate() + n);
 
 /** Over before today began. Everything of today, and what started earlier and still runs, is upcoming. */
 export const isPast = (entry: Pick<CalendarRow, 'start' | 'end'>, now: Date): boolean => {
@@ -161,11 +167,67 @@ export function byDay(entries: CalendarRow[], now: Date, past: boolean): Calenda
   return [...days.values()].sort((a, b) => (past ? -1 : 1) * (a.day.getTime() - b.day.getTime()));
 }
 
-/** The entries listed under Today that wait for the person's answer, in the day's order. */
-export const unansweredToday = (entries: CalendarEntry[], now: Date): CalendarEntry[] =>
-  byDay(entries, now, false)
-    .find(({ day }) => day.getTime() === dayOf(now).getTime())
-    ?.entries.filter((row): row is CalendarEntry => !isRun(row) && waitsForAnswer(row)) ?? [];
+/** An invitation that waits for the person's answer. */
+export interface Unanswered {
+  entry: CalendarEntry;
+  /** A repeating event with several dates to answer: `entry` is the next, and one answer is for all of them. */
+  repeats: boolean;
+}
+
+/** The invitations with no answer that are not over, the first to start first; a repeating event is one of them. */
+export function unanswered(entries: CalendarEntry[], now: Date): Unanswered[] {
+  const series = new Map<string, Unanswered>();
+  return entries
+    .filter((entry) => waitsForAnswer(entry) && (entry.end > now || entry.start > now))
+    .sort((a, b) => a.start.getTime() - b.start.getTime())
+    .flatMap((entry) => {
+      const key = entry.data.series && `${entry.sourceId}/${entry.data.series}`;
+      const held = key ? series.get(key) : undefined;
+      if (held) {
+        held.repeats = true;
+        return [];
+      }
+      const one = { entry, repeats: false };
+      if (key) series.set(key, one);
+      return [one];
+    });
+}
+
+/** An event the person is expected at: one with hours, still on, that they did not answer No to. */
+const attends = ({ data }: CalendarEntry): boolean =>
+  !data.all_day && data.status !== 'cancelled' && data.my_answer !== 'declined';
+
+/** A meeting going on at `now`. */
+export const isRunning = (entry: CalendarEntry, now: Date): boolean =>
+  attends(entry) && entry.start <= now && now < entry.end;
+
+export const REMIND_FIRST_MIN = 15;
+export const REMIND_LAST_MIN = 1;
+export interface MeetingReminder {
+  entry: CalendarEntry;
+  /** The whole minutes until it starts. */
+  minutes: number;
+  /** The one right before the start; else the earlier one. */
+  last: boolean;
+}
+
+/** The meetings to remind the person of at `now`: from 15 minutes before the start, and again 1 minute before.
+ *  Calendar events only: an automation's run is never one of `entries`. */
+export const remindersDue = (entries: CalendarEntry[], now: Date): MeetingReminder[] =>
+  entries
+    .filter(attends)
+    .map((entry) => ({ entry, minutes: Math.ceil((entry.start.getTime() - now.getTime()) / 60_000) }))
+    .filter(({ minutes }) => minutes > 0 && minutes <= REMIND_FIRST_MIN)
+    .map((due) => ({ ...due, last: due.minutes <= REMIND_LAST_MIN }))
+    .sort((a, b) => a.entry.start.getTime() - b.entry.start.getTime());
+
+/** The meetings going on at `now`, the first to end first. */
+export const runningNow = (entries: CalendarEntry[], now: Date): CalendarEntry[] =>
+  entries.filter((e) => isRunning(e, now)).sort((a, b) => a.end.getTime() - b.end.getTime());
+
+/** The whole minutes a running entry still has. */
+export const minutesLeft = (entry: CalendarEntry, now: Date): number =>
+  Math.ceil((entry.end.getTime() - now.getTime()) / 60_000);
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** A date formatter, built once per locale and shape: one costs more than the hundreds of rows it formats. */

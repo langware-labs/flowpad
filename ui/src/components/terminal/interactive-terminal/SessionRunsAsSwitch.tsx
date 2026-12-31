@@ -27,8 +27,8 @@ const RUNS_AS = [ViewMode.Standard, ViewMode.Advanced] as const;
 
 /**
  * Chat | Terminal — the session's ONE switch for what it runs as: two joined
- * segments, the lit one is the current mode. It sits in the bottom ribbon beside
- * the quick prompts note, and in the composer of Vibe's chat (which has no ribbon).
+ * segments, the lit one is the current mode. It sits beside the quick prompts
+ * note: in the bottom ribbon, and before Send in Vibe's chat (which has no ribbon).
  *
  * On the session's own tab a pick moves the tab to the other mode. In Vibe the
  * address does not change: the pick asks the session to run as the other one

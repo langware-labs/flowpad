@@ -9,7 +9,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { localZone, onceParts, zoneLabel } from './time-zone';
-import { isMessagePattern, type AutomationKind, type AutomationRun, type AutomationSummary, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
+import { PROMPT_WORKER, isMessagePattern, type AutomationKind, type AutomationRun, type AutomationSummary, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
 
 export interface AutomationWords {
   kind: (kind: AutomationKind) => string;
@@ -163,8 +163,10 @@ export function useAutomationWords(): AutomationWords {
     const then = (p: ThenPart): string => {
       const name = p.target_name ?? '';
       switch (p.kind) {
-        case 'run_agent':
-          return name ? t`run ${name}` : t`run an agent`;
+        case 'run_agent': {
+          const skill = p.skill ?? '';
+          return skill ? t`run the ${skill} skill` : name ? t`run ${name}` : t`run an agent`;
+        }
         case 'run_process':
           return name ? t`run process ${name} with prompt` : t`run a process with a prompt`;
         case 'open_wizard':
@@ -181,6 +183,8 @@ export function useAutomationWords(): AutomationWords {
           return t`mark it as read`;
         case 'archive':
           return t`archive the conversation`;
+        case 'find_pull_requests':
+          return t`find the pull request it links to`;
         case 'nothing':
           return t`do nothing yet`;
         default:
@@ -293,6 +297,10 @@ export function useAutomationWords(): AutomationWords {
     return { kind, kindPlural, kindShort, when, schedule, howOften, then, status, ended, deleteNote, why, at, duration, classifier };
   }, [t, i18n.locale]);
 }
+
+/** What a step does. A bare prompt says it better than the worker it runs on. */
+export const stepText = (words: AutomationWords, part: ThenPart): string =>
+  part.target === PROMPT_WORKER && part.prompt && !part.skill ? part.prompt : words.then(part);
 
 /** The full sentence for a list row: "Every weekday at 09:00 → run Chief of Staff". The message classifier
  *  has its own: "a message arrives → classify it". */

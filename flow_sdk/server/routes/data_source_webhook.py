@@ -24,7 +24,8 @@ A carrier posts a form, not JSON; a form body is read as its fields.
 to THIS channel (``webhook/@<provider>`` → claim → this desktop / node). The hub already checked the
 vendor's signature at its edge and cut a batch into one event per message, so the vendor's own signature no
 longer covers what arrives: the hub is the trust here. It reaches this app only over the instance's own hub
-socket (replayed on loopback) or through a box's cookie gate, which exempts no path. A source that is not
+socket (replayed on loopback) or through a box's cookie gate, which exempts no path; both hops present the
+instance's gate secret as the machine header, and any other caller is refused (403). A source that is not
 here answers 404 — the hub counts a misroute, never a delivery.
 
 ``POST /<source id>/call`` starts a call from our side — a browser's SDP offer, a sound file, a
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Request
@@ -50,12 +52,13 @@ router = APIRouter(prefix="/api/v1/data_source")
 
 
 async def _pushing_type(name: str, *, challenge: bool = False):
-    """The driver ``name`` when a provider can deliver to it (``Pushed``); with ``challenge``, when it answers the
-    provider's handshake."""
+    """The LOADED driver ``name`` when a provider can deliver to it (``Pushed``); with ``challenge``, when it
+    answers the provider's handshake. Never ``find``: these doors are public, and a request must not be what
+    imports a project's ``source.py`` for the first time."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
     from flow_sdk.sources.protocols import Pushed  # noqa: PLC0415
 
-    stype = await DataDriver.find(name)
+    stype = DataDriver.loaded(name)
     if stype is None:
         return None
     able = stype.cls.webhook_challenge is not None if challenge else issubclass(stype.cls, Pushed)
@@ -204,10 +207,22 @@ async def webhook_delivery(name: str, request: Request):
     })
 
 
+def _from_the_hub(request: Request) -> bool:
+    """Whether the hub's hop is calling: it presents this instance's gate secret as the machine header (the
+    relay on a desktop, the hub itself on a box). A page's key and a visitor's grant pass the gates too, and
+    neither may post a message as one the hub verified. With the gate switched off, nothing is held."""
+    from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
+    from flow_sdk.instance_settings.cookie_gate import OFF_SWITCH_ENV  # noqa: PLC0415
+
+    return os.environ.get(OFF_SWITCH_ENV) == "off" or cookie_gate.verify_machine(request)
+
+
 @router.post("/{source_id}/webhook")
 async def channel_delivery(source_id: str, request: Request):
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
+    if not _from_the_hub(request):
+        return PlainTextResponse("only the hub delivers here", status_code=403)
     row = await DataSource.get_by_id(source_id)
     stype = await _pushing_type(row.provider) if row is not None else None
     if row is None or stype is None:

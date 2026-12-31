@@ -58,6 +58,25 @@ class MessageSubject:
             target_typeid_str=f"conversation-{state.conversation_id}" if state.conversation_id else "",
         )
 
+    async def project_id(self, state: MessageState) -> str:
+        """The project the message's conversation is filed under, or ""."""
+        from flow_sdk.stream_inbox.filing import project_of  # noqa: PLC0415
+
+        return await project_of(state.conversation_id)
+
+    def brief(self, state: MessageState) -> str:
+        """Which message started the run and how to read it, with the read commands a manual start from
+        the message gives (`buildMessageStartPrompt` in the UI)."""
+        if not state.message_id:
+            return ""
+        message = f"flow_message-{state.message_id}"
+        said = (f"This run started because the message {message} arrived; that message is what it is about. "
+                f"Read it in full with its attachments: `flow conversation message {message}`.")
+        if state.conversation_id:
+            said += (" For background only, read what led up to it with "
+                     f"`flow conversation show conversation-{state.conversation_id} --last 30`.")
+        return said
+
     async def recent(self, trigger: Any, limit: int) -> list[MessageState]:
         """Recent inbound messages on the rule's sources (every source when it names none)."""
         from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415

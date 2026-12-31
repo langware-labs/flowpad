@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@src/components/entity-batch/EntityBatchHydrator', () => ({ useEntityBatch: () => h.sessions }));
 vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
   const real = await orig<typeof import('@src/hooks/use-my-vibe-tasks')>();
-  return { ...real, useMyVibeTasks: () => ({ rows: h.rows, incoming: h.incoming, local: [], unread: 0 }) };
+  return { ...real, useMyVibeTasks: () => ({ rows: h.rows, incoming: h.incoming, local: [] }) };
 });
 vi.mock('@src/components/value-viewer/KindValue', () => ({
   KindValue: (props: { kind: string; value: unknown }) => (h.kindValue(props), null),
@@ -49,7 +49,6 @@ import { myCompletedTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks
 const row = (id: string, status: string, over: Partial<Task> = {}, messages = 2): VibeTaskRow => ({
   task: Object.assign(new Task(), { id, title: `task ${id}`, status, assignee: 'me@x.com', startRecap: () => h.start(id), readRecapCall: () => h.call(id), ...over }),
   conversationId: `c-${id}`,
-  unread: 0,
   messages,
 });
 

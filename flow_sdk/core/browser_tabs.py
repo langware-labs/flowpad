@@ -30,11 +30,12 @@ def tab_file(process: Any) -> Path:
     return execution_base(process) / "browser_tab"
 
 
-def hand_to(process: Any, target: str) -> None:
-    """Give the process's browser server ``target`` ("" = no tab); its next tool call is on it."""
+def hand_to(process: Any, target: str, *, quiet: bool = False) -> None:
+    """Give the process's browser server ``target`` ("" = no tab); its next tool call is on it. ``quiet``: for a run
+    that only looks (``one_tab_cdp``)."""
     path = tab_file(process)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(target)
+    path.write_text(target + agent_browser.QUIET if quiet else target)
 
 
 def host_of(url: str) -> str:
@@ -94,6 +95,24 @@ def create_in_background(port: int, url: str) -> str:
     except (OSError, ValueError, KeyError, TimeoutError) as exc:
         logger.info("browser tab: could not open %s in the background: %s", url, exc)
         return ""
+
+
+def rest(browser: str, target: str, url: str) -> None:
+    """Load ``url`` in a tab whose run has ended, so nothing the run opened stays open. A tab that is not there any
+    more has nothing open."""
+    from websockets.exceptions import WebSocketException  # noqa: PLC0415
+    from websockets.sync.client import connect  # noqa: PLC0415
+
+    port = agent_browser.status(browser).port
+    if not port:
+        return
+    try:
+        with connect(f"ws://127.0.0.1:{port}/devtools/page/{target}", open_timeout=1, max_size=None) as ws:
+            ws.send(json.dumps({"id": 1, "method": "Page.navigate", "params": {"url": url}}))
+            while json.loads(ws.recv(timeout=5)).get("id") != 1:
+                pass
+    except (OSError, WebSocketException) as exc:
+        logger.info("browser tab: %s was left as its run left it: %s", target, exc)
 
 
 async def _others_targets(row: Any) -> set[str]:

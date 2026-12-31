@@ -256,6 +256,8 @@ def main() -> None:
         "MINIHUB_RELOAD": "False",
         "FLOWPAD_SKIP_DOTENV": "true",
         "FLOWPAD_SKIP_LOCK": "true",
+        # The readiness poll and the calls below carry no cookie: with the gate on every one is a 403.
+        "FLOWPAD_COOKIE_GATE": "off",
         "FLOWPAD_SKIP_FIRST_RUN_SETUP": "true",
         "LOCAL_SERVER_PORT": str(args.be_port),
     }

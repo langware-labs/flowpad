@@ -424,6 +424,8 @@ export interface IAgenticProcess extends IEntity {
    * relaunches beside it — a relaunch ends it first, and a trigger aimed at it is reported missed.
    */
   readonly detached?: boolean;
+  /** Its worker was ended because nobody used the session; opening it or a message starts it again. */
+  readonly resting?: boolean;
   /** Null on the wire when the backend has no transcript to derive one from. */
   readonly worker_status?: WorkerStatus | null;
   session_id?: string | null;

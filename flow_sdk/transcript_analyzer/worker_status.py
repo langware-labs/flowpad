@@ -223,7 +223,10 @@ _IGNORED_TYPES: frozenset[str] = _ignored_types()
 # (at exit); read as the last meaningful entry they hid the ``end_turn`` before them
 # (often beyond the 4 KB window) and a finished PTY turn read UNKNOWN forever.
 # ``away_summary`` is the recap written after a finished turn while the user is away.
-_IGNORED_SYSTEM_SUBTYPES: frozenset[str] = frozenset({"turn_duration", "stop_hook_summary", "away_summary"})
+# ``compact_boundary`` opens a compaction, which says nothing of the turn (``_is_claudes_own_row``).
+_IGNORED_SYSTEM_SUBTYPES: frozenset[str] = frozenset(
+    {"turn_duration", "stop_hook_summary", "away_summary", "compact_boundary"}
+)
 
 
 # Tools whose ``tool_use`` block BLOCKS on a human response. While one is pending
@@ -414,6 +417,17 @@ def _is_stop_report(entry: dict) -> bool:
     return status is not None and status.group(1) in _UNANSWERED_TASK_STATUSES
 
 
+def _is_claudes_own_row(entry: dict) -> bool:
+    """True for a ``user`` row Claude Code wrote itself: no prompt, and no end of a turn.
+
+    ``isMeta`` is its own notice (a ``/goal`` it rewrites after every turn, with its ORIGINAL timestamp): read as a
+    prompt, every finished goal turn was already ``api_timeout``. ``isCompactSummary`` is the history rewritten, of a
+    finished session or, by itself, in the middle of a turn: what came before it decides. Skipped anywhere, not only
+    as the newest row: as the boundary it would hide the ``end_turn`` before it.
+    """
+    return entry.get("type") == "user" and bool(entry.get("isMeta") or entry.get("isCompactSummary"))
+
+
 def wakes_the_agent(text: str) -> bool:
     """True for a ``<task-notification>`` the agent answers with a turn of its own: every one but a stop report."""
     if not text.lstrip().startswith("<task-notification>"):
@@ -505,7 +519,7 @@ def _last_user_text(chunk: str) -> str:
             entry = json.loads(line)
         except Exception:
             continue
-        if entry.get("type") == "user":
+        if entry.get("type") == "user" and not _is_claudes_own_row(entry):
             msg = entry.get("message", {})
             content = msg.get("content", "") if isinstance(msg, dict) else str(msg)
             if isinstance(content, list):
@@ -564,18 +578,8 @@ def _scan_reversed(
         # the previous turn's ``end_turn`` from reading as this turn's.
         if last_type is None and _is_stop_report(entry):
             continue
-        # An ``isMeta`` user row is Claude Code's own notice (a ``/goal`` it rewrites after every turn, with its
-        # ORIGINAL timestamp), not a prompt: read as one, every finished goal turn was already ``api_timeout``.
-        # Skipped anywhere, not only as the newest row: as the boundary it would hide the ``end_turn`` before it.
-        if t == "user" and entry.get("isMeta"):
+        if _is_claudes_own_row(entry):
             continue
-        # A compaction summary is Claude's own rewrite of the finished history, not a prompt: nothing
-        # answers it, so read as a user turn it pins an idle session at ``working`` for good. It closes
-        # that history like an ``end_turn`` — and stopping here keeps the tail read from widening past it.
-        if t == "user" and entry.get("isCompactSummary"):
-            last_type = last_type or t
-            last_stop_reason = last_stop_reason or "end_turn"
-            break
         if last_type is None:
             last_type = t
             if t == "system":
@@ -672,6 +676,8 @@ def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
             entry = json.loads(line)
         except Exception:
             continue
+        if _is_claudes_own_row(entry):
+            continue
         if entry.get("type") == "user":
             return None
         if not entry.get("isApiErrorMessage"):
@@ -759,14 +765,16 @@ def _tail_status(path: "str | _Path") -> WorkerStatus:
             last_user_ts,
             reached_user_boundary,
         ) = _scan_reversed(chunk)
-        if window >= sz or read_bytes >= _TAIL_MAX_BYTES:
-            break
         need_wider = last_type is None or (
             last_type == "last-prompt" and last_stop_reason is None and not reached_user_boundary
         )
-        if not need_wider:
+        if not need_wider or window >= sz or read_bytes >= _TAIL_MAX_BYTES:
             break
         read_bytes = min(read_bytes * 16, _TAIL_MAX_BYTES)
+
+    # Nothing but a compaction: a fork's transcript starts with one, and waits for its first prompt.
+    if need_wider and '"isCompactSummary"' in chunk:
+        return WorkerStatus.COMPLETE
 
     # A pending user-input tool (AskUserQuestion / ExitPlanMode) dominates every
     # other reading of the tail: Claude has yielded to the user and is idle until

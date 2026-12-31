@@ -1,7 +1,7 @@
 /**
  * The strip's chip drag, and dragging a chip OUT of a nested strip (the Vibe workspace's) onto the global one.
- * The nested strip owns the gesture: the dragged title follows the pointer, and a
- * line marks the gap it would drop into. Releasing anywhere else does nothing.
+ * The nested strip owns the gesture: over the global strip the dragged title follows the
+ * pointer and a line marks the gap it would drop into. Anywhere else the drag reorders.
  */
 import React, { forwardRef, useImperativeHandle, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -83,7 +83,7 @@ interface DragOutState {
   title: string;
   x: number;
   y: number;
-  spot: DropSpot | null;
+  line: DropSpot['line'];
 }
 
 export type ShowDragOut = (drag: DragOutState | null) => void;
@@ -96,13 +96,11 @@ export const DragOutOverlay = forwardRef<ShowDragOut>(function DragOutOverlay(_p
   if (!drag) return null;
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-50">
-      {drag.spot && (
-        <div
-          data-testid="tab-drop-line"
-          className="absolute w-0.5 -translate-x-1/2 bg-primary"
-          style={{ left: drag.spot.line.x, top: drag.spot.line.top, height: drag.spot.line.height }}
-        />
-      )}
+      <div
+        data-testid="tab-drop-line"
+        className="absolute w-0.5 -translate-x-1/2 bg-primary"
+        style={{ left: drag.line.x, top: drag.line.top, height: drag.line.height }}
+      />
       <div
         className="absolute max-w-[200px] truncate rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground shadow-md"
         style={{ left: drag.x + 10, top: drag.y + 10 }}

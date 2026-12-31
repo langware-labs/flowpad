@@ -67,9 +67,17 @@ export interface TaskAssignResult {
   self: boolean;
 }
 
+/** What one of a recap's buttons does: at least one of a message, a new owner, a new status (`task.recap.action`). */
+export interface TaskRecapAction {
+  label: string;
+  message?: string | null;
+  assignee?: string | null;
+  status?: string | null;
+}
+
 /** A task's kept recap: the `task.recap` value, and the task as it was when it was read. */
 export interface TaskSavedRecap {
-  recap: { task: string; summary: string; actions?: unknown[] };
+  recap: { task: string; summary: string; actions?: TaskRecapAction[] };
   at: string;
   title?: string;
   status?: string;

@@ -26,7 +26,7 @@ from typing import Callable, Iterable, Literal, Optional
 
 from flow_sdk.core.dev_server import LOOPBACKS, dev_command, port_open
 from flow_sdk.core.sockets import is_listener
-from flow_sdk.utils.process_tree import wait_procs
+from flow_sdk.utils.process_tree import parent_pids, wait_procs
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +140,7 @@ def _listening_by_pid() -> Optional[dict[int, list[int]]]:
 
 def listeners(port: Optional[int] = None) -> list[Listener]:
     """Every listening TCP port of a process this user can read — or, given ``port``, only the processes
-    on it (who they are is then read for those alone). A port held by another user's process is absent:
+    on it (who they are is then read for those alone, and what launched them is not). A port held by another user's process is absent:
     ``port_open`` still sees it, which is how ``decide`` knows a holder it cannot name."""
     import psutil  # noqa: PLC0415
 
@@ -155,7 +155,7 @@ def listeners(port: Optional[int] = None) -> list[Listener]:
                 continue
     if port is not None:
         by_pid = {pid: [port] for pid, ports in by_pid.items() if port in ports}
-    parents = _parents() if by_pid else {}
+    parents = _parents() if by_pid and port is None else {}
     found: list[Listener] = []
     for pid, ports in by_pid.items():
         try:
@@ -171,14 +171,32 @@ def listeners(port: Optional[int] = None) -> list[Listener]:
     return found
 
 
-def _parents() -> dict[int, int]:
-    """``pid -> parent pid`` for every process, from ONE read of the process table. Asking each process
-    for its parent re-reads the whole table per question on Windows (a look took over 20 s there)."""
+def started_at(pid: int) -> Optional[float]:
+    """When the process started: with its pid, what tells it from a later one. None when it is gone."""
     import psutil  # noqa: PLC0415
 
     try:
-        return dict(psutil._ppid_map())  # noqa: SLF001 -- psutil's own one-read map, what ``children()`` uses
-    except Exception:  # noqa: BLE001 -- not there on this psutil: ancestors are simply not read
+        return psutil.Process(pid).create_time()
+    except psutil.Error:
+        return None
+
+
+def holds(pid: int, started: float, port: int) -> bool:
+    """Whether the process that listened on ``port`` still does. Reads that one process, not the table."""
+    import psutil  # noqa: PLC0415
+
+    try:
+        process = psutil.Process(pid)
+        return process.create_time() == started and port in _listening(process)
+    except (psutil.Error, OSError):
+        return False
+
+
+def _parents() -> dict[int, int]:
+    """``pid -> parent pid`` for every process, or empty when it cannot be read."""
+    try:
+        return parent_pids()
+    except Exception:  # noqa: BLE001 -- the table cannot be read: ancestors are simply not read
         return {}
 
 

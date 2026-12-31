@@ -36,7 +36,9 @@ serialized pointer verbatim and only normalizes it for id stability. Fields:
 `pointer`, `target_type`/`target_id` (denormalized off the pointer for reverse
 lookup), `visible` (membership — non-null so a close broadcasts), `name` (label),
 `icon_key` + `worktree` (CREATE-only display primitives so a chip draws without
-fetching its backing entity), `tab_order`, `last_active_at`, `project_id`.
+fetching its backing entity), `tab_order`, `last_active_at`, `project_id`. The icon
+and color somebody gave a tab are not on it: they are a mark on the thing it shows
+([icons.md](icons.md), "A tab's icon and color").
 
 **Identity is the canonical pointer hash.** `ensure_tab(pointer, …)` reuses the
 canonical `id == tab_id_for(pointer)` row, and soft-hides any foreign-id strays
@@ -55,6 +57,14 @@ app waits for that transaction, so no file read and no wait belongs in it, nor a
 fields. A tab that is open and needs no change is answered without the writer
 (documents always take it: their aliases fold).
 
+## History (the tabs last used)
+
+The top bar's More menu has **History**: the last 30 top-level tabs by `last_active_at`, newest first, open
+and closed alike, each with its name, project and how long ago (`TabHistoryPanel`, `TAB_HISTORY_LIMIT`). A
+row opens its tab; a closed one comes back, because a close keeps the row. One read, `GET
+/graph/tab/history?limit=<n>` (`Tab.history`), each time the list opens; it leaves out a session or terminal
+that no longer exists. Absent on the hub, which stores no tabs.
+
 ## Host tabs (nested tabs, one level deep)
 
 A tab is either a LEAF or a HOST. A host draws its own nested strip of child tabs
@@ -68,14 +78,20 @@ and, on a child's URL, lights the host's chip.
   `ui/tests/unit/tab-host-children.test.ts`).
 - **Depth 1:** a host is a workspace ANCHOR (`isWorkspaceAnchorDock`) and is never
   accepted as a child (backend: `_pointer_is_adoptable_child` refuses a host view).
+- **On screen** a host is the **parent tab** and its children are **child tabs**. A tab's hover card names its
+  parent tab under the title, or lists its child tabs last; a click opens that tab (`parentTab` / `childTabs` on
+  the chip, built by `useTabStripItems`).
 - **Closing a host** hides its children in the same operation and keeps their
   membership for reopen. This also applies when Close All lists children individually.
   Work in progress prompts once for the group: a session whose status is `working`
   or `ready.background`, or a terminal running a command. An idle one closes without
   a question. Cancel leaves everything in place. Hide closes the tabs and keeps the
   work running. Closing a session's tab also dismisses it from "Needs you" until its
-  status next changes; Dismiss in the session's top bar does that and keeps the tab. Terminate requires confirmation
+  status next changes; Dismiss in the session's tab card does that and keeps the tab. Terminate requires confirmation
   for the specific running targets and rechecks their identities.
+- **Closing many tabs at once** (Close All, Others, to the Right, a project row's X) leaves first: the tabs
+  close once the URL has moved off them, since a refresh on a closed tab's URL opens it again. A tab the
+  navigation lands on (a home agent resuming its last chat) stays open.
 - **Vibe is the first host:** `ViewType.VIBE`, `/dock/vibe/agentic_process-<id>`. Its
   `tabHash` folds onto `shell|agentic_process-<id>`, so a process is one row whether
   it is shown as a chat, a terminal or a Vibe workspace; the stored pointer is
@@ -103,7 +119,8 @@ and, on a child's URL, lights the host's chip.
   content's own top-level tab in that gap, and is opened (`tab-drag-out.tsx` →
   `tabManager.moveOut` → the `move_out` action). It is a separate row from the nested
   one, which hides without a teardown, so re-entering Vibe does not take it back;
-  content that already had a top-level tab moves that tab.
+  content that already had a top-level tab moves that tab. Dropped anywhere else, it is
+  reordered among its siblings.
 - **Surface switch:** every session has one Terminal | Chat switch,
   `SessionRunsAsSwitch` (in the bottom ribbon; in the composer of Vibe's chat), and the one Vibe switch
   (`VibeSwitch`: enter / exit) in its session bar. The strip's
@@ -117,8 +134,10 @@ and, on a child's URL, lights the host's chip.
   beside a Vibe tab is never adopted as its child.
 - **Where a new tab lands:** as in Chrome. The strip's openers (the quick-launch slot,
   the "+" menu, mod+T) pass `NavigationCommitOptions.last`: the new tab is the strip's
-  last one, and so is a Vibe started from the Vibe home ("New Vibe"). Any other open lands
-  right after the tab last on screen. A tab already open keeps its place either way.
+  last one, and so is a Vibe started from the Vibe home ("New Vibe"). A fork
+  (`NavigationActions.forkSession`) passes `NavigationCommitOptions.after`: it lands right after
+  the tab of the session it came from. Any other open lands right after the tab last on screen, in
+  any window. A tab already open keeps its place either way.
 - **Looking at a tag leaves no tab:** when a click opens the Tags tab, going Back past
   that click (or "Back to tags" in the tag graph) closes it again; a Tags tab that was
   already open stays (`ui/src/tabs/tag-visit.ts`). The tab stores no page, so clicking
@@ -373,7 +392,8 @@ reads this one source and derives its view through SDK selectors:
   close command); rename/reorder go through `TabManager` commands by id.
   Drag-reorder paints an optimistic `tabManager.previewReorder` (using the
   parity-tested `computeReorder`) and commits `tabManager.reorder`; the
-  `tabs_changed` refresh adopts the canonical order.
+  `tabs_changed` refresh adopts the canonical order. The global and the nested strip
+  share close, rename and reorder through `useTabStripActions`.
 - Content tabs also carry runtime-only `target_remote`, resolved by the backend
   in one bulk query per distinct target type. The field is a `NoDBAPIField`: it
   is serialized for the strip but never persisted or denormalized at tab

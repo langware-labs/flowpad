@@ -242,3 +242,19 @@ def test_check_without_its_own_number_sends_nothing(monkeypatch):
     runner, calls = _check_rig(monkeypatch, identities=())
     result = runner.invoke(channels_cmd.channels_app, ["check", "whatsapp"])
     assert result.exit_code == 0 and calls == ["sync"]
+
+
+async def test_a_channel_parked_as_signed_out_is_picked_so_its_page_is_looked_at_again(monkeypatch):
+    """Signing in happens on the page, and nothing tells Flowpad: only a new read sees it. A find reads first,
+    so it must reach a channel parked as signed out instead of repeating the old verdict for good."""
+    ch = f"wa-{mint_uuid()}"
+    parked = DataSource(name="signed out", provider="rss", config={"feed_url": "https://example.test/feed"}, channel=ch,
+                        health="config_error", error_code="browser_signed_out")
+    await parked.save()
+    assert await _pick(monkeypatch, channel=ch) == "signed out", "a find looks at the page again"
+    assert await _pick(monkeypatch, channel=ch, sending=True) == "signed out", "a send does too: the sender names the page's state"
+    other = f"down-{mint_uuid()}"
+    broken = DataSource(name="no key", provider="rss", config={"feed_url": "https://example.test/feed"}, channel=other,
+                        health="config_error", error_code="access_denied")
+    await broken.save()
+    assert await _pick(monkeypatch, channel=other) == "CHANNEL_BROKEN", "a park Flowpad itself hears the end of stays refused"

@@ -28,7 +28,8 @@ import {
   type Step,
 } from '@src/hooks/use-sandboxes';
 import { StepList } from '@src/components/ui/step-list';
-import { Briefcase, GitBranch, Loader2, X } from 'lucide-react';
+import { GitBranch, Loader2, X } from 'lucide-react';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
@@ -553,7 +554,7 @@ function SourceField({
               className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-muted/50 py-0.5 pe-1 ps-2 text-xs"
             >
               {source.projectId ? (
-                <Briefcase className="h-3 w-3 shrink-0 text-muted-foreground" />
+                <ProjectIcon projectId={source.projectId} className="h-3 w-3" />
               ) : (
                 <GitBranch className="h-3 w-3 shrink-0 text-muted-foreground" />
               )}
@@ -589,7 +590,7 @@ function SourceField({
           onClick={() => togglePanel('project')}
           testId={`${testId}-chip-project`}
           label={t`Select project`}
-          icon={<Briefcase className="h-3 w-3" />}
+          icon={<ProjectIcon className="h-3 w-3 text-current" />}
         />
         <Chip
           active={panel === 'git'}

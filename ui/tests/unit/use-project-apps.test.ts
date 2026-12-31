@@ -22,12 +22,13 @@ describe('pickProjectApps', () => {
     ]);
   });
 
-  it('never counts an editor or a viewer', () => {
+  it('never counts an editor, a viewer or a page somebody opened', () => {
     const picked = pickProjectApps(
       [
         app(1, { project_id: 'p1', kind: 'application.web.editor' }),
         app(2, { project_id: 'p1', kind: 'application.web.viewer' }),
         app(3, { project_id: 'p1', kind: 'application.web.editor.advanced' }),
+        app(4, { project_id: 'p1', page: '/w/usage.html' }),
       ],
       ['p1'],
     );

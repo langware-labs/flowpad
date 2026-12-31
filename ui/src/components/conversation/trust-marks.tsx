@@ -1,10 +1,12 @@
 import { initialsFromLabel } from './participant-display';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import type { ISenderCandidate } from '@sdk';
+import type { IContactProfile, ISenderCandidate } from '@sdk';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { badgeVariants } from '@src/components/ui/badge';
+import { readableAddress } from '@src/hooks/use-participants';
 import { cn } from '@src/lib/utils';
 
 // A label, not a control: the app's warning tone, as a pill.
@@ -44,6 +46,40 @@ export function UntrustedBadge({ count, className }: { count?: number; className
   );
 }
 
+const MAX_NAMED = 10;
+
+/** Who an untrusted chip is about, read when it opens. Closes with the pointer, so it never covers the row under it. */
+function WhoTooltip({ who, children }: { who: () => Promise<IContactProfile[]>; children: ReactNode }) {
+  const [people, setPeople] = useState<IContactProfile[]>([]);
+  const extraCount = people.length - MAX_NAMED;
+  return (
+    <Tooltip
+      delayDuration={0}
+      disableHoverableContent
+      onOpenChange={(open) => {
+        if (open) void who().then(setPeople, () => setPeople([]));
+      }}
+    >
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      {people.length > 0 && (
+        <TooltipContent className="max-w-96">
+          {people.slice(0, MAX_NAMED).map(({ channel, address, name }) => (
+            <div key={`${channel}:${address}`} className="truncate">
+              <span className="font-medium">{name || address}</span>{' '}
+              <span className="text-muted-foreground">{readableAddress({ name: name || address, address })}</span>
+            </div>
+          ))}
+          {extraCount > 0 && (
+            <div className="text-muted-foreground">
+              <Trans>+{extraCount} more</Trans>
+            </div>
+          )}
+        </TooltipContent>
+      )}
+    </Tooltip>
+  );
+}
+
 /** The untrusted chip the user can act on: pointing at it (or tabbing to it) turns it into the green Trust,
  *  beside a red Block where the sender can be blocked. */
 export function TrustChip({
@@ -51,12 +87,15 @@ export function TrustChip({
   className,
   onTrust,
   onBlock,
+  who,
 }: {
   count?: number;
   className?: string;
   onTrust: () => Promise<void>;
   /** Given: the chip also offers Block. */
   onBlock?: () => Promise<void>;
+  /** Given: pointing at the chip names the people it stands for. */
+  who?: () => Promise<IContactProfile[]>;
 }) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
@@ -66,7 +105,7 @@ export function TrustChip({
   };
   const button =
     'absolute inset-y-0 inline-flex items-center justify-center text-[10px] font-semibold text-white opacity-0 disabled:opacity-50 group-focus-within/untrusted:opacity-100 group-hover/untrusted:opacity-100';
-  return (
+  const chip = (
     <span className={cn('group/untrusted relative inline-flex shrink-0', className)}>
       <UntrustedBadge
         count={count}
@@ -100,6 +139,7 @@ export function TrustChip({
       )}
     </span>
   );
+  return who ? <WhoTooltip who={who}>{chip}</WhoTooltip> : chip;
 }
 
 /** "Automation blocked", the label over a held message's Run once / Run always. */

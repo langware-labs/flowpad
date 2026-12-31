@@ -19,7 +19,7 @@ from typing import Any, ClassVar, Optional
 from pydantic import ConfigDict, computed_field, model_validator
 
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
-from flow_sdk.schema.data_spec.compute_op_spec import AskOriginSpec
+from flow_sdk.schema.data_spec.compute_op_spec import AskChoiceSpec, AskOriginSpec
 from flow_sdk.schema.data_spec.credential_contract import (
     CredentialRequirement,
     CredentialVarKind,
@@ -103,6 +103,17 @@ class SetupVarSpec(DataSpec):
     @property
     def is_one_of(self) -> bool:
         return self.required is CredentialRequirement.ONE_OF
+
+
+class SignInQuestionSpec(DataSpec):
+    """What a person gives for one credential, asked by a screen before anything that needs it is made (setup asks
+    the same of what exists already). No ``ways``: it is declared and holds what it needs."""
+
+    ways: list[AskChoiceSpec] = []
+    #: How a person gets what is typed (the credential's setup instructions); empty for a sign-in.
+    guide: str = ""
+    #: Why it is asked again: the provider refused what it holds, in its own words.
+    refused: str = ""
 
 
 #: What a root is — the installed asset kinds a need can come from.
@@ -234,6 +245,17 @@ class SetupRequirementSpec(DataSpec):
     @property
     def is_oauth(self) -> bool:
         return self.kind == REQUIREMENT_PACK and self.credential_kind == "oauth"
+
+    @property
+    def connection_key(self) -> str:
+        """One setup step per provider and scope group. Keep the original key for an unnamed group."""
+        provider = self.provider or self.name
+        return f"{provider}:{self.group}" if self.group else provider
+
+    @property
+    def connect_step(self) -> str:
+        """The setup wizard step that checks this connection's grant."""
+        return f"connect-{self.provider or self.name}" + (f"-{self.group}" if self.group else "")
 
 
 class ProjectReadinessSpec(DataSpec):

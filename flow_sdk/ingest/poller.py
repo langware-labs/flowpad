@@ -212,9 +212,10 @@ async def _resolve_new_sources(only: Optional[set[str]]) -> None:
     """Settle every row still NEW before selecting what is due.
 
     NEW means nobody has decided how the source starts. A save decides it — except for a source file
-    the indexer met before its driver was loaded: importing a driver inside the indexer's sync
-    deadlocks, so the row waits for this tick, where loading is legal. Without this it would sit NEW
-    forever: never polled, and no later save to move it. Usually an empty query.
+    the indexer met before its driver was loaded, which waits for this tick. Without this it would
+    sit NEW forever: never polled, and no later save to move it. The tick loads no project code: a
+    source of a project's own driver that has not run here is parked for a person's Verify.
+    Usually an empty query.
     """
     try:
         pending = await DataSource.get_all({"status": SourceStatus.NEW.value})

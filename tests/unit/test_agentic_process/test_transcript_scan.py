@@ -23,6 +23,7 @@ import pytest
 from flow_sdk.builtin.agentic_process import AgenticProcess, transcript_scan
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import _DEBOUNCE_TASKS, PENDING_USER_INPUT_KEY
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
 from flow_sdk.builtin.shell import Shell
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
@@ -149,6 +150,24 @@ async def test_a_session_claude_moved_to_a_new_id_is_followed(initialize_test_db
     assert stored.session_id == new_id, f"the worker runs {new_id} but the process still names {old_id}"
     assert stored.transcript_path == path.with_name(f"{new_id}.jsonl")
     await _settle(ap)
+
+
+def test_a_session_moved_to_the_background_is_followed_once_it_holds_the_conversation(worker_file):
+    """Prod 2026-12-30: the left arrow leaves the old id in the worker's file, and names the job that has the
+    new one. A question answered there stayed in "Needs you". Until its next message the new session has only
+    its title on disk: followed then, an idle session read as working and could not be resumed."""
+    old_id, new_id = str(uuid.uuid4()), str(uuid.uuid4())
+    job = worker_file.parent.parent / "jobs" / new_id[:8]
+    job.mkdir(parents=True)
+    (job / "state.json").write_text(json.dumps({"sessionId": new_id}))
+    worker_file.write_text(json.dumps({"sessionId": old_id, "parkedJobId": job.name}))
+    moved = get_instance_settings().claude_projects_dir / _CWD.replace("/", "-") / f"{new_id}.jsonl"
+    moved.parent.mkdir(parents=True, exist_ok=True)
+
+    _append(moved, new_id, {"type": "ai-title", "aiTitle": "Plan"})
+    assert ClaudeDriver().live_session_id(os.getpid()) == old_id
+    _append(moved, new_id, {"type": "user", "message": {"role": "user", "content": "go on"}})
+    assert ClaudeDriver().live_session_id(os.getpid()) == new_id
 
 
 async def test_a_moved_session_another_process_owns_is_not_taken(initialize_test_db, cursors, worker_file):

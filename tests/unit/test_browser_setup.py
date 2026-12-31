@@ -2,6 +2,7 @@
 ``whoami`` reads that mark back so an agent knows which browser a tab is really in."""
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
@@ -94,15 +95,14 @@ def test_the_setup_link_names_the_browser_through_the_project(monkeypatch):
     from urllib.parse import parse_qs, urlsplit
 
     from flow_sdk.core import browser_drivers as bd
-
-    from flow_sdk.server import page_state
+    from flow_sdk.core.webapp import page_key
 
     monkeypatch.setattr(bd, "name_of", lambda b: "Work")
     gate = urlsplit(bd.setup_url(WORK, "p-1"))
     page = urlsplit(parse_qs(gate.query)["next"][0])
     assert page.path == "/api/v1/browser-setup"
     asked = parse_qs(page.query)
-    key = asked.pop(page_state.QUERY, [""])[0]
+    key = asked.pop(page_key.QUERY, [""])[0]
     assert asked == {"browser": [WORK], "project": ["p-1"], "name": ["Work"]}
 
     # The page saves from script, with the key its link carries: the server must answer that call.
@@ -114,7 +114,7 @@ def test_the_setup_link_names_the_browser_through_the_project(monkeypatch):
     app.post("/api/v1/save")(lambda: {"saved": True})
     app.add_middleware(StateKeyMiddleware)
     save = TestClient(app, base_url="http://127.0.0.1:6001").post(
-        "/api/v1/save", headers={"Sec-Fetch-Mode": "cors", page_state.HEADER: key})
+        "/api/v1/save", headers={"Sec-Fetch-Mode": "cors", page_key.HEADER: key})
     assert (save.status_code, save.headers.get("x-flowpad-gate", "")) == (200, ""), "the setup page's save is refused"
 
 
@@ -143,3 +143,28 @@ def test_setup_opens_the_page_inside_that_profile(monkeypatch):
     monkeypatch.setattr(bp, "open_profile", lambda *args: opened.append(args))
     bd.open_browser(WORK, "http://127.0.0.1:6001/x")
     assert opened == [("chrome", "Profile 2", "http://127.0.0.1:6001/x")]
+
+
+@pytest.mark.parametrize(
+    ("browser", "url", "shown"),
+    [
+        (WORK, "https://site.test/sign-in", ["https://site.test/sign-in"]),
+        (WORK, "", []),  # the person's own: where its tab is now is not known, so nothing is claimed
+        ("canary:chrome_debug-default", "", ["https://held.test/"]),  # Flowpad's own: the session's tab
+    ],
+)
+async def test_front_shows_the_page_it_is_given_and_never_claims_one_it_does_not_know(monkeypatch, browser, url, shown):
+    """An agent handed the user a sign-in page with `flow browser front`: Chrome came up on another page and the
+    command answered "opened"."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.browser_tab import BrowserTab
+    from flow_sdk.builtin.project import Project
+
+    session = SimpleNamespace(session_browser=AsyncMock(return_value=browser), browser_tab="t-1")
+    monkeypatch.setattr(AgenticProcess, "get_by_id", AsyncMock(return_value=session))
+    monkeypatch.setattr(BrowserTab, "get_by_id", AsyncMock(return_value=SimpleNamespace(url="https://held.test/", target="T")))
+    opened = []
+    monkeypatch.setattr(browsers, "open_browser", lambda _browser, page, front, tab: opened.append(page))
+    answer = await Project(name="p").browser_open_action(process_id="s-1", url=url)
+    assert opened == shown
+    assert (answer.status == "SUCCESS") == bool(shown), answer

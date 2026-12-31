@@ -42,6 +42,10 @@ export interface ErrorDetail {
   hidden?: { title: string; detail: ErrorDetail }[];
 }
 
+/** What a notification is about: a `kind` and its ids. The widget registered for the kind is drawn in it
+ *  (`widget-registry.ts`). */
+export type NotificationAbout = { kind: string } & Record<string, string>;
+
 export interface NotificationData {
   /** Stable dedupe + dismiss key. A second emit with the same id REPLACES the first. */
   id: string;
@@ -53,8 +57,12 @@ export interface NotificationData {
   typeId?: string;
   /** Explicit lucide-name glyph override (resolve order: typeId → icon → level). */
   icon?: string;
+  /** Set by a message's arrival and nothing else. */
+  about?: NotificationAbout;
   /** 0–2 CTAs. */
   actions?: NotificationAction[];
+  /** What the toast's own "Dismiss" button also does, before it closes (its × only closes). */
+  onDismiss?: NotificationAction;
   /** A "Don't ask again" checkbox under the actions; its state rides each action's args as
    *  `remember`. Set by `askNotification` (`ask.ts`). */
   remember?: { label: string };

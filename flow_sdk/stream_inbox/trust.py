@@ -9,11 +9,13 @@ A BLOCKED CONTACT (``User.blocked``, "Block") is another thing than a held messa
 sender. Their messages stay held, and a conversation only blocked contacts wrote in is stamped
 ``Conversation.blocked`` (:func:`restamp`), which the stream inbox does not list.
 
-Desktop only: a message on a channel an Agent answers is never held; the agent's own gate decides.
+Desktop only: a message on a channel an Agent answers is held only when the agent's own gate
+(``agent_serve.admits``) refuses its sender.
 """
 from __future__ import annotations
 
 from flow_sdk.contacts.identity import like_patterns, sender_key
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 
 BLOCKED = "blocked"
 
@@ -24,16 +26,24 @@ def held(message) -> bool:
     return state is not None and state.classification == BLOCKED
 
 
-async def answered_by_agent(message) -> bool:
-    """Whether the message arrived on a data source an Agent owns."""
+async def admitted_by_agent(message) -> bool:
+    """Whether the message arrived on a data source an Agent owns, from a sender that source admits.
+
+    Asked on arrival, the way the serve loop asks (the lists re-read first): the loop itself asks only
+    when it answers, after the classifier and the tag automations."""
     source_id = str(getattr(message.origin_local, "data_source_id", "") or "") if message.origin_local else ""
     if not source_id:
         return False
+    from flow_sdk.builtin.agent_mailbox import refresh_policy_for  # noqa: PLC0415
+    from flow_sdk.builtin.agent_serve import admits  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-    from flow_sdk.stream_inbox.projection import _agent_sender_for  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import is_agent_owner, owner_of  # noqa: PLC0415
 
     source = await DataSource.get_by_id(source_id)
-    return source is not None and await _agent_sender_for(source) is not None
+    if source is None or not is_agent_owner(await owner_of(source)):
+        return False
+    await refresh_policy_for(source)
+    return admits(source, message.sender.address if message.sender else "")
 
 
 async def _messages_where(field: str, op: str, *values: str) -> list:
@@ -87,14 +97,15 @@ async def restamp(conversation_ids) -> None:
         stamp = (len(untrusted), bool(wrote) and wrote <= refused, await _sender_contact(messages, contacts))
         if stamped.get(conversation_id, stamp) == stamp:
             continue
-        conversation = await Conversation.get_by_id(conversation_id)
-        if conversation is None or _stamp_of(conversation) == stamp:
-            continue
-        moved = moved or bool(conversation.blocked) != stamp[1]
-        conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
-        conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
-        conversation._set_projection("sender_contact", stamp[2], PROJECTION_SENTINEL)
-        await conversation.save(None, notify=True)
+        # Held: another message may be adding its sender to the row right now, and this save writes the whole row.
+        async with Conversation.held(conversation_id) as conversation:
+            if conversation is None or _stamp_of(conversation) == stamp:
+                continue
+            moved = moved or bool(conversation.blocked) != stamp[1]
+            conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
+            conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
+            conversation._set_projection("sender_contact", stamp[2], PROJECTION_SENTINEL)
+            await conversation.save(None, notify=True)
     if moved:
         stream_inbox.touch("senders-judged")
 
@@ -156,6 +167,9 @@ async def release(message_id: str, *, recount: bool = True):
     if message is None or not released:
         return None
     publish_tag(await message_tags.message_event(message))
+    from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+    await reply_callbacks.released(message)
     create_detached_task(share_arrived(message_id), name=f"asset-share-released:{message_id}")
     if recount:
         await restamp([message.conversation_id])
@@ -192,5 +206,22 @@ async def held_senders(conversation_id: str) -> list[tuple]:
     return list(senders.values())
 
 
-__all__ = ["BLOCKED", "answered_by_agent", "held", "held_senders", "release", "restamp", "restamp_people",
+async def held_profiles(conversation_id: str) -> list[ContactProfile]:
+    """:func:`held_senders`, an account each (a Flowpad user's email, when known), under the name the user knows them
+    by, else the one they wrote under."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    profiles = []
+    for sender, given in await held_senders(conversation_id):
+        contact = await User.find_for_sender(sender)
+        channel, address = sender.channel, sender.address
+        if not channel:
+            email = contact.email if contact is not None else None
+            channel, address = ("email", email) if email else ("flowpad", sender.id)
+        name = (contact.name if contact is not None else None) or given or None
+        profiles.append(ContactProfile(channel=channel, address=address, name=name))
+    return profiles
+
+
+__all__ = ["BLOCKED", "admitted_by_agent", "held", "held_profiles", "held_senders", "release", "restamp", "restamp_people",
            "release_contacts"]

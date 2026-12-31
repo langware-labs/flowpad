@@ -1,6 +1,6 @@
 /**
- * Where an agent is published, and sharing it from there: a card per cloud deployment, and Share on it -- by name for a
- * shared one, by codes or the public link for a private one.
+ * Where an agent is published, and sharing it from there: a card per cloud deployment, and Share on it -- by name, by
+ * codes or by the public link.
  */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -165,13 +165,51 @@ describe('Published', () => {
 });
 
 describe('Share a shared deployment', () => {
-  it('is by name, never by codes or a link: those give each person a machine of their own', async () => {
+  /** Everyone enters the one machine: none is made for them, so none is limited or paid for. */
+  const noMachineEach = () => {
+    for (const id of ['share-max', 'share-cap', 'share-no-source']) expect(screen.queryByTestId(id)).toBeNull();
+  };
+
+  it('by codes, saying what whoever comes in can do there', async () => {
+    vi.spyOn(Project.prototype, 'secretNames').mockResolvedValue([]);
+    vi.spyOn(credentialsService, 'status').mockResolvedValue({ credentials: [] } as never);
     show(deployment(AgentMode.Shared));
     fireEvent.click(await screen.findByTestId('item-action-share'));
-    expect(await screen.findByTestId('share-people-dialog')).toHaveTextContent('Share brief-1');
-    expect(screen.queryByTestId('share-deployment-dialog')).toBeNull();
-    fireEvent.click(screen.getByTestId('share-people-done'));
-    expect(screen.queryByTestId('share-people-dialog')).toBeNull();
+    const dialog = await screen.findByTestId('share-deployment-dialog');
+    expect(dialog).toHaveTextContent('works on the same machine, and can see and change everything on it');
+    await waitFor(() => expect(screen.getByTestId('share-keys-notice')).toHaveTextContent('OWN_KEY'));
+    expect(screen.getByTestId('share-people-input')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('share-choose-codes')).toBeEnabled());
+    noMachineEach();
+    fireEvent.click(screen.getByTestId('share-choose-codes'));
+    expect(dialog).toHaveTextContent('Every code opens the same machine.');
+    noMachineEach();
+    await waitFor(() => expect(screen.getByTestId('share-generate')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('share-generate'));
+    expect(await screen.findByTestId('share-code')).toHaveTextContent(/#code=ABCD-EFGHCopy$/);
+    expect(body('enable_public_deployments')).toEqual({ mode: 'code', deployment_id: CLOUD_ID });
+  });
+
+  it('by the public link', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.resolve() } });
+    show(deployment(AgentMode.Shared));
+    fireEvent.click(await screen.findByTestId('item-action-share'));
+    await waitFor(() => expect(screen.getByTestId('share-choose-link')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('share-choose-link'));
+    expect(screen.getByTestId('share-link')).toHaveValue(LINK);
+    noMachineEach();
+    await waitFor(() => expect(screen.getByTestId('share-link-copy')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('share-link-copy'));
+    await waitFor(() => expect(body('enable_public_deployments')).toEqual({ mode: 'link', deployment_id: CLOUD_ID }));
+    vi.unstubAllGlobals();
+  });
+
+  it("is not offered on the owner's own machine", async () => {
+    const own = deployment(AgentMode.Shared);
+    own.target.provider = 'user_machine';
+    show(own);
+    expect(await screen.findByTestId('hub-items-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('item-action-share')).toBeNull();
   });
 
   it('is not offered to someone who may not add people to it', async () => {

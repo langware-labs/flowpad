@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.transcript_analyzer.entry import EntryKind
+from flow_sdk.transcript_analyzer.entry import EntryKind, opens_turn
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -429,7 +429,8 @@ def _last_turn_assistant_text(entries, *, last_only: bool = False) -> str:
     assistant message -- for a reply that reaches a third party, where the
     progress lines written on the way must not. A turn that ENDS on an action (a tool
     call, its result) has no final message: its last text was a progress line, so
-    ``last_only`` answers ``""``.
+    ``last_only`` answers ``""``. A message that hit the model's output limit
+    (``is_cut``) and the one that picks it up are ONE message.
 
     Pure and vendor-agnostic: it reads the analyzer's normalized
     ``TranscriptEntry`` model (``kind`` / ``text`` / ``is_meta`` / ``id``), which
@@ -450,10 +451,10 @@ def _last_turn_assistant_text(entries, *, last_only: bool = False) -> str:
     out: list[str] = []
     for entry in reversed(list(entries)):
         kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         if last_only and kind in _ACTIVITY_KINDS:
-            return ""  # the turn ended on an action: any text before it was written on the way
+            break  # any text before an action was written on the way
         if kind is not EntryKind.ASSISTANT_MESSAGE or getattr(entry, "is_api_error", False):
             continue  # an API failure the vendor wrote as a line is not the reply
         text = (getattr(entry, "text", "") or "").strip()
@@ -464,9 +465,12 @@ def _last_turn_assistant_text(entries, *, last_only: bool = False) -> str:
             if eid in seen:
                 continue  # an earlier copy of a line already taken
             seen.add(eid)
-        out.append(text)
-        if last_only:
+        if out and getattr(entry, "is_cut", False):
+            out[-1] = f"{text}\n{out[-1]}"
+            continue
+        if last_only and out:
             break  # walking backwards, the first text is the turn's final message
+        out.append(text)
     return "\n\n".join(reversed(out)).strip()
 
 
@@ -485,8 +489,7 @@ def _last_turn_error_text(entries) -> str:
     assistant line (``is_api_error``) carry their sentence too.
     """
     for entry in reversed(list(entries)):
-        kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         message = _entry_error_text(entry)
         if message:
@@ -519,7 +522,7 @@ def _last_turn_ended_in_error(entries) -> str:
     """
     for entry in reversed(list(entries)):
         kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         message = _entry_error_text(entry)
         if message:

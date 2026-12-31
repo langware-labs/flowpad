@@ -608,6 +608,17 @@ export class Tab extends APIEntity<Tab> implements ITab {
     return Tab.fromResponse(res?.tabs ?? []);
   }
 
+  /** GET /graph/tab/history?limit=<n> — the top-level tabs last used, newest first, open and
+   *  closed alike (a closed tab keeps its row). Not a render list for the strip. */
+  static async history(limit: number): Promise<Tab[]> {
+    // The hub backend has no `tab` entity (see `listAll`).
+    if (isHubOnly()) return [];
+    const info = new ActionInfo('history', Tab.type, null, 'GET');
+    info.queryParameters = { limit: String(limit) };
+    const res = await dataManager.callAction<undefined, { tabs: ITab[] }>(info);
+    return Tab.fromResponse(res?.tabs ?? []);
+  }
+
   /** POST /graph/tab/order — drag-drop commit. Splices `reorderId` into the
    *  drop-gap (after `afterId` / before `beforeId`) within the global order and
    *  returns the updated project-filtered list. No-op ⇒ unchanged list. */

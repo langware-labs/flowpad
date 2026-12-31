@@ -80,9 +80,12 @@ def test_each_authored_driver_gets_its_family_and_loads(tmp_path):
     # A message channel also states its capabilities: the pass of the release that asked for them.
     stated = state_capabilities(dry_run=False, roots=[tmp_path])
     assert stated.converted == [str((chat / "source.py").resolve())] and not stated.unconverted
-    assert [load_driver(f).cls.family.value for f in (quake, share, chat)] == ["record", "object", "message"]
-    capabilities = load_driver(chat).cls.capabilities
-    assert (capabilities.reply, capabilities.history.value, capabilities.account_key) == (True, "none", "address")
+    assert [load_driver(f).cls.family.value for f in (quake, share)] == ["record", "object"]
+    written = (chat / "source.py").read_text()
+    assert "class ChatSource(MessageSource):" in written
+    assert all(f"{fact}," in written for fact in ("reply=True", "history=History.NONE", 'account_key="address"'))
+    with pytest.raises(Exception, match="(?s)read_state.*keeps_unread"):  # what a channel states since then: its author's to add
+        load_driver(chat)
     assert not state_capabilities(dry_run=False, roots=[tmp_path]).converted
 
     again = migrate(dry_run=False, roots=[tmp_path])

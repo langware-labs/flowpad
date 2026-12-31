@@ -60,6 +60,9 @@ export interface SourceDraft {
   picked: Record<string, DataSourceChoice[]>;
 }
 
+/** The one form field that is NOT stored in `config`: the entity's own `allowed_senders`, a list of plain ids. */
+export const ALLOWED_SENDERS_KEY = 'allowed_senders';
+
 /** `[key, field]` pairs in declaration order — the order the form renders. */
 export function specFields(spec?: DataDriver): [string, SpecConfigField][] {
   return Object.entries(spec?.config ?? {});
@@ -189,7 +192,7 @@ export function pickedIn(draft: SourceDraft, key: string, field: SpecConfigField
 const storedChoice = (c: DataSourceChoice): string | { id: string; name: string } =>
   c.name && c.name !== c.id ? { id: c.id, name: c.name } : c.id;
 
-const splitLines = (raw: string): string[] =>
+export const splitLines = (raw: string): string[] =>
   raw
     .split('\n')
     .map((s) => s.trim())
@@ -234,7 +237,8 @@ export function buildConfig(draft: SourceDraft, spec?: DataDriver): Record<strin
     // itself, never a list — `bucket` is a string in config and must stay one.
     const picked = pickedIn(draft, key, field);
     if (picked.length) {
-      config[key] = field.type === FieldType.LINES ? picked.map(storedChoice) : storedChoice(picked[0]);
+      if (key === ALLOWED_SENDERS_KEY) config[key] = picked.map((c) => c.id);
+      else config[key] = field.type === FieldType.LINES ? picked.map(storedChoice) : storedChoice(picked[0]);
       continue;
     }
     const raw = (draft.fields[key] ?? '').trim();
@@ -297,7 +301,7 @@ export function validateDraft(
   if (!spec) problems.push(t`Unknown provider ${draft.provider}.`);
 
   for (const [key, field] of config ? specFields(spec) : []) {
-    if (key === 'allowed_senders' && draft.open_to_all) continue;
+    if (key === ALLOWED_SENDERS_KEY && draft.open_to_all) continue;
     const raw = (draft.fields[key] ?? '').trim();
     const label = field.label || key;
     // A pick satisfies "has a value" on its own, and needs no pattern check: it came off

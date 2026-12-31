@@ -65,6 +65,9 @@ export enum PrefKey {
   PROJECT_LOCALES = 'preferences.i18n.project_locales',
   VIEW_MODE = 'preferences.ui.view_mode',
   DEV_MODE = 'preferences.ui.dev_mode',
+  RELATED_DRAFT_CLOSED = 'preferences.ui.related_draft_closed',
+  RELATED_DRAFT_HIDDEN = 'preferences.ui.related_draft_hidden',
+  RELATED_TASK_HIDDEN = 'preferences.ui.related_task_hidden',
   VIBE_MODEL_TIER = 'preferences.ui.vibe_model_tier',
   // Mirrored in flow_sdk/preferences.py: which size a worker runs, and which token source funds it.
   LLM_DEFAULT_SIZE = 'preferences.llm.default_size',
@@ -88,8 +91,6 @@ export enum PrefKey {
   HISTORY_ALL_PROJECTS = 'preferences.terminal.history_all_projects',
   LAST_OPENER = 'preferences.terminal.last_opener',
   LAST_OPENER_MODE = 'preferences.terminal.last_opener_mode',
-  /** Pages the user chose to always allow to run in Flowpad (`PageAllowGate`): one `<view>|<pointer>` each. */
-  PAGE_TRUST = 'preferences.pages.trusted',
   /** Chat (`standard`) or Terminal (`advanced`), as last picked on a session: what a new chat opens in. */
   NEW_SESSION_MODE = 'preferences.terminal.new_session_mode',
   PINNED_OPENERS = 'preferences.terminal.pinned_openers',
@@ -529,6 +530,33 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     // Balanced — the tier a Vibe session used before the composer could pick one.
     defaultValue: 'md',
   },
+  [PrefKey.RELATED_DRAFT_CLOSED]: {
+    key: PrefKey.RELATED_DRAFT_CLOSED,
+    // A boot key: a panel the person closed must not flash open beside a draft.
+    boot: true,
+    category: 'ui',
+    label: 'Related panel closed on private drafts',
+    dataType: PrefDataType.BOOL,
+    defaultValue: false,
+  },
+  // What a Related list leaves out; null until the person chooses. Boot keys: the list must not repaint.
+  [PrefKey.RELATED_DRAFT_HIDDEN]: {
+    key: PrefKey.RELATED_DRAFT_HIDDEN,
+    boot: true,
+    category: 'ui',
+    label: 'Hidden in Related on private drafts',
+    dataType: PrefDataType.JSON,
+    defaultValue: null,
+  },
+  [PrefKey.RELATED_TASK_HIDDEN]: {
+    key: PrefKey.RELATED_TASK_HIDDEN,
+    boot: true,
+    legacyLocalStorageKey: 'flowpad.related.task.hidden',
+    category: 'ui',
+    label: 'Hidden in Related on a task',
+    dataType: PrefDataType.JSON,
+    defaultValue: null,
+  },
   [PrefKey.VIEW_MODE]: {
     key: PrefKey.VIEW_MODE,
     surfaced: true,
@@ -676,13 +704,6 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     label: 'Last terminal opener',
     dataType: PrefDataType.JSON,
     defaultValue: null,
-  },
-  [PrefKey.PAGE_TRUST]: {
-    key: PrefKey.PAGE_TRUST,
-    category: 'general',
-    label: 'Pages always allowed to run',
-    dataType: PrefDataType.JSON,
-    defaultValue: [],
   },
   [PrefKey.LAST_OPENER_MODE]: {
     key: PrefKey.LAST_OPENER_MODE,

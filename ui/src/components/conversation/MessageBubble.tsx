@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Check, CheckCheck, Clock, FileText, Forward, Loader2, Reply, Zap } from 'lucide-react';
+import { Check, CheckCheck, Clock, FileText, Forward, Loader2, type LucideIcon, Reply, Zap } from 'lucide-react';
 import type { AutomationState } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { resendConversation, type AgenticProcess, type FlowMessage } from '@sdk';
 import type { ConversationMessage } from '@sdk/entities/conversation';
@@ -21,6 +21,9 @@ import { useLocalUser } from './useLocalUser';
 import { messageDirection } from './message-direction';
 import { avatarColorForMessage } from './avatar-color';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
+import { useLocaleInfo } from '@src/contexts/locale-context';
+import { directionOfText } from '@src/lib/text-direction';
+import { cn } from '@src/lib/utils';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessageMarkChip, QuotedMessage, ReactionChips } from './ChannelMessageExtras';
@@ -41,6 +44,9 @@ interface MessageBubbleProps {
   run?: AgenticProcess | null;
   task?: ITask;
   senderName: string;
+  /** Flowpad wrote the message by itself, not a person: its avatar is `Icon`, and the sender line says "Automatic"
+   *  and, when known, whose computer it ran on (`from`). */
+  automatic?: { Icon: LucideIcon; from?: string | null } | null;
   /** When set, the sender's name and avatar open the sender — an agent's profile. */
   onSenderClick?: () => void;
   onEditName?: (newName: string) => void;
@@ -283,26 +289,25 @@ function HtmlMessageBody({ html }: { html: string }) {
   );
 }
 
-/**
- * The message body text. `whitespace-pre-wrap` is the single source of truth for
- * preserving authored newlines — keeping it here (rather than on each call-site
- * div) stops the agent-quote and plain-text branches from drifting apart, which
- * is exactly how newlines got dropped from one branch before.
- */
 const NO_NAMES: string[] = [];
 
+/** The message body text. Only plain text needs `whitespace-pre-wrap` to keep its newlines; the rest is markdown or HTML. */
 function MessageBody({
   content,
   isBot,
+  isNote,
   links,
   mentionedNames,
 }: {
   content: string;
   isBot: boolean;
+  /** A private message: its text is in the colour of the NOTE: box around it (`PrivateMessageFrame`). */
+  isNote: boolean;
   links: LinkHandlers | null;
   mentionedNames: string[];
 }) {
-  const bodyClass = `whitespace-pre-wrap break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`;
+  const tone = isNote ? 'text-amber-900 dark:text-amber-100' : isBot ? 'text-foreground/70' : 'text-foreground/90';
+  const bodyClass = cn('break-words text-sm', isBot && 'italic', tone);
   const claudeQuote = parseClaudeQuote(content);
   if (claudeQuote) {
     // The executed reply renders as real Markdown (bold, lists, code fences,
@@ -310,9 +315,9 @@ function MessageBody({
     // italic quote. The muted "Prompt response:" label still flags it as an
     // unedited draft.
     return (
-      <div className={`text-sm ${isBot ? 'text-foreground/70' : 'text-foreground/90'}`}>
+      <div className={cn('text-sm', tone)}>
         <span className="font-medium text-muted-foreground">{claudeQuote.prefix}</span>
-        <div className="mt-1 break-words text-foreground/85">
+        <div className={cn('mt-1 break-words', !isNote && 'text-foreground/85')}>
           <MarkdownView value={claudeQuote.quoted} compact links={links} />
         </div>
       </div>
@@ -320,9 +325,9 @@ function MessageBody({
   }
   if (HTML_DOC.test(content)) return <HtmlMessageBody html={content} />;
   // Without a message to resolve against, a link could only fail — keep it text.
-  if (!links) return <div className={bodyClass}>{content}</div>;
+  if (!links) return <div className={cn('whitespace-pre-wrap', bodyClass)}>{content}</div>;
   return (
-    <div className={`break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`}>
+    <div className={bodyClass}>
       <MarkdownView
         value={withHardBreaks(labelLinks(highlightMentions(content, mentionedNames)))}
         compact
@@ -343,6 +348,7 @@ export function MessageBubble({
   flowMessage,
   run,
   senderName,
+  automatic = null,
   onSenderClick,
   onEditName,
   onDeleteMessage,
@@ -427,6 +433,7 @@ export function MessageBubble({
     }
   };
 
+  const localeDir = useLocaleInfo().dir;
   const isBot = message.role === 'bot';
   const displayName = isBot ? t`Claude` : personName({ name: senderName });
   const initial = (displayName.trim()[0] ?? '?').toUpperCase();
@@ -485,6 +492,10 @@ export function MessageBubble({
   const below = latest && !hoverOnly;
   const belowActions = below ? actionButtons : null;
   const reveal = !below && actionButtons && isSelected ? 'opacity-100' : 'opacity-0';
+  // A follow-up message's header floats over its first line, at the side that line ends on: the text's own
+  // direction decides it, as in MarkdownView, not the interface's, or it would cover the first words.
+  const firstBlock = message.content.trim().split(/\n\s*\n/, 1)[0];
+  const lineEnd = directionOfText(firstBlock, localeDir) === 'ltr' ? 'right-1' : 'left-1';
   const hoverActions =
     !below && actionButtons ? (
       <span
@@ -513,15 +524,17 @@ export function MessageBubble({
         aria-hidden={continuation || undefined}
         tabIndex={continuation ? -1 : undefined}
         aria-label={onSenderClick && !continuation ? t`Open ${displayName}` : undefined}
-        className={`${continuation ? 'invisible h-0' : 'h-8'} flex w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${avatarColorForMessage(message.role, message.sender_id)}`}
+        className={`${continuation ? 'invisible h-0' : 'h-8'} flex w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+          automatic ? 'bg-muted text-foreground' : `text-white ${avatarColorForMessage(message.role, message.sender_id)}`
+        }`}
       >
-        {initial}
+        {automatic ? <automatic.Icon className="h-3.5 w-3.5" /> : initial}
       </SenderTag>
       <div className="flex min-w-0 flex-1 flex-col">
         <div
           className={
             continuation
-              ? `absolute end-1 top-0 z-10 flex items-baseline gap-2 rounded bg-background px-1 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${reveal}`
+              ? `absolute ${lineEnd} top-0 z-10 flex items-baseline gap-2 rounded bg-background px-1 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${reveal}`
               : 'flex items-baseline gap-2'
           }
         >
@@ -546,11 +559,26 @@ export function MessageBubble({
           ) : continuation ? null : (
             <SenderTag
               {...senderProps}
-              className={`text-sm font-semibold text-foreground ${onSenderClick ? 'hover:underline' : ''}`}
+              className={`text-sm font-semibold text-foreground ${automatic ? 'whitespace-nowrap' : ''} ${onSenderClick ? 'hover:underline' : ''}`}
               data-testid={onSenderClick ? 'message-sender-link' : undefined}
             >
               {displayName}
             </SenderTag>
+          )}
+          {automatic && (
+            <>
+              <span
+                className="whitespace-nowrap rounded border px-1 text-[10px] text-muted-foreground"
+                data-testid="message-automatic"
+              >
+                <Trans>Automatic</Trans>
+              </span>
+              {automatic.from && (
+                <span className="whitespace-nowrap text-[10px] text-muted-foreground">
+                  <Trans>from {automatic.from}’s computer</Trans>
+                </span>
+              )}
+            </>
           )}
           {time && (
             <span className="text-[10px] text-muted-foreground">
@@ -561,7 +589,12 @@ export function MessageBubble({
           {showReceipt && <DeliveryReceipt status={flowMessage?.delivery_status} message={flowMessage ?? undefined} />}
           {!editing && flowMessage && !extraItems && <MessageTags message={flowMessage} />}
           {!editing && !extraItems && automate && vibe.available && (
-            <VibeButtonFace vibe={vibe} title={automate.title} className="self-center p-0.5" testId="message-automate-button" />
+            <VibeButtonFace
+              vibe={vibe}
+              title={automate.title}
+              className="self-center p-0.5"
+              testId="message-automate-button"
+            />
           )}
           {!editing && (
             <span className="self-center">
@@ -595,6 +628,7 @@ export function MessageBubble({
           <MessageBody
             content={message.content}
             isBot={isBot}
+            isNote={!!flowMessage?.is_private}
             links={flowMessage ? links.handlers : null}
             mentionedNames={mentionedNames}
           />

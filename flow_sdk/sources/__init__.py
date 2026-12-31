@@ -19,6 +19,7 @@ from flow_sdk.sources.capabilities import (
     History,
     Link,
     People,
+    ReadState,
     Seen,
     Threads,
 )
@@ -108,6 +109,7 @@ __all__ = [
     "History",
     "Link",
     "People",
+    "ReadState",
     "Seen",
     "Threads",
     "AccountChanged",

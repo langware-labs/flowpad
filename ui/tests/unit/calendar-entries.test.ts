@@ -8,12 +8,25 @@ import {
   byDay,
   isPast,
   othersOn,
+  remindersDue,
+  runningNow,
   timeRange,
   toEntry,
   toRun,
-  unansweredToday,
+  unanswered,
   type CalendarEntry,
 } from '@src/components/calendar-view/calendar-entries';
+
+import {
+  clearNow,
+  isCleared,
+  markShown,
+  owed,
+  resetMeetingMarks,
+  silence,
+  snooze,
+  SNOOZE_MS,
+} from '@src/components/calendar-view/meeting-marks';
 
 const NOW = new Date(2026, 11, 16, 13, 0);
 let n = 0;
@@ -102,23 +115,38 @@ describe('a row', () => {
   });
 });
 
-describe('unanswered today', () => {
-  it('holds what today lists and waits for an answer: nothing cancelled, answered, my own, or of another day', () => {
-    const waits = { my_answer: 'none' } as const;
+describe('unanswered', () => {
+  const waits = { my_answer: 'none' } as const;
+
+  it('holds every invitation with no answer that is not over, however far ahead', () => {
     const entries = [
       entry('later today', at(16, 15), at(16, 16), waits),
-      entry('earlier today', at(16, 9), at(16, 10), waits),
+      entry('over since this morning', at(16, 9), at(16, 10), waits),
       entry('began yesterday, still on', at(15, 9), at(17, 10), waits),
       entry('called off', at(16, 15), at(16, 16), { ...waits, status: 'cancelled' }),
       entry('answered', at(16, 15), at(16, 16), { my_answer: 'maybe' }),
       entry('nobody invited me', at(16, 15), at(16, 16)),
-      entry('yesterday', at(15, 9), at(15, 10), waits),
+      entry('in two weeks', at(30, 9), at(30, 10), waits),
       entry('tomorrow', at(17, 9), at(17, 10), waits),
     ];
-    expect(unansweredToday(entries, NOW).map((e) => e.data.title)).toEqual([
+    expect(unanswered(entries, NOW).map((u) => u.entry.data.title)).toEqual([
       'began yesterday, still on',
-      'earlier today',
       'later today',
+      'tomorrow',
+      'in two weeks',
+    ]);
+  });
+
+  it('holds a repeating event once, at its next date, answered for all of them only when several wait', () => {
+    const weekly = { ...waits, series: 'weekly' };
+    const entries = [
+      entry('weekly 2', at(24, 9), at(24, 10), weekly),
+      entry('weekly 1', at(17, 9), at(17, 10), weekly),
+      entry('one moved date', at(18, 9), at(18, 10), { ...waits, series: 'accepted before' }),
+    ];
+    expect(unanswered(entries, NOW).map((u) => [u.entry.data.title, u.repeats])).toEqual([
+      ['weekly 1', true],
+      ['one moved date', false],
     ]);
   });
 });
@@ -143,7 +171,6 @@ describe('automation runs', () => {
     ]);
     // The day also holds its runs on their own, in the same order: several are listed as one row.
     expect(today.runs.map((row) => row.run.name)).toEqual(['watch', 'summary', 'deploy check']);
-    expect(unansweredToday(rows, NOW)).toEqual([]);
   });
 
   it("keeps today's runs upcoming and yesterday's past; a run at a time reads as that time alone", () => {
@@ -151,5 +178,72 @@ describe('automation runs', () => {
     expect(isPast(run('yesterday', at(15, 8).toISOString()), NOW)).toBe(true);
     expect(isPast(run('all yesterday', '2026-12-15T00:00:00Z', true), NOW)).toBe(true);
     expect(timeRange(run('summary', at(16, 8).toISOString()), 'en-US')).toBe('8:00 AM');
+  });
+});
+
+describe('running now', () => {
+  it('holds the meetings with hours that are on at this minute, the first to end first: nothing declined, cancelled, all-day, over or still ahead', () => {
+    const entries = [
+      entry('ends later', at(16, 12), at(16, 15)),
+      entry('ends first, not answered', at(16, 12, 30), at(16, 13, 30), { my_answer: 'none' }),
+      entry('began yesterday, still on', at(15, 9), at(16, 14)),
+      entry('declined', at(16, 12), at(16, 14), { my_answer: 'declined' }),
+      entry('called off', at(16, 12), at(16, 14), { status: 'cancelled' }),
+      allDay('all day', '2026-12-16', '2026-12-17'),
+      entry('just ended', at(16, 12), at(16, 13)),
+      entry('starts in a minute', at(16, 13, 1), at(16, 14)),
+    ];
+    expect(runningNow(entries, NOW).map((e) => e.data.title)).toEqual([
+      'ends first, not answered',
+      'began yesterday, still on',
+      'ends later',
+    ]);
+  });
+});
+
+describe('the reminders before a meeting', () => {
+  const soon = (title: string, minutes: number, data: Partial<CalendarEntryData> = {}) =>
+    entry(title, new Date(NOW.getTime() + minutes * 60_000), new Date(NOW.getTime() + (minutes + 30) * 60_000), data);
+
+  it('is due from 15 minutes before the start, and again in the last minute, never for one the person skips', () => {
+    const due = remindersDue(
+      [
+        soon('Too early', 16),
+        soon('First', 15),
+        soon('Opened late', 8),
+        soon('Last', 1),
+        soon('Started', 0),
+        soon('Declined', 10, { my_answer: 'declined' }),
+        soon('Cancelled', 10, { status: 'cancelled' }),
+        entry('All day', at(16), at(17), { all_day: true }),
+      ],
+      NOW,
+    );
+    expect(due.map((d) => [d.entry.data.title, d.minutes, d.last])).toEqual([
+      ['Last', 1, true],
+      ['Opened late', 8, false],
+      ['First', 15, false],
+    ]);
+  });
+
+  it('shows each one once; a snooze brings the first back after 5 minutes, a dismissal ends both', () => {
+    resetMeetingMarks();
+    const meeting = soon('Design review', 15);
+    expect(owed(meeting, false, NOW)).toBe(true);
+    markShown(meeting, false);
+    expect(owed(meeting, false, NOW)).toBe(false);
+    snooze(meeting, NOW);
+    expect(owed(meeting, false, new Date(NOW.getTime() + SNOOZE_MS - 1))).toBe(false);
+    expect(owed(meeting, false, new Date(NOW.getTime() + SNOOZE_MS))).toBe(true);
+    expect(owed(meeting, true, NOW)).toBe(true); // the last one is still to come
+    silence(meeting);
+    expect(owed(meeting, true, NOW)).toBe(false);
+  });
+
+  it('"Dismiss" on a meeting that is on now is remembered for that meeting alone', () => {
+    resetMeetingMarks();
+    const [on, other] = [soon('On now', -5), soon('Also on', -5)];
+    clearNow(on);
+    expect([isCleared(on), isCleared(other)]).toEqual([true, false]);
   });
 });

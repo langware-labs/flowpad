@@ -107,8 +107,7 @@ async def test_logout_clears_hub_conversations_and_keeps_local_ones(bootstrapped
 async def test_logout_is_idempotent(bootstrapped_client):
     """Two doors open onto this intent — POST /logout and the Connections
     disconnect action — so a repeat must be a quiet no-op, not a second purge.
-    (/logout_callback, the other leg of a desktop logout, clears credentials
-    only and never reaches the purge.)"""
+    (/logout_callback, the other leg of a desktop logout, is a page only.)"""
     marker = uuid.uuid4().hex[:12]
     _, local_conv_id, _ = await _seed(marker)
 

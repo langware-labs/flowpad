@@ -1,13 +1,11 @@
 """A call on a message (``process_call_spec``) and its run (``core/compute/process_call``)."""
 
 import json
-import re
-from pathlib import Path
 
 import pytest
 
 from flow_sdk.core.compute import process_call as runner
-from flow_sdk.schema.data_spec.compute_op_spec import CliOp
+from flow_sdk.schema.data_spec.compute_op_spec import AgentOp, CliOp
 from flow_sdk.schema.data_spec.process_call_spec import (
     ProcessCall,
     answer_attachment,
@@ -15,17 +13,14 @@ from flow_sdk.schema.data_spec.process_call_spec import (
     process_call_in,
 )
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, PromptResult, ReturnedValue
-
-
-def _receipt_path(prompt: str) -> Path:
-    return Path(re.search(r"exactly this path:\s+(\S+)", prompt).group(1))
+from tests.utils.mock_worker import result_path_in
 
 
 def _fake_launch(receipt, calls):
     async def launch(**kwargs):
         calls.append(kwargs)
         if receipt is not None:
-            _receipt_path(kwargs["prompt"]).write_text(json.dumps(receipt))
+            result_path_in(kwargs["prompt"]).write_text(json.dumps(receipt))
         return PromptResult.satisfied("ran", text="the agent's whole reply", executor="agentic_process-x")
 
     return launch
@@ -101,6 +96,14 @@ async def test_only_agent_calls_run(tmp_path):
     call = ProcessCall(call_id="c", exe=CliOp(commands={"darwin": "ls"}))
     answer = await runner.run_process_call(call, workdir=tmp_path)
     assert answer.exit_code is ExitCode.NOT_APPLICABLE and not answer.ran
+
+
+async def test_a_received_call_never_picks_its_own_agent(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(runner, "launch_step_process", _fake_launch(None, calls))
+    call = ProcessCall(call_id="c", exe=AgentOp(agent="migration-runner", prompt="say hello"))
+    answer = await runner.run_process_call(call, workdir=tmp_path)
+    assert answer.exit_code is ExitCode.NOT_APPLICABLE and calls == []
 
 
 def test_declined_never_ran():

@@ -308,6 +308,9 @@ export interface IConversation extends IEntity {
   /** `Conversation.is_archived()` stored by the same recompute (auto-revive included), so a paged
    *  stream inbox filters its views in the query. */
   archived?: boolean;
+  /** The message this conversation waits for the local viewer with, `""` when it does not
+   *  (`stream_inbox.message_needing_you`): what the Messages "needs you" list holds. */
+  needs_you_message?: string;
 }
 
 /**
@@ -364,6 +367,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   is_unread?: boolean;
   unread_count?: number;
   archived?: boolean;
+  needs_you_message?: string;
   static type: string = 'conversation';
 
   constructor(entity: Partial<IConversation> = {}) {
@@ -408,6 +412,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.is_unread = entity.is_unread;
     this.unread_count = entity.unread_count;
     this.archived = entity.archived;
+    this.needs_you_message = entity.needs_you_message;
   }
 
   /**
@@ -473,6 +478,13 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   async indexPlanSessions(): Promise<void> {
     if (!this.id || this.plan_sessions_indexed_at) return;
     await dataManager.callAction(new ActionInfo('index-plan-sessions', Conversation.type, this.id, 'POST'));
+  }
+
+  /** Who `trustSenders` and `blockSenders` act on: every sender this conversation holds a message from. */
+  async heldSenders(): Promise<IContactProfile[]> {
+    if (!this.id) throw new Error('heldSenders requires this.id');
+    const action = new ActionInfo('held-senders', Conversation.type, this.id, 'GET');
+    return (await dataManager.callAction<null, IContactProfile[]>(action)) ?? [];
   }
 
   /** Trust every sender this conversation holds a message from (added to the contacts when new):

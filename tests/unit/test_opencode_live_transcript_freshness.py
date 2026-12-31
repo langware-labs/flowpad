@@ -233,6 +233,24 @@ def test_descriptor_falls_back_when_the_recorded_id_is_a_flowpad_uuid(db, tmp_pa
     assert descriptor.derived is True
 
 
+def test_a_session_back_on_a_terminal_is_read_from_the_store_not_its_old_chat_tee(db, tmp_path, monkeypatch):
+    from flow_sdk.builtin.agentic_process.cli_drivers.opencode import driver as drv
+    from flow_sdk.builtin.agentic_process.cli_drivers.opencode import session_history
+    from flow_sdk.transcript_analyzer import TranscriptFormat
+
+    monkeypatch.setattr(session_history, "opencode_session_projection_path", lambda pid, sid: tmp_path / f"proj-{sid}.jsonl")
+    tee = tmp_path / "opencode_transcript.jsonl"
+    tee.write_text('{"type":"text"}\n')
+    monkeypatch.setattr(drv, "opencode_transcript_path_for_process", lambda pid: tee)
+    _add_turn(db, "ses_real", 1)
+    terminal, chat = _process("ses_real"), _process("ses_real")
+    terminal.pty_mode, chat.pty_mode = True, False
+
+    formats = [drv.OpenCodeDriver().transcript_descriptor(p).format for p in (terminal, chat)]
+
+    assert formats == [TranscriptFormat.OPENCODE_SESSION, TranscriptFormat.OPENCODE_STREAM]
+
+
 def test_descriptor_is_none_when_the_store_has_nothing_for_this_cwd(db, tmp_path, monkeypatch):
     from flow_sdk.builtin.agentic_process.cli_drivers.opencode import driver as drv
     from flow_sdk.builtin.agentic_process.cli_drivers.opencode import session_history

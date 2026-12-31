@@ -11,7 +11,6 @@ import {
   DataDriver,
   DataSource,
   dataManager,
-  FILE_TYPE,
   Organization,
   PageId,
   Project,
@@ -20,6 +19,7 @@ import {
   User,
   TypeId,
   ViewType,
+  WebApp,
   Wiki,
   WikiEntry,
   WorldViewProjection,
@@ -27,7 +27,7 @@ import {
 } from '@sdk';
 import { VIEWER_REGISTRY, viewerIconName, viewerTitle } from '@src/types/ViewType';
 import { lucideByName } from '@src/lib/lucide-by-name';
-import { AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navigation/asset-doc-types';
+import { AssetEditor, AssetMode, DEFAULT_WIKI_SPACE, PROJECT_LANDING_PAGES } from '@src/navigation/asset-doc-types';
 import { wikiAuthorityForPage } from '@src/components/wiki/resolve-wiki';
 import { useWikiResolveResult } from '@src/routes/loaders/wiki-resolve-store';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
@@ -480,6 +480,7 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
 
   // A page can name its tab once it knows what it shows.
   const tabName = useTabName(dock?.tabHash);
+  const nanoApp = useNanoApp(targetTypeId ? null : dock?.resourceVfsPath?.machinePath);
   const targetTitle = useMemo(() => {
     // The wiki word, ahead of the resolved page's own name: it is right on the
     // first frame — before the route has resolved, and still when it resolves
@@ -497,13 +498,15 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     // A raw VFS file is not an entity, so nothing resolves for it — but it is
     // still a file with a name, and the tab label ("<project>'s Assets") names
     // the container it was opened in, not the thing on screen.
-    if (dock?.resourceVfsPath?.filename) return dock.resourceVfsPath.filename;
+    // A value's OWN tab has the value's title, which its file's name does not say.
+    const ownTab = !dock?.scopeKeyed || !!dock.hostProcessId;
+    const title = nanoApp?.title || (ownTab && dock?.assetEditor === AssetEditor.VALUE && tabName);
+    if (dock?.resourceVfsPath?.filename) return title || dock.resourceVfsPath.filename;
     return viewLabel(dock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey, tabName]);
+  }, [resolvedEntity, targetTypeId, activeEntity, activeEntityTypeId, wikiRef, dockKey, tabName, nanoApp]);
 
   const thingIcon = useThingIcon();
-  const nanoApp = useNanoApp(targetTypeId ? null : dock?.resourceVfsPath?.machinePath);
   const crumbs = useMemo<Crumb[]>(() => {
     const out: Crumb[] = [];
     const isAgentStreamInbox = agentRoute?.view === 'stream_inbox' && !!agentRoute.agentId;
@@ -529,7 +532,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
       out.push({
         key: 'project',
         label: projectLabel ?? project.displayName,
-        Icon: iconForType(Project.type),
+        Icon: thingIcon(Project.type, { id: project.id }),
+        iconFor: project.typeId,
         pointer: !dataContext.caps.localFiles ? home.withPage(PageId.HUB) : home,
         kind: 'project',
       });
@@ -832,8 +836,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
             // A wiki word that hasn't resolved yet (or resolves to nothing) is
             // still a wiki word, not an unidentified view — the registry has a
             // glyph for exactly that. `iconForType`, so it moves with TypeInfo.
-            Icon: isProjectHome ? iconForType(Project.type) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(FILE_TYPE, { id: nanoApp.id }) : viewIcon(dock),
-            iconFor: nanoApp ?? undefined,
+            Icon: isProjectHome ? thingIcon(Project.type, { id: project?.id }) : wikiRef ? iconForType(WikiEntry.type) : nanoApp ? thingIcon(WebApp.type, { id: nanoApp.typeId.id }) : viewIcon(dock),
+            iconFor: nanoApp?.typeId,
             pointer: null,
             kind: 'current',
             path,

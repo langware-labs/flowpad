@@ -60,6 +60,7 @@ vi.mock('@src/components/vibe-button/VibeButton', () => ({
 vi.mock('@src/components/tags/MessageTags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@src/components/tags/MessageTags')>()),
   useTagDefinitions: () => [],
+  useTagColors: () => new Map(),
 }));
 vi.mock('@sdk/react/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sdk/react/hooks')>()),
@@ -94,6 +95,7 @@ const mutation = (fn: ReturnType<typeof vi.fn>) => ({
 });
 vi.mock('@src/hooks/automations/useAutomations', () => ({
   useFollowAutomation: () => undefined,
+  usePrefetchAutomation: () => vi.fn(),
   useAutomations: () => ({ data: state.automations, isLoading: false, error: null, cloudWarning: state.cloudWarning }),
   useAutomation: (id: string | null) => ({ automation: state.automations.find((a) => a.id === id) ?? null }),
   useAutomationTrigger: (id: string | null) => ({
@@ -465,6 +467,16 @@ describe('a run', () => {
       triggerId: 't1',
       event: { tag: 'task.assigned', target: 'task:1', data: { title: 'Fix' } },
     });
+  });
+
+  it('one that stopped before its last step says why', () => {
+    const steps = { 'step-1': { exit_code: 3, detail: 'The message links to no pull request.' } };
+    const stopped = run({ id: 'r9', status: 'succeeded', wizard: { exit_code: 0, detail: '', stopped_at: 'step-1', steps } });
+    state.run = stopped;
+    state.runs = [stopped];
+    dock.current = { pointer: 'runs', options: { run: 'r9' } };
+    render(<AutomationsView />);
+    expect(screen.getByTestId('run-detail-stopped').textContent).toContain('The message links to no pull request.');
   });
 
   it('a skip says why in words', () => {

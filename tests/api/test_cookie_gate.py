@@ -97,6 +97,29 @@ async def test_gate_on_this_machine_sets_the_local_cookie_and_goes_on_to_the_log
     assert response.headers["set-cookie"].startswith(f"cookie-gate-9007={SECRET};")
 
 
+@pytest.mark.asyncio
+async def test_a_gate_link_handed_to_a_caller_lets_a_cold_browser_in_without_holding_the_token(client):
+    """The login link is answered to whoever asks, a page among them. It opens /auth/gate for a
+    minute and nothing else: the token is not in it, so its reader cannot call as the machine."""
+    from flow_sdk.cli.auth.cloud_urls import wrap_url_auth_gate
+
+    login = "https://app.flowpad.ai/api/v1/login?target_path=x"
+    host = {"host": "127.0.0.1:9007"}
+    with _armed(), _stored():
+        link = wrap_url_auth_gate(login, "http://127.0.0.1:9007")
+        gate_pass = link.split("gate-pass=")[1].split("&")[0]
+        entered = await client.get(link.removeprefix("http://127.0.0.1:9007"), headers=host)
+        elsewhere = await client.get(f"/api/v1/cloud/status?gate-pass={gate_pass}", headers=host)
+        with patch("flow_sdk.instance_settings.cookie_gate.time.time", return_value=4102444800):
+            too_late = await client.get(link.removeprefix("http://127.0.0.1:9007"), headers=host)
+
+    assert SECRET not in link
+    assert entered.status_code == 302 and entered.headers["location"] == login
+    assert entered.headers["set-cookie"].startswith(f"cookie-gate-9007={SECRET};")
+    assert elsewhere.status_code == 403
+    assert too_late.status_code == 403
+
+
 DIRECT_OPEN = {"sec-fetch-site": "none", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
 
 
@@ -455,6 +478,11 @@ async def test_revoke_closes_a_callers_grants_and_only_the_hub_may_say_so(client
             "/auth/revoke", json={"caller": "user-alice", "endpoints": [ENDPOINT]}, cookies={COOKIE: value}
         )
         assert by_grant.status_code == 403, "a grant holder cannot revoke anybody"
+
+        everyone_else = {"caller": None, "endpoints": [ENDPOINT], "keep": ["user-alice"]}
+        kept = await client.post("/auth/revoke", json=everyone_else, headers={"X-Cookie-Gate": SECRET})
+        assert kept.status_code == 200
+        assert (await client.get("/health/status", cookies={COOKIE: value})).status_code == 200
 
         revoked = await client.post(
             "/auth/revoke", json={"caller": "user-alice", "endpoints": [ENDPOINT]}, headers={"X-Cookie-Gate": SECRET}

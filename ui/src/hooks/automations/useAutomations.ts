@@ -33,9 +33,11 @@ import type { DecisionVerdict } from '@sdk/models/ReturnedValue';
 /** How often the list and the runs refresh while the screen is open. */
 const AUTOMATIONS_POLL_MS = 5000;
 
-const automationKeys = {
+export const automationKeys = {
   all: ['automations'] as const,
   overview: () => ['automations', 'overview'] as const,
+  /** The runs the calendar draws (`useAutomationRuns`): they follow every change to an automation. */
+  calendarRuns: () => ['calendar', 'automation-runs'] as const,
   startedLastHour: () => ['automations', 'started-last-hour'] as const,
   runs: (q: RunsQuery) =>
     ['automations', 'runs', q.triggerId ?? null, q.status ?? null, q.includeTests ?? true, q.includeBuiltin ?? true, q.limit ?? null] as const,
@@ -117,7 +119,7 @@ function useInvalidateAutomations() {
   return useCallback(
     () =>
       Promise.all(
-        [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger'], ['automations', 'existing']].map(
+        [automationKeys.overview(), ['automations', 'runs'], ['automations', 'run'], ['automations', 'trigger'], ['automations', 'existing'], automationKeys.calendarRuns()].map(
           (queryKey) => client.invalidateQueries({ queryKey }),
         ),
       ),
@@ -246,6 +248,15 @@ export function useSaveAutomation() {
   });
 }
 
+/** Ends it now; it stays listed, as cancelled. */
+export function useCancelAutomation() {
+  const invalidate = useInvalidateAutomations();
+  return useMutation<void, Error, string>({
+    mutationFn: (triggerId) => Trigger.cancel(triggerId),
+    onSettled: () => void invalidate(),
+  });
+}
+
 export function useDeleteAutomation() {
   const invalidate = useInvalidateAutomations();
   return useMutation<void, Error, string>({
@@ -256,12 +267,19 @@ export function useDeleteAutomation() {
 
 /** The full Trigger row behind an automation — what the builder edits. A Flowpad-cloud row's is read
  *  from the hub (`Trigger.load` routes by id). */
+const triggerQuery = (triggerId: string | null) => ({
+  queryKey: ['automations', 'trigger', triggerId],
+  queryFn: () => Trigger.load(triggerId as string),
+});
+
 export function useAutomationTrigger(triggerId: string | null | undefined) {
-  return useQuery<Trigger | null>({
-    queryKey: ['automations', 'trigger', triggerId ?? null],
-    queryFn: () => Trigger.load(triggerId as string),
-    enabled: !!triggerId,
-  });
+  return useQuery<Trigger | null>({ ...triggerQuery(triggerId ?? null), enabled: !!triggerId });
+}
+
+/** Reads an automation that is about to be opened (its row is pointed at), so its page opens with it. */
+export function usePrefetchAutomation() {
+  const client = useQueryClient();
+  return useCallback((triggerId: string) => void client.prefetchQuery(triggerQuery(triggerId)), [client]);
 }
 
 /** Reads the automation again when anyone changes it: a chat beside its page, another window. */

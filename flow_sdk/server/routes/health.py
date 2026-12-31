@@ -42,6 +42,16 @@ def health_version():
     return ApiSuccessResponse(data=version_info)
 
 
+@health_router.get("/pty-output")
+def pty_output():
+    """Bytes each terminal printed in the last minute, the quiet ones left out. The desktop shell
+    asks at a window freeze, to name the terminal that was printing (electron/hang-report.js)."""
+    from flow_sdk.compute.providers.desktop.pty_session_manager import pty_registry
+
+    printed = {key[2]: state.output_last_minute() for key, state in list(pty_registry.states.items())}
+    return ApiSuccessResponse(data={shell_id: n for shell_id, n in printed.items() if n})
+
+
 @health_router.post("/clear-caches")
 def health_clear_caches():
     """Clear any in-memory caches.

@@ -109,10 +109,6 @@ vi.mock('@sdk/pty-sync/ui/XTermHarness.js', () => ({
     setHoverHighlight() {}
   },
 }));
-vi.mock('@src/components/terminal/interactive-terminal/PtySyncContext', () => ({
-  PtySyncProvider: ({ children }: { children: React.ReactNode }) => children,
-  usePtySyncSession: () => PTY_SNAPSHOT,
-}));
 
 // Peripheral chrome — not the unit under test.
 vi.mock('@src/components/terminal/interactive-terminal/ProcessToolbar', () => ({ ProcessToolbar: () => null }));
@@ -179,7 +175,6 @@ vi.mock('@src/components/terminal/interactive-terminal/use-annotation-gutter', (
     sessionAnnotations: [],
   }),
 }));
-vi.mock('@src/components/terminal/interactive-terminal/use-time-gutter', () => ({ useTimeGutter: () => [] }));
 // No recording: the attach is live-only (history null), as a legacy session's is.
 vi.mock('@src/components/terminal/interactive-terminal/pty-replay', () => ({
   fetchPtyStream: () => Promise.resolve(null),
@@ -374,6 +369,16 @@ describe('InteractiveTerminal — a process that ended holds nothing a live sess
     // Output after the exit (none is expected, but a trailing frame must not revive the view).
     shell.ptyConnection.appendOutput(b64('late\r\n'), 3);
     expect(xtermSpies.lastTerm!.written).not.toContain('late\r\n');
+  });
+
+  it('at rest: the window is let go, and the view stays attached for when it starts again', async () => {
+    const { shell } = await mountLive();
+    act(() => store.onDataOp(processTypeId.toString(), 'update', { type: AgenticProcess.type, id: PROCESS_ID, resting: true }));
+    await settle();
+
+    expect(shell.getPtyChunks()).toHaveLength(0);
+    expect(viewWatch()).toBe(1);
+    expect(listeners(shell)).toBe(1);
   });
 
   it('the launch-time lease goes with the view watch, so the process is no longer watched at all', async () => {

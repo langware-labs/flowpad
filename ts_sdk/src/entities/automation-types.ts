@@ -22,7 +22,7 @@ export type ReasonCode =
   | 'decision_no'
   | 'decision_unavailable';
 export type SchedulePreset = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'every' | 'once' | 'cron';
-export type ThenKind = 'run_agent' | 'run_process' | 'run_script' | 'open_wizard' | 'builtin_step' | 'notify' | 'workflow' | 'mark_read' | 'archive' | 'nothing';
+export type ThenKind = 'run_agent' | 'run_process' | 'run_script' | 'open_wizard' | 'builtin_step' | 'notify' | 'workflow' | 'mark_read' | 'archive' | 'find_pull_requests' | 'nothing';
 
 /** The message automation page's form, or the part of it a chat proposes: a field not given is not touched. */
 export interface AutomationForm {
@@ -64,6 +64,10 @@ export interface EventWhen {
   target?: string | null;
   /** A message rule's tags: it runs when a message is given any of them (or a tag under one). */
   message_tags?: string[];
+  /** A message rule's condition, as the person typed it. Older backends omit it. */
+  condition?: string;
+  /** The channels a message rule listens on, `data_source:<id>` each; empty = any. */
+  channels?: string[];
 }
 
 export interface FileWhen {
@@ -93,6 +97,8 @@ export interface ThenPart {
   target?: string | null;
   target_name?: string | null;
   prompt?: string | null;
+  /** "Run a skill": the skill the prompt worker is told to use; `prompt` is then only what the person told it. */
+  skill?: string | null;
   /** What a built-in step does, in words. */
   detail?: string | null;
   /** The step cannot run as configured; says why. */
@@ -352,7 +358,8 @@ export interface AutomationOccurrence {
   start: string;
   all_day: boolean;
   when?: ScheduleWhen | null;
-  status: 'upcoming' | 'running' | 'done' | 'failed';
+  /** `off`: when an automation that is switched off would run. */
+  status: 'upcoming' | 'running' | 'done' | 'failed' | 'off';
   runs: number;
   run_id?: string | null;
   agentic_process_id?: string | null;

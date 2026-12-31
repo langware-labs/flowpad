@@ -48,7 +48,7 @@ vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentThread
 }));
 vi.mock('@src/components/project-deployments/DeploymentSettings', () => ({ DeploymentSettings: () => null }));
 
-const { Agent, AgentMode, cloudManager, Deployment, Project } = await import('@sdk');
+const { Agent, AgentMode, cloudManager, dataManager, Deployment, Project } = await import('@sdk');
 const { ProjectDeploymentPage } = await import('@src/components/project-deployments/ProjectDeploymentPage');
 
 const deployment = (provider: string, externalId: string, fields: object = {}) =>
@@ -134,6 +134,28 @@ describe('ProjectDeploymentPage — who uses it', () => {
     show(placed());
 
     expect(screen.queryByTestId('deployment-mode')?.textContent ?? null).toBe(mode);
+  });
+});
+
+describe("ProjectDeploymentPage — People, on the owner's own machine", () => {
+  const closed = () => Promise.resolve({ settings: null, codes: [] });
+  const dana = { user_id: 'u2', email: 'dana@example.com', roles: ['runner'] };
+  it.each([
+    ['nobody is in', [], closed, 0],
+    ['someone came along with a move', [dana], closed, 1],
+    ['whether its link is open could not be read', [], () => Promise.reject(new Error('offline')), 1],
+  ])('when %s', async (_label, roster, link, tabs) => {
+    const asked = vi
+      .spyOn(dataManager, 'callAction')
+      .mockImplementation((info) => (info.fullActionUrl.endsWith('/members') ? Promise.resolve(roster) : link()));
+    state.agent = new Agent({ id: AGENT_ID, name: 'tutor' } as never);
+    show(deployment('user_machine', `compute_node-${NODE_ID}`, { main_agent_id: `agent-${AGENT_ID}` }));
+
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    // Nobody is in only once the roster was read too: until then the tab is not there either way.
+    if (!tabs)
+      await waitFor(() => expect(asked.mock.calls.some(([i]) => i.fullActionUrl.endsWith('/members'))).toBe(true));
+    await waitFor(() => expect(screen.queryAllByTestId('project-deployment-tab-people')).toHaveLength(tabs));
   });
 });
 

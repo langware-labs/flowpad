@@ -123,7 +123,7 @@
   "retired_views": {
     "environment": {
       "view_type": "credentials",
-      "pointer": "connections"
+      "pointer": "environment"
     },
     "connections": {
       "view_type": "credentials",

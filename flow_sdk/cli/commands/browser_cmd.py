@@ -13,7 +13,7 @@ The list an agent reads here is the one a person sees: both come from the projec
     flow browser setup [<browser>]          open a browser so the user can set it up (name it)
     flow browser error <browser> <message>  report a failing browser; then stop and ask the user
     flow browser control [on|off]           browser control on this computer: off, sessions get no browser
-    flow browser front                      bring this session's browser, on its tab, in front of the user
+    flow browser front [<address>]          show the user a page in this session's browser; no address: its own tab
     flow browser verify                     the page that tells which browser a tab is really in
     flow browser window <change>            Flowpad's internal browser window: start | status | front | stop
 
@@ -31,7 +31,7 @@ Error contract (parsed by the agent — keep stable):
 from __future__ import annotations
 
 import os
-from typing import NoReturn, Optional
+from typing import Optional
 
 import typer
 from typing_extensions import Annotated
@@ -46,6 +46,7 @@ from flow_sdk.cli.commands._common import (
     ok,
     post_graph_json,
     project_for_path,
+    refused,
     server_error,
 )
 
@@ -78,13 +79,6 @@ def _target(process: Optional[str]) -> tuple[int, str, str]:
     return port, project_id, process_id
 
 
-def _refused(status_code: int, body: dict) -> NoReturn:
-    """A 4xx is the caller's argument (an unknown browser, no such session); anything else the server's."""
-    if 400 <= status_code < 500:
-        fail(EXIT_INVALID_ARG, "REFUSED", str(body.get("message") or f"HTTP {status_code}"))
-    server_error(status_code, body)
-
-
 def _status(process: Optional[str], target: Optional[tuple[int, str, str]] = None) -> dict:
     port, project_id, process_id = target or _target(process)
     params = {"process_id": process_id} if process_id else None
@@ -96,7 +90,7 @@ def _do(process: Optional[str], action: str, payload: dict, *, needs_session: bo
     if needs_session and not process_id:
         fail(EXIT_INVALID_ARG, "NO_PROCESS", "Run inside a session or pass --process")
     body = {**payload, "process_id": process_id} if needs_session else payload
-    ok(post_graph_json(graph_url(port, f"project/{project_id}/{action}"), body, on_error=_refused))
+    ok(post_graph_json(graph_url(port, f"project/{project_id}/{action}"), body, on_error=refused))
 
 
 BrowserArg = Annotated[str, typer.Argument(help="A browser's id (`flow browser list`).")]
@@ -172,9 +166,12 @@ def control_browser(
     _do(process, "browser-control", {"on": change == "on"})
 
 
-@browser_app.command("front", help="Bring this session's browser in front of the user, on the session's tab when it has one. Use it to hand the user a page you opened (a sign-in).")
-def front_browser(process: ProcessOpt = None) -> None:
-    _do(process, "browser-open", {"front": True}, needs_session=True)
+@browser_app.command("front", help="Show the user a page (a sign-in) in this session's browser, in front of them. With no address: the session's own tab. The user's own browser needs the address.")
+def front_browser(
+    address: Annotated[str, typer.Argument(help="The page to show (http or https), in quotes.")] = "",
+    process: ProcessOpt = None,
+) -> None:
+    _do(process, "browser-open", {"url": address}, needs_session=True)
 
 
 @browser_app.command("setup", help="Open a browser on its setup page so the user can name it; naming the first one selects it. With no id: the browser used last that is not set up yet.")

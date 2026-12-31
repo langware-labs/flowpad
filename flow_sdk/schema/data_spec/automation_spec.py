@@ -15,11 +15,16 @@ from flow_sdk.schema.data_spec.compute_op_spec import OpSubkind
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.data_spec.trigger_spec import ThenSpec
 
-#: The shipped blocks a rule's "Mark as read" and "Archive" steps name.
+#: The shipped blocks a rule's ready-made steps name.
 MARK_READ_OP = "mark-message-read"
 ARCHIVE_OP = "archive-conversation"
+FIND_PULL_REQUESTS_OP = "find-pull-requests"
 #: Every ready-made step: the block it names → its kind and its words (`READY_STEPS` in `trigger.ts`).
-READY_STEPS = {MARK_READ_OP: ("mark_read", "Mark as read"), ARCHIVE_OP: ("archive", "Archive")}
+READY_STEPS = {MARK_READ_OP: ("mark_read", "Mark as read"), ARCHIVE_OP: ("archive", "Archive"),
+               FIND_PULL_REQUESTS_OP: ("find_pull_requests", "Find the pull request")}
+#: A ready-made step that answers a text → the name the prompts after it use it by, as ``{{NAME}}``. A run it
+#: finds nothing for ends there.
+READY_ANSWERS = {FIND_PULL_REQUESTS_OP: "PULL_REQUESTS"}
 
 #: Plain-word kinds — what the screen says instead of hook / fsop / tag.
 AutomationKind = Literal["schedule", "event", "file", "agent_hook"]
@@ -145,6 +150,10 @@ class EventWhen(DataSpec):
     target: Optional[str] = None
     #: A message rule's tags: it runs when a message is given any of them (or a tag under one).
     message_tags: list[str] = []
+    #: A message rule's condition, as the person typed it; "" = none.
+    condition: str = ""
+    #: The channels it listens on, ``data_source:<id>`` each; empty = any.
+    channels: list[str] = []
 
 
 class FileWhen(DataSpec):
@@ -179,7 +188,7 @@ class WhenPart(DataSpec):
 
 #: What a step does, in plain words.
 ThenKind = Literal["run_agent", "run_process", "run_script", "open_wizard", "builtin_step", "notify", "workflow",
-                   "mark_read", "archive", "nothing"]
+                   "mark_read", "archive", "find_pull_requests", "nothing"]
 
 
 class ThenPart(DataSpec):
@@ -193,6 +202,9 @@ class ThenPart(DataSpec):
     #: Its name, resolved for display ("LLM setup", "Chief of Staff").
     target_name: Optional[str] = None
     prompt: Optional[str] = None
+    #: The form's "Run a skill": the skill the shipped prompt worker is told to use. ``prompt`` is then only
+    #: what the person told it.
+    skill: Optional[str] = None
     #: What a built-in step does, in words (the callback's registered meaning).
     detail: Optional[str] = None
     #: Step that cannot run as configured (a callback nobody registered, a missing script).
@@ -335,7 +347,8 @@ class AutomationSummary(DataSpec):
 
 # ── A run on the calendar ─────────────────────────────────────────────────────
 
-OccurrenceStatus = Literal["upcoming", "running", "done", "failed"]
+#: ``off``: when a rule that is switched off would run.
+OccurrenceStatus = Literal["upcoming", "running", "done", "failed", "off"]
 
 
 class AutomationOccurrence(DataSpec):

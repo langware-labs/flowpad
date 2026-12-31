@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
-/** How many toasts sonner draws at once; older ones wait hidden behind them. */
-const VISIBLE_TOASTS = 3;
+/** How many toasts are drawn at once; older ones wait hidden behind them. */
+export const VISIBLE_TOASTS = 3;
 /** "Clear all" appears once the stack is taller than this. */
 const CLEAR_ALL_ABOVE = 2;
 
@@ -20,6 +20,9 @@ export const useToastStackStore = create<ToastStackState>((set) => ({
   add: (id) => set((s) => (s.ids.includes(id) ? s : { ids: [...s.ids, id] })),
   remove: (id) => set((s) => (s.ids.includes(id) ? { ids: s.ids.filter((x) => x !== id) } : s)),
 }));
+
+/** Whether this toast waits behind newer ones, where sonner does not draw it. */
+export const isBehind = (ids: string[], id: string): boolean => ids.slice(0, -VISIBLE_TOASTS).includes(id);
 
 /** The toast drawn at the top of the stack — where "Clear all" sits — or null when the stack is short. */
 export function clearAllHost(ids: string[]): string | null {

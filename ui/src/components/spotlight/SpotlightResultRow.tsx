@@ -32,7 +32,7 @@ const BARE_GLYPH_TINT: Record<string, string> = {
  * search yet missing on the attachment chip.
  */
 export function RowIcon({ recordType, vendorWorkerType, id }: { recordType: string; vendorWorkerType?: string; id?: string }) {
-  const hasOwnIcon = !!useOwnIcon()({ id });
+  const hasOwnIcon = !!useOwnIcon()({ type: recordType, id });
   // A vendor named explicitly wins: it is the only way to glyph a worker whose
   // sessions have no entity type in the registry (opencode). Colour and mark
   // both come from PROVIDER_META, the same table the tab strip reads.

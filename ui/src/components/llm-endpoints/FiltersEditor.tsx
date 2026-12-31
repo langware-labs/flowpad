@@ -58,7 +58,7 @@ export function FiltersEditor({ value, onChange, disabled, omitModelsAllow }: Fi
     </div>
   );
 
-  const lines = (key: 'models_deny' | 'providers_ignore', label: string, rows: number) => (
+  const lines = (key: 'models_deny' | 'providers_ignore', label: string, rows: number, help?: string) => (
     <div className="space-y-1">
       <Label htmlFor={`llm-f-${key}`}>{label}</Label>
       <Textarea
@@ -68,8 +68,10 @@ export function FiltersEditor({ value, onChange, disabled, omitModelsAllow }: Fi
         disabled={disabled}
         onChange={(e) => set(key, e.target.value)}
       />
+      {help && <p className="text-xs text-muted-foreground">{help}</p>}
     </div>
   );
+  const everySpelling = t`A name covers every spelling of its model.`;
 
   return (
     <div className="space-y-3" data-testid="filters-editor">
@@ -88,7 +90,7 @@ export function FiltersEditor({ value, onChange, disabled, omitModelsAllow }: Fi
               onChange={(e) => set('models_allow', e.target.value)}
             />
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              <Trans>One per line. Empty means everything the sources allow.</Trans>
+              <Trans>One per line. Empty means everything the sources allow.</Trans> {everySpelling}
               {value.models_allow === '' && !disabled && (
                 <Button
                   type="button"
@@ -103,7 +105,7 @@ export function FiltersEditor({ value, onChange, disabled, omitModelsAllow }: Fi
             </p>
           </div>
         )}
-        {lines('models_deny', t`Models denied (globs)`, 3)}
+        {lines('models_deny', t`Models denied (globs)`, 3, everySpelling)}
         {lines('providers_ignore', t`OpenRouter hosts to avoid (one per line)`, 2)}
       </div>
 

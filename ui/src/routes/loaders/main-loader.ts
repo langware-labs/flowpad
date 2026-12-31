@@ -30,7 +30,7 @@ import { ProjectLoadError, loadProject } from './load-project';
 import { describeProcessStartError } from './load-process';
 import { markPerfT0, perfLog, perfTime } from './_perf';
 import { canonicalizeDockUrl } from './canonicalize';
-import { assetDocumentById } from './load-asset';
+import { assetDocumentById, nanoAppPage } from './load-asset';
 import { adoptScopeProject, dockProject, loadDockPointer } from './load-dock-pointer';
 import { processRouteCarry, resolveShellRoute, resolveWorkspaceDock } from './load-shell';
 import { preloadDockModules } from './preload-dock-modules';
@@ -277,7 +277,7 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // A document addressed by path takes its record's id address first, so both
       // identity rewrites leave in ONE redirect (I2).
       const destination = dockForSetup.hostProcessId ? await resolveWorkspaceDock(dockForSetup) : dockForSetup;
-      const documentById = await assetDocumentById(destination);
+      const documentById = (await nanoAppPage(destination)) ?? (await assetDocumentById(destination));
       const ownedDocument = (await assetDocumentAtOwner(documentById ?? destination)) ?? documentById
         ?? (destination !== dockForSetup ? destination : null);
       // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -302,7 +302,7 @@ async function loadAgentAppBody(args: LoaderArgs) {
     const embedded = !!dockForSetup && isEmbeddedView(dockForSetup);
     if (embedded && dockForSetup) setEmbeddedTab(dockForSetup);
 
-    const runSetup = async (setupContent: () => Promise<string>) => {
+    const runSetup = async (setupContent: (newTab?: boolean) => Promise<string>) => {
       setupHandled = true;
       let label = 'loadDockPointer';
       // Two spans, not one. `t.time()` records elapsed-since-the-last-mark, so
@@ -313,12 +313,12 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // data-sources at all and awaits nothing. Close the materialization span
       // as the content callback opens, so each name means what it says.
       let materializationTimed = false;
-      const wrappedSetup = async () => {
+      const wrappedSetup = async (newTab?: boolean) => {
         if (dockForSetup) {
           t.time('setupTabAndAdopt');
           materializationTimed = true;
         }
-        label = await setupContent();
+        label = await setupContent(newTab);
       };
       // Timed: tab materialization gates the URL commit, so a slow ensure-tab
       // is felt as a slow navigation.
@@ -333,7 +333,7 @@ async function loadAgentAppBody(args: LoaderArgs) {
 
     if (dockForSetup) {
       const dock = dockForSetup;
-      await runSetup(() => loadDockPointer(dock, { requestPath: requestUrl.pathname }));
+      await runSetup((newTab) => loadDockPointer(dock, { requestPath: requestUrl.pathname, newTab }));
       if (dock.viewType === ViewType.PROJECT) {
         const loadRedirect = await runLoadRedirects(args.request);
         if (loadRedirect) {

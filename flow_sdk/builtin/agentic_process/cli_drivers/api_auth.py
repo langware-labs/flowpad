@@ -714,13 +714,15 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
         )
     sizes = dict(endpoint.tiers or {})
     if is_hub:
-        from flow_sdk.external_apis.llm.errors import LLMError
+        from flow_sdk.external_apis.llm.errors import LLMError, LLMTimeout
         from flow_sdk.instance_settings.llm_endpoint import fetch_model_config
 
         wanted = spec.native_tiers.get(tier, tier)
         try:
             metadata = await fetch_model_config(source.endpoint_typeid, public=endpoint.public, model=wanted)
             slug = metadata.resolve(wanted)
+        except LLMTimeout as exc:
+            raise WorkerSpawnError(worker_type, str(exc), LaunchErrorCode.TIMEOUT) from exc
         except LLMError as exc:
             raise WorkerSpawnError(worker_type, str(exc), LaunchErrorCode.MODEL_UNAVAILABLE) from exc
         slug = slug if slug.startswith(spec.slug_prefix) else f"{spec.slug_prefix}{slug}"

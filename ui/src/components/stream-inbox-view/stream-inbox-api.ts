@@ -9,6 +9,8 @@ export interface StreamInboxGroup {
   count: number;
   /** Matching child ids, only for expanded groups. */
   children: string[];
+  /** A matching child is unread. */
+  unread?: boolean;
   recency: string;
 }
 
@@ -35,6 +37,13 @@ export function fetchStreamInboxGroups(params: StreamInboxGroupRequest, signal: 
   action.bodyParameters = { ...params };
   action.abortSignal = signal;
   return dataManager.callAction<StreamInboxGroupRequest, StreamInboxGroupPage>(action);
+}
+
+/** Group a conversation under another, move it to another group, or take it out (null). */
+export async function groupConversation(conversationId: string, parentId: string | null): Promise<void> {
+  const action = new ActionInfo('stream-inbox-group', null, null, 'POST');
+  action.bodyParameters = { conversation_id: conversationId, parent_conversation_id: parentId };
+  await dataManager.callAction(action);
 }
 
 export interface FetchResult {
@@ -80,11 +89,12 @@ export async function openStreamInboxMessage(messageId: string): Promise<OpenRes
  * FlowMessages in a single request and refreshes only the stale ones (LWW by
  * updated_date), so the local live query reflects the hub on resolve. Replaces
  * the old per-message backfill loop (one `openStreamInboxMessage` per pointer).
+ * `missing`: the messages it is asked for — the hub is not read when all of them are here already.
  */
-export async function syncConversationMessages(conversationId: string, agentId?: string): Promise<void> {
+export async function syncConversationMessages(conversationId: string, agentId?: string, missing?: string[]): Promise<void> {
   const action = new ActionInfo('conversation-message-sync', null, null, 'POST');
   // The route reads only `conversation_id`; scoping there is the hub's authorization.
-  action.bodyParameters = { conversation_id: conversationId };
+  action.bodyParameters = { conversation_id: conversationId, ...(missing ? { missing } : {}) };
   await dataManager.callAction(action);
 }
 

@@ -158,7 +158,7 @@ async def validate(value: StreamInboxClassification) -> StreamInboxClassificatio
     return value.model_copy(update={"conversations": checked})
 
 
-#: The contrast-tested entity palette (``ui/src/lib/color-palette.ts``), spread so consecutive picks look apart.
+#: The contrast-tested entity palette (``ts_sdk/src/utils/color-palette.ts``), spread so consecutive picks look apart.
 _PALETTE = ("#dc2626", "#65a30d", "#0284c7", "#db2777", "#d97706", "#059669", "#6366f1", "#64748b", "#ea580c",
             "#16a34a", "#3b82f6", "#e11d48", "#a16207", "#0d9488", "#8b5cf6", "#0891b2", "#c026d3")
 

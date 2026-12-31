@@ -50,8 +50,11 @@ import {
   type NoteTarget,
 } from '@src/hooks/use-entity-notes';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
-import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { dataManager } from '@sdk';
+import { useOwnIcon } from '@src/hooks/use-shown-types';
+import { isCustomIconName } from '@src/lib/lucide-by-name';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
 import { MakeIconButton } from '@src/components/icons/MakeIconButton';
 import { IconColorPicker } from '@src/components/notes/IconColorPicker';
@@ -67,8 +70,17 @@ import { useCloseFreeze } from '@src/components/tabs/use-close-freeze';
 import { consumeTabHighlight, TAB_HIGHLIGHT_MS, useTabHighlights } from '@src/tabs/tab-highlight';
 import { ExternalLink, Maximize2, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { StickyNoteShape } from '@src/components/notes/StickyNoteShape';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Trans } from '@lingui/react/macro';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Plural, Trans } from '@lingui/react/macro';
 import { useProjectName } from '@src/hooks/use-project-name';
 import { toplog } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
@@ -83,6 +95,9 @@ import { useLingui } from '@lingui/react/macro';
  * the app's top edge reads as two mismatched steps.
  */
 export const TAB_LINE_HEIGHT_CLASS = 'h-[35px]';
+
+/** Closes the card around it: a link in the card leads away, and the pointer resting on it would keep it open. */
+const CloseCardContext = createContext<() => void>(() => {});
 
 /**
  * A chip's hover card. It is hoverable (it carries a copy button), and Radix
@@ -120,10 +135,13 @@ function TabChipTooltip({
       >
         {trigger}
       </TooltipTrigger>
-      {children}
+      <CloseCardContext.Provider value={close}>{children}</CloseCardContext.Provider>
     </Tooltip>
   );
 }
+
+/** Another tab, named in a tab's card: its name and icon, and what a click on it opens. */
+export type TabLink = Pick<TabStripItem, 'key' | 'title' | 'icon' | 'notes'> & { open: () => void };
 
 /** One chip in the strip. Kind-agnostic: terminals, entity tabs, and the
  *  transient preview tab all render through this shape. */
@@ -147,6 +165,10 @@ export interface TabStripItem {
    *  The chip is drawn in the guest accent with the content project's name, and
    *  its card offers to open the content in that project. */
   guest?: { projectId: string; homeProjectId: string; open?: () => void };
+  /** The tab this one is nested in: its card names it under the title. Called only by an open card. */
+  parentTab?: () => TabLink | null;
+  /** The tabs nested in this one: its card lists them last. Called only by an open card. */
+  childTabs?: () => TabLink[];
   /** Rename capability — present iff the tab has a target entity (Part 3 §3). */
   renameable?: boolean;
   /** What bookmarking THIS tab means (`favoriteTargetForDock`) — present iff the
@@ -217,7 +239,8 @@ export interface TabStripProps {
   onReorderPreview?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCommit?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCancel?: () => void;
-  /** A chip of this NESTED strip was dropped on the global strip, in that gap (its chip keys). */
+  /** A chip of this NESTED strip was dropped on the global strip, in that gap (its chip keys).
+   *  Dropped anywhere else, it is a reorder. */
   onDragOut?: (key: string, gap: DropGap) => void;
   /** This strip is where a nested strip's chips can be dropped. */
   acceptsDraggedOutTabs?: boolean;
@@ -261,6 +284,8 @@ export const TabStrip: React.FC<TabStripProps> = ({
   testId = 'terminal-tab-bar',
 }) => {
   const { t } = useLingui();
+  const thingIcon = useThingIcon();
+  const ownIcon = useOwnIcon();
   // One ordered list (backend-owned) — projectless tabs are inline, no section.
   const allVisibleItems = items;
   // `item.tooltip` is the Advanced/Dev body of a tab's tip; `item.card` shows in every mode.
@@ -296,6 +321,13 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const notesFor = useMemo(() => notesByTarget(allNotes), [allNotes]);
   // A colour-only save marks the tab: its chip takes the note's paper, text in the note's ink.
   const marksFor = useMemo(() => notesByTarget(marks), [marks]);
+  const markOf = (tab: Pick<TabStripItem, 'notes'> | undefined) =>
+    tab?.notes ? marksFor.get(tab.notes.typeId.toString())?.[0] : undefined;
+  // The tab's own icon (set from its card) wins over the type's.
+  const iconOf = (tab: Pick<TabStripItem, 'icon' | 'notes'>, size?: number) => {
+    const own = tabMarkIcon(markOf(tab));
+    return own ? <ColoredIcon {...own} size={size} /> : tab.icon;
+  };
   const [notesView, setNotesView] = useState<TabNotesView | null>(null);
   const notesItem = notesView ? items.find((i) => i.key === notesView.key) : undefined;
   // The chip whose icon picker is open. ONE popover for the strip, under the chip: it takes the place of
@@ -303,7 +335,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const [iconPickerKey, setIconPickerKey] = useState<string | null>(null);
   const iconPickerItem = iconPickerKey ? items.find((i) => i.key === iconPickerKey) : undefined;
   const iconPickerTarget = iconPickerItem?.notes;
-  const iconPickerMark = iconPickerTarget ? marksFor.get(iconPickerTarget.typeId.toString())?.[0] : undefined;
+  const iconPickerMark = markOf(iconPickerItem);
   const iconPickerIcon = tabMarkIcon(iconPickerMark);
   const iconPickerAnchor = useMemo(
     () => ({ current: (iconPickerKey && tabRefs.current[iconPickerKey]) || null }),
@@ -463,6 +495,12 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const [dragKey, setDragKey] = useState<string | null>(null);
   const justDraggedRef = useRef(false);
   const showDragOut = useRef<ShowDragOut>(null);
+  // The dragged chip holds the pointer, so the drag goes on over a web app's iframe. Reordering
+  // moves the chip in the DOM, which lets go of it: taken again as soon as the new order is there.
+  const holdPointer = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    holdPointer.current?.();
+  }, [items]);
 
   const anchorsAt = useCallback(
     (clientX: number, draggedKey: string): DropGap => {
@@ -476,50 +514,43 @@ export const TabStrip: React.FC<TabStripProps> = ({
   );
 
   const startDrag = (e: React.PointerEvent, key: string, title: string) => {
-    const endDrag = (moved: boolean) => {
-      setDragKey(null);
-      if (!moved) return;
-      justDraggedRef.current = true;
-      setTimeout(() => (justDraggedRef.current = false), 0);
-    };
-    if (onDragOut) {
-      const chip = e.currentTarget;
-      const { pointerId } = e;
-      trackChipDrag(e, {
-        distance: Math.hypot,
-        onStart: () => {
-          setDragKey(key);
-          // Keeps the moves coming while the pointer is over a web app's iframe.
-          chip.setPointerCapture?.(pointerId);
-        },
-        onMove: ({ clientX: x, clientY: y }) => showDragOut.current?.({ title, x, y, spot: dropSpotAt(x, y, dir) }),
-        onEnd: (ev, dropped) => {
-          showDragOut.current?.(null);
-          const spot = dropped ? dropSpotAt(ev.clientX, ev.clientY, dir) : null;
-          const r = chip.getBoundingClientRect();
-          const onChip =
-            ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-          endDrag(!!spot || !onChip);
-          if (spot) onDragOut(key, spot);
-        },
-      });
-    } else if (onReorderPreview) {
-      const home = anchorsAt(e.clientX, key);
-      trackChipDrag(e, {
-        distance: Math.abs,
-        onStart: () => setDragKey(key),
-        onMove: (ev) => {
-          const { after, before } = anchorsAt(ev.clientX, key);
-          onReorderPreview(key, after, before);
-        },
-        onEnd: (ev, dropped) => {
-          const { after, before } = anchorsAt(ev.clientX, key);
-          if (dropped) onReorderCommit?.(key, after, before);
-          else onReorderCancel?.();
-          endDrag(after !== home.after || before !== home.before);
-        },
-      });
-    }
+    if (!onReorderPreview) return;
+    const chip = e.currentTarget;
+    const { pointerId } = e;
+    const home = anchorsAt(e.clientX, key);
+    const outAt = (ev: PointerEvent) => (onDragOut ? dropSpotAt(ev.clientX, ev.clientY, dir) : null);
+    trackChipDrag(e, {
+      distance: onDragOut ? Math.hypot : Math.abs,
+      onStart: () => {
+        setDragKey(key);
+        holdPointer.current = () => chip.isConnected && chip.setPointerCapture?.(pointerId);
+        holdPointer.current();
+      },
+      onMove: (ev) => {
+        const spot = outAt(ev);
+        showDragOut.current?.(spot && { title, x: ev.clientX, y: ev.clientY, line: spot.line });
+        if (spot) return;
+        const { after, before } = anchorsAt(ev.clientX, key);
+        onReorderPreview(key, after, before);
+      },
+      onEnd: (ev, dropped) => {
+        holdPointer.current = null;
+        setDragKey(null);
+        showDragOut.current?.(null);
+        const spot = dropped ? outAt(ev) : null;
+        const { after, before } = anchorsAt(ev.clientX, key);
+        // A held pointer clicks the chip wherever it is released.
+        const r = chip.getBoundingClientRect();
+        const offChip = ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+        if (offChip || after !== home.after || before !== home.before) {
+          justDraggedRef.current = true;
+          setTimeout(() => (justDraggedRef.current = false), 0);
+        }
+        if (spot) onDragOut?.(key, spot);
+        else if (dropped) onReorderCommit?.(key, after, before);
+        else onReorderCancel?.();
+      },
+    });
   };
 
   const activeIndex = allVisibleItems.findIndex((i) => i.key === activeKey);
@@ -594,12 +625,9 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const closable = item.closable !== false;
     const noteTarget = !isEditing ? item.notes : null;
     const chipNotes = (noteTarget && notesFor.get(noteTarget.typeId.toString())) || NO_NOTES;
-    const mark = item.notes ? marksFor.get(item.notes.typeId.toString())?.[0] : undefined;
+    const mark = markOf(item);
     const markColor = tabMarkColor(mark);
     const tint = markColor && !isDisabled && !hasError ? noteColor(markColor) : null;
-    // The tab's own icon (set from its card) wins over the type's.
-    const ownIcon = tabMarkIcon(mark);
-    const chipIcon = ownIcon ? <ColoredIcon {...ownIcon} /> : item.icon;
     // A guest chip is marked by a green line along its bottom, never a fill (a fill means selected).
     const guestLine = !!item.guest && !tint && !isDisabled && !hasError;
 
@@ -680,7 +708,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
             setIconPickerKey(key);
           }}
         >
-          {chipIcon}
+          {iconOf(item)}
           {/* One corner mark: "Needs you" wins, else the bookmarked star, else nothing. */}
           {item.needsYou ? (
             <span
@@ -813,7 +841,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                             setIconPickerKey(key);
                           }}
                         >
-                          {ownIcon ? <ColoredIcon {...ownIcon} size={16} /> : chipIcon}
+                          {iconOf(item, 16)}
                         </button>
                       )}
                       <TabTooltipName name={displayTitle} className={tipBody ? undefined : 'text-base font-normal'} />
@@ -842,6 +870,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                     {item.guest && <GuestNote guest={item.guest} />}
                   </div>
                 )}
+                {item.parentTab && <ParentTabRow find={item.parentTab} iconOf={iconOf} />}
                 {noteTarget && (
                   <div className="flex items-center gap-1.5 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
                     <span className="flex-1">
@@ -886,6 +915,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                     <TabTipBodyContext.Provider value>{tipBody}</TabTipBodyContext.Provider>
                   </div>
                 )}
+                {item.childTabs && <ChildTabList find={item.childTabs} iconOf={iconOf} />}
               </TooltipContent>
             )}
           </TabChipTooltip>
@@ -960,20 +990,22 @@ export const TabStrip: React.FC<TabStripProps> = ({
             side="bottom"
             align="start"
             sideOffset={8}
-            className="w-auto p-0"
+            className="w-[344px] p-2"
           >
             <IconColorPicker
               icon={iconPickerIcon?.icon ?? null}
               color={iconPickerIcon?.color ?? null}
-              typeIcon={React.createElement(iconForType(iconPickerTarget.typeId.type), {
+              typeIcon={React.createElement(thingIcon(iconPickerTarget.typeId.type, { id: iconPickerTarget.typeId.id }), {
                 className: 'h-3.5 w-3.5 shrink-0',
               })}
               typeTitle={labelForType(iconPickerTarget.typeId.type)}
               action={<MakeIconButton typeId={iconPickerTarget.typeId} tab onOpen={() => setIconPickerKey(null)} />}
               onChange={(icon, color) => {
-                // A colour picked before any icon colours the type's own one.
-                const own = icon ?? (dataManager?.iconForType?.(iconPickerTarget.typeId.type) || 'FileText');
-                void setTabIcon(iconPickerTarget, { icon: own, color }, iconPickerMark);
+                // A colour picked before any icon colours the one the tab has: its thing's own, else its type's.
+                const { type, id } = iconPickerTarget.typeId;
+                const own = ownIcon({ type, id })?.icon;
+                const now = isCustomIconName(own) ? own : dataManager?.iconForType?.(type);
+                void setTabIcon(iconPickerTarget, { icon: icon ?? (now || 'FileText'), color }, iconPickerMark);
               }}
               onReset={() => void setTabIcon(iconPickerTarget, null, iconPickerMark)}
             />
@@ -985,7 +1017,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
           view={notesView}
           target={notesItem.notes}
           notes={notesFor.get(notesItem.notes.typeId.toString()) ?? NO_NOTES}
-          mark={marksFor.get(notesItem.notes.typeId.toString())?.[0]}
+          mark={markOf(notesItem)}
           anchor={tabRefs.current[notesView.key] ?? null}
           onView={setNotesView}
           onClose={() => setNotesView(null)}
@@ -1098,5 +1130,59 @@ function GuestNote({ guest }: { guest: NonNullable<TabStripItem['guest']> }): Re
         </>
       )}
     </p>
+  );
+}
+
+type LinkIcon = (link: TabLink) => React.ReactNode;
+
+/** The parent tab, in a nested tab's card. */
+function ParentTabRow({ find, iconOf }: { find: () => TabLink | null; iconOf: LinkIcon }): React.ReactElement | null {
+  const parent = find();
+  if (!parent) return null;
+  return (
+    <div className="flex items-center gap-1 border-t border-border p-1 text-[11px]" data-testid="tab-card-parent">
+      <span className="shrink-0 ps-1.5 text-muted-foreground">
+        <Trans>Parent tab</Trans>
+      </span>
+      <TabLinkRow link={parent} icon={iconOf(parent)} />
+    </div>
+  );
+}
+
+/** The child tabs, in their parent's card: about six rows, the rest scroll. */
+function ChildTabList({ find, iconOf }: { find: () => TabLink[]; iconOf: LinkIcon }): React.ReactElement | null {
+  const links = find();
+  if (!links.length) return null;
+  return (
+    <div className="border-t border-border p-1 text-[11px]" data-testid="tab-card-children">
+      <p className="px-1.5 py-1 text-muted-foreground">
+        <Plural value={links.length} one="# child tab" other="# child tabs" />
+      </p>
+      <div className="flex max-h-40 max-w-[320px] flex-col overflow-y-auto">
+        {links.map((link) => (
+          <TabLinkRow key={link.key} link={link} icon={iconOf(link)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TabLinkRow({ link, icon }: { link: TabLink; icon: React.ReactNode }): React.ReactElement {
+  const closeCard = useContext(CloseCardContext);
+  return (
+    <button
+      type="button"
+      title={link.title}
+      data-testid="tab-card-link"
+      className="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-start hover:bg-muted"
+      onClick={(e) => {
+        e.stopPropagation();
+        closeCard();
+        link.open();
+      }}
+    >
+      {icon}
+      <span className="min-w-0 truncate">{link.title}</span>
+    </button>
   );
 }

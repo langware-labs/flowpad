@@ -53,6 +53,7 @@ from flow_sdk.fs_store.path_utils import (
     is_protected_path,
     is_valid_project_folder,
     legacy_project_scope_id,
+    stored_mount_keys,
 )
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import (
@@ -72,12 +73,17 @@ from flow_sdk.schema.data_spec.share_result_spec import (
     ShareSkippedSpec,
     ShareSkippedTeamSpec,
 )
-from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry, single_flight
+from flow_sdk.utils.git_folder import OnConflict
 from flow_sdk.worldview.models import AgentMode
 
 if TYPE_CHECKING:
+    from flow_sdk.assets.hub_repo_sync import HubRepoMirror
     from flow_sdk.assets.scanning import AssetCandidate
+    from flow_sdk.builtin.agent import Agent
+    from flow_sdk.db.drivers.query import ExpressionNode
     from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.flow_json_spec import DependencyState
     from flow_sdk.schema.data_spec.git_share_spec import GitShare
     from flow_sdk.schema.data_spec.open_link_spec import ProjectOpenLinkSpec
@@ -451,6 +457,10 @@ def _with_hosted_origin(row: dict) -> dict:
 
 _STAKEHOLDERS_LOCKS = new_registry()
 
+#: Per project: the update of its files from the hub that runs now, and the detached one with what arrives meanwhile.
+_FILES_UPDATE_LOCKS = new_registry()
+_FILES_UPDATES = new_registry()
+
 
 async def _hub_roster(project_id: str) -> list[dict]:
     """A hub project's role roster in the client shape (``name``/``email``/``role``);
@@ -545,6 +555,10 @@ class Project(SetupSkippable, Entity):
         "the app switches language when you enter a project that reads differently. "
         "Shared: travels with the project so a recipient opens it in the same language.",
     )
+    # They travel like `locale`. Only the NAME of the icon: a drawing somebody made is an asset of its own, the
+    # project's icon pack. Written by ``flow_sdk.icons.own.set_icon``.
+    icon: str | None = APIField(default=None, description="The project's own icon: a name or a tag. Unset = the type's.")
+    icon_color: str | None = APIField(default=None, description="The colour of `icon`, one of ``TAB_COLORS``.")
     fs_storage_provider: StorageProvider | None = EntityField(default=StorageProvider.SANDBOX, sharing=Sharing.PRIVATE)
     fs_storage_mount_path: str | None = APIField(
         default=None, description="Full path to the project folder", sharing=Sharing.PRIVATE
@@ -586,6 +600,12 @@ class Project(SetupSkippable, Entity):
             "``remote``, which is also set when a project is shared TO us — so "
             "``remote`` cannot answer 'may I write to the hub row?' and this can."
         ),
+        sharing=Sharing.PRIVATE,
+    )
+    version_conflicts: list[str] = APIField(
+        default_factory=list,
+        description="Files of which another member published a change to the same lines changed here: they stay as "
+        "they are on this computer until the person chooses whose version to keep (``keep-version``).",
         sharing=Sharing.PRIVATE,
     )
     # ── Indexer-denormalized fields (project consolidation, Path A 2026-05-09) ──
@@ -661,11 +681,12 @@ class Project(SetupSkippable, Entity):
         order. Duplicate paths are removed without sorting.
         """
         roots: list[str] = []
+        known = stored_mount_keys([self.fs_storage_mount_path or ""])
         for path in (self.fs_storage_mount_path, *self.include_dirs):
             if not path:
                 continue
             try:
-                canonical = canonical_posix_path(path)
+                canonical = known.get(path) or canonical_posix_path(path)
             except OSError:
                 continue
             if canonical not in roots:
@@ -959,8 +980,9 @@ class Project(SetupSkippable, Entity):
         (names it and marks it with its id) — for Flowpad's own browser that page is returned as
         ``url`` for a Flowpad tab instead. A page already open on ``url``'s site is shown, not opened again.
         ``front=False`` starts Flowpad's own browser without taking focus. ``tab``: the ``BrowserTab`` target to show
-        (a channel's own tab), before any other page on the site. ``process_id``: that session's browser, on its own
-        tab when it holds one (``flow browser front``). Refused on a machine nobody is looking at."""
+        (a channel's own tab), before any other page on the site. ``process_id``: that session's browser, on ``url``,
+        else on its own tab (``flow browser front``); the person's own browser needs ``url``. Refused on a machine
+        nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
@@ -969,6 +991,13 @@ class Project(SetupSkippable, Entity):
 
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
+        if setup:
+            # The setup page opens with a key of its own, and a page's key never mints (`may_mint`).
+            from flow_sdk.core.webapp import page_key  # noqa: PLC0415
+
+            info = get_current_request_info()
+            if info is None or not page_key.may_mint(info.request, app_shell=True):
+                return ApiFailResponse(message="Only Flowpad on this computer may set up a browser.", status_code=403)
         if process_id:
             from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
             from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
@@ -976,7 +1005,11 @@ class Project(SetupSkippable, Entity):
             session = await AgenticProcess.get_by_id(process_id)
             if not (session and (browser := await session.session_browser())):
                 return ApiFailResponse(message="this session has no browser", status_code=400)
-            if held := (await BrowserTab.get_by_id(session.browser_tab) if session.browser_tab else None):
+            if not url and not browser_drivers.owned_by_flowpad(browser):
+                return ApiFailResponse(
+                    message="nothing was shown: Flowpad cannot see the pages open in the user's own browser. "
+                            'Name the page: flow browser front "<address>"', status_code=400)
+            if not url and session.browser_tab and (held := await BrowserTab.get_by_id(session.browser_tab)):
                 url, tab = held.url or "", held.target or ""
         in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
         if url and not url.startswith(("https://", "http://")):
@@ -1033,15 +1066,9 @@ class Project(SetupSkippable, Entity):
 
             sets_it_up = browser_drivers.needs_name(browser)
             browsers.rename_browser(browser, name)
-            selected = browser_choice.selected_browser()
             # The first browser a person sets up is the one they mean: it becomes the selected one.
             # Renaming one that is already set up selects nothing.
-            if selected or not sets_it_up:
-                return selected
-            try:
-                return browser_choice.set_selected_browser(browser)
-            except ValueError:
-                return ""
+            return browser_choice.select_if_none(browser) if sets_it_up else browser_choice.selected_browser()
 
         try:
             selected = await asyncio.to_thread(save)
@@ -1367,12 +1394,7 @@ class Project(SetupSkippable, Entity):
         # agent copied in a minute ago has no row yet, and "this project has no such app" sends
         # ``flow app open`` to the folder-guessing fallback. Index what is on disk before answering.
         await self.index_missing_assets("webapp", {"micro_app"}, lambda _candidate: True, once=False)
-        apps = [
-            app
-            for app in await WebApp.get_all({"match": {"project_id": self.id}})
-            if app.asset_ref and Path(app.asset_ref).is_dir()
-        ]
-        return [app for app in apps if not name or app.name == name]
+        return await WebApp.with_folder(self.id, name)
 
     @action.get(action_name="app-ports")
     async def app_ports_action(self) -> "ApiResponse":
@@ -1385,19 +1407,22 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"ports": rows})
 
     @action.post(action_name="app-stop")
-    async def app_stop_action(self, app: str = "", restart: bool = False, wait: bool = False) -> "ApiResponse":
+    async def app_stop_action(self, app: str = "", restart: bool = False, wait: bool = False,
+                              asked: bool = False) -> "ApiResponse":
         """Stop the app's processes on this machine, whoever started them; ``restart`` brings them up again
         (``app-start``)."""
-        return await self._run_apps(app, stop=True, start=restart, wait=wait)
+        return await self._run_apps(app, stop=True, start=restart, wait=wait, asked=asked)
 
     @action.post(action_name="app-start")
-    async def app_start_action(self, app: str = "", wait: bool = False) -> "ApiResponse":
+    async def app_start_action(self, app: str = "", wait: bool = False, asked: bool = False) -> "ApiResponse":
         """Bring the app up the one way (``core/webapp/coordinator``): warm check → setup when owed → up →
         bounded recovery. Answers each app's load verdict — a running one is followed through ``load-state``,
-        or waited for (``wait``)."""
-        return await self._run_apps(app, stop=False, start=True, wait=wait)
+        or waited for (``wait``). ``asked``: someone at a shell named this app (``flow app open``) — the yes
+        to its own commands on this machine, which an Open alone is not."""
+        return await self._run_apps(app, stop=False, start=True, wait=wait, asked=asked)
 
-    async def _run_apps(self, app: str, *, stop: bool, start: bool, wait: bool = False) -> "ApiResponse":
+    async def _run_apps(self, app: str, *, stop: bool, start: bool, wait: bool = False,
+                        asked: bool = False) -> "ApiResponse":
         from flow_sdk.builtin import webapp_setup  # noqa: PLC0415
         from flow_sdk.core.setup.load import bring_up  # noqa: PLC0415
         from flow_sdk.core.webapp import coordinator  # noqa: PLC0415
@@ -1422,6 +1447,8 @@ class Project(SetupSkippable, Entity):
                     results.append(row)
                     continue
             if start:
+                if asked:
+                    await webapp_setup.allow_commands(one)
                 loaded = await bring_up(self, asset=one, wait=wait)
                 page = next((p for p in await webapp_setup.ports(str(one.id)) if p["process"] == "page"), {})
                 row.update(
@@ -1518,9 +1545,9 @@ class Project(SetupSkippable, Entity):
 
     @action.post(action_name="setup-skip")
     async def setup_skip_action(
-        self, typeid: str = "", scope: str = "local", name: str = "", note: str = ""
+        self, typeid: str = "", scope: str = "local", name: str = "", note: str = "", group: Optional[str] = None
     ) -> "ApiResponse":
-        """`POST /project/<id>/setup-skip {typeid, scope, name?, note?}` — skip a requirement of this project's setup:
+        """`POST /project/<id>/setup-skip {typeid, scope, name?, group?, note?}` — skip a setup requirement:
         ``local`` marks its record on this machine; ``always`` removes its asset from the project and stages
         that in git (a dependency: ``typeid`` is the project's and ``name`` the dependency's). Answers with the
         readiness that follows."""
@@ -1530,7 +1557,7 @@ class Project(SetupSkippable, Entity):
         if not typeid:
             return ApiFailResponse(message="typeid is required", status_code=400)
         try:
-            await skip_requirement(self, typeid, scope=scope, name=name, note=note, by=current_user_id())
+            await skip_requirement(self, typeid, scope=scope, name=name, group=group, note=note, by=current_user_id())
         except SkipRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
@@ -1550,14 +1577,14 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
 
     @action.post(action_name="setup-unskip")
-    async def setup_unskip_action(self, typeid: str = "", name: str = "") -> "ApiResponse":
-        """`POST /project/<id>/setup-unskip {typeid, name?}` — undo a local skip. Answers with the readiness."""
+    async def setup_unskip_action(self, typeid: str = "", name: str = "", group: Optional[str] = None) -> "ApiResponse":
+        """`POST /project/<id>/setup-unskip {typeid, name?, group?}` — undo a local skip and return readiness."""
         from flow_sdk.builtin.project_setup import SkipRefused, readiness_of, unskip_requirement  # noqa: PLC0415
 
         if not typeid:
             return ApiFailResponse(message="typeid is required", status_code=400)
         try:
-            await unskip_requirement(self, typeid, name=name)
+            await unskip_requirement(self, typeid, name=name, group=group)
         except SkipRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=(await readiness_of(self)).model_dump(mode="json"))
@@ -1663,7 +1690,8 @@ class Project(SetupSkippable, Entity):
         """
         from flow_sdk.config import is_hidden_project  # noqa: PLC0415
 
-        return is_hidden_project(self.fs_storage_mount_path or "", self.system)
+        mount = self.fs_storage_mount_path or ""
+        return is_hidden_project(mount, self.system, canonical=stored_mount_keys([mount]).get(mount))
 
     @computed_field
     @property
@@ -1819,6 +1847,13 @@ class Project(SetupSkippable, Entity):
             return rid
         return mint_uuid()
 
+    async def inline_credential(self, name: str) -> Optional["CredentialSpec"]:
+        """The inline declaration an installed root supplies for an explicit credential setup."""
+        from flow_sdk.builtin.project_setup import _needs_of_roots  # noqa: PLC0415
+
+        pack = (await _needs_of_roots(self)).packs.get(name)
+        return pack.inline if pack else None
+
     def env_file_path(self, environment: Optional[str] = None) -> "Path | None":
         """This project's env file for ``environment`` (default ``development``: ``.env.local``), or
         ``None`` when the project has no folder on this machine. The one credential values are
@@ -1897,6 +1932,27 @@ class Project(SetupSkippable, Entity):
         )
         owners = [p for p in matches if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
+
+    @staticmethod
+    def _mounted_under(path: str) -> "ExpressionNode":
+        """Matches exactly the projects whose folder is inside ``path`` (canonical), as a range and never a scan."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+        at = path.rstrip("/")
+        # "0" is the character after "/": everything under the folder sorts between the two.
+        return ExpressionNode(op=QueryOp.AND, operands=[
+            ExpressionNode(op=QueryOp.GE, operands=["fs_storage_mount_path", f"{at}/"]),
+            ExpressionNode(op=QueryOp.LT, operands=["fs_storage_mount_path", f"{at}0"]),
+        ])
+
+    @classmethod
+    async def any_at_or_under(cls, path: str) -> bool:
+        """Whether ``path`` (canonical) is a project's folder or holds one."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        at = ExpressionNode(op=QueryOp.EQ, operands=["fs_storage_mount_path", path.rstrip("/")])
+        match = ExpressionNode(op=QueryOp.OR, operands=[at, cls._mounted_under(path)])
+        return bool(await cls.get_all(QueryFilter(match=match, limit=1)))
 
     async def find_existing_for_create(self) -> "Project | None":
         """A folder is one project: a create for an owned mount resolves to its owner.
@@ -2123,6 +2179,33 @@ class Project(SetupSkippable, Entity):
         await self.save()
         return True
 
+    async def publish_current(
+        self, actor: "TypeId", *, agent: "Agent | None" = None, commit_changes: bool = False
+    ) -> None:
+        """Publish this computer's copy of the project, with *agent* registered in it: what a deployment update and
+        sharing an agent send. ``commit_changes`` commits and pushes its checkout's changes before; without it they
+        are refused (``AssetPublishError``)."""
+        if commit_changes and await self.has_work_to_push():
+            await self.commit_and_push()
+        await self.ensure_on_hub()
+        if agent is not None:
+            await agent.ensure_on_hub(actor, force=True)
+        else:
+            await self.publish_files_to_hub()
+
+    async def serve_files_from_hub(self) -> None:
+        """Members clone the project's published copy, not its owner's own repository, which they may have no access
+        to. Only the owner sets it: when another member shares, the project keeps the origin it has."""
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        hosted = await HubProxy.call("POST", BuiltinEntityType.PROJECT, str(self.id), "hosted_repo", payload={})
+        try:
+            await self._set_hub_origin(HubRepoOrigin(repo=hosted["repo"], rel_path="."))
+        except HubError as exc:
+            if exc.http_status != 403:
+                raise
+
     async def share(
         self,
         invitees: Optional[List["ShareInvitee"]] = None,
@@ -2214,61 +2297,212 @@ class Project(SetupSkippable, Entity):
             if dep.required and dep.parsed.kind == "file"
         ]
 
-    async def publish_files_to_hub(self) -> HubRepoOrigin:
+    async def publish_files_to_hub(self, *, on_conflict: OnConflict = OnConflict.UNDO) -> HubRepoOrigin:
         """Put the project folder into this project's hub-hosted repository and make that
         the hub row's origin. The LOCAL row keeps its own git origin: only recipients read
-        the hub's. Git ignore rules apply even when the folder is not a checkout."""
-        from flow_sdk.assets.hub_repo_sync import HubRepoMirror, mirror_root, sync_project_with_hub  # noqa: PLC0415
+        the hub's. Git ignore rules apply even when the folder is not a checkout.
+
+        What other members published meanwhile is kept, and written into the folder here. ``on_conflict``
+        says whose version stays where both changed the same lines; by default that refuses the publish."""
+        from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import (  # noqa: PLC0415
+            git_source_state,
+            remember_project,
+            sync_project_with_hub,
+        )
         from flow_sdk.builtin.asset_publishing import actor_author  # noqa: PLC0415
-        from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
+        from flow_sdk.builtin.project_manifest import ensure_manifest_indexed, ensure_project_namespace  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.cloud_client.transport.hub_http import hub_graph_url  # noqa: PLC0415
 
         mount = Path(self.fs_storage_mount_path or "")
+        if not mount.is_absolute() or not mount.is_dir():  # publishing "no files" would remove everybody's
+            raise AssetPublishError(AssetPublishCode.NO_FOLDER, "This project has no folder on this computer")
+        if not (mount / ".git").exists():  # in a checkout a file made now is one more change to commit
+            # Members get the project's name for its kinds with its files: they never make one of their own.
+            await asyncio.to_thread(ensure_project_namespace, self)
+            await ensure_manifest_indexed(self)
         repo = await HubProxy.call("POST", BuiltinEntityType.PROJECT, self.id, "hosted_repo", payload={})
         if not repo or not repo.get("repo"):
             raise RuntimeError("The hub has no repository for this project")
         origin = HubRepoOrigin(repo=repo["repo"], rel_path=".")
-        token = resolve_hub_api_key(require_live=True)
-        if not token:
+        mirror = self._hub_mirror(origin, repo.get("default_branch") or "main")
+        if mirror is None:
             raise RuntimeError("Cloud login required to share through the hub repository")
         request_info = get_current_request_info()
         actor = request_info.someone_typeid if request_info else None
-        await sync_project_with_hub(
-            mirror=HubRepoMirror(
-                root=mirror_root(origin.repo_id),
-                # This desktop's own hub URL, not the hub's ``clone_url``: the hub spells it
-                # with ITS external host, which a box behind a proxy (Docker) cannot reach.
-                clone_url=hub_graph_url("git_repo", origin.repo_id, "git"),
-                branch=repo.get("default_branch") or "main",
-                token=token,
-            ),
-            checkout=mount,
-            author=actor_author(actor),
-            project_typeid=str(self.typeid),
-        )
+        try:
+            synced = await sync_project_with_hub(
+                mirror=mirror,
+                checkout=mount,
+                author=actor_author(actor),
+                project_typeid=str(self.typeid),
+                on_conflict=on_conflict,
+            )
+        except AssetPublishError as exc:
+            exc.data["project_id"] = str(self.id)  # whose files the person is asked to choose between
+            if "files" in exc.data:
+                await self._keep_version_conflicts(exc.data["files"])
+            raise
+        await self._keep_version_conflicts([])
+        await asyncio.to_thread(remember_project, origin.repo_id, repo=origin.repo, project_id=str(self.id))
+        if synced.came_home:
+            await self._files_came_home(mirror, origin.repo_id)
+        state = await asyncio.to_thread(git_source_state, mount)
+        if state is not None and state.unpushed:  # the others' work is a commit its own remote does not hold yet
+            pushed = await (await self.git_workdir()).push_commits(on_conflict=OnConflict.UNDO)
+            if not pushed.ok:  # published all the same: the footer shows what is not pushed
+                logging.warning("[project] %s: published, but its own remote is behind: %s", self.id, pushed.message)
         # No origin write: the hub serves a hosted project's own repo as its origin.
         return origin
+
+    @action.post(action_name="keep-version")
+    async def keep_version_action(self) -> "ApiResponse":
+        """`POST /project/<id>/keep-version {keep: mine | theirs, commit_changes?}` — publish the project's files,
+        keeping that version of the lines both people changed (``version_conflicts``, or a publish refused as
+        ``asset_conflict``). ``commit_changes`` commits and pushes its checkout's changes before."""
+        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        body = (await request_info.get_post_data() if request_info else None) or {}
+        keep = body.get("keep")
+        if keep not in (OnConflict.MINE, OnConflict.THEIRS):
+            return ApiFailResponse(message="keep is mine or theirs", status_code=400)
+        try:
+            if body.get("commit_changes") is True and await self.has_work_to_push():
+                await self.commit_and_push()
+            await self.publish_files_to_hub(on_conflict=OnConflict(keep))
+        except AssetPublishError as exc:
+            return ApiFailResponse(
+                message=exc.actionable, status_code=exc.status_code, data={"code": str(exc.code), **exc.data}
+            )
+        except HubError as exc:
+            return exc.fail_response("Could not publish the project")
+        return ApiSuccessResponse(data={"kept": keep})
+
+    @staticmethod
+    def _hub_mirror(origin: HubRepoOrigin, branch: str = "main") -> "HubRepoMirror | None":
+        """This computer's mirror of a hub-hosted repo; None when it is signed out of the cloud."""
+        from flow_sdk.assets.hub_repo_sync import HubRepoMirror, mirror_root  # noqa: PLC0415
+        from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
+        from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
+        from flow_sdk.cloud_client.transport.hub_http import hub_graph_url  # noqa: PLC0415
+
+        token = resolve_hub_api_key(require_live=True)
+        # This desktop's own hub URL, not the hub's ``clone_url``: the hub spells it
+        # with ITS external host, which a box behind a proxy (Docker) cannot reach.
+        clone_url = hub_graph_url("git_repo", origin.repo_id, "git")
+        if not token or not clone_url:
+            return None
+        return HubRepoMirror(
+            root=mirror_root(origin.repo_id),
+            clone_url=clone_url,
+            branch=branch,
+            token=token,
+            open_repo=GitRepo.local,
+        )
+
+    async def followed_repo(self) -> "HubRepoOrigin | None":
+        """The hub repo this computer's folder of the project follows, or None. A machine signed in as an agent
+        follows none: a deployment runs the version it was given until it is updated."""
+        from flow_sdk.assets.hub_repo_sync import synced_repo_of  # noqa: PLC0415
+        from flow_sdk.cli.app_config import get_principal  # noqa: PLC0415
+
+        mount = Path(self.fs_storage_mount_path or "")
+        if not self.remote or not mount.is_absolute() or not mount.is_dir():
+            return None
+        if (get_principal() or {}).get("type") == "identity":
+            return None
+        if isinstance(self.origin, HubRepoOrigin):
+            return self.origin
+        repo = await asyncio.to_thread(synced_repo_of, str(self.id))  # its author's folder: the repo it published to
+        return HubRepoOrigin(repo=repo, rel_path=".") if repo else None
+
+    async def update_files_from_hub(self) -> bool:
+        """Bring what other members published into this computer's folder; whether anything came. Publishes
+        nothing, and never writes over a change made here: ``version_conflicts`` says what waits for a choice."""
+        from flow_sdk.assets.hub_repo_sync import update_folder_from_hub  # noqa: PLC0415
+
+        origin = await self.followed_repo()
+        mirror = self._hub_mirror(origin) if origin is not None else None
+        if mirror is None:
+            return False
+        async with keyed_loop_lock(_FILES_UPDATE_LOCKS, str(self.id)):
+            synced = await update_folder_from_hub(mirror=mirror, checkout=Path(self.fs_storage_mount_path))
+            await self._keep_version_conflicts(synced.waiting if synced else [])
+            if synced is None or synced.waiting:
+                return False
+            await self._files_came_home(mirror, origin.repo_id)
+            return True
+
+    @action.post(action_name="update-files")
+    async def update_files_action(self) -> "ApiResponse":
+        """`POST /project/<id>/update-files` — bring in what other members published, before one of their assets is
+        opened. Answers once the files are in the folder and indexed, also when an update already runs."""
+        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+
+        try:
+            return ApiSuccessResponse(data={"updated": await self.update_files_from_hub()})
+        except AssetPublishError as exc:
+            return ApiFailResponse(
+                message=exc.actionable, status_code=exc.status_code, data={"code": str(exc.code), **exc.data}
+            )
+
+    async def _keep_version_conflicts(self, files: list[str]) -> None:
+        """Record what waits for the person's choice, on the row as it is now: the screens of the project follow it."""
+        row = await Project.get_one({"id": self.id})
+        if row is not None and row.version_conflicts != files:
+            row.version_conflicts = files
+            await row.save()
+        self.version_conflicts = files
+
+    @classmethod
+    def schedule_files_update(cls, project_id: str) -> None:
+        """``update_files_from_hub`` detached: one at a time per project, and one more for what arrives meanwhile
+        (a single publish announces every asset it changed)."""
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        async def _run() -> None:
+            try:
+                project = await cls.get_one({"id": project_id})
+                if project is not None:
+                    await project.update_files_from_hub()
+            except Exception as exc:  # noqa: BLE001 — offline, or no longer a member: the next open asks again
+                logging.warning("[project] %s: files not updated from the hub: %s", project_id, exc)
+
+        update = single_flight(_FILES_UPDATES, project_id, _run, "[project] %s: files not updated from the hub")
+        create_detached_task(update, name=f"project-files-update:{project_id}")
+
+    async def _files_came_home(self, mirror: "HubRepoMirror", repo_id: str) -> None:
+        """Files other members published were written into the folder: index them, and take them as published."""
+        from flow_sdk.assets.hub_repo_sync import refresh_synced_trees  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.agentic_process import _index_additional_dir  # noqa: PLC0415
+
+        await refresh_synced_trees(mirror, repo_id)
+        # A member's checkout is somebody else's repository: read only, as its set-up indexes it.
+        read_only = isinstance(self.origin, HubRepoOrigin)
+        await _index_additional_dir(
+            self.fs_storage_mount_path, read_only=read_only, project_id=str(self.id), own=True, prune=True
+        )
 
     async def _name_own_origin_on_hub(self) -> None:
         """Tell the hub where this project's own git repository is. The hub keeps ``git_origin``
         server-owned and drops it from the create body, so its owner names it through the project's
         ``git_origin`` action. A hub without that action still took it from the body: not fatal."""
-        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         if not isinstance(self.origin, GitOrigin):
             return
         try:
-            await HubProxy.call(
-                "POST",
-                BuiltinEntityType.PROJECT,
-                str(self.id),
-                "git_origin",
-                payload={"git_origin": self.origin.model_dump(mode="json")},
-            )
+            await self._set_hub_origin(self.origin)
         except HubError as exc:
             logging.warning("[project.share] the hub did not take %s's origin: %s", self.id, exc)
+
+    async def _set_hub_origin(self, origin: "GitOrigin | HubRepoOrigin") -> None:
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+        payload = {"git_origin": origin.model_dump(mode="json")}
+        await HubProxy.call("POST", BuiltinEntityType.PROJECT, str(self.id), "git_origin", payload=payload)
 
     # ── git share: members use the project's private GitHub repo through the hub ──
 
@@ -2819,28 +3053,24 @@ class Project(SetupSkippable, Entity):
     async def has_work_to_push(self) -> bool:
         """This project is a git checkout with changes not committed, or commits its remote lacks: a deploy
         refuses them."""
-        from flow_sdk.assets.hub_repo_sync import git_source_state  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import git_source_state, is_hub_checkout  # noqa: PLC0415
 
         root = self.fs_storage_mount_path
         state = await asyncio.to_thread(git_source_state, Path(root)) if root else None
-        return state is not None and state.refusal() is not None
+        if state is None or state.refusal() is None:
+            return False
+        # A member's checkout of the hub repo: the publish itself commits and pushes it.
+        return not (isinstance(self.origin, HubRepoOrigin) and is_hub_checkout(Path(root), self.origin.repo_id))
 
     async def commit_and_push(self) -> None:
         """Commit this checkout's changes and push them, so a deploy can run them. With no remote of its own the
         commit is the whole job: the hub repo is its remote. Raises with git's reason when it cannot."""
         from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError  # noqa: PLC0415
-        from flow_sdk.assets.hub_repo_sync import git_source_state, paths_to_commit  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import committable_paths, git_source_state  # noqa: PLC0415
 
         checkout = Path(self.fs_storage_mount_path)
         repo = await self.git_workdir()
-        paths = await asyncio.to_thread(paths_to_commit, checkout)
-        # Committed, it would be a link to a repository nobody else has: an empty folder on the machine.
-        if nested := [path for path in paths if path.endswith("/")]:
-            raise AssetPublishError(
-                AssetPublishCode.NOT_COMMITTED,
-                f"{', '.join(nested)} has a git repository of its own, so its files cannot be committed here — "
-                "add it to .gitignore or remove its .git folder, then deploy",
-            )
+        paths = await asyncio.to_thread(committable_paths, checkout)
         pushed = await (repo.push(paths=paths) if paths else repo.push_commits())
         if pushed.ok:
             return
@@ -3416,13 +3646,10 @@ class Project(SetupSkippable, Entity):
                 raise NestedProjectError(
                     f"{mount} is inside project {owner.name!r} ({owner.fs_storage_mount_path}); projects do not nest"
                 )
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
-        below = await type(self).get_all(
-            QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["fs_storage_mount_path", f"{mount}/%"]))
-        )
-        for inner in below:
-            if (inner.fs_storage_mount_path or "").startswith(f"{mount}/") and _counts(inner):
+        for inner in await type(self).get_all(QueryFilter(match=self._mounted_under(mount))):
+            if _counts(inner):
                 raise NestedProjectError(
                     f"{mount} contains project {inner.name!r} ({inner.fs_storage_mount_path}); projects do not nest"
                 )
@@ -3845,6 +4072,8 @@ class Project(SetupSkippable, Entity):
         resp = await _http_activate(self)
         if isinstance(resp, ApiSuccessResponse):
             schedule_auto_index(str(self.id), created=False)
+            if self.remote:
+                self.schedule_files_update(str(self.id))  # what the others published while this computer was off
             # Required dependencies arrive on their own when the project is opened —
             # detached for the same reason as the index: a clone never delays activation.
             schedule_resolve(self)
@@ -4079,14 +4308,19 @@ class Project(SetupSkippable, Entity):
         return [s.model_dump(mode="json") for s in states]
 
     @action.get(action_name="dependencies")
-    async def dependencies_action(self, asset: str = "", declarers: bool = False) -> "ApiResponse":
+    async def dependencies_action(self, asset: str = "", declarers: bool = False, now: bool = False) -> "ApiResponse":
         """`GET /project/<id>/dependencies` — every declared dependency, and the warnings.
         ``?declarers=1`` adds ``declarers``: every asset whose own flow.json declares
-        dependencies, with all its entries (the walk above lists each dependency once)."""
+        dependencies, with all its entries (the walk above lists each dependency once).
+        ``?now=1``: do not wait for a resolve that is running, answer as things stand; with ``resolving``
+        true, ``dependencies.changed`` says when to ask again. A script wants the last word."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
         try:
-            states = await self.dependencies(asset=asset or None)
+            if now and not asset and project_dependencies.turn_taken(str(self.id)):
+                states = await project_dependencies.states_now(self)
+            else:
+                states = await self.dependencies(asset=asset or None)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         warnings = project_dependencies.warnings_for(str(self.id), states)
@@ -4094,7 +4328,7 @@ class Project(SetupSkippable, Entity):
             data={
                 "dependencies": self._states(states),
                 "warnings": self._states(warnings),
-                # True while the resolve opening the project started is still fetching: a
+                # True while a resolve (the one opening the project started, say) is still fetching: a
                 # ``missing`` dependency may be on its way — the caller should not warn yet.
                 "resolving": project_dependencies.is_resolving(str(self.id)),
                 # The context the resolved dependencies give: a background add lands it, and a listing
@@ -4998,22 +5232,14 @@ class Project(SetupSkippable, Entity):
             return "this project has no folder on disk"
         if self.protected_path:
             return f"{mount} is a protected folder and is never deleted"
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
         # Any row on or below the folder blocks it, hidden or not: its files would go
         # too. An enclosing row blocks only when visible, the rule nesting uses:
         # hidden rows (the workspace root, shipped assets) enclose every project.
         others = [p for p in await self._mount_owners(mount) if str(p.id) != str(self.id)]
         others += [p for p in await self._enclosing_owners(mount) if p._visible()]
-        others += [
-            p
-            for p in await type(self).get_all(
-                QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["fs_storage_mount_path", f"{mount}/%"]))
-            )
-            # LIKE over-fetches (`_`/`%` in a path are wildcards, and it ignores case):
-            # this prefix check is what makes the match exact. Do not drop it.
-            if (p.fs_storage_mount_path or "").startswith(f"{mount}/")
-        ]
+        others += await type(self).get_all(QueryFilter(match=self._mounted_under(mount)))
         if others:
             names = ", ".join(sorted({f"{p.name!r} ({p.fs_storage_mount_path})" for p in others}))
             return f"{mount} is shared with other projects: {names}"

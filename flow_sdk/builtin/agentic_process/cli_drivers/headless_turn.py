@@ -193,7 +193,6 @@ async def run_headless_turn(
                     await process.take_stored_links()
 
                 cleanup(process)
-                turns.discard()
                 unregister_prompt_worker(process.id, worker)
                 await worker_identity.forget(process, worker)
                 if on_turn_finally is not None:
@@ -203,7 +202,7 @@ async def run_headless_turn(
                         logger.debug("%s: turn teardown failed", log_prefix, exc_info=True)
                 # Terminal status broadcast + completion-driven queue advance
                 # (see AgenticProcess.end_headless_turn).
-                await process.end_headless_turn(log_prefix)
+                await turns.finish()
 
         task = asyncio.create_task(_run_turn(), name=f"{driver.name}-{process.id[:8]}")
         register_prompt_task(process.id, task, on_done=process.settle_ended_turn)

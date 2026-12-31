@@ -12,10 +12,11 @@ import { forgetNewChatMode, selectViewMode, withViewMode } from '../_shared/view
 
 const workers = [
   { type: 'claude_code', model: 'sm', harness: 'harness.claude.cli', permissionMode: 'default' },
-  // The portable sm tier currently maps to gpt-5.4-mini, which this ChatGPT
-  // account rejects. Use the model verified by the isolated Codex CLI lab.
-  { type: 'codex', model: 'gpt-5.6-terra', harness: 'harness.codex.cli' },
-  { type: 'copilot', model: 'auto', harness: 'harness.copilot.cli' },
+  // `na` names no model (the product's own default): a funded launch runs the endpoint's model, a device login the
+  // CLI's. A pinned id goes stale (Codex stops at an upgrade screen), and Copilot's `auto` exists only on a Copilot
+  // seat, so a funded endpoint refuses it as unpriced.
+  { type: 'codex', model: 'na', harness: 'harness.codex.cli' },
+  { type: 'copilot', model: 'na', harness: 'harness.copilot.cli' },
   { type: 'opencode', model: 'opencode/big-pickle', harness: 'harness.opencode.cli' },
 ];
 const workspaceRoot = process.env.NAMING_WORKSPACE_ROOT;

@@ -32,6 +32,9 @@ def test_when_reads_each_kind(tmp_path):
     assert message.text == "When a message arrives" and message.event.pattern == "stream_inbox.*.message.projected"
     event = describe_when(rule(TriggerType.TAG, tag_pattern="app.ready"))
     assert event.kind == "event" and event.event.title and event.text == f"When {event.event.title} happens"
+    tagged = describe_when(rule(TriggerType.TAG, tag_pattern="stream_inbox.*.message.projected", message_tags=["billing"],
+                                gate={"sentence": "it asks for a refund"}, tag_scope=["data_source:ds-1"])).event
+    assert (tagged.message_tags, tagged.condition, tagged.channels) == (["billing"], "it asks for a refund", ["data_source:ds-1"])
     file = describe_when(rule(TriggerType.FSOP, watch_path=str(tmp_path), watch_glob="*.md"))
     assert file.kind == "file" and file.text == f"When *.md in {tmp_path} changes"
     hook = describe_when(rule(TriggerType.HOOK, hook_events=["Stop"]))
@@ -48,6 +51,20 @@ async def test_then_names_the_step_and_flags_a_broken_one():
     assert [p.kind for p in parts] == ["builtin_step", "builtin_step", "run_script"]
     assert parts[0].problem is None and "nobody_registered_this" in parts[1].problem
     assert parts[2].text == "Run script sync.py"
+
+
+@async_context
+async def test_the_prompt_worker_told_to_use_one_skill_reads_as_running_that_skill():
+    def told(prompt, agent="prompt-runner"):
+        return TriggerAction(action_type=ActionType.RUN_AGENT, target_type_id=agent, prompt=prompt)
+
+    skill, with_words, own_words, other_agent = await describe_then(rule(TriggerType.SCHEDULE, actions=[
+        told("Use the release-notes skill."), told("Use the recap skill.\nOnly this week."),
+        told("Use the recap skill, then mail it."), told("Use the recap skill.", agent="agent-nobody"),
+    ]))
+    assert (skill.kind, skill.skill, skill.prompt, skill.text) == ("run_agent", "release-notes", "", "Run the release-notes skill")
+    assert (with_words.skill, with_words.prompt) == ("recap", "Only this week.")
+    assert own_words.skill is None and other_agent.skill is None  # any other prompt, or agent, is an agent step
 
 
 @async_context

@@ -32,9 +32,7 @@ export function appMessage(m: FlowMessage, { selfIds, nameOf, entitiesOf }: View
     files: filesHere(m),
     mark: m.mark ?? null,
     entities: entitiesOf(m).map(String),
-    issue: m.issue_reply ?? null,
-    it_request: m.it_request ?? null,
-    it_reply: m.it_reply ?? null,
+    value: m.carried,
   };
 }
 
@@ -61,7 +59,7 @@ export class AppFeed {
     this.sent = null;
   }
 
-  /** The messages the app has. */
+  /** The messages the app has, oldest first. */
   get ids(): ReadonlySet<string> {
     return new Set(this.sent?.keys());
   }
@@ -72,8 +70,8 @@ export class AppFeed {
     const before = this.sent ?? new Map<string, string>();
     const now = new Map<string, string>();
     const changed: AppMessage[] = [];
-    for (const row of messages) {
-      const message = appMessage(row, viewer);
+    const read = messages.map((row) => appMessage(row, viewer)).sort((a, b) => a.at.localeCompare(b.at));
+    for (const message of read) {
       const said = JSON.stringify(message);
       now.set(message.id, said);
       if (before.get(message.id) !== said) changed.push(message);

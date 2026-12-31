@@ -150,6 +150,7 @@ _SUPPLEMENTAL_CONSTRUCTOR_KWARGS: dict[str, dict] = {
         "allowed_tools": ["Read"],
         "ignore_user_instructions": True,
         "ignore_user_mcp_servers": True,
+        "ignore_user_env": True,
     },
     "codex": {"bypass_hook_trust": True, "fork_session_id": "src", "effort": "high"},
     "copilot": {

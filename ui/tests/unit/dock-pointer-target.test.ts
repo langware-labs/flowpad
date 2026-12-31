@@ -251,6 +251,15 @@ describe('targetTypeId — conversation docks', () => {
       String(DockPointer.fromUrl(`/dock/conversation/${conv}/message/6c34622f-a599-405e-8546-73ce8a011b94`)!.targetTypeId),
     ).toBe(`conversation-${conv}`);
   });
+  it('is its app page when asked, or by itself where the channel opens on it and nothing in the chat is named', () => {
+    const shows = (rest: string) => [false, true].map((opens) => DockPointer.fromUrl(`/dock/conversation/${conv}${rest}`)!.showsAppPage(opens));
+    expect(shows('')).toEqual([false, true]);
+    expect(shows('?app=page')).toEqual([true, true]);
+    expect(shows('?app=chat')).toEqual([false, false]);
+    expect(shows('/message/6c34622f-a599-405e-8546-73ce8a011b94')).toEqual([false, false]);
+    expect(shows('?thread=t1')).toEqual([false, false]);
+    expect(DockPointer.forConversation(conv, { app: 'chat' }).toUrl()).toContain('app=chat');
+  });
 });
 
 describe('DockPointer.documentById', () => {

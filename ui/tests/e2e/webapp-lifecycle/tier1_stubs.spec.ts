@@ -30,6 +30,8 @@ let project: Seeded;
 const apps: Record<string, App> = {};
 
 test.describe.configure({ mode: 'serial' });
+// Off here: a trace snapshots the DOM around every step, inside the timed windows these budgets measure.
+test.use({ trace: 'off' });
 
 test.beforeAll(async () => {
   test.skip(!instanceOk(INSTANCE), typeof INSTANCE === 'string' ? INSTANCE : '');
@@ -61,6 +63,9 @@ async function open(page: Page, app: App) {
   const agentsBefore = await api.agentAttempts(app.typeid);
   const t0 = Date.now();
   await openApp(page, app.typeid);
+  // An app's own commands wait for a person's yes, once on a machine. Only that question is answered here.
+  void page.getByTestId('app-lifecycle-panel').filter({ hasText: 'lets them run on this machine' })
+    .getByRole('button', { name: 'Fix it' }).click({ timeout: WATCH }).catch(() => undefined);
   let readyMs: number | null = null;
   let readyAt: number | null = null;
   const readyP = timeToReady(page, WATCH).then((ms) => {
@@ -99,6 +104,8 @@ test('S2 dev-ok: warm return asks the backend nothing and shows the frame at onc
   await coldReport;
   await page.getByTestId('top-nav-home').click();
   await expect(page).not.toHaveURL(/\/dock\/app\//);
+  // The URL flips before Home has mounted: leave only once it has, or its mount lands inside the timing.
+  await expect(page.getByTestId('vibe-new-chat')).toBeVisible();
   const calls = countBackendCalls(page);
   calls.reset();
   const t0 = Date.now();
@@ -108,8 +115,8 @@ test('S2 dev-ok: warm return asks the backend nothing and shows the frame at onc
   await page.waitForTimeout(1000); // trailing calls of the return land in the count
   calls.stop();
   // What the APP view asks on its return — not the shell around it (the Home page the test stepped onto refetches
-  // its own lists: top bar, git, status).
-  const appCalls = calls.urls.filter((u) => /\/micro_app\/|\/service_endpoint|\/project\/[^/]+\/load/.test(u));
+  // its own lists: top bar, git, status; the footer re-reads `micro_app/hosted`, every app this machine serves).
+  const appCalls = calls.urls.filter((u) => /\/micro_app\/(?!hosted\b)|\/service_endpoint|\/project\/[^/]+\/load/.test(u));
   record(info, { app: 'dev-ok', scenario: 'S2', timings: { warmFrame: warmMs }, backendCalls: appCalls.length,
     backendCallUrls: calls.urls });
   expect(warmMs).not.toBeNull();

@@ -26,6 +26,7 @@ type TabConnection = Pick<ConnectionManager, 'on' | 'off'>;
  * SDK state. */
 export interface TabGateway {
   listAll(): Promise<Tab[]>;
+  history(limit: number): Promise<Tab[]>;
   newTab(pointer: string, options?: INewTabOpts): Promise<Tab[]>;
   getFromDockPointer(
     dock: IDockPointer,
@@ -223,6 +224,8 @@ export class TabManager {
       afterId,
       beforeId,
     );
+    // Asked on every pointer move of a drag; only a new order is worth a render.
+    if (order.every((id, i) => this.snapshot[i]?.id === id)) return;
     this.snapshot = order.map((id) => byId.get(id)).filter((tab): tab is Tab => tab != null);
     this.notify();
   }
@@ -279,6 +282,11 @@ export class TabManager {
 
   listAll(): Promise<Tab[]> {
     return this.gateway.listAll();
+  }
+
+  /** The top-level tabs last used, newest first, open and closed alike. Not the strip's list. */
+  history(limit: number): Promise<Tab[]> {
+    return this.gateway.history(limit);
   }
 
   /** A list has been adopted — an empty snapshot now means "no tabs", not "not loaded yet". */

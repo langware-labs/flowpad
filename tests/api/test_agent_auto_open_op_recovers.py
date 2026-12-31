@@ -160,6 +160,7 @@ async def test_a_plain_address_whose_port_an_app_declares_starts_that_app(bootst
         "ports": {"local": {"port": port, "required": True}},
     }}])
     await app.save()
+    await webapp_setup.allow_commands(app)  # a person let its commands run here; an auto-open is not that
     place = {"viewType": "web-app", "pointer": pointer_for_web_url(f"http://localhost:{port}/")}
     agent = await seed_agent(root, "assistant", auto_open=[place])
     try:

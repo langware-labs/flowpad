@@ -26,6 +26,7 @@ from . import (  # noqa: F401
     members_action,
     message_attachment_action,
     message_draft_action,
+    needs_you_action,
     notification_action,
     open_action,
     pre_share_action,

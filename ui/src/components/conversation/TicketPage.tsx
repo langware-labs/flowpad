@@ -140,7 +140,10 @@ export function TicketPage(props: TicketPageProps) {
   const drag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const frame = frameRef.current?.getBoundingClientRect();
     if (!frame || !frame.width || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    const next = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, ((event.clientX - frame.left) / frame.width) * 100));
+    // The split is measured from the start edge, which is the right one in a right-to-left layout.
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const fromStart = rtl ? frame.right - event.clientX : event.clientX - frame.left;
+    const next = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, (fromStart / frame.width) * 100));
     setSplit(next);
     try {
       window.localStorage.setItem(SPLIT_KEY, String(Math.round(next)));
@@ -395,7 +398,7 @@ export function TicketPage(props: TicketPageProps) {
             title={t`Drag to resize the two sides`}
             onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
             onPointerMove={drag}
-            className="group absolute inset-y-0 z-10 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+            className="group absolute inset-y-0 z-10 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center rtl:translate-x-1/2"
             style={{ insetInlineStart: `${split}%` }}
             data-testid="ticket-gutter"
           >

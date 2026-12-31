@@ -126,11 +126,12 @@ class AgentUnavailable(RuntimeError):
 
 
 class DeploymentActionError(RuntimeError):
-    """A placement verb the caller has to fix. ``status_code`` rides to HTTP."""
+    """A placement verb the caller has to fix. ``status_code`` and ``data`` ride to HTTP."""
 
-    def __init__(self, message: str, status_code: int = 400):
+    def __init__(self, message: str, status_code: int = 400, data: Optional[dict[str, Any]] = None):
         super().__init__(message)
         self.status_code = status_code
+        self.data = data
 
 
 async def _hub_made_variable(agent: Optional["Agent"]) -> str:
@@ -1056,14 +1057,7 @@ class Deployment(Entity):
         project = await self._placed_project()
         if project is None:
             raise DeploymentActionError("this project has no folder on this computer to publish", status_code=409)
-        if commit_changes and await project.has_work_to_push():
-            await project.commit_and_push()
-        await project.ensure_on_hub()
-        agent = await self.main_agent()
-        if agent is not None:
-            await agent.ensure_on_hub(actor, force=True)
-        else:
-            await project.publish_files_to_hub()
+        await project.publish_current(actor, agent=await self.main_agent(), commit_changes=commit_changes)
 
     async def update(self, *, now: bool = False, send_id: str = "") -> dict[str, Any]:
         """Bring a cloud machine to the published definition, once its agent has been quiet for ten minutes or
@@ -1151,7 +1145,7 @@ class Deployment(Entity):
         try:
             return ApiSuccessResponse(data=await run())
         except DeploymentActionError as exc:
-            return ApiFailResponse(message=str(exc), status_code=exc.status_code)
+            return ApiFailResponse(message=str(exc), status_code=exc.status_code, data=exc.data)
         except HubError as exc:
             return exc.fail_response(f"Could not {verb} on the hub")
 
@@ -1196,7 +1190,8 @@ class Deployment(Entity):
                         request_info.someone_typeid, commit_changes=body.get("commit_changes") is True
                     )
                 except AssetPublishError as exc:
-                    raise DeploymentActionError(exc.actionable, status_code=exc.status_code) from exc
+                    data = {"code": str(exc.code), **exc.data}
+                    raise DeploymentActionError(exc.actionable, status_code=exc.status_code, data=data) from exc
             return await self.update(now=body.get("now") is True, send_id=str(body.get("send_id") or ""))
 
         return await self._answer("update", run)

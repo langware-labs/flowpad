@@ -453,9 +453,11 @@ class User(Entity):
 
     async def accounts_added(self, accounts: list[ContactProfile]) -> None:
         """What follows in the stream inbox when ``accounts`` joined this person."""
+        from flow_sdk import stream_inbox  # noqa: PLC0415
         from flow_sdk.stream_inbox.trust import release_contacts  # noqa: PLC0415
 
         await release_contacts([self])
+        stream_inbox.touch("contact-accounts")
         await self.refresh_shown(keys_of(accounts))
 
     @staticmethod
@@ -527,6 +529,7 @@ class User(Entity):
     async def _judge(cls, contacts: list["User"], *, trusted: bool, blocked: bool) -> list["User"]:
         """The one writer of ``trusted`` and ``blocked`` (never both), and of what follows from them in the
         stream inbox: one pass for all the contacts."""
+        from flow_sdk import stream_inbox  # noqa: PLC0415
         from flow_sdk.stream_inbox.trust import release_contacts, restamp_people  # noqa: PLC0415
 
         block_moved = [contact for contact in contacts if contact.blocked != blocked]
@@ -537,6 +540,7 @@ class User(Entity):
         if trusted:
             await release_contacts(contacts)
         await restamp_people({key for contact in block_moved for key in contact.person_keys})
+        stream_inbox.touch("contacts-judged")  # a trusted person's unread message needs the user
         return contacts
 
     def is_same_person(self, other: "User") -> bool:

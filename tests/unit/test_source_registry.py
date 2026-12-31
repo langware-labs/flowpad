@@ -157,7 +157,9 @@ async def test_an_authored_folder_loads_on_first_use(tmp_path, monkeypatch):
     folder = _folder(tmp_path, name="wiki-authored")
     monkeypatch.setattr(driver_registry, "_authored_folder", lambda name: _async(folder))
     try:
-        loaded = await DataDriver.get("wiki-authored")
+        assert await DataDriver.find("wiki-authored") is None, "a lookup nobody asked for ran the project's code"
+        with driver_registry.a_person_asked():
+            loaded = await DataDriver.get("wiki-authored")
         assert loaded is not None and loaded.provider == "wiki-authored"
         assert driver_registry.load_error_for("wiki-authored") == ""
     finally:
@@ -184,13 +186,14 @@ class WikiSource(RecordSource):
     here = {name: _folder(tmp_path, name=name, source=source) for name in ("wiki-one", "wiki-two")}
     monkeypatch.setattr(driver_registry, "_authored_folder", lambda name: _async(here.get(name)))
     try:
-        assert await DataDriver.find("wiki-one") and await DataDriver.find("wiki-two") is None
-        shutil.rmtree(here.pop("wiki-one"))
-        assert await DataDriver.find("wiki-two")
-        assert await DataDriver.find("wiki-one") is None
-        shutil.rmtree(here.pop("wiki-two"))
-        here["wiki-one"] = _folder(tmp_path, name="wiki-one", source=source)  # the very same one, installed again
-        assert await DataDriver.find("wiki-one")
+        with driver_registry.a_person_asked():
+            assert await DataDriver.find("wiki-one") and await DataDriver.find("wiki-two") is None
+            shutil.rmtree(here.pop("wiki-one"))
+            assert await DataDriver.find("wiki-two")
+            assert await DataDriver.find("wiki-one") is None
+            shutil.rmtree(here.pop("wiki-two"))
+            here["wiki-one"] = _folder(tmp_path, name="wiki-one", source=source)  # the very same one, installed again
+            assert await DataDriver.find("wiki-one")
         assert any("wiki.page" in kind for kind in SchemaRegistry._kinds), "its messages would have no type until a restart"
     finally:
         for name in ("wiki-one", "wiki-two"):

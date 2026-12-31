@@ -14,6 +14,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useContext as useDataContext } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -508,16 +509,16 @@ export function useFavoritesProjectRoots(): {
         ? t`Personal`
         : names.get(key.slice(FAVORITES_BUCKET_PREFIX.length)) ?? t`Other project`;
 
-    // Resolved at render time from the backend type registry (type-icons rule).
-    const ProjectIcon = iconForType(Project.type);
     const asBucket = (key: string, children: Browseable[]): BrowseableRoot => {
       return {
         kind: 'root',
         id: key,
         label: labelFor(key),
-        // A project, not a folder: its own registry icon and a header weight,
+        // A project, not a folder: its own icon and a header weight,
         // so a bucket never reads as a (possibly empty) folder.
-        icon: key === FAVORITES_PERSONAL_BUCKET ? <Star className="h-4 w-4" /> : <ProjectIcon className="h-4 w-4" />,
+        icon: key === FAVORITES_PERSONAL_BUCKET ? <Star className="h-4 w-4" /> : (
+          <ProjectIcon projectId={key.slice(FAVORITES_BUCKET_PREFIX.length)} className="h-4 w-4" />
+        ),
         rowClassName: 'font-medium text-muted-foreground',
         hasChildren: true,
         listChildren: () => Promise.resolve(children),

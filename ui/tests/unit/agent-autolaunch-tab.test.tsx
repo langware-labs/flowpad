@@ -14,7 +14,7 @@ vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
 const members = vi.hoisted(() => ({ roster: [] as object[] }));
 vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: members.roster }) }));
 
-const { Agent, cloudManager, dataManager, Deployment } = await import('@sdk');
+const { Agent, AgentMode, cloudManager, dataManager, Deployment } = await import('@sdk');
 const { AgentAutoLaunchTab } = await import('@src/components/assets/editor/agent-profile/AgentAutoLaunchTab');
 
 const AGENT_ID = '11111111-2222-4333-8444-555555555555';
@@ -99,6 +99,56 @@ const rowMenu = (row: HTMLElement) => {
 describe('AgentAutoLaunchTab', () => {
   afterEach(() => {
     llmEndpoints.current = [];
+  });
+
+  it('on a shared deployment: which codes were used, and nothing about machines of their own', async () => {
+    const DEPLOYMENT_ID = '22222222-2222-4222-8222-222222222222';
+    const [used, , unused] = PAYLOAD.codes;
+    const answer = {
+      settings: { ...PAYLOAD.settings, deployment_id: DEPLOYMENT_ID },
+      codes: [{ ...used, node_typeid: null }, unused],
+      deployments: [],
+    };
+    vi.spyOn(dataManager, 'callAction').mockImplementation((info) => {
+      urls.push(info.fullActionUrl);
+      bodies.push((info.bodyParameters ?? {}) as Record<string, unknown>);
+      return Promise.resolve(
+        info.fullActionUrl.endsWith('/public_deployments') ? answer : { audience: 'visitor', roles: ['runner'] },
+      );
+    });
+    const deployment = new Deployment({
+      id: DEPLOYMENT_ID,
+      name: 'brief-1',
+      agent_mode: AgentMode.Shared,
+      target: { provider: 'e2b', scope: 'machine' },
+      status: { sync_state: 'current', provider_state: 'running' },
+    } as never);
+    render(<AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />);
+
+    const usedRow = (await screen.findByTestId('agent-invite-used')).closest('li') as HTMLElement;
+    expect(screen.getAllByText('Not used yet')).toHaveLength(1);
+    expect(screen.getByTestId('agent-invite-count')).toHaveTextContent('2 codes');
+    expect(screen.getByTestId('agent-invite-summary')).toHaveTextContent(/^Only with a codeEdit$/);
+    expect(screen.getByTestId('agent-autolaunch-consent')).toHaveTextContent('works on the same machine');
+    for (const id of ['agent-autolaunch-no-source', 'invite-machine-size']) expect(screen.queryByTestId(id)).toBeNull();
+
+    // Opening it to anyone with the link needs no budget.
+    fireEvent.click(screen.getByTestId('agent-invite-edit-settings'));
+    expect(screen.queryByTestId('agent-autolaunch-cap')).toBeNull();
+    fireEvent.click(screen.getByTestId('agent-autolaunch-mode-link'));
+    await waitFor(() => expect(screen.getByTestId('agent-autolaunch-update')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('agent-autolaunch-update'));
+    await waitFor(() => expect(urls.some((u) => u.endsWith('/enable_public_deployments'))).toBe(true));
+    expect(bodies[urls.findIndex((u) => u.endsWith('/enable_public_deployments'))]).toEqual({
+      mode: 'link',
+      deployment_id: DEPLOYMENT_ID,
+      wrong_code_limit_per_hour: 100,
+    });
+
+    // A revoke puts out whoever came in with it: the machine itself stays.
+    await rowMenu(usedRow);
+    fireEvent.click(screen.getByTestId('agent-invite-revoke'));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('whoever came in with it is out');
   });
 
   it('offers the endpoints this account may allocate from, not the ones it only reads or administers', async () => {
@@ -217,6 +267,7 @@ describe('AgentAutoLaunchTab', () => {
     const deployment = new Deployment({
       id: '22222222-2222-4222-8222-222222222222',
       name: 'mine',
+      agent_mode: AgentMode.Private,
       target: { provider: 'e2b', scope: 'machine' },
     } as never);
     const here = () => <AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />;
@@ -235,6 +286,31 @@ describe('AgentAutoLaunchTab', () => {
     expect(await screen.findByTestId('agent-autolaunch-allow')).toBeInTheDocument();
     expect(screen.getByTestId('agent-named-people')).toHaveTextContent('1 person was added by name, and keeps access');
     expect(await screen.findByTestId('share-keys-notice')).toHaveTextContent('OWN_KEY');
+  });
+
+  it.each([true, false])("on the owner's own machine what is open (%s) is only closed", async (open) => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    const settings = { ...PAYLOAD.settings, allow_visitor_deployment: open, deployment_id: id };
+    vi.spyOn(dataManager, 'callAction').mockImplementation((info) =>
+      Promise.resolve(
+        info.fullActionUrl.endsWith('/public_deployments')
+          ? { settings, codes: PAYLOAD.codes.slice(2), deployments: [] }
+          : { audience: 'visitor', roles: ['runner'] },
+      ),
+    );
+    const deployment = new Deployment({
+      id,
+      name: 'mine',
+      agent_mode: AgentMode.Shared,
+      target: { provider: 'user_machine', scope: 'machine' },
+    } as never);
+    render(<AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} deployment={deployment} />);
+
+    expect(await screen.findByTestId('agent-invite-unused')).toBeInTheDocument();
+    expect(screen.queryAllByTestId('agent-autolaunch-allow')).toHaveLength(open ? 1 : 0);
+    expect(screen.getByTestId('agent-autolaunch-consent')).toHaveTextContent('It is your own machine');
+    for (const gone of ['agent-autolaunch-codes', 'agent-invite-edit-settings'])
+      expect(screen.queryByTestId(gone)).toBeNull();
   });
 
   it('an unused code has only Revoke to offer', async () => {

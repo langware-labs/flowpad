@@ -24,6 +24,7 @@ const talk = () => [
 ];
 const load = vi.fn(() => Promise.resolve(html));
 const folded = () => document.querySelector<HTMLElement>('[data-testid="folded-messages"]');
+const diagnosisStands = () => document.querySelector('[data-testid="diagnosis-availability"]');
 const drawer = () => document.querySelector('[data-testid="conversation-side-drawer"]');
 
 beforeEach(() => {
@@ -41,9 +42,9 @@ afterEach(() => {
   delete APP_OF_KIND.findings;
 });
 
-async function opened(messages = talk()) {
+async function opened(messages = talk(), first = 'Please look at it') {
   const screen = openConversation(conversation(), messages);
-  await shows('Please look at it');
+  await shows(first);
   const page = await runAppIn('conversation-app-panel');
   return { ...screen, page };
 }
@@ -61,8 +62,36 @@ describe('a conversation with an app', () => {
     fireEvent.click(folded()!);
     await shows('finding: a leak', 'finding: a race');
     expect(isOffered('Check again'), 'the button under the message it folded').toBe(true);
+    const under = await runAppIn('conversation-app-block');
+    await waitFor(() => expect(under.querySelector('.on')?.textContent, 'and its view, on that message').toBe('finding: a race'));
+    expect(document.querySelectorAll('[data-testid="conversation-app-block"]').length).toBe(1);
     fireEvent.click(folded()!);
     await waitFor(() => expect(timesShown('finding: a leak')).toBe(0));
+  });
+
+  it('says a folded diagnosis is automatic, shows it under its own name, and the request says what it found', async () => {
+    await opened([
+      message(uuid(++ids), 'It crashed\n\nDiagnosis: on its way', { kind: 'help_request' }),
+      message(uuid(++ids), 'finding: low on memory', { kind: 'diagnosis' }),
+    ], 'It crashed');
+    await waitFor(() => expect(folded()?.textContent).toBe('Flowpad Diagnosis · automatic · in the panel'));
+    await waitFor(() => expect(diagnosisStands()?.getAttribute('data-availability')).toBe('ready'));
+    expect(diagnosisStands()!.parentElement!.textContent, 'the request says what it found').toContain('finding: low on memory');
+    expect(timesShown('Diagnosis: on its way'), 'the diagnosis came: the request no longer says it is coming').toBe(0);
+
+    fireEvent.click(folded()!);
+    await waitFor(() => expect(document.querySelector('[data-testid="message-automatic"]')?.textContent).toBe('Automatic'));
+    const bubble = document.querySelector('[data-testid="message-automatic"]')!.closest('[data-testid^="message-bubble-"]')!;
+    expect(bubble.textContent, 'its own sender line, not a continuation of the person above').toContain('Flowpad Diagnosis');
+  });
+
+  it('keeps the count for a fold that is not only diagnoses, and a request with no diagnosis says it is on its way', async () => {
+    await opened([
+      message(uuid(++ids), 'It crashed\n\nDiagnosis: on its way', { kind: 'help_request' }),
+      message(uuid(++ids), 'finding: a leak'),
+    ], 'It crashed');
+    await waitFor(() => expect(folded()?.textContent).toBe('1 message · in the panel'));
+    expect(diagnosisStands()?.getAttribute('data-availability')).toBe('on_its_way');
   });
 
   it('sends nothing until the person presses Send on what it proposed', async () => {
@@ -185,16 +214,15 @@ conformsAsConversationApp("the guide's example", { html: /```html\n([\s\S]*?)```
 
 describe('a conversation that needs an app', () => {
   const theirs = `micro_app-${uuid(9001)}`;
-  const mine = uuid(9002);
-  /** Dana says what the conversation needs; `local`: what it is on this computer, once installed. */
-  function needs(local: string) {
+  /** Dana says what the conversation needs; `local`: what it is on this computer, and `here` its row once installed. */
+  function needs(local: string, here?: object) {
     const asset = { typeid: theirs, name: 'board', title: 'Board' };
     const talk = { id: uuid(++ids), title: 'Review', required_app: { typeid: theirs, name: 'Board', local } };
     const need = message(uuid(++ids), 'This conversation needs “Board”.', {
       attachment: [{ attachment_type: 'type_id', data: theirs.replace('micro_app', 'asset_need'), prompt_preview: JSON.stringify({ asset }) }],
     });
     const line = {
-      asset, needed: true, message_id: need.id, state: local.endsWith(mine) ? 'available' : 'not_found', local, source: '', source_name: '',
+      asset, needed: true, message_id: need.id, state: here ? 'available' : 'not_found', local, source: '', source_name: '',
       removable: false, requesters: [], sent_to: [], shared_with: [], reason: '',
     };
     vi.spyOn(FSRef.prototype, 'read').mockResolvedValue(html);
@@ -202,8 +230,8 @@ describe('a conversation that needs an app', () => {
       respond: ({ path }) =>
         path.endsWith(`/conversation/${talk.id}/assets`)
           ? [line]
-          : path.endsWith(`/micro_app/${mine}`)
-            ? { id: mine, type: 'micro_app', name: 'board', title: 'Board', asset_ref: '/apps/board', build: '.' }
+          : here && path.endsWith(`/${local.replace('-', '/')}`)
+            ? { id: local.slice('micro_app-'.length), type: 'micro_app', name: 'board', title: 'Board', ...here }
             : undefined,
     });
   }
@@ -215,10 +243,14 @@ describe('a conversation that needs an app', () => {
     expect([drawer(), document.querySelector('iframe'), document.querySelector('[role="alert"]')]).toEqual([null, null, null]);
   });
 
-  it('is shown through it once it is here, and Open is the page it offers', async () => {
-    needs(`micro_app-${mine}`);
+  it.each([
+    ['a folder', { asset_ref: '/apps/board', build: 'dist' }, '/apps/board/dist/index.html'],
+    ['one file', { page: '/w/board.html' }, '/w/board.html'],
+  ])('is shown through it once it is here, %s, and Open is the page it offers', async (_, here, file) => {
+    needs(`micro_app-${uuid(++ids)}`, here);
     const page = await runAppIn('conversation-app-panel');
     await waitFor(() => expect(page.querySelectorAll('[data-slot-mounted] li').length, 'the need is no message of its').toBe(2));
+    expect((vi.mocked(FSRef.prototype.read).mock.contexts.at(-1) as FSRef).path).toBe(file);
     await press('Open');
     await runAppIn('conversation-app-page');
     expect(document.querySelector('[data-testid="conversation-app-full"]')).not.toBeNull();

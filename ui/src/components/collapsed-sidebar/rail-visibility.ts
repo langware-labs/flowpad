@@ -16,11 +16,7 @@ export type RailItemId =
   /** The process tabs (Standard/terminal) or the last chat (Vibe). */
   | 'chats'
   | 'stream_inbox'
-  | 'calendar'
-  | 'automations'
-  | 'tags'
-  /** OAuth connections, API-key credentials and the FlowPad login — one screen. */
-  | 'credentials';
+  | 'calendar';
 
 /**
  * Hub-page rail ids (page=hub). A SEPARATE union, not more members of
@@ -44,14 +40,14 @@ export type HubRailItemId =
 /**
  * The rail, top to bottom.
  *
- * Only the screens used constantly ride the rail. Every other screen —
+ * Only the screens used constantly ride the rail. Automations, Tags and
+ * Connections are rows of the user menu. Every other screen —
  * data sources, search indexes, runs, hooks, LLM sources and the
  * developer ones — is opened by asking for it in the top bar (the smart
  * navigator), which reaches each of them by name. `home`, `files`, `bookmarks`
  * and the project live on the top navigation bar.
  *
  * All are ungated: a signed-out stream inbox is where "Login required" brings
- * the user back in, and Connections is where the FIRST connection is made — a
- * gate on "one exists" would hide each in the one state where it matters most.
+ * the user back in — a gate would hide it in the one state where it matters most.
  */
-export const RAIL_ITEMS: readonly RailItemId[] = ['chats', 'stream_inbox', 'calendar', 'automations', 'tags', 'credentials'];
+export const RAIL_ITEMS: readonly RailItemId[] = ['chats', 'stream_inbox', 'calendar'];

@@ -8,7 +8,7 @@
  */
 import apiClient from '../client';
 import { serviceUrlOf } from '../entities/service-endpoint';
-import { withStateKey } from '../page-state';
+import { withStateKey } from '../apps/page-key';
 import {
   VIEWER_CONTRACT,
   type CollectionRequest,

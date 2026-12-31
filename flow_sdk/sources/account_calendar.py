@@ -7,7 +7,8 @@ reads as an entry (``_item``), how an answer is given (``_give``), and the accou
 * **Which calendar.** ``calendar`` in the config, picked by name; empty is the account's main one. The calendar is
   part of an entry's identity, because a meeting carries the same id in every calendar it is on.
 * **Answering.** Only on the main calendar: on any other one, the answer would be somebody else's. An event nobody
-  invited the owner to, or one called off, is refused before anything is written.
+  invited the owner to, or one called off, is refused before anything is written. An answer for a whole series is
+  given on the series, which every occurrence names (``series``).
 * **Failing.** A refused sign-in names the connection to renew; an outage says nothing about the setup.
 """
 from __future__ import annotations
@@ -87,7 +88,8 @@ class AccountCalendar(EventChannel, CollectionSource, EntryAnswering, Verifiable
 
     @abstractmethod
     async def _give(self, key: str, event: dict, answer: CalendarAnswer) -> dict:
-        """Give the owner's ``answer``, telling the organizer; the event as it then reads."""
+        """Give the owner's ``answer`` on the event ``key``, telling the organizer; ``event`` as it then reads.
+        ``key`` is ``event``'s own, or the series ``event`` is an occurrence of: a series is an event too."""
 
     @abstractmethod
     async def _calendars(self) -> list[dict]:
@@ -104,7 +106,9 @@ class AccountCalendar(EventChannel, CollectionSource, EntryAnswering, Verifiable
         except NotFound:
             return None
 
-    async def answer_entry(self, target: CloudOrigin, answer: CalendarAnswer) -> SourceItemSpec:
+    async def answer_entry(
+        self, target: CloudOrigin, answer: CalendarAnswer, *, whole_series: bool = False
+    ) -> SourceItemSpec:
         self._require_writable()
         key = self._key_of(target)
         event = await self._lookup(key)
@@ -115,7 +119,8 @@ class AccountCalendar(EventChannel, CollectionSource, EntryAnswering, Verifiable
             raise Rejected("This meeting was called off, so there is nothing to answer.")
         if entry.my_answer is None:
             raise Rejected("You are not invited to this meeting, so there is nothing to answer.")
-        return self._item(key, await self._give(key, event, answer))
+        on = (whole_series and entry.series) or key
+        return self._item(key, await self._give(on, event, answer))
 
     async def verify(self) -> Verdict:
         """Can this machine's sign-in read the chosen calendar?"""

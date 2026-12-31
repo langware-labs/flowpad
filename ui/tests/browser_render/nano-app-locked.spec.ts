@@ -1,13 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 
 import { expect, test, type FrameLocator, type Page } from '@playwright/test';
-import { build, type Rollup } from 'vite';
-import { nanoGuestPlugin } from '../../nano-guest-plugin';
-
-const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+import { bundle, file } from './bundle';
 
 /** The production frame inside the production drawer: `mount(html)`, `drawer(open)`, `said` (what the app put out). */
 const HOST = `
@@ -32,9 +28,6 @@ window.host = {
   drawer: (open) => flushSync(() => setOpen(open)),
 };`;
 
-/** Where HOST would be, had it been a file: its imports are found from there. */
-const ENTRY = file('../../src/browser-render-host.js');
-
 let host: string;
 /** A server the app must not reach, and every address it was asked for. */
 let outside: Server;
@@ -44,19 +37,7 @@ const origin = (server: Server) => `http://127.0.0.1:${(server.address() as Addr
 const listen = (server: Server) => new Promise<Server>((up) => server.listen(0, '127.0.0.1', () => up(server)));
 
 test.beforeAll(async () => {
-  const built = (await build({
-    configFile: false,
-    publicDir: false,
-    logLevel: 'error',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    plugins: [
-      nanoGuestPlugin(),
-      { name: 'host', enforce: 'pre', resolveId: (id) => (id === ENTRY ? id : null), load: (id) => (id === ENTRY ? HOST : null) },
-    ],
-    resolve: { alias: { '@src': file('../../src'), '@sdk': file('../../../ts_sdk/src') } },
-    build: { write: false, minify: false, lib: { entry: ENTRY, formats: ['es'], fileName: 'host' } },
-  })) as Rollup.RollupOutput[];
-  host = `(() => {${built[0].output[0].code}})()`;
+  host = `(() => {${await bundle(HOST)}})()`;
   outside = await listen(
     createServer((request, answer) => {
       asked.push(new URL(request.url!, 'http://x').pathname);

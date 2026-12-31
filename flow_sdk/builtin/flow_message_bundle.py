@@ -34,6 +34,7 @@ from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Protocol
 
+from flow_sdk.api.api_types.identifier import is_valid_uuid
 from flow_sdk.assets.layout import Folder
 from flow_sdk.assets.transfer import (
     _attachment_snapshot,
@@ -45,6 +46,7 @@ from flow_sdk.builtin.flow_message import (
     FILE_VFS_PREFIX,
     PROMPT_FILE_VFS_PREFIX,
     AttachmentType,
+    derive_from_hub,
     is_image_filename,
 )
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
@@ -1799,6 +1801,17 @@ def _should_stage_file_attachment(filename: str) -> bool:
     return not (is_image_filename(filename) or PurePosixPath(filename).suffix.lower() in _INLINE_VIDEO_SUFFIXES)
 
 
+def _bundled_file(tmp_root: Path, rel: str) -> Path | None:
+    """The file an attachment's ``data`` names under ``attachment/files/`` of the extracted bundle,
+    or None. The bundle's sender wrote that path: one that leaves the extracted folder names no file."""
+    from flow_sdk.fs_store.origin.fs_origin import safe_join  # noqa: PLC0415
+
+    if not rel.startswith("attachment/files/"):
+        return None
+    src = safe_join(tmp_root, rel)
+    return src if src is not None and src.is_file() else None
+
+
 async def _stage_file_attachments(
     msg_data: dict,
     tmp_root: Path,
@@ -1824,11 +1837,8 @@ async def _stage_file_attachments(
             continue
         if att.get("attachment_type") != AttachmentType.FILE.value:
             continue
-        rel = att.get("data") or ""
-        if not rel.startswith("attachment/files/"):
-            continue
-        src = tmp_root / rel
-        if not src.is_file():  # is_file() is already False for a missing path
+        src = _bundled_file(tmp_root, att.get("data") or "")
+        if src is None:
             continue
         filename = src.name
         if not _should_stage_file_attachment(filename):
@@ -2332,17 +2342,14 @@ def _rewrite_file_attachments(fm_data: dict, tmp_root: Path, fm_id: str) -> None
     storage = get_entity_embedded_storage(fm_typeid)
     for att in fm_data.get("attachment", []):
         att_type = att.get("attachment_type")
-        rel_path = att.get("data", "")
-        if not rel_path.startswith("attachment/files/"):
-            continue
         if att_type == AttachmentType.FILE.value:
             vfs_prefix = FILE_VFS_PREFIX.rstrip("/")
         elif att_type == AttachmentType.PROMPT.value:
             vfs_prefix = PROMPT_FILE_VFS_PREFIX.rstrip("/")
         else:
             continue
-        src = tmp_root / rel_path
-        if not src.exists():
+        src = _bundled_file(tmp_root, att.get("data") or "")
+        if src is None:
             continue
         vfs_subpath = f"{vfs_prefix}/{src.name}"
         dest = Path(storage.get_storage_path(vfs_subpath))
@@ -2638,15 +2645,16 @@ async def _unpack_flow_message_entry(entry_dir: Path, entry_id: str, ctx: "_Unpa
     fm_data = _read_entity_header(entry_dir)
     if fm_data is None:
         return
-    fm_data.pop("expand", None)
+    fm_data.pop("metadata", None)  # as for the message itself
     fm_id = fm_data.get("id") or entry_id
     existing_fm = await FlowMessage.get_one({"id": fm_id})
     if existing_fm is not None and not ctx.overwrite:
         return  # already exists — skip without aborting the whole unpack
     _rewrite_file_attachments(fm_data, ctx.tmp_root, fm_id)
     _restore_send_time(fm_data, ctx.tmp_root, fm_id, ctx.hub_updated if fm_id == ctx.top_fm_id else None)
-    inner_fm = FlowMessage.model_validate(fm_data)
+    inner_fm = FlowMessage.model_validate(FlowMessage.accepted_from_hub(fm_data))
     inner_fm.id = fm_id
+    derive_from_hub(inner_fm, fm_data)
     await inner_fm.save(ctx.owner_typeid)
 
 
@@ -2666,8 +2674,11 @@ async def unpack_bundle(
     *,
     overwrite: bool = False,
     hub_updated: str | None = None,
+    expected_id: str | None = None,
 ) -> "FlowMessage":
     """Extract .flowmsg into the message's STAGING area, return FlowMessage.
+
+    ``expected_id`` is the message a pull asked for: a bundle that names another one is refused.
 
     File-backed assets (skill, agent, workflow, chart, spec, prompt,
     markdown, plan, command, rule) and git-transfer assets are NOT copied into
@@ -2728,6 +2739,7 @@ async def unpack_bundle(
         if msg_data is None:
             raise ValueError("Invalid .flowmsg: missing flow_message.json/header.json")
         msg_data.pop("expand", None)  # strip transient field before validation
+        msg_data.pop("metadata", None)  # what the hub writes on a message; this header is its sender's
         gives_asset = _gives_asset(msg_data.get("attachment"))
 
         # Resolve owner
@@ -2735,7 +2747,12 @@ async def unpack_bundle(
         owner_typeid = local_user.typeid if local_user else None
 
         # Resolve the top-level FM id EARLY — the staging dirs are keyed by it.
-        top_fm_id = msg_data.get("id") or FlowMessage.allocate_id(msg_data)
+        # The sender wrote this id and it names the staging folder: it is an id, never a path, and
+        # the one that was asked for, or the bundle is refused before anything is written.
+        header_id = msg_data.get("id")
+        if header_id and not (is_valid_uuid(header_id) and expected_id in (None, header_id)):
+            raise ValueError("Invalid .flowmsg: its message id is not the one that was asked for")
+        top_fm_id = header_id or FlowMessage.allocate_id(msg_data)
 
         # Persist the bundle into the message's record-data dir: raw zip under
         # download/, extracted tree under unpacked/ (the STAGING area install
@@ -3107,8 +3124,9 @@ async def unpack_bundle(
                 raise FlowMessageExistsError([{"type": BuiltinEntityType.FLOW_MESSAGE.value, "id": top_fm_id_check}])
         if not target_conv_id:
             # Bundle has no conversation pointer — fall back to a bare save.
-            top_fm = FlowMessage.model_validate(msg_data)
+            top_fm = FlowMessage.model_validate(FlowMessage.accepted_from_hub(msg_data))
             top_fm.id = top_fm_id
+            derive_from_hub(top_fm, msg_data)
             saved_fm = await top_fm.save(owner_typeid)
             await _notify_staged_attachments(staged_mas)
             return saved_fm
