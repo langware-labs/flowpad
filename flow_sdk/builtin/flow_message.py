@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, ClassVar, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, ClassVar, NamedTuple, Optional
 
 from pydantic import (
     AwareDatetime,
@@ -34,6 +34,7 @@ from flow_sdk.schema.data_spec.message_invite_spec import MessageInvite
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
 from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender, SenderKind
+from flow_sdk.schema.data_spec.message_share_spec import MessageShareConfig
 from flow_sdk.schema.data_spec.spec import DataSpec, Tagged
 from flow_sdk.sources.values.items import MessageMarkSpec, UserProfile
 from flow_sdk.tags.envelope import parse_target
@@ -234,6 +235,14 @@ def delivery_advances(current: Any, incoming: Any) -> bool:
 # Bodies live under flow_message/<id>/fs/<BODY_FILENAME>.
 BODY_FILENAME = "body.flowmsg"
 
+
+class _BodyUpload(NamedTuple):
+    """A body upload that is running, and the share settings it packs with."""
+
+    config: MessageShareConfig
+    task: "asyncio.Task[None]"
+
+
 # Coalesce concurrent ``upload_body`` calls for the same FM id. Two callers can
 # race the body upload for one FM — the auto background upload
 # (``Conversation.deliver`` → ``_upload_body_and_finalize``, from a send or the outbox)
@@ -244,9 +253,11 @@ BODY_FILENAME = "body.flowmsg"
 # that in-flight upload's result instead of firing its own ``fs/upload``. Keyed
 # by fm.id; the entry is cleared on completion, so a sequential re-call after
 # the first finishes re-uploads exactly as before (retry semantics preserved).
+# A caller asking for OTHER share settings than the running upload's waits for it
+# to end and then runs its own: never two at once, never the wrong bundle.
 # Single-process, single-loop: all sends dispatch through the one backend event
-# loop, so a plain dict of Tasks is a correct coalescing point.
-_upload_body_inflight: dict[str, "asyncio.Task[None]"] = {}
+# loop, so a plain dict is a correct coalescing point.
+_upload_body_inflight: dict[str, _BodyUpload] = {}
 
 
 class BodyNotReadyError(Exception):
@@ -1145,6 +1156,14 @@ class FlowMessage(Entity):
     # Both PRIVATE: facts about this machine's sending, meaningless anywhere else.
     outbound: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     delivery_failure: Optional[HubFailure] = APIField(default=None, sharing=Sharing.PRIVATE)
+    # How this message's body is packed, as its send named it; every upload of the body reads it. None: the
+    # send named nothing (packed as a copy). PRIVATE: a receiver reads the bundle, never the sender's settings.
+    share_config: Optional[MessageShareConfig] = EntityField(
+        default=None,
+        sharing=Sharing.PRIVATE,
+        persist=Persist.TRUE,
+        description="Transfer mode and bookmark opt-in this message was sent with; None = not named.",
+    )
 
     @classmethod
     async def find_composer_draft(
@@ -1685,14 +1704,26 @@ class FlowMessage(Entity):
             {**fields, "cloned_from_id": self.id, "cloned_from_sender_id": self.sender_id}
         )
 
+    def _upload_config(
+        self, transfer_mode: Optional[str], create_bookmark: Optional[bool]
+    ) -> Optional[MessageShareConfig]:
+        """The message's own ``share_config`` with what the caller names on top; None when neither names any."""
+        named = {"transfer_mode": transfer_mode, "create_bookmark": create_bookmark}
+        named = {name: value for name, value in named.items() if value is not None}
+        if not named:
+            return self.share_config
+        return (self.share_config or MessageShareConfig()).model_copy(update=named)
+
     async def upload_body(
         self,
         *,
         on_progress: Optional[ProgressCallback] = None,
-        transfer_mode: str = "copy",
-        create_bookmark: bool = False,
+        transfer_mode: Optional[str] = None,
+        create_bookmark: Optional[bool] = None,
     ) -> "FlowMessage":
         """Pack the body, upload it to the hub, and stamp body_status=READY.
+
+        ``transfer_mode`` / ``create_bookmark`` left out are the message's own (``share_config``).
 
         Sequence:
           1. pack_bundle into a temp .flowmsg.
@@ -1724,43 +1755,43 @@ class FlowMessage(Entity):
         then stamp their own instance READY (or, on failure, both see the same
         exception and leave body_status UPLOADING). A sequential re-call after
         completion re-uploads as before.
+
+        Only calls with the same share settings share one upload. A call with others
+        waits for the running one to end, whatever its outcome, then uploads its own.
+        With no settings at all (none named, none on the message) it takes the running one.
         """
         if not self.id:
             raise ValueError("upload_body requires self.id (FM must exist on hub)")
 
+        config = self._upload_config(transfer_mode, create_bookmark)
         inflight = _upload_body_inflight.get(self.id)
+        while inflight is not None and config not in (None, inflight.config):
+            await asyncio.wait([inflight.task])  # neither raises its failure nor cancels it
+            inflight = _upload_body_inflight.get(self.id)
         if inflight is None:
-            # We're the owner: run the real upload. No await between the get()
+            # We're the owner: run the real upload. No await between the last get()
             # above and this assignment, so registration is atomic under the
             # single-threaded event loop — a racing caller sees either no entry
             # (and becomes the owner) or our task (and awaits it).
-            task = _upload_body_inflight[self.id] = asyncio.ensure_future(
-                self._upload_body_once(
-                    on_progress=on_progress,
-                    transfer_mode=transfer_mode,
-                    create_bookmark=create_bookmark,
-                )
-            )
+            config = config or MessageShareConfig()
+            task = asyncio.ensure_future(self._upload_body_once(config, on_progress=on_progress))
+            upload = _upload_body_inflight[self.id] = _BodyUpload(config, task)
             try:
                 await task
             finally:
-                if _upload_body_inflight.get(self.id) is task:
+                if _upload_body_inflight.get(self.id) is upload:
                     del _upload_body_inflight[self.id]
         else:
             # A concurrent upload for this FM is already running — await its
             # result instead of firing a second, blob-clobbering fs/upload.
-            await inflight
+            await inflight.task
 
         self.body_status = BodyStatus.READY
         self.attachment_filename = BODY_FILENAME
         return self
 
     async def _upload_body_once(
-        self,
-        *,
-        on_progress: Optional[ProgressCallback] = None,
-        transfer_mode: str = "copy",
-        create_bookmark: bool = False,
+        self, config: MessageShareConfig, *, on_progress: Optional[ProgressCallback] = None
     ) -> None:
         """The single real body upload — pack the bundle, POST it to the hub's
         ``fs/upload``, then flip body_status=READY via ``set_body_status``. Runs
@@ -1772,8 +1803,8 @@ class FlowMessage(Entity):
         from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind
 
-        logger.warning("RCAPROBE upload fm=%s transfer_mode=%s", self.id, transfer_mode, stack_info=True)
-        zip_path = await self.to_file(transfer_mode=transfer_mode, create_bookmark=create_bookmark)
+        logger.warning("RCAPROBE upload fm=%s transfer_mode=%s", self.id, config.transfer_mode, stack_info=True)
+        zip_path = await self.to_file(transfer_mode=config.transfer_mode, create_bookmark=config.create_bookmark)
         try:
             content = zip_path.read_bytes()
             try:

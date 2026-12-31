@@ -452,10 +452,11 @@ async def handle_has_body(fm_id: str) -> ApiResponse:
     return ApiSuccessResponse(data={"has_body": fm.has_body()})
 
 
-async def handle_upload_body(fm_id: str, *, transfer_mode: str = "copy") -> ApiResponse:
+async def handle_upload_body(fm_id: str, *, transfer_mode: Optional[str] = None) -> ApiResponse:
     """Pack + upload this message's body bundle. Idempotent: a second call
     re-uploads (the hub PUT overwrites). On failure the hub-side body_status
-    remains UPLOADING and the exception surfaces as an ApiFailResponse."""
+    remains UPLOADING and the exception surfaces as an ApiFailResponse.
+    ``transfer_mode`` left out is the one the message was sent with."""
     fm = await _load_fm_local_or_hub(fm_id)
     if not fm:
         return ApiFailResponse(message=f"FlowMessage not found: {fm_id}", status_code=404)
@@ -542,7 +543,7 @@ async def upload_body_action() -> ApiResponse:
             return ApiFailResponse(message="No request info found", status_code=400)
         body = await request_info.get_post_data() or {}
         # _normalize_transfer_mode (bundle packer) is the single strip/lower/validate point.
-        transfer_mode = (body.get("transfer_mode") if isinstance(body, dict) else None) or "copy"
+        transfer_mode = (body.get("transfer_mode") if isinstance(body, dict) else None) or None
         return await handle_upload_body(str(request_info.target_entity_typeid.id), transfer_mode=transfer_mode)
     except Exception as e:
         logger.error(f"[flow_message_action] upload_body error: {e}", exc_info=True)

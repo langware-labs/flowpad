@@ -46,6 +46,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure, HubFailureKind
+from flow_sdk.schema.data_spec.message_share_spec import MessageShareConfig
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES
 from flow_sdk.utils.git import find_project_root
 
@@ -397,6 +398,16 @@ def _parse_share_create_bookmark(body: dict) -> bool:
     desktop" share opt-in) off the same share_config carrier."""
     config = _parse_share_config(body)
     return bool(config.get("create_bookmark") or config.get("createBookmark"))
+
+
+def _parse_message_share_config(body: dict) -> Optional[MessageShareConfig]:
+    """The share settings a send names, None when it names neither a transfer mode nor the bookmark."""
+    sources = (_parse_share_config(body), body)
+    names_mode = any(source.get(key) for source in sources for key in ("transfer_mode", "transferMode"))
+    create_bookmark = _parse_share_create_bookmark(body)
+    if not (names_mode or create_bookmark):
+        return None
+    return MessageShareConfig(transfer_mode=_parse_share_transfer_mode(body), create_bookmark=create_bookmark)
 
 
 def _parse_share_include_gitignored(body: dict) -> bool:
@@ -778,8 +789,8 @@ async def _send_conversation_message_header(conv: "Conversation", reply_fm: "Flo
 async def _upload_body_and_finalize(
     reply_fm: "FlowMessage",
     *,
-    transfer_mode: str = "copy",
-    create_bookmark: bool = False,
+    transfer_mode: Optional[str] = None,
+    create_bookmark: Optional[bool] = None,
 ) -> "HubFailure | None":
     """Pack + upload the FlowMessage body bundle: ``None`` once the hub has it (READY), else why not.
 
@@ -827,8 +838,6 @@ async def _finalize_message_dispatch(
     someone_typeid: str,
     *,
     is_remote_send: bool,
-    transfer_mode: str = "copy",
-    create_bookmark: bool = False,
 ) -> "Conversation":
     """Shared post-save dispatch tail for an already-saved FlowMessage (a reply
     OR a forwarded clone): backlink the shared-context entities, append the
@@ -852,7 +861,7 @@ async def _finalize_message_dispatch(
         # The header now, in order behind anything this conversation still owes; the body after,
         # off the request. Its state is on the row, so a task that dies is resumed, not lost.
         await conv.deliver(bodies=False)
-        conv.kick_delivery(transfer_mode=transfer_mode, create_bookmark=create_bookmark)
+        conv.kick_delivery()
     return conv
 
 
@@ -1124,8 +1133,9 @@ async def handle_add_message(
     if not isinstance(uploaded_files_preview, list):
         uploaded_files_preview = [uploaded_files_preview]
     asset_references = _parse_asset_references(body.get("asset_references"))
-    transfer_mode = _parse_share_transfer_mode(body)
-    create_bookmark = _parse_share_create_bookmark(body)
+    # A draft sent with no settings named keeps the ones it was written with.
+    share_config = _parse_message_share_config(body) or (draft.share_config if draft is not None else None)
+    transfer_mode = share_config.transfer_mode if share_config else "copy"
     # Accept both the new ``shared_context_entities`` name and the legacy
     # ``context_entities`` body key during transition (frontend may not be
     # fully cut over yet). Treat both as wire-bound (shared).
@@ -1351,6 +1361,7 @@ async def handle_add_message(
             thread_root_id=thread_root_id,
             mentions=mentions,
         )
+    reply_fm.share_config = share_config
     if app is not None:
         reply_fm.app = app
     if private:
@@ -1586,8 +1597,6 @@ async def handle_add_message(
         context_typeids,
         someone_typeid,
         is_remote_send=is_remote_send,
-        transfer_mode=transfer_mode,
-        create_bookmark=create_bookmark,
     )
 
     if is_prompt_send and start_settings is None and remote_worker_session_id:
