@@ -31,6 +31,7 @@ from pydantic import ValidationError, field_validator
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.entity_model import on_tags_attached
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.request_context.calling_process import calling_process
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.lw_spec import TagDropSpec, TagPutSpec, TagWriteResultSpec
@@ -621,24 +622,22 @@ async def seed_system_tags() -> int:
     written = 0
     token = _seeding.set(True)
     try:
-        existing_by_id = {tag.id: tag for tag in (await Tag.get_all() or [])}
+        shipped = [
+            Tag(name=name, title=title, description=description, system=True, stream_inbox=name.startswith("message."))
+            for name, title, description in SYSTEM_TAG_SEED
+        ]
+        same_ids = QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", [tag.id for tag in shipped]]))
+        existing_by_id = {tag.id: tag for tag in await Tag.get_all(same_ids) or []}
         to_write: list[Tag] = []
-        for name, title, description in SYSTEM_TAG_SEED:
-            expected = Tag(
-                name=name,
-                title=title,
-                description=description,
-                system=True,
-                stream_inbox=name.startswith("message."),
-            )
+        for expected in shipped:
             existing = existing_by_id.get(expected.id)
             # A newly shipped vocabulary name may already be user-authored.
             # Never replace that user's ontology with a system definition.
             if existing is not None and not existing.system:
                 continue
             if existing is not None and (
-                existing.title == title
-                and existing.description == description
+                existing.title == expected.title
+                and existing.description == expected.description
                 and existing.system
                 and existing.stream_inbox == expected.stream_inbox
             ):
