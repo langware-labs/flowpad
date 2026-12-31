@@ -182,7 +182,7 @@ def test_open_creates_a_visible_session_and_shows_it_beside_the_caller(monkeypat
         "launch_prompt": "review PR 1",
         "title": "PR 1",
     }
-    assert (show, view) == ("agentic_process/me/show", {"view": "shell/agentic_process-new"})
+    assert (show, view) == ("agentic_process/me/show", {"view": "shell/agentic_process-new", "trigger": "process_open"})
     assert '"process_id": "agentic_process-new"' in result.output
 
 

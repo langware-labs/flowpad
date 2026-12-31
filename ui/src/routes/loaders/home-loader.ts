@@ -14,7 +14,7 @@ import { endLaunch, forgetLastPlace, isSafeStart, lastPlaceRestoreRedirect } fro
 
 // Last, from this module's body — after the side-effect imports above have run —
 // so every redirect the user or the app asked for on this load outranks it.
-registerLoadRedirect(lastPlaceRestoreRedirect);
+registerLoadRedirect('last_place', lastPlaceRestoreRedirect);
 
 /**
  * Ensure compute node is loaded for the current project

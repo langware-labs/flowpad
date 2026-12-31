@@ -1,8 +1,8 @@
-import { redirect } from 'react-router';
 import type { DockPointer } from '@src/navigation';
 import { notify } from '@src/notifications';
 import { toplog } from '@sdk';
 import { dockLabel, sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { redirectBecause } from './redirect-history';
 import {
   clearDockLoadError,
   setDockLoadError,
@@ -97,7 +97,7 @@ export function handleDockLoadError(error: unknown, dock: DockPointer | null): v
       if (error.resolution.notify) emitNotification(error.resolution.notify);
       clearDockLoadError(dock);
       // eslint-disable-next-line @typescript-eslint/only-throw-error
-      throw redirect(error.resolution.to);
+      throw redirectBecause('load_error', error.resolution.to);
     case 'notify':
       emitNotification(error.resolution.notification);
       clearDockLoadError(dock);

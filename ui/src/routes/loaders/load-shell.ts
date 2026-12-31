@@ -35,6 +35,7 @@ import {
   TypeId,
 } from '@sdk';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { redirectBecause } from './redirect-history';
 import { notify } from '@src/notifications';
 import { buildShellRedirectUrl, detectLayout, DockPointer } from '@src/navigation';
 import { rememberedViewMode, sessionOpenViewMode, ViewMode } from '@src/contexts/view-mode-context';
@@ -215,7 +216,7 @@ async function routeNewTerminal(shellUrl: ShellUrlBuilder): Promise<never> {
   // The new shell's URL takes the place of `new_terminal` (I7), so Back never
   // lands on `new_terminal` and creates another terminal.
   // eslint-disable-next-line @typescript-eslint/only-throw-error
-  throw redirect(shellUrl(newShell.dockPointer.pointer));
+  throw redirectBecause('new_terminal', shellUrl(newShell.dockPointer.pointer));
 }
 
 async function routeDefaultShell(shellUrl: ShellUrlBuilder): Promise<void> {
@@ -234,7 +235,7 @@ async function routeDefaultShell(shellUrl: ShellUrlBuilder): Promise<void> {
   // Bare /dock/shell is a placeholder the user never sees: the concrete shell
   // URL takes its place (I7), so it never becomes a history entry.
   // eslint-disable-next-line @typescript-eslint/only-throw-error
-  throw redirect(shellUrl(loadedToPointer(result.loaded)));
+  throw redirectBecause('last_terminal', shellUrl(loadedToPointer(result.loaded)));
 }
 
 /**
@@ -358,7 +359,7 @@ async function fallbackFromDeadProcess(processId: string, e: ProcessLoadError, s
   handleCleanups([directCleanup, ...next.cleaned]);
   if (!next.loaded) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw redirect(shellUrl());
+    throw redirectBecause('missing_session', shellUrl());
   }
   const fallbackPointer = loadedToPointer(next.loaded);
   const requestedProc = AgenticProcess.getByIdFromCache<AgenticProcess>(processId);
@@ -372,7 +373,7 @@ async function fallbackFromDeadProcess(processId: string, e: ProcessLoadError, s
     message: t`${directCleanup.title} — opened "${fallbackName}" instead.`,
   });
   // eslint-disable-next-line @typescript-eslint/only-throw-error
-  throw redirect(shellUrl(fallbackPointer));
+  throw redirectBecause('missing_session', shellUrl(fallbackPointer));
 }
 
 async function routeProcessPointer(
@@ -390,7 +391,7 @@ async function routeProcessPointer(
   const earlyDisplayUrl = restoreDisplayRedirect(processId, requestPath, carry);
   if (earlyDisplayUrl) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw redirect(earlyDisplayUrl);
+    throw redirectBecause('last_shown', earlyDisplayUrl);
   }
   try {
     await loadProcess(processId, { keepProject: !!(await guestProject(processId, carry)) });
@@ -402,7 +403,7 @@ async function routeProcessPointer(
     const displayUrl = restoreDisplayRedirect(processId, requestPath, carry);
     if (displayUrl) {
       // eslint-disable-next-line @typescript-eslint/only-throw-error
-      throw redirect(displayUrl);
+      throw redirectBecause('last_shown', displayUrl);
     }
     return;
   } catch (e) {
@@ -469,7 +470,7 @@ async function routePlainShellPointer(pointer: string, shellUrl: ShellUrlBuilder
     handleCleanups([directCleanup, ...next.cleaned]);
     if (!next.loaded) {
       // eslint-disable-next-line @typescript-eslint/only-throw-error
-      throw redirect(shellUrl());
+      throw redirectBecause('missing_session', shellUrl());
     }
     const fallbackPointer = loadedToPointer(next.loaded);
     notify.error({
@@ -477,7 +478,7 @@ async function routePlainShellPointer(pointer: string, shellUrl: ShellUrlBuilder
       message: t`Couldn't load ${shellId.slice(0, 8)}… (${directCleanup.title}) — opened ${fallbackPointer} instead.`,
     });
     // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw redirect(shellUrl(fallbackPointer));
+    throw redirectBecause('missing_session', shellUrl(fallbackPointer));
   }
 }
 

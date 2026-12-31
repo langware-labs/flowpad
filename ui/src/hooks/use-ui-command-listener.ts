@@ -8,6 +8,8 @@ import {
   TypeId,
   ViewType,
   type IDockPointer,
+  duringScript,
+  type CauseHint,
   type UiCommandMessage,
 } from '@sdk';
 import { useEffect } from 'react';
@@ -59,7 +61,8 @@ export function useUiCommandListener(): void {
     // Rewrite the URL to a dock pointer. This listener is mounted above the
     // router, so it commits through the detached entry point rather than
     // keeping its own copy of the push-and-popstate idiom.
-    const navigateTo = (pointer: IDockPointer) => NavigationActions.commitDetached(pointer);
+    const navigateTo = (pointer: IDockPointer, cause?: CauseHint) =>
+      NavigationActions.commitDetached(pointer, cause);
 
     const handleNavigateEntity = async (msg: UiCommandMessage) => {
       if (!msg.type || !msg.id) {
@@ -77,7 +80,7 @@ export function useUiCommandListener(): void {
 
       // An app (web app, artifact, endpoint) opens running — the same dock `flow show` opens it in.
       if (isAppType(typeId.type)) {
-        navigateTo(new DockPointerData(ViewType.APP, typeId.toString()));
+        navigateTo(new DockPointerData(ViewType.APP, typeId.toString()), msg.cause);
         return;
       }
 
@@ -101,7 +104,7 @@ export function useUiCommandListener(): void {
         entity && entity.dockPointer && entity.dockPointer.viewType
           ? entity.dockPointer
           : new DockPointerData(ViewType.HOME, typeId.toString());
-      navigateTo(pointer);
+      navigateTo(pointer, msg.cause);
     };
 
     // `navigate_vfs`: open a raw file path in the asset editor — no entity
@@ -114,7 +117,7 @@ export function useUiCommandListener(): void {
       }
       const editor = editorForPath(msg.path);
       const dock = AssetDocPointer.forVfs(editor, msg.path).toDockPointer();
-      navigateTo(msg.state_key ? dock.withOption(STATE_KEY_PARAM, msg.state_key) : dock);
+      navigateTo(msg.state_key ? dock.withOption(STATE_KEY_PARAM, msg.state_key) : dock, msg.cause);
     };
 
     // `navigate_dock`: go to a SCREEN. Unlike the two above there is nothing to
@@ -141,6 +144,7 @@ export function useUiCommandListener(): void {
           (msg.layout as Layout | undefined) ?? undefined,
           msg.page as PageId | undefined,
         ),
+        msg.cause,
       );
     };
 
@@ -204,7 +208,7 @@ export function useUiCommandListener(): void {
       // `run_script`: a live session's "Flowpad control" turn. The one command that is answered:
       // the backend waits for `ui_command_result` with this request id.
       if (msg.kind === 'run_script') {
-        void runTabScript(String(msg.code ?? '')).then((answer) =>
+        void duringScript(msg.cause, () => runTabScript(String(msg.code ?? ''))).then((answer) =>
           cm.send(JSON.stringify({ message_type: 'ui_command_result', request_id: msg.request_id, ...answer })),
         );
         return;
@@ -221,7 +225,7 @@ export function useUiCommandListener(): void {
     const bridge = (window as unknown as { electronAPI?: NotifyBridge }).electronAPI;
     const disposeNotificationClick = bridge?.onNotificationClick?.(({ clickTarget }) => {
       const pointer = dockPointerForClickTarget(clickTarget);
-      if (pointer) navigateTo(pointer);
+      if (pointer) navigateTo(pointer, { actor: 'user', trigger: 'notification' });
     });
 
     return () => {

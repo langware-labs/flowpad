@@ -20,9 +20,17 @@ from __future__ import annotations
 import json
 from uuid import uuid4
 
+from flow_sdk.request_context.navigation_cause import current_cause
+
+#: The kinds that move the window (a script may): they say why.
+_NAVIGATES = frozenset({"navigate_entity", "navigate_vfs", "navigate_dock", "run_script"})
+
 
 def build_ui_command(kind: str, **fields) -> str:
     """Serialize a ``ui_command`` frame. THE one place the envelope is shaped."""
+    if kind in _NAVIGATES:
+        cause = current_cause(trigger="script" if kind == "run_script" else "navigate")
+        fields["cause"] = cause.model_dump(mode="json")
     return json.dumps(
         {"message_type": "ui_command", "message_id": str(uuid4()), "kind": kind, **fields}
     )

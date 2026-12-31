@@ -26,7 +26,7 @@ import {
 } from 'react-router';
 import { bindHistoryPosition } from '@src/navigation/history-position-store';
 import { bindTagVisit } from '@src/tabs/tag-visit';
-import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { followHistorySteps, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { toplog } from '@sdk';
 import { lazy, Suspense, useEffect } from 'react';
 
@@ -159,6 +159,7 @@ function shouldRevalidateDock({ currentUrl, nextUrl, defaultShouldRevalidate }: 
   return defaultShouldRevalidate;
 }
 
+followHistorySteps();
 export const router = createBrowserRouter(
   createRoutesFromElements(
     <Route

@@ -42,4 +42,4 @@ export async function agentAutoLaunchRedirect(request: Request): Promise<Respons
 // After journeys on purpose: first redirect wins, so an active journey takes the
 // load and the agent auto-launch fires on the next open (its once-only mark is
 // taken by the backend call, which never happens on a lost race).
-if (AGENT_AUTO_LAUNCH_ENABLED) registerLoadRedirect(agentAutoLaunchRedirect);
+if (AGENT_AUTO_LAUNCH_ENABLED) registerLoadRedirect('agent_auto_launch', agentAutoLaunchRedirect);

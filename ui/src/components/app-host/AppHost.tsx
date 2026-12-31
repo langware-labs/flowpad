@@ -43,7 +43,9 @@ export function AppHost() {
     async (msg: unknown) => {
       if (msg && typeof msg === 'object' && (msg as { kind?: string }).kind === 'navigate-app' && params) {
         const m = msg as { routerPath?: string; options?: Record<string, string> };
-        navigation.openDock(DockPointer.forApp(params.uname, m.routerPath ?? '', m.options));
+        navigation.openDock(DockPointer.forApp(params.uname, m.routerPath ?? '', m.options), undefined, {
+          cause: { actor: 'system', trigger: 'page', source: params.uname },
+        });
       }
       return {};
     },

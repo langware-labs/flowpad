@@ -74,7 +74,7 @@ export function PageAllowGate({
   const open = useCallback(
     async (allow?: 'once' | 'always') => {
       const { key, app, lasts } = await pageAccess.open(path, allow);
-      if (key && currentDock) navigation.replaceDock(currentDock.withOption(STATE_KEY_PARAM, key));
+      if (key && currentDock) navigation.replaceDock(currentDock.withOption(STATE_KEY_PARAM, key), allow && { actor: 'user' });
       return key ? null : { app, lasts };
     },
     [currentDock, navigation, path],

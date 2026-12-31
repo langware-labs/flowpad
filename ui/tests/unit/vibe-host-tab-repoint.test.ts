@@ -1,5 +1,5 @@
 /** Visits preserve the session's stored layout, including stale history URLs. */
-import { Tab, tabManager } from '@sdk';
+import { Tab, causeNow, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { resetTabContentLifecycleForTests, setupTab } from '@src/tabs/tab-content-lifecycle';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -52,10 +52,11 @@ describe('Vibe host tab re-point', () => {
     const tab = rowStoredAs(shell);
     const send = vi.spyOn(Tab, 'transition').mockRejectedValue(new Error('lost response'));
     const refresh = vi.spyOn(tabManager, 'refresh').mockResolvedValue([tab]);
-    const result = tabManager.transition(tab, 'vibe', 'switch');
+    const cause = causeNow({ trigger: 'view_mode' });
+    const result = tabManager.transition(tab, 'vibe', 'switch', cause);
     expect(tabManager.transition(tab, 'vibe', 'switch')).toBe(result);
     await expect(result).rejects.toThrow('lost response');
-    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'vibe', 'switch', tab.workspace_revision);
+    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'vibe', 'switch', tab.workspace_revision, cause);
     expect(refresh).toHaveBeenCalledOnce();
     expect(tabManager.isTransitioning(tab.id)).toBe(false);
   });
@@ -70,7 +71,7 @@ describe('Vibe host tab re-point', () => {
       return Promise.resolve([tab]);
     });
     await tabManager.transition(tab, 'standard', 'switch');
-    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'standard', 'switch', revision);
+    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'standard', 'switch', revision, undefined);
   });
 
   it('a revisit in the same presentation asks the backend for nothing', async () => {

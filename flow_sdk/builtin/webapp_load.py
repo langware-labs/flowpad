@@ -160,6 +160,6 @@ readiness. JavaScript/render failures still belong to the viewer's diagnostics.
         if route is None:
             return answer("no local web.app route after placement")
         await process.on_show({**endpoint_target(route, name=app.title or app.name),
-                               "typeid": str(app.typeid), "micro_app_id": app.id})
+                               "typeid": str(app.typeid), "micro_app_id": app.id}, trigger="app")
     result = await present(app, display=display, check=True)
     return result.model_copy(update={"ran": bool(missing or stale)})

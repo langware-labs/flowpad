@@ -354,16 +354,18 @@ async def deliver(
     connection = pick_connection(connection_id)
     if isinstance(connection, NavigateResult):
         if process is not None:
-            await process.on_show(target)  # retain display history, even offline
+            await process.on_show(target, trigger="navigate")  # retain display history, even offline
         return connection.model_copy(update={"pointer": pointer})
     if process is not None and not _confirms_shows(connection[0]):
-        placement = await process.on_show(target)
+        placement = await process.on_show(target, trigger="navigate")
         return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
     if process is not None:
         from flow_sdk.notifications.tab_script import tab_request  # noqa: PLC0415
 
         with tab_request(connection[0]) as (request_id, waiter):
-            placement = await process.on_show(target, request_id=request_id, receiver=connection[0])
+            placement = await process.on_show(
+                target, request_id=request_id, receiver=connection[0], trigger="navigate",
+            )
             try:
                 # Fail before the CLI's five-second request deadline, including on older UIs.
                 answer = await asyncio.wait_for(waiter, 2)

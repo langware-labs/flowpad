@@ -29,8 +29,11 @@ import logging
 import uuid
 from typing import Any, Callable, ClassVar, FrozenSet, Literal
 
+from pydantic import field_validator
+
+from flow_sdk import toplog
 from flow_sdk.actions.action_registry import action as _action_registry
-from flow_sdk.api.api_types.api_field import APIField, NoDBAPIField, Persist
+from flow_sdk.api.api_types.api_field import APIField, EntityField, NoDBAPIField, Persist
 from flow_sdk.api.api_types.identifier import is_valid_uuid, mint_uuid, parse_named_id
 from flow_sdk.api.api_types.vfs_path import VFSPath
 from flow_sdk.builtin.tab_order import (
@@ -42,6 +45,8 @@ from flow_sdk.core import Entity
 from flow_sdk.core.dock_address import VIEW_META, PageId, ViewType, parse_view_type
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.fs_store.type_id import is_named_id
+from flow_sdk.request_context.navigation_cause import caused_by, current_cause, read_as
+from flow_sdk.schema.data_spec.navigation_cause_spec import NavigationCause, TabEvent
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.values import title_of
@@ -365,6 +370,12 @@ class Tab(ProjectedFields, Entity):
     # tab — an asset of another project shown inside this one.
     target_project_id: str | None = NoDBAPIField(default=None)
 
+    # Why this tab is here: what opened it, and the last ``MAX_TAB_EVENTS`` times it was reopened or moved
+    # (``load_timeline.py --tab``). Stored, never sent with the tab. Only ``_place_tab``'s create and
+    # ``_event_fields`` write them. ``None``: opened before this was kept.
+    opened_by: NavigationCause | None = EntityField(default=None)
+    tab_events: list[TabEvent] = EntityField(default_factory=list)
+
     # ``name`` and ``project_id`` are inherited from the base Entity. ``name`` is
     # the generic source of truth for the tab label; ``rename`` reflects it onto
     # the backing entity via the generic ``Entity.rename`` (shell/AP override to
@@ -374,6 +385,17 @@ class Tab(ProjectedFields, Entity):
     # disk→DB re-index path), which a DB-only entity never takes. Identity is
     # owned by ``ensure_tab`` below, which mints ``tab_id_for(pointer)`` and
     # passes it as the explicit ``id`` — exactly the ``File`` pattern.
+
+    @field_validator("opened_by", mode="before")
+    @classmethod
+    def _readable_cause(cls, raw: Any) -> NavigationCause | None:
+        """A record another version wrote must never keep a tab from loading."""
+        return read_as(NavigationCause, raw)
+
+    @field_validator("tab_events", mode="before")
+    @classmethod
+    def _readable_events(cls, raw: Any) -> list[TabEvent]:
+        return [event for item in raw or [] if (event := read_as(TabEvent, item))]
 
     async def close(self, *, stop_target: bool = False) -> None:
         """Hide this group. An explicit target deletion stops only its own runtime."""
@@ -402,9 +424,13 @@ class Tab(ProjectedFields, Entity):
     def preserved_fields_on_save(cls, current_data: dict) -> tuple[str, ...]:
         from flow_sdk.schema.types import EntityType
 
+        # An unreadable record (another version's) is dropped, not kept: it would fail the save.
+        kept = ("opened_by",) if read_as(NavigationCause, current_data.get("opened_by")) else ()
+        if (events := current_data.get("tab_events")) and all(read_as(TabEvent, e) for e in events):
+            kept += ("tab_events",)
         if current_data.get("target_type") == EntityType.AGENTIC_PROCESS:
-            return ("name", "pointer", "workspace_revision", "vibe_mode")
-        return ()
+            return (*kept, "name", "pointer", "workspace_revision", "vibe_mode")
+        return kept
 
     async def reconcile_target_name(self, target=None) -> None:
         """Process tab names project durable naming state, even on reopen."""
@@ -858,10 +884,40 @@ async def _reparent_children(mapping: "dict[str, str | None]") -> bool:
             continue
         for child in children:
             try:
-                changed |= await _patch_child(child, {"parent_tab_id": new_parent})
+                fields: dict[str, object] = {"parent_tab_id": new_parent}
+                if new_parent is None and child.visible:
+                    with caused_by(NavigationCause(actor="system", trigger="parent_deleted", source=f"tab-{pid}")):
+                        fields = await _event_fields(child, "moved_out", parent_tab_id=None)
+                changed |= await _patch_child(child, fields)
             except Exception:
                 continue
     return changed
+
+
+#: A tab that keeps going in and out of a workspace keeps its latest moves.
+MAX_TAB_EVENTS = 10
+
+
+async def _event_fields(tab: Tab, event: str, **fields: object) -> dict[str, object]:
+    """THE writer of ``tab_events``: ``fields``, the write being made, plus what it does to ``tab`` and why
+    (``current_cause``). The same cause is recorded once: three windows that answer one show are one event."""
+    cause = current_cause()
+    if any(e.event == event and e.cause.id == cause.id for e in tab.tab_events):
+        return fields
+    tab.tab_events = [*tab.tab_events, TabEvent(event=event, cause=cause)][-MAX_TAB_EVENTS:]
+    await _log_tab(event, tab, cause, fields.get("parent_tab_id", tab.parent_tab_id))
+    return {**fields, "tab_events": [e.model_dump(mode="json") for e in tab.tab_events]}
+
+
+async def _log_tab(event: str, tab: Tab, cause: NavigationCause, parent: object) -> None:
+    if not toplog.is_on("navigation"):
+        return
+    line = f"tab {event} {cause.label()} tab={tab.id} parent={parent or '-'} pointer={_pointer_to_hash(tab.pointer)}"
+
+    async def log() -> None:
+        toplog.log("navigation", line)
+
+    await Tab._db.after_commit(log)
 
 
 async def _patch_child(child: Tab, fields: dict[str, object]) -> bool:
@@ -1096,13 +1152,14 @@ async def ensure_tab_created(
             look=look,
         )
 
-    placed = await place(look=True)
-    while placed is None:
-        await _teardown_done(tid)
-        # The row's guard before the writer, the order of every save: the other way round, this and
-        # a save of the same tab wait for each other.
-        async with record_sync_guard(Tab.get_type(), tid), Tab._db.write_transaction():
-            placed = await place()
+    with caused_by():
+        placed = await place(look=True)
+        while placed is None:
+            await _teardown_done(tid)
+            # The row's guard before the writer, the order of every save: the other way round, this and
+            # a save of the same tab wait for each other.
+            async with record_sync_guard(Tab.get_type(), tid), Tab._db.write_transaction():
+                placed = await place()
     return placed
 
 
@@ -1208,6 +1265,7 @@ async def _place_tab(
             existing.pointer = _json.dumps({"viewType": vt, "pointer": sub})
             dirty = True
         reopened = not existing.visible
+        was_child_of = existing.parent_tab_id
         # A closed row reopened for DIFFERENT content (Project home landing on the
         # scoped-Assets pointer a closed credential tab used) is a new tab in an old
         # slot: it must not come back carrying the closed content's target and label.
@@ -1299,6 +1357,10 @@ async def _place_tab(
             return None
         if dirty:
             await existing.save()
+        moved = existing.parent_tab_id != was_child_of
+        if reopened or moved:
+            event = "reopened" if reopened else "moved_in" if existing.parent_tab_id else "moved_out"
+            await Tab._db.update_existing_data_fields(tid, Tab.get_type(), await _event_fields(existing, event))
         # An explicit opener also moves an already-open tab: a show from another
         # session lands beside that session. User opens never pass an opener.
         if reopened or after_tab_id:
@@ -1338,6 +1400,7 @@ async def _place_tab(
         visible=True,
         parent_tab_id=parent_tab_id if parent_tab_id and parent_tab_id != tid else None,
         vibe_mode=VIBE_ON if _pointer_is_host(pointer) else VIBE_AUTO,
+        opened_by=current_cause(),
     )
     new_order = compute_insert_new(existing_ids, tid, after_tab_id)
     # Shift the existing rows whose index moved (reuses the reorder persister); the
@@ -1346,6 +1409,7 @@ async def _place_tab(
     tab.tab_order = new_order.index(tid)
     await _persist_global_order(new_order, {t.id: t for t in visible})
     await tab.save()
+    await _log_tab("created", tab, tab.opened_by, tab.parent_tab_id)
     if session is not None:
         # Initial creation is the only navigation allowed to seed session memory.
         mode = "vibe" if _pointer_is_host(pointer) else (
@@ -1437,7 +1501,8 @@ async def _carry_children_out(tab: Tab) -> None:
                 "visible": False, "folded_into_tab_id": copy.id, "folded_into_alias": False,
             })
             continue
-        await Tab._db.update_existing_data_fields(child.id, child.type, {"parent_tab_id": None})
+        fields = await _event_fields(child, "moved_out", parent_tab_id=None)
+        await Tab._db.update_existing_data_fields(child.id, child.type, fields)
         carried.append(child.id)
     if carried:
         await _move_block([t for t in visible if t.visible], carried, tab.id)
@@ -1494,15 +1559,15 @@ async def _adopt_children_back(tab: Tab) -> None:
             if child.folded_into_alias:
                 await Tab._db.update_existing_data_fields(child.folded_into_tab_id, tab.type, {"visible": False})
                 removed.add(child.folded_into_tab_id)
-            await Tab._db.update_existing_data_fields(child.id, child.type, {
-                "visible": True, "folded_into_tab_id": None, "folded_into_alias": False,
-            })
+            fields = await _event_fields(child, "reopened", visible=True, folded_into_tab_id=None, folded_into_alias=False)
+            await Tab._db.update_existing_data_fields(child.id, child.type, fields)
     returning = [
         row for row in visible
         if not row.parent_tab_id and row.id != tab.id and _pointer_to_hash(row.pointer).endswith(suffix)
     ]
     for child in returning:
-        await Tab._db.update_existing_data_fields(child.id, child.type, {"parent_tab_id": tab.id})
+        fields = await _event_fields(child, "moved_in", parent_tab_id=tab.id)
+        await Tab._db.update_existing_data_fields(child.id, child.type, fields)
     # Two sessions can both leave Vibe with the same file. When the first
     # takes its row back, another still needs a top-level representative.
     representatives: dict[str, str] = {}
@@ -1511,9 +1576,11 @@ async def _adopt_children_back(tab: Tab) -> None:
         if not other.folded_into_tab_id:
             continue
         replacement = representatives.setdefault(other.folded_into_tab_id, other.id)
-        fields: dict[str, object] = {"folded_into_tab_id": replacement}
+        fields = {"folded_into_tab_id": replacement}
         if replacement == other.id:
-            fields = {"visible": True, "folded_into_tab_id": None, "folded_into_alias": False, "parent_tab_id": None}
+            fields = await _event_fields(
+                other, "reopened", visible=True, folded_into_tab_id=None, folded_into_alias=False, parent_tab_id=None,
+            )
         await Tab._db.update_existing_data_fields(other.id, other.type, fields)
 
 
@@ -1588,7 +1655,7 @@ async def _place_reopened(tab: Tab, after_tab_id: str | None, *, revive: bool = 
         else []
     )
     for child in revived:
-        await _patch_child(child, {"visible": True, "closed_with_parent": False})
+        await _patch_child(child, await _event_fields(child, "reopened", visible=True, closed_with_parent=False))
     if not revived and not after_tab_id:
         return
     visible = await _visible_in_order()
@@ -2326,7 +2393,7 @@ async def _list_response(project: str | None, **extra: object):
     return ApiSuccessResponse(data={"tabs": [_serialize_row(t) for t in tabs], **extra})
 
 
-async def _http_transition(self: Tab, mode: str, intent: str, expected_revision: int):
+async def _http_transition(self: Tab, mode: str, intent: str, expected_revision: int, cause: Any = None):
     """Only this action changes a stored session layout. No runtime work under the writer."""
     from flow_sdk.responses.response import ApiFailResponse
 
@@ -2358,10 +2425,8 @@ async def _http_transition(self: Tab, mode: str, intent: str, expected_revision:
             "vibe_mode": VIBE_ON if host else VIBE_OFF if was_host else tab.vibe_mode,
         })
         if host != was_host:
-            if host:
-                await _adopt_children_back(tab)
-            else:
-                await _carry_children_out(tab)
+            with caused_by(cause, trigger="view_mode"):
+                await (_adopt_children_back if host else _carry_children_out)(tab)
 
         async def publish() -> None:
             await broadcast_tabs_changed()
@@ -2393,25 +2458,27 @@ async def _http_new_tab(
     parent_tab_id: str | None = None,
     session_mode: str | None = None,
     ping_caller: bool = True,
+    cause: Any = None,
 ):
     """Get or open a tab. The address can seed a mode, never switch an existing session."""
     from flow_sdk.responses.response import ApiFailResponse
 
     try:
         # A delayed show must not attach a child to a tab whose user already left Vibe.
-        tab, created = await ensure_tab_created(
-            pointer,
-            target_type=target_type,
-            target_id=target_id,
-            project_id=project_id,
-            name=name,
-            icon_key=icon_key,
-            worktree=worktree,
-            after_tab_id=after_tab_id,
-            parent_tab_id=parent_tab_id or None,
-            host_must_be_open=bool(parent_tab_id),
-            session_mode=session_mode,
-        )
+        with caused_by(cause):
+            tab, created = await ensure_tab_created(
+                pointer,
+                target_type=target_type,
+                target_id=target_id,
+                project_id=project_id,
+                name=name,
+                icon_key=icon_key,
+                worktree=worktree,
+                after_tab_id=after_tab_id,
+                parent_tab_id=parent_tab_id or None,
+                host_must_be_open=bool(parent_tab_id),
+                session_mode=session_mode,
+            )
     except WorkspaceClosedError:
         return ApiFailResponse(message="The requested workspace is no longer open.", status_code=409)
     await broadcast_tabs_changed(_connection_to_skip(ping_caller))
@@ -2568,13 +2635,15 @@ async def _http_move_out(
     after_tab_id: str | None = None,
     before_tab_id: str | None = None,
     ping_caller: bool = True,
+    cause: Any = None,
 ):
     """POST /graph/tab/<id>/move_out — a nested tab dropped on the global strip: it becomes
     a top-level tab in that drop-gap. ``tab_id`` names the top-level tab, which is the
     already-open one when the content had its own."""
     from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
-    own = await _move_out(self, after_tab_id) if self.parent_tab_id else self
+    with caused_by(cause):
+        own = await _move_out(self, after_tab_id) if self.parent_tab_id else self
     visible = await _visible_in_order()
     order = compute_reorder([t.id for t in visible], own.id, after_tab_id, before_tab_id)
     await _persist_global_order(order, {t.id: t for t in visible})

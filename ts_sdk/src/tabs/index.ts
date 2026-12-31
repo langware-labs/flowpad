@@ -1,3 +1,4 @@
+export * from './navigation-cause';
 export * from './tab-lifecycle-registry';
 export * from './tab-manager';
 export * from './tab-order';

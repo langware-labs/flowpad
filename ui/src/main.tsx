@@ -1,5 +1,5 @@
 import '@src/i18n-init';
-import { connectionManager, offlineTagFollows, setLaunchSurface, toplog } from '@sdk';
+import { connectionManager, followInput, offlineTagFollows, setLaunchSurface, toplog } from '@sdk';
 import { sdkConfig } from '@sdk/config/index';
 import { initDesktopBackend } from '@sdk/config/desktop';
 import '@src/styles/index.css';
@@ -15,9 +15,8 @@ import { AskForHelpHost } from '@src/components/help/AskForHelpHost';
 import { VersionChoiceHost } from '@src/components/version-choice/VersionChoiceHost';
 import '@src/tabs/agentic-process-tab-adapter';
 import { router } from './router';
-import { NavigationActions } from '@src/navigation/NavigationActions';
 import { skipSubFrameLoading } from '@src/navigation/skip-sub-frame-loading';
-import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { logPageLoad, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { hearEscapeFromFrames } from '@src/lib/frame-escape';
 import { installPageHealth } from '@src/lib/page-health';
 import { installMacLineKeys } from '@src/lib/mac-line-keys';
@@ -41,25 +40,6 @@ function defineGlobals() {
 // here on the assumption that macOS never delivers the raw button to the web
 // layer — false on hardware that sends a real X1: BOTH fired and one press
 // stepped history twice. One gesture, one navigator.
-
-// Ground-truth trace of every history transition the renderer sees — fires for
-// real back/forward (browser, Electron gesture, mouse buttons) AND for the
-// synthetic popstate that NavigationActions.commitBrowserNavigation dispatches
-// after a pushState. A single "back" gesture that produces two of these (or a
-// did-navigate pair in the Electron `[nav]` log) is the double-navigation bug.
-function bindNavigationTrace() {
-  window.addEventListener('popstate', (e) => {
-    toplog.log('navigation', 'popstate', {
-      url: location.pathname + location.search,
-      state: e.state,
-      historyLen: window.history.length,
-    });
-    // A real history step — the nav bar's Back/Forward, the browser, the
-    // Electron gesture — starts a tab switch. Our own synthetic popstate
-    // (commitDetached) is untrusted and already logged its start.
-    if (e.isTrusted) NavigationActions.logTabSwitchStart('popstate', null);
-  });
-}
 
 // Anything thrown outside a React boundary or a loader — a rejected promise in a
 // mount effect, a throw in a timer — shows up only here. Attributed to the switch
@@ -87,7 +67,7 @@ async function init() {
   // COMMON_UI system-prompt layer (`common_ui.md`). Set before anything can launch.
   setLaunchSurface('app');
   defineGlobals();
-  bindNavigationTrace();
+  followInput(); // what a navigation is explained by: the person's last click or key
   bindUncaughtErrorTrace();
   hearEscapeFromFrames();
   installPageHealth();
@@ -101,7 +81,7 @@ async function init() {
   // frontend `toplog.log(...)` calls (incl. the `navigation` tag) are no-ops
   // because the in-memory state never mirrors the backend. Idempotent; the GET
   // runs after the backend URL is resolved by initDesktopBackend above.
-  void toplog.bootstrap();
+  void toplog.bootstrap().then(logPageLoad);
   // Resolve + activate the locale and set `<html lang/dir>` BEFORE first paint
   // so there's no flash of wrong-language / wrong-direction content.
   await initLocale();

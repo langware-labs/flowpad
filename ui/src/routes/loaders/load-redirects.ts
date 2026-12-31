@@ -11,6 +11,7 @@ import { PageId } from '@sdk';
 import { isDeepLinkAction } from '@src/navigation/inbound-link';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
+import { REDIRECT_REASON_HEADER } from './redirect-history';
 
 export type LoadRedirectResolver = (request: Request) => Promise<Response | null>;
 
@@ -55,18 +56,21 @@ function projectSubPath(pointer: string | null | undefined): string {
   return (pointer ?? '').split('/').filter(Boolean).slice(1).join('/');
 }
 
-const resolvers: LoadRedirectResolver[] = [];
+const resolvers = new Map<LoadRedirectResolver, string>();
 
-export function registerLoadRedirect(fn: LoadRedirectResolver): void {
-  if (!resolvers.includes(fn)) resolvers.push(fn);
+/** `name` is what the navigation's `redirect` line says sent it on. */
+export function registerLoadRedirect(name: string, fn: LoadRedirectResolver): void {
+  resolvers.set(fn, name);
 }
 
 /** First redirect wins; null when no feature wants this load. */
 export async function runLoadRedirects(request: Request): Promise<Response | null> {
-  for (const fn of resolvers) {
+  for (const [fn, name] of resolvers) {
     try {
       const r = await fn(request);
-      if (r) return r;
+      if (!r) continue;
+      r.headers.set(REDIRECT_REASON_HEADER, name);
+      return r;
     } catch (e) {
       console.debug('[load-redirects] resolver skipped', e);
     }

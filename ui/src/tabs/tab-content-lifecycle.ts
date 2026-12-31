@@ -1,4 +1,14 @@
-import { EntityTypes, Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import {
+  EntityTypes,
+  Tab,
+  TabLifecycleState,
+  perfTime,
+  tabForDockKey,
+  tabKey,
+  tabManager,
+  toplog,
+  type NavigationCause,
+} from '@sdk';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { isEmbeddedView } from '@src/tabs/embedded-tab';
 import { goesHome } from '@src/tabs/guest-tab';
@@ -7,7 +17,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { isContentAssetDock } from '@src/navigation/content-asset-dock';
 import { isAdoptableChildDock, isWorkspaceChildDock } from '@src/navigation/adoptable-child-dock';
 import { ViewType } from '@src/types/ViewType';
-import { dockLabel, sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { currentNavigation, dockLabel, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 
 export interface TabSetupResult {
   tab: Tab | null;
@@ -27,6 +37,8 @@ export interface SetupTabOptions {
   onMaterialized?: (tabs: readonly Tab[]) => void;
   /** Explicit workspace parent for a mounted-view adoption pass. */
   parentTabId?: string | null;
+  /** Why it opens. Default: the navigation in flight. */
+  cause?: NavigationCause;
 }
 
 const setupInFlight = new Map<string, Promise<TabSetupResult>>();
@@ -82,6 +94,7 @@ async function materializeTab(
   // `refresh()`, so this function is the one place the snapshot is adopted.
   const existing = await perfTime('materializeTab.snapshot(reuse-check)', () => tabManager.snapshotOrRefresh());
   const existingTab = tabForDockKey(existing, dock.tabHash);
+  const cause = options.cause ?? currentNavigation().cause;
   const after = openingAfter.get(dock.tabHash ?? '');
   openingAfter.delete(dock.tabHash ?? '');
   // The URL says which workspace, if any, is hosting this dock. Only workspace
@@ -126,6 +139,7 @@ async function materializeTab(
         worktree: existingTab.worktree,
         parentTabId,
         pingCaller: false,
+        cause,
       }),
     );
     await perfTime('materializeTab.refresh(reparent-adopt)', () => tabManager.refresh());
@@ -210,6 +224,7 @@ async function materializeTab(
       afterTabId: after === null ? existing.at(-1)?.id : after,
       viewMode: dock.viewMode,
       pingCaller: false,
+      cause,
     }),
   );
   const scopedTab = tabForDockKey(scoped, dock.tabHash);
@@ -224,11 +239,11 @@ async function materializeTab(
 }
 
 // Only a live first item can consume auto. A stale show must never reverse Exit.
-export async function makeVibeTab(tab: Tab): Promise<void> {
+export async function makeVibeTab(tab: Tab, cause?: NavigationCause): Promise<void> {
   if (tab.vibe_mode === 'on') return;
   if (tab.vibe_mode !== 'auto') throw new Error('Session has left Vibe');
   try {
-    await tabManager.transition(tab, ViewMode.Vibe, 'auto');
+    await tabManager.transition(tab, ViewMode.Vibe, 'auto', cause);
   } catch (error) {
     // Another window can have committed the very same first show.
     if (!tab.target_id || tabManager.sessionVibeMode(tab.target_id) !== 'on') throw error;

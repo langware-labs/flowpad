@@ -98,4 +98,4 @@ export async function projectHomePageRedirect(request: Request): Promise<Respons
 // loads and on project-dock loads alike. After agent auto-launch on purpose:
 // first redirect wins, so an agent's once-only auto-launch takes the very first
 // open.
-if (PROJECT_HOME_PAGE_ENABLED) registerLoadRedirect(projectHomePageRedirect);
+if (PROJECT_HOME_PAGE_ENABLED) registerLoadRedirect('project_home_page', projectHomePageRedirect);

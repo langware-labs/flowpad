@@ -1,7 +1,7 @@
 /**
  * Speed gate — docs/navigation/dock-loading.md, on a PRODUCTION build.
  *
- * Numbers come from the app's own `tab_switch` trail: `start sw=<n>` at the
+ * Numbers come from the app's own `tab_switch` trail: `start nav=<id>` at the
  * click, then `committed` / `painted` / `ready` lines each stamped `+<ms>` since
  * that start. "Content visible" is `ready` for a terminal (its panel is showing
  * the worker's screen) and `painted` for a document or page.
@@ -30,7 +30,7 @@ import {
   destroyWorld,
   installObservers,
   MOCK_MARKER,
-  lastSwitchId,
+  switchesSoFar,
   navigateTo,
   ptyText,
   requestsInsideSwitches,
@@ -232,7 +232,7 @@ test.afterAll(async () => {
 });
 
 interface Switch {
-  id: number;
+  id: string;
   to: string;
   committed?: number;
   painted?: number;
@@ -240,18 +240,18 @@ interface Switch {
 }
 
 /** Group the `tab_switch` trail into one record per switch. */
-function switches(lines: string[]): Map<number, Switch> {
-  const out = new Map<number, Switch>();
+function switches(lines: string[]): Map<string, Switch> {
+  const out = new Map<string, Switch>();
   for (const line of lines) {
-    const start = /start sw=(\d+) .* to=(\S+)/.exec(line);
+    const start = /start nav=(\w+) .* to=(\S+)/.exec(line);
     if (start) {
-      out.set(Number(start[1]), { id: Number(start[1]), to: start[2] });
+      out.set(start[1], { id: start[1], to: start[2] });
       continue;
     }
-    // `\b`: `terminal_runtime_ready sw=` is the process start settling, not the content showing.
-    const stamp = /\b(committed|painted|ready) sw=(\d+) \+(\d+)ms/.exec(line);
+    // `\b`: `terminal_runtime_ready nav=` is the process start settling, not the content showing.
+    const stamp = /\b(committed|painted|ready) nav=(\w+) \+(\d+)ms/.exec(line);
     if (!stamp) continue;
-    const s = out.get(Number(stamp[2]));
+    const s = out.get(stamp[2]);
     if (!s) continue;
     const key = stamp[1] as 'committed' | 'painted' | 'ready';
     s[key] ??= Number(stamp[3]);
@@ -382,7 +382,7 @@ test('warm tab switches: content visible within budget', async ({ page }) => {
   // views' own mount fetches, so the first warm switch would otherwise be timed
   // against a page still finishing its cold work.
   await networkQuiet(page);
-  const warmFrom = await lastSwitchId(page);
+  const warmFrom = await switchesSoFar(page);
   const warmFromMs = await page.evaluate(() => performance.now());
   for (let i = 0; i < ROUNDS; i++) {
     terminal.push((await clickChip(page, terminalChip, trail, 'ready')).ready!);
@@ -627,7 +627,7 @@ async function coldOpen(page: Page, w: World): Promise<{ ms: number; line: strin
     `/shell/agentic_process-${w.processId}`,
   );
   const sw = await awaitSwitch(page, toplog, before, 'ready', 30_000);
-  const line = toplog.find((l) => new RegExp(`\\bready sw=${sw.id} `).test(l)) ?? '';
+  const line = toplog.find((l) => new RegExp(`\\bready nav=${sw.id} `).test(l)) ?? '';
   return { ms: sw.ready!, line: line.slice(line.indexOf('ready')) };
 }
 

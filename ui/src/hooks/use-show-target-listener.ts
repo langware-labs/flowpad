@@ -1,5 +1,5 @@
 import type { ShowPlacement, ShowTarget } from '@sdk';
-import { AgenticProcess, ConnectionManager, dataManager, fsStore, tabManager, TypeId, type IEntity } from '@sdk';
+import { AgenticProcess, causeNow, ConnectionManager, dataManager, fsStore, tabManager, TypeId, type IEntity } from '@sdk';
 import { useEntityOps } from '@sdk/react/hooks';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { sessionIdForDock } from '@src/contexts/view-mode-context';
@@ -90,10 +90,18 @@ async function enterVibeForShow(
   if (!tabManager.sessionTab(processId)) await tabManager.refresh();
   const sessionTab = tabManager.sessionTab(processId);
   if (!sessionTab || sessionTab.id !== placement.tab_id) throw new Error('Session is no longer open');
-  await makeVibeTab(sessionTab);
+  const cause = causeNow(placement.cause);
+  await makeVibeTab(sessionTab, cause);
   const nav = navRef.current;
   if (plainSessionOnScreen(nav.currentDock, processId)) {
-    const shown = openActiveDisplay({ target, ...nav, host, projectId: placement.project_id, push: true });
+    const shown = openActiveDisplay({
+      target,
+      ...nav,
+      host,
+      projectId: placement.project_id,
+      push: true,
+      cause,
+    });
     if (!shown) void nav.navigation.enterVibe({ processId });
   }
   // Minted here as well, on screen or not: with shows in quick succession a navigation is
@@ -102,7 +110,7 @@ async function enterVibeForShow(
   // Terminal targets are child tabs, outside the active display route.
   const dock = child ?? dockForDisplayTarget(target)?.withHost(host);
   if (!dock) throw new Error(`No viewer for ${target.typeid ?? target.kind}.`);
-  return presentDockTab(dock, { projectId: placement.project_id, parentTabId: placement.tab_id });
+  return presentDockTab(dock, { projectId: placement.project_id, parentTabId: placement.tab_id, cause });
 }
 
 /** This client still shows `processId` as a plain session tab — no Vibe workspace is mounted for it. */
@@ -159,7 +167,8 @@ export function useShowTargetListener(): void {
 
       // The project is the showing process's, decided by the backend with the rest
       // of the placement — never read off this client's tab snapshot.
-      return presentDockTab(dock, { projectId: placement.project_id, ...slot });
+      const cause = causeNow(placement.cause);
+      return presentDockTab(dock, { projectId: placement.project_id, ...slot, cause });
     },
     [],
   );
@@ -217,7 +226,7 @@ export function useShowTargetListener(): void {
       if (event !== 'on_show' || typeId.type !== AgenticProcess.type) return;
       // The live event is the target plus the backend's `placement`; split them,
       // so the dedupe key matches the durable copy (a bare `last_shown`).
-      const { placement, ...target } = payload as ShowTarget & { placement?: ShowPlacement };
+      const { placement, ...target } = payload as ShowTarget;
       handle(typeId.id, target, placement ?? NO_PLACEMENT, true);
     };
     dataManager.on('on_entity_event', onEntityEvent);

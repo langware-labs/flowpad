@@ -16,6 +16,7 @@ import { TooltipProvider } from '@src/components/ui/tooltip';
 import { HarnessCapabilitiesProvider } from '@src/contexts/HarnessCapabilitiesContext';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { NavigationActions } from '@src/navigation/NavigationActions';
+import { currentNavigation } from '@src/navigation/tab-switch-state';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { UnifiedTabStrip } from '@src/pages/flow-page/content-panel/unified-tab-strip';
 import { resetTabContentLifecycleForTests } from '@src/tabs/tab-content-lifecycle';
@@ -213,5 +214,6 @@ describe('UnifiedTabStrip external-close fallback during in-flight navigation', 
     await waitFor(() => {
       expect(getByTestId('loc').textContent).toContain(`/dock/shell/agentic_process-${PROCESS_ID}`);
     });
+    expect(currentNavigation().cause).toMatchObject({ actor: 'system', trigger: 'sync', source: 'closed elsewhere' });
   });
 });

@@ -103,6 +103,7 @@ from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer.functions.claude_sessions import get_claude_session
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
+from flow_sdk.request_context.navigation_cause import caused_by, current_cause
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.mcp_spec import McpSpec
 from flow_sdk.stream_inbox._locks import any_keyed_lock_held, keyed_lock_held, keyed_loop_lock, new_registry
@@ -150,8 +151,6 @@ async def _owner_name(owner: str) -> str:
     return str(getattr(row, "name", "") or owner.partition("-")[0].replace("_", " "))
 
 
-#: toplog tag for `flow show`: who showed what, when, why, and on which page.
-SHOW_TAG = "flow_show"
 
 # Detached background tasks that must outlive the request that spawned them
 # (e.g. ``self-restart``, which kills the very worker — and therefore the CLI
@@ -3729,7 +3728,10 @@ class AgenticProcess(Entity):
 
             await report_missed(trigger, DETACHED_REASON, due=getattr(trigger, "next_run", None))
             return PromptResult.not_yet(DETACHED_REASON, ran=False, executor=executor)
-        if await reopen_process_tab(self) and not self.visible:
+        rule = str(trigger.typeid) if trigger is not None else source
+        with caused_by(actor="system", trigger="callback", source=rule, why=prompt):
+            reopened = await reopen_process_tab(self)
+        if reopened and not self.visible:
             self.visible = True
             await self.save()
         if not self.pty_mode or self.hub_route or await self.is_running():
@@ -4020,7 +4022,7 @@ class AgenticProcess(Entity):
 
         shown = None
         if bool(body.get("show", True)):
-            await self.on_show(payload)
+            await self.on_show(payload, trigger="app")
             shown = payload
 
         return ApiSuccessResponse(data={"artifact": artifact.model_dump(mode="json"), "shown": shown})
@@ -4248,7 +4250,7 @@ class AgenticProcess(Entity):
                 shown = await resolve_display_target(artifact_id=artifact.id)
             except InvalidDisplayTarget as e:
                 return ApiFailResponse(message=str(e), status_code=400)
-            await self.on_show(shown)
+            await self.on_show(shown, trigger="app")
 
         return ApiSuccessResponse(
             data={
@@ -4272,7 +4274,7 @@ class AgenticProcess(Entity):
                 shown = await resolve_display_target(typeid=str(app.typeid))  # places + loads the asset
             except InvalidDisplayTarget as e:
                 return ApiFailResponse(message=str(e), status_code=400)
-            await self.on_show(shown)
+            await self.on_show(shown, trigger="app")
         else:
             await webapp_placement.show_webapp_locally(app)
         routes = await webapp_placement.webapp_routes(str(app.id))
@@ -4286,7 +4288,7 @@ class AgenticProcess(Entity):
             }
         )
 
-    async def on_show(self, payload: dict, *, request_id: str = "", receiver: str = "") -> dict:
+    async def on_show(self, payload: dict, *, request_id: str = "", receiver: str = "", trigger: str = "show") -> dict:
         """Present *payload* to this process's watchers — the ``flow show`` verb.
 
         Unlike ``flow navigate`` (which steers the browser tab's URL via a
@@ -4303,6 +4305,8 @@ class AgenticProcess(Entity):
         target with ``show_placement`` beside it — placement is a fact about NOW.
         Returns the placement, so the caller can say where the target went.
         A page is shown with its state key, however it came to be shown (``navigate.with_state_key``).
+        Why it is shown (``current_cause``, else this session's ``trigger``) rides in the placement, live and
+        durable, so the tab it opens records the same cause in every window, also one that attaches later.
 
         The payload is appended to ``context_data.display_stack`` (the show
         HISTORY, newest last) and mirrored to ``context_data.last_shown`` (the
@@ -4333,7 +4337,19 @@ class AgenticProcess(Entity):
         stack = _append_display_entry(base, payload, shown_at)
         from flow_sdk.builtin.tab import show_placement
 
-        placement = await show_placement(self.id)
+        cause = current_cause(actor="session", trigger=trigger, source=str(self.typeid))
+        placement = {**await show_placement(self.id), "cause": cause.model_dump(mode="json")}
+        if toplog.is_on("navigation"):
+            on_page = context.get(DISPLAY_CONTEXT_KEY)
+            toplog.log(
+                "navigation",
+                "show %s target=%s page=%s tab=%s",
+                cause.label(),
+                payload.get("typeid") or payload.get("path") or payload.get("url")
+                or f"{payload.get('view_type')}/{payload.get('pointer') or ''}",
+                on_page.get("address") if isinstance(on_page, dict) else None,
+                placement["tab_id"],
+            )
         # A context speaks only for the page it was written on. ``last_shown`` stays
         # the bare target; its placement rides beside it for a client that mounts later.
         self.context_data = without_stale_display_context(
@@ -4369,19 +4385,28 @@ class AgenticProcess(Entity):
         the stale-port-as-identity failure ``_app_payload`` derives the runtime to
         avoid.
         """
+        body = await _read_json_body()
+        if isinstance(body, ApiFailResponse):
+            return body
+        if link := str(body.get("link") or "").strip():
+            cause = {"actor": "user", "trigger": "link", "source": link}
+        else:
+            opening = body.get("trigger") == "process_open"  # `flow process open`: a new session's tab
+            cause = {
+                "actor": "session", "trigger": "process_open" if opening else "show",
+                "source": str(self.typeid), "why": str(body.get("why") or ""),
+            }
+        with caused_by(**cause):
+            return await self._show_requested(body, link)
+
+    async def _show_requested(self, body: dict, link: str) -> ApiSuccessResponse | ApiFailResponse:
         from flow_sdk.core.display_target import (  # noqa: PLC0415
             DisplayTargetNotFound,
             InvalidDisplayTarget,
             resolve_display_target,
         )
 
-        body = await _read_json_body()
-        if isinstance(body, ApiFailResponse):
-            return body
-        self._log_show_request(body)
-
         try:
-            link = str(body.get("link") or "").strip()
             if link:
                 # A link clicked in this process's text: resolved where the process
                 # lives, exactly as the same click opening a tab would be.
@@ -4413,34 +4438,12 @@ class AgenticProcess(Entity):
         except DisplayTargetNotFound as e:
             from flow_sdk.schema.data_spec.returned_value_spec import NavigateResult  # noqa: PLC0415
 
-            toplog.log(SHOW_TAG, "show not_found process=%s error=%s", self.id, e)
+            toplog.log("navigation", "show failed %s verdict=not_found error=%s", current_cause().label(), e)
             return ApiSuccessResponse(
                 data=NavigateResult.not_found(str(e), verdict="not_found").model_dump(mode="json")
             )
 
         return await self._show_answer(payload)
-
-    def _log_show_request(self, body: dict) -> None:
-        """One ``flow_show`` line per show: who asked, what, why, and the page it lands on."""
-        if not toplog.is_on(SHOW_TAG):
-            return
-        ctx = self.context_data if isinstance(self.context_data, dict) else {}
-        target = {k: body[k] for k in ("typeid", "path", "port", "artifact_id", "view", "url", "link") if body.get(k)}
-        last = ctx.get("last_shown")
-        display = ctx.get(DISPLAY_CONTEXT_KEY)
-        toplog.log(
-            SHOW_TAG,
-            "show request process=%s name=%r worker=%s project=%s via=%s target=%s why=%r page=%s last_shown=%s",
-            self.id,
-            getattr(self, "name", None),
-            getattr(self, "worker_type", None),
-            getattr(self, "project_id", None),
-            "link-click" if body.get("link") else "cli",
-            target,
-            body.get("why"),
-            display.get("address") if isinstance(display, dict) else None,
-            (last.get("kind") or last.get("type")) if isinstance(last, dict) else None,
-        )
 
     async def _show_answer(self, payload: dict) -> ApiSuccessResponse:
         """Show *payload* in this process's display and answer a ``NavigateResult``
@@ -4449,13 +4452,8 @@ class AgenticProcess(Entity):
         from flow_sdk.core.navigate import show_target  # noqa: PLC0415
 
         result = await show_target(payload, process=self)
-        toplog.log(
-            SHOW_TAG,
-            "show done process=%s kind=%s verdict=%s",
-            self.id,
-            payload.get("kind") or payload.get("type"),
-            getattr(result, "verdict", None),
-        )
+        if not result.ok:
+            toplog.log("navigation", "show failed %s verdict=%s", current_cause().label(), result.verdict)
         return ApiSuccessResponse(data=result.model_dump(mode="json"))
 
     # ── Agent-facing terminal ───────────────────────────────────────────────
@@ -4518,7 +4516,7 @@ class AgenticProcess(Entity):
             await self.save()
 
         payload = shell_target(shell)
-        await self.on_show(payload)
+        await self.on_show(payload, trigger="terminal")
 
         command = str(body.get("command") or "").strip()
         if command:
@@ -7738,7 +7736,7 @@ class AgenticProcess(Entity):
             self.context_data = with_proposed_form(self.context_data, None)
             await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
         if beside:
-            await self.on_show(beside)
+            await self.on_show(beside, trigger="form")
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)

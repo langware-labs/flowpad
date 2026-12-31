@@ -73,7 +73,10 @@ export function EntityResolutionGate<T extends APIEntity<T>>({
     else if (state === 'missing_asset' && wasShown.current && type) {
       wasShown.current = false;
       if (nested) nested.close();
-      else navigation.openDock(DockPointer.forAssetList(type));
+      else {
+        const cause = { actor: 'system' as const, trigger: 'sync', source: 'deleted while open' };
+        navigation.openDock(DockPointer.forAssetList(type), undefined, { cause });
+      }
     }
   }, [showing, state, type, nested, navigation]);
   usePrimaryContentPending(!resolvedEntity && (state === 'querying' || state === 'discovering'));

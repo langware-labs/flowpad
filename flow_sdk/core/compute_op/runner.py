@@ -76,6 +76,7 @@ from flow_sdk.core.compute.shared_shell import shell_for
 from flow_sdk.core.compute_op.decision import decide_op
 from flow_sdk.core.compute_op.endpoint import endpoint_op
 from flow_sdk.core.compute_op.python import run_python
+from flow_sdk.request_context.navigation_cause import caused_by
 from flow_sdk.schema.data_spec.compute_op_spec import (
     CHECK_TIMEOUT,
     AgentOp,
@@ -581,7 +582,8 @@ async def _run_navigate(
     shown_in = (seams.env or {}).get(DISPLAY_INPUT_ENV) or seams.subject
 
     async def go() -> NavigateResult:
-        return await navigate(target, subject=shown_in, show=not check_only)
+        with caused_by(actor="system", trigger="navigate", source=label):
+            return await navigate(target, subject=shown_in, show=not check_only)
 
     seams.say(f"{label}: navigate")
     answer = await go()

@@ -48,6 +48,7 @@ from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.flowpad_types.vendors import Vendor, default_vendor, vendor_for
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
+from flow_sdk.request_context.navigation_cause import caused_by
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec, HarnessField, SessionStartSpec
@@ -633,8 +634,7 @@ class Agent(Entity):
             process.queue.enqueue(prompt, source="auto_prompt")
         if target.is_local:
             try:
-                plan = await self.auto_open_plan()
-                await open_auto_tabs(process, await self.auto_open_tabs(plan.places))
+                plan = await self._open_auto_tabs(process)
                 # Behind the landing: an op that repairs a dead server takes minutes.
                 start_auto_open(process, plan)
             except Exception:  # noqa: BLE001 -- a tab that cannot open never fails the session
@@ -647,8 +647,7 @@ class Agent(Entity):
         session shows. Runs nothing (ops and wizards ran when the session started)."""
         await self._bring_up_to_date(process)
         try:
-            plan = await self.auto_open_plan()
-            await open_auto_tabs(process, await self.auto_open_tabs(plan.places))
+            await self._open_auto_tabs(process)
         except Exception:  # noqa: BLE001 -- a tab that cannot open never fails the resume
             logger.warning("auto_open on resume for agent %s failed", self.id, exc_info=True)
 
@@ -671,6 +670,13 @@ class Agent(Entity):
             )
             keep_choices(process, before)
             await process.save()
+
+    async def _open_auto_tabs(self, process: "AgenticProcess") -> AutoOpenPlan:
+        """Opens the pages this agent starts with, beside ``process``: nobody clicked them."""
+        plan = await self.auto_open_plan()
+        with caused_by(actor="system", trigger="auto_open", source=str(self.typeid)):
+            await open_auto_tabs(process, await self.auto_open_tabs(plan.places))
+        return plan
 
     async def auto_open_plan(self) -> AutoOpenPlan:
         """``auto_open`` resolved: an op or a wizard is looked up in this agent's own

@@ -32,4 +32,4 @@ export async function autoLaunchRedirect(request: Request): Promise<Response | n
 
 // Registration IS the switch: with the feature hidden the redirect is never
 // in the load chain at all, rather than running on every load to say "no".
-if (AMBIENT_JOURNEYS_ENABLED) registerLoadRedirect(autoLaunchRedirect);
+if (AMBIENT_JOURNEYS_ENABLED) registerLoadRedirect('journey', autoLaunchRedirect);

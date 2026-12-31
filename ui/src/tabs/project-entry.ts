@@ -1,3 +1,4 @@
+import type { CauseHint } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { allScope, projectScope } from '@src/lib/scope-filter';
@@ -159,13 +160,14 @@ export function landAfterClose(
   tabs: readonly Tab[] = tabManager.lifecycle.excludeClosing(
     topLevelTabsForProject(tabManager.getSnapshot(), projectId),
   ),
+  cause?: CauseHint,
 ): void {
   const closingIds = new Set(closing.map((t) => t.id));
   const remaining = tabs.filter((t) => !closingIds.has(t.id));
   const next = resumeDock(tabManager.resolveNext(remaining), tabManager.getSnapshot());
-  if (next) navigation.openDock(next, undefined, { topLevel: true });
-  else if (projectId) navigation.goHome({ homePage: true });
-  else navigation.openDock(globalHomeDock());
+  if (next) navigation.openDock(next, undefined, { topLevel: true, cause });
+  else if (projectId) navigation.goHome({ homePage: true, cause });
+  else navigation.openDock(globalHomeDock(), undefined, { cause });
 }
 
 /**

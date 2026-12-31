@@ -17,7 +17,7 @@
  * opener toolbar, the new-tab menu, spawn modals, and the close-shortcut label.
  */
 import { setTabFullScreen } from '@src/tabs/tab-full-screen';
-import { AgenticProcess, Conversation, Project, tabKey, Tab } from '@sdk';
+import { AgenticProcess, Conversation, Project, tabKey, Tab, type CauseHint } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { TabStrip } from '@src/components/tabs/TabStrip';
@@ -156,7 +156,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
   );
 
   const navigateAfterClose = useCallback(
-    (closing: Tab[]) => landAfterClose(navigation, closing, projectId, tabs),
+    (closing: Tab[], cause?: CauseHint) => landAfterClose(navigation, closing, projectId, tabs, cause),
     [tabs, projectId, navigation],
   );
 
@@ -180,7 +180,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     if (pendingActiveKey && pendingActiveKey !== prev) return;
     const pendingDock = navigation.pendingDock;
     if (pendingDock && pendingDock.tabHash !== prev) return;
-    navigateAfterClose([]);
+    navigateAfterClose([], { actor: 'system', trigger: 'sync', source: 'closed elsewhere' });
   }, [urlActiveKey, tabByKey, allTabs, pendingActiveKey, navigation, navigateAfterClose]);
 
   // Keyboard shortcuts (the strip owns them): mod+W close active, mod+T new

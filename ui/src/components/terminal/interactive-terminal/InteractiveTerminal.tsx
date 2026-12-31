@@ -1307,7 +1307,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     void (async () => {
       const { runInTerminal } = await import('@src/terminal/run-in-terminal');
       await runInTerminal(sessionId, command);
-      navigation.openDock(currentDock.withoutShellStartCommand(), undefined, { replace: true });
+      navigation.replaceDock(currentDock.withoutShellStartCommand());
     })().catch((err: unknown) => {
       startCommandRef.current = null;
       console.warn('[InteractiveTerminal] start command failed', err);

@@ -373,7 +373,8 @@ function MarkdownEditorContent({
   useEffect(() => {
     if (urlMode !== 'learning' || showLearningMode || !currentDock) return;
     const handle = window.setTimeout(() => {
-      navigation.openDock(currentDock.withOption(EDITOR_MODE_PARAM, null));
+      const cause = { actor: 'system' as const, trigger: 'sync', source: 'learning mode gone' };
+      navigation.openDock(currentDock.withOption(EDITOR_MODE_PARAM, null), undefined, { cause });
     }, 1500);
     return () => window.clearTimeout(handle);
   }, [urlMode, showLearningMode, currentDock, navigation]);

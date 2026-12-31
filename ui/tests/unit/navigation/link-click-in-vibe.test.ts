@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess, type ShowTarget } from '@sdk';
+import { DockPointer } from '@src/navigation/DockPointer';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { SeveralFiles } from '@src/navigation/NavigationError';
 import { notify } from '@src/notifications/notify';
@@ -51,6 +52,23 @@ describe('a link clicked in a Vibe chat', () => {
     const { shown, paths } = await clickInVibe('notes.txt:3', { kind: 'vfs', path: '/w/p/notes.txt', line: 3 });
     expect(shown).toEqual([{ link: '/w/p/notes.txt:3' }]); // the path it found: one lookup, not two
     expect(paths).toEqual([]);
+  });
+
+  /** A file no project owns: a raw Assets address has no tab of its own (`assets|all`), so it opened a nameless one. */
+  it.each([
+    ['Vibe', `/dock/vibe/agentic_process-${PROC}`, `|@agentic_process-${PROC}`],
+    ['plain', `/dock/shell/agentic_process-${PROC}?viewMode=standard`, ''],
+  ])('a file opened as a tab from a %s session is addressed in its project', async (_, here, host) => {
+    window.history.pushState({}, '', here);
+    const process = new AgenticProcess({ id: PROC, visible: true, project_id: PROJECT } as never);
+    vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(process);
+    vi.spyOn(process, 'resolveDisplayTarget').mockResolvedValue({ kind: 'vfs', path: '/elsewhere/notes.md' });
+    const navigate = vi.fn();
+    await new NavigationActions(navigate).openLink('/elsewhere/notes.md', process, PROC);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    const opened = DockPointer.fromUrl(String(navigate.mock.calls[0][0]));
+    expect(opened.pointer).toMatch(new RegExp(`^${PROJECT}/editor/.*notes\\.md$`));
+    expect(opened.tabHash).toMatch(new RegExp(`^project\\|.*notes\\.md${host.replace('|', '\\|')}$`));
   });
 
   it('a name several files have is a question on every way to open it: nothing shown, no error, no web page', async () => {

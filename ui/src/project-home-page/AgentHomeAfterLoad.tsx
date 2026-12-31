@@ -11,7 +11,7 @@ export function AgentHomeAfterLoad({ asset, projectId }: { asset: string; projec
   useEffect(() => {
     let live = true;
     void homePageDock({ asset, type: Agent.type }, projectId).then((dock) => {
-      if (live && dock) navigation.openDock(dock);
+      if (live && dock) navigation.openDock(dock, undefined, { cause: { actor: 'system', trigger: 'home_page', source: asset } });
     }).catch((cause: unknown) => {
       if (live) setError(cause instanceof Error ? cause.message : String(cause));
     });

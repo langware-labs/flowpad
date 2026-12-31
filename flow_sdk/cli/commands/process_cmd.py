@@ -274,7 +274,7 @@ def open_process(
         )
 
     shown = _post_graph_json(
-        _graph_url(port, f"agentic_process/{beside}/show"), {"view": f"shell/{typeid}"}, on_error=_not_shown
+        _graph_url(port, f"agentic_process/{beside}/show"), {"view": f"shell/{typeid}", "trigger": "process_open"}, on_error=_not_shown
     )
     _ok({"process_id": typeid, "delivered": bool(shown.get("delivered")), "detail": shown.get("detail") or ""})
 
