@@ -74,6 +74,9 @@ if TYPE_CHECKING:
 #: Per event loop, per deployment (``stream_inbox/_locks``): ``keep_in``'s read-modify-write of a binding.
 _SECRETS_LOCKS = new_registry()
 
+#: Per event loop, per parent: a placement's lookup and create (``upsert``, ``this_computer``).
+_UPSERT_LOCKS = new_registry()
+
 #: Background hub reconciles in flight, per parent typeid (:meth:`Deployment.reconcile_soon`).
 _RECONCILES: dict[str, Any] = {}
 
@@ -353,7 +356,7 @@ class Deployment(Entity):
         parent = _local_node_typeid()
         row = await cls.find_existing(parent, "local")
         if row is None:
-            row = cls(
+            fresh = cls(
                 name="This computer",
                 parent_type_id=parent,
                 identity="user",
@@ -361,7 +364,11 @@ class Deployment(Entity):
                 secrets=DeploymentSecretsSpec(),
             )
             if save:
-                await row.save()
+                async with keyed_loop_lock(_UPSERT_LOCKS, parent):
+                    row = await cls.find_existing(parent, "local")  # another caller may have made it since
+                    if row is None:
+                        await fresh.save()
+            row = row or fresh
         row.environment = get_default_environment()
         return row
 
@@ -564,8 +571,12 @@ class Deployment(Entity):
         provider: str,
         payload: dict[str, Any],
         element: Optional[Entity] = None,
+        keep_existing: bool = False,
     ) -> "Deployment":
         """Create the placement, or update it in place when something changed.
+
+        ``keep_existing``: *payload* describes a new placement only; one that is already there, in any
+        environment, is returned as it is.
 
         The no-op case has to be a REAL no-op: resolving a deployment happens on
         every launch, and a save costs a SQL UPDATE, a WS broadcast to every
@@ -579,19 +590,23 @@ class Deployment(Entity):
         resolve wrote.
         """
         body = {**payload, "parent_type_id": str(parent_type_id)}
-        existing = await cls.find_existing(parent_type_id, provider, environment=payload.get("environment"))
-        if existing is None:
-            body.setdefault("status", {}).setdefault("observed_at", datetime.now(UTC).isoformat())
-            deployment = cls(**body)
-            await deployment.save()
-            return deployment.with_element(element)
+        async with keyed_loop_lock(_UPSERT_LOCKS, str(parent_type_id)):
+            environment = None if keep_existing else payload.get("environment")
+            existing = await cls.find_existing(parent_type_id, provider, environment=environment)
+            if existing is None:
+                body.setdefault("status", {}).setdefault("observed_at", datetime.now(UTC).isoformat())
+                deployment = cls(**body)
+                await deployment.save()
+                return deployment.with_element(element)
+            if keep_existing:
+                return existing.with_element(element)
 
-        keys = set(body)
-        candidate = cls(id=existing.id, **body)
-        if existing.model_dump(mode="json", include=keys) != candidate.model_dump(mode="json", include=keys):
-            existing.apply_field_updates(body)
-            await existing.save()
-        return existing.with_element(element)
+            keys = set(body)
+            candidate = cls(id=existing.id, **body)
+            if existing.model_dump(mode="json", include=keys) != candidate.model_dump(mode="json", include=keys):
+                existing.apply_field_updates(body)
+                await existing.save()
+            return existing.with_element(element)
 
     async def rekey(self, new_id: str, **changes: Any) -> "Deployment":
         """This placement, at *new_id* — the hub's id for it. Returns the re-keyed row.

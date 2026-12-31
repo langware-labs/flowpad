@@ -3779,6 +3779,7 @@ class Project(SetupSkippable, Entity):
             provider="local",
             element=self,
             payload=_local_deployment_payload(self, main, get_instance_settings().instance_name),
+            keep_existing=True,  # one made since the lookup above keeps its own main agent
         )
 
     async def plan_deployment(

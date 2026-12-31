@@ -8,6 +8,7 @@ times the kernel converges the same child.
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -54,3 +55,29 @@ async def test_attach_child_twice_yields_single_edge(records_root, blob_storage)
     kids = await conv.get_children()
     ids = [getattr(k, "value", k).id for k in kids if getattr(k, "value", k) is not None]
     assert ids.count(child.id) == 1, f"expected exactly one edge, got {ids.count(child.id)}"
+
+
+@pytest.mark.asyncio
+async def test_two_attaches_at_the_same_time_yield_a_single_edge(records_root, blob_storage, monkeypatch):
+    """Both look before either writes, as two index passes over one folder can."""
+    conv = Conversation(id=str(uuid.uuid4()), title="p2-dedup-race")
+    await conv.save()
+    child = Comment(id=str(uuid.uuid4()), raw_content="x", data={"line": 1})
+    await child.save()
+    look, looks, both_looked = Comment._get_direct_role, [], asyncio.Event()
+
+    async def look_together(self, *args):
+        found = await look(self, *args)
+        looks.append(found)
+        if len(looks) == 2:
+            both_looked.set()
+        if len(looks) <= 2:
+            await both_looked.wait()
+        return found
+
+    monkeypatch.setattr(Comment, "_get_direct_role", look_together)
+    await asyncio.gather(conv.attach_child(child), conv.attach_child(child))
+
+    assert looks[:2] == [None, None], "precondition: neither saw the other's edge"
+    parents = [r for r in await child.get_incoming_relationships() if str(r.from_typeid) == str(conv.typeid)]
+    assert len(parents) == 1

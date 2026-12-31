@@ -596,11 +596,25 @@ class DBEntity(DBBaseRecord):
         create: bool = True,
         invitation: TypeId | None = None,
     ) -> RoleRelationship:
+        from flow_sdk.db import session  # noqa: PLC0415
+
         # Get the from_typeid (the entity that the role is from)
         from_typeid = to_e.typeid if isinstance(to_e, DBEntity) else to_e
 
         # Check if this exact role relationship already exists
         existing_role = await self._get_direct_role(from_typeid, from_role, to_role)
+        created = None
+        if existing_role is None:
+            role = RoleRelationship(is_final=is_final_role, invitation=invitation)
+            role.set_mapping(from_role, to_role)
+            for key, value in (role_params or {}).items():
+                setattr(role, key, value)
+            # Looked up again under the write lock: another task may have granted it since, and nothing in
+            # the table keeps one pair from having two edges.
+            async with session():
+                existing_role = await self._get_direct_role(from_typeid, from_role, to_role)
+                if existing_role is None:
+                    created = await self.save_relationship(to_e, role, RelationshipDirection.Incoming, create)
 
         if existing_role:
             # Check if all params match the existing relationship
@@ -624,18 +638,11 @@ class DBEntity(DBBaseRecord):
             get_auth_cache().clear()
             return result
 
-        # Create new role relationship
-        role = RoleRelationship(is_final=is_final_role, invitation=invitation)
-        role.set_mapping(from_role, to_role)
-        if role_params:
-            for key, value in role_params.items():
-                setattr(role, key, value)
-        result = await self.save_relationship(to_e, role, RelationshipDirection.Incoming, create)
         # Clear entire auth cache since role changes can affect child entity permissions
         from flow_sdk.core.auth.auth_cache import get_auth_cache
 
         get_auth_cache().clear()
-        return result
+        return created
 
     async def replace_role(self: DBEntityType, to_e: DBEntityType, to_role: str) -> bool:
         try:

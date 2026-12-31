@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -143,3 +144,43 @@ def test_deployment_observation_contract_rejects_coercion_and_incomparable_windo
                 }
             },
         )
+
+
+@pytest.mark.asyncio
+async def test_two_upserts_at_the_same_time_make_one_placement(tmp_records_root, monkeypatch):
+    """Two web apps of one project indexed at once both ask for the project's local placement."""
+    parent, find = f"project-{uuid.uuid4()}", Deployment.find_existing
+
+    async def slow_find(*args, **kwargs):
+        found = await find(*args, **kwargs)
+        await asyncio.sleep(0.05)  # long enough for the other one to look too
+        return found
+
+    monkeypatch.setattr(Deployment, "find_existing", slow_find)
+    payload = {"name": "p (local)", "target": {"provider": "local", "scope": "s"}}
+    first, second = await asyncio.gather(
+        *(Deployment.upsert(parent_type_id=parent, provider="local", payload=dict(payload)) for _ in range(2))
+    )
+
+    assert first.id == second.id
+    assert len(await Deployment.get_all({"match": {"parent_type_id": parent}})) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_placement_made_meanwhile_keeps_what_it_has(tmp_records_root):
+    """A plain launch that saw no placement must not reset the one a deploy has made since."""
+    parent = f"project-{uuid.uuid4()}"
+    target = {"provider": "local", "scope": "s"}
+    made = await Deployment.upsert(
+        parent_type_id=parent, provider="local", payload={"name": "deployed", "target": target, "identity": "user"}
+    )
+    launched = await Deployment.upsert(
+        parent_type_id=parent,
+        provider="local",
+        payload={"name": "launched", "target": target, "identity": "none"},
+        keep_existing=True,
+    )
+
+    stored = await Deployment.get_by_id(made.id)
+    assert launched.id == made.id
+    assert (stored.name, stored.identity) == ("deployed", "user")
