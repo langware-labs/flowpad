@@ -62,7 +62,11 @@ async function gotoAgenticProcess(page: import('@playwright/test').Page) {
     await page.goto(withViewMode(cachedAgenticUrl, 'advanced'));
     await page.locator('[data-testid="terminal-panels"]').waitFor({ state: 'visible', timeout: adjusted(15_000) });
     await ensureAdvancedView(page);
-    const visible = await ribbon.isVisible({ timeout: adjusted(10_000) }).catch(() => false);
+    // waitFor, not isVisible: isVisible ignores its timeout, and the ribbon mounts only once the session has opened.
+    const visible = await ribbon.waitFor({ state: 'visible', timeout: adjusted(10_000) }).then(
+      () => true,
+      () => false,
+    );
     if (visible) return;
     // Cached process is gone — fall through to full navigation.
   }

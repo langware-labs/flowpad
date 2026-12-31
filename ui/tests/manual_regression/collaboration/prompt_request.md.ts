@@ -36,6 +36,14 @@ async function sessionRow(backendUrl: string, id: string) {
   return ((await r.json()) as { data?: Record<string, unknown> }).data ?? null;
 }
 
+/** The name bob's hub account shows to others; his email when the account has none. */
+async function bobName(): Promise<string> {
+  const r = await fetch(`${BOB.backendUrl}/api/v1/cloud/status`);
+  const { data } = (await r.json()) as { data?: { login?: { user?: { name?: string } } } };
+  const name = data?.login?.user?.name?.trim() ?? '';
+  return name === '' ? BOB_EMAIL : name;
+}
+
 function row(page: Page, sid: string) {
   return page.locator(`[data-testid="session-card"][data-session-id="${sid}"]`);
 }
@@ -60,7 +68,11 @@ test.describe.configure({ mode: 'serial' });
 // One browser per test: each setup opens an alice and a bob page, and pages kept open from earlier
 // tests keep loading both backends (every one renames the same tab), which slows the next setup's calls.
 let browser: Browser;
-test.beforeAll(assertPreconditions);
+test.beforeAll(async () => {
+  // Before the probe: with no two-user rig configured the suite skips; with one, a missing part of it fails.
+  test.skip(!HOST_PROJECT_ID, 'HOST_PROJECT_ID is required');
+  await assertPreconditions();
+});
 test.beforeEach(async () => {
   browser = await chromium.launch();
 });
@@ -74,7 +86,7 @@ test('Run & Update: bob runs it, alice gets the update, the session ends', async
   const sid = await sendPrompt(convId, 'Run this when you can.', `Reply with exactly the text ${token} and nothing else.`);
 
   await expect(row(alice.page, sid)).toHaveAttribute('data-kind', 'prompt-request', { timeout: 10_000 });
-  await expect(row(alice.page, sid).getByTestId('session-card-name')).toHaveText(`Prompt request · ${BOB_EMAIL.split('@')[0]}`);
+  await expect(row(alice.page, sid).getByTestId('session-card-name')).toHaveText(`Prompt request · ${await bobName()}`);
   await expect(row(alice.page, sid).getByTestId('session-card-status')).toHaveText(/waiting for/);
   await expect(alice.page.getByText('Run this when you can.')).toBeVisible(); // the sender's text stays
   await expect(row(bob.page, sid).getByTestId('session-card-run-update')).toBeVisible({ timeout: 10_000 });

@@ -121,11 +121,12 @@ test('two plugins in one project are released apart', async ({ page }) => {
   await page.getByTestId('plugin-place-switch-flowpad').click();
   await release(page, '1.0.0');
 
-  await page.goto(`/dock/project/${id}`);
+  // By clicks from here on: each full load of the app from the dev server takes a large part of this test's time.
+  await page.getByTestId('top-nav-project').click();
   await expect(page.getByTestId('project-plugin-row-reply-kit')).toContainText('1.0.0');
   await expect(page.getByTestId('project-plugin-row-support-kit')).toContainText('Not released');
   expect(rig.git(hub, 'tag')).toBe('reply-kit--v1.0.0');
-  await openPlugin(page, id);
+  await page.getByTestId('project-plugin-row-support-kit').click();
   await release(page, '1.0.0');
   expect(rig.git(hub, 'tag').split('\n').sort()).toEqual(['reply-kit--v1.0.0', 'v1.0.0']);
 });

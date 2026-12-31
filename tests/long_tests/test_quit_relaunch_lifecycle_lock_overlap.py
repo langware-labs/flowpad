@@ -32,6 +32,7 @@ from unittest.mock import patch
 import pytest
 
 from flow_sdk.instances import registry
+from flow_sdk.server.launch import wait_for_server_health
 
 # The desktop force-exited 1s after issuing the stop, so a relaunch landed at
 # roughly +1s. That is the gap this test reproduces.
@@ -83,7 +84,12 @@ def desktop_instance(allocate_ports, tmp_path, monkeypatch) -> dict:
 
 
 def _server_pid(env: dict) -> int:
-    """The backend's own record of its PID, read through the registry."""
+    """The backend's own record of its PID, read through the registry.
+
+    ``flow start`` may exit 0 while the server is still booting. The backend records
+    its PID during startup and answers health only afterwards, so wait for health first.
+    """
+    assert wait_for_server_health(int(env["LOCAL_SERVER_PORT"])), "server never became healthy after `flow start`"
     with patch.dict(os.environ, {"FLOW_HOME": env["FLOW_HOME"]}):
         return int(registry.read_server_info(env["FLOW_INSTANCE"])["server_pid"])
 

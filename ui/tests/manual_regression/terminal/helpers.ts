@@ -348,12 +348,14 @@ export async function goHome(page: Page) {
 }
 
 /**
- * Navigate to the Shell view (the terminal host). The rail's former Chats entry
- * is now "Tabs" — back to the last active tab, shown only while tabs are open —
- * so the shell host is reached by its own address.
+ * Return to the Shell view (the terminal host) via the rail's Chats button
+ * (client-side React Router nav). Call it from a loaded page that is not a
+ * session, e.g. after `goHome`: on a session the button only opens its
+ * "needs you" list. Click-path is required because the callers verify that
+ * terminals survive a no-reload round-trip.
  */
 export async function gotoShellView(page: Page) {
-  await page.goto('/dock/shell?viewMode=advanced');
+  await page.locator('[data-rail-item="chats"]').click();
   await page.waitForURL(/\/dock\/shell/, { timeout: 10_000 });
   await page.locator('[data-testid="terminal-panels"]').waitFor({ state: 'visible', timeout: 10_000 });
 }

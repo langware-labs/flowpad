@@ -15,7 +15,7 @@
 # uses 5000 (macOS AirPlay).
 #
 # Usage:
-#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep]
+#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep] [--prod-ui]
 #   scripts/instance_ctl.sh kill   <name> [--keep-env | --purge]
 #   scripts/instance_ctl.sh status [<name>]
 #   scripts/instance_ctl.sh list
@@ -29,6 +29,11 @@
 # An instance that a Flowpad session launches ends itself once that session is over and nobody used
 # it for hours (flow_sdk/instances/unused.py); its data stays, and `launch` brings it back. One that
 # a person launches, or any with --keep, runs until `kill`: use --keep for an instance you hand over.
+#
+# --prod-ui serves a production build of the UI on the frontend port instead of the Vite dev server: for browser
+# suites that time out on the dev server's page loads. Launch builds it first (minutes), and builds again only when
+# the UI's source or its environment changed. A UI edit shows after the next `launch`; dev-only code
+# (import.meta.env.DEV) is not in it. The instance keeps this UI over a relaunch, until `kill`.
 #
 set -euo pipefail
 
@@ -259,13 +264,52 @@ gc_legacy_workspaces() {
 }
 
 # ---------------------------------------------------------------------------
+# production UI (launch --prod-ui)
+# ---------------------------------------------------------------------------
+# ui_build_key <name> -> a hash of all that goes into its UI build: source files by content, installed packages,
+# env files and build variables (the backend address is one, where Vite keeps its cache is not).
+# Prints nothing when a source file cannot be read.
+ui_build_key() {
+  local ef files hashes; ef="$(env_file "$1")"
+  files="$(git -C "$REPO_ROOT" ls-files -co --exclude-standard -- ':(glob)ui/*' ui/src ui/public ts_sdk/src \
+    flow_sdk/_version.py flow_sdk/server/icons/brands/assets \
+    flow_sdk/system_projects/flowpad_assistant/agentic-assets/webapp ':!ui/node_modules' 2>/dev/null)" || return 0
+  hashes="$(cd "$REPO_ROOT" && git hash-object --stdin-paths <<<"$files" 2>/dev/null)" || return 0
+  {
+    printf '%s\n' "$files" "$hashes"
+    cat "$REPO_ROOT/.env" "$REPO_ROOT/.env.local" "$REPO_ROOT/.env.$1" \
+      "$REPO_ROOT/ui/node_modules/.package-lock.json" 2>/dev/null || true
+    bash -c "set -a; source '$ef'; env" | grep -E '^(VITE_|AUTH_PROVIDER=|DEPLOY_ENV=|IS_PACKAGE=)' | grep -v '^VITE_CACHE_DIR=' | sort
+  } | git hash-object --stdin
+}
+
+# build_prod_ui <name> <out-dir> <log> -> false when the build fails. Keeps a build whose key still matches.
+# `_bundle` keeps the bundle clear of the `/assets` API proxy; a test runner's NODE_ENV would make it a dev build.
+build_prod_ui() {
+  local name="$1" out="$2" build_log="$3" ef key; ef="$(env_file "$name")"
+  key="$(ui_build_key "$name")"
+  if [ -n "$key" ] && [ "$(cat "$out/.build-key" 2>/dev/null)" = "$key" ]; then
+    log "production UI is up to date -> $out"
+    return 0
+  fi
+  log "building the production UI (minutes) -> $build_log"
+  bash -c "
+    set -a; source '$ef'; set +a
+    export NODE_ENV=production
+    cd '$REPO_ROOT/ui' || exit 1
+    exec node --max-old-space-size=8192 ./node_modules/vite/bin/vite.js build --mode '$name' --outDir '$out' --emptyOutDir --assetsDir _bundle
+  " >"$build_log" 2>&1 < /dev/null || return 1
+  printf '%s\n' "$key" > "$out/.build-key"
+}
+
+# ---------------------------------------------------------------------------
 # launch
 # ---------------------------------------------------------------------------
 cmd_launch() {
   local name="${1:-}"; shift || true
   [ -n "$name" ] || die "launch needs an instance name, e.g. 'launch dev-1'"
 
-  local email="" password="" hub="$HUB_URL_DEFAULT" own_signin=0 keep=0
+  local email="" password="" hub="$HUB_URL_DEFAULT" own_signin=0 keep=0 prod_ui=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --email)    email="$2"; shift 2;;
@@ -273,6 +317,7 @@ cmd_launch() {
       --hub)      hub="$2"; shift 2;;
       --no-signup) own_signin=1; shift;;
       --keep)     keep=1; shift;;
+      --prod-ui)  prod_ui=1; shift;;
       *) die "unknown flag: $1";;
     esac
   done
@@ -283,6 +328,8 @@ cmd_launch() {
     local kept; kept="$(sed -n 's/^FLOWPAD_HUB_URL=//p' "$(env_file "$name")" | tail -1)"
     [ -n "$kept" ] && hub="$kept"
   fi
+  # ... and on the UI it was launched with.
+  if grep -qx 'FLOWPAD_INSTANCE_UI=prod' "$(env_file "$name")" 2>/dev/null; then prod_ui=1; fi
 
   require_uv; require_npm
 
@@ -388,7 +435,7 @@ FLOWPAD_CLOUD_USER_PASSWORD=$password
 MINIHUB_RELOAD=False
 FLOWPAD_SKIP_DOTENV=true
 FLOWPAD_SKIP_FIRST_RUN_SETUP=${FLOWPAD_SKIP_FIRST_RUN_SETUP:-true}
-# The UI is a Vite dev server on another port: no local cookie-gate token (docs/cookie-gate.md).
+# The UI is a Vite server on another port: no local cookie-gate token (docs/cookie-gate.md).
 FLOWPAD_COOKIE_GATE=off
 EOF
   # The isolated backend intentionally skips the repo dotenv so its injected
@@ -402,6 +449,26 @@ EOF
     printf 'E2B_KEY=%s\n' "$e2b_key" >> "$ef"
   fi
 
+  # The production UI is built before anything starts, so a failed build leaves nothing running. The registry
+  # claims the ports meanwhile: nothing listens on them for the minutes a build takes.
+  local ui_build="$dir/ui-build"
+  if [ "$prod_ui" = 1 ]; then
+    echo 'FLOWPAD_INSTANCE_UI=prod' >> "$ef"
+    cat > "$(registry "$name")" <<EOF
+{
+  "name": "$name",
+  "owner_session": "$owner",
+  "frontend_port": $fe_port,
+  "backend_port": $be_port,
+  "env_file": "$ef"
+}
+EOF
+    if ! build_prod_ui "$name" "$ui_build" "$dir/launcher-ui-build.log"; then
+      rm -f "$(registry "$name")"
+      die "the production UI build failed, '$name' was not started — see $dir/launcher-ui-build.log"
+    fi
+  fi
+
   # ---- 3. launch backend (detached) ----
   local be_log="$dir/launcher-backend.log" fe_log="$dir/launcher-frontend.log"
   log "starting backend -> $be_log"
@@ -413,6 +480,15 @@ EOF
   ")
 
   # ---- 4. launch frontend (vite), detached ----
+  if [ "$prod_ui" = 1 ]; then
+    log "starting frontend (production build) -> $fe_log"
+    local fe_pid
+    fe_pid=$(spawn_detached "$fe_log" bash -c "
+      set -a; source '$ef'; set +a
+      cd '$REPO_ROOT/ui'
+      exec node --max-old-space-size=768 ./node_modules/vite/bin/vite.js preview --mode '$name' --outDir '$ui_build' --port $fe_port --strictPort
+    ")
+  else
   # --mode '$name' makes vite loadEnv pick up .env.$name.local with HIGHER
   # precedence than the repo's .env.local, so our VITE_PORT/VITE_API_URL win.
   # Its live heap is about 400 MB. With no limit node lets the garbage of days pile up to 3 GB before it collects.
@@ -424,6 +500,7 @@ EOF
     cd '$REPO_ROOT/ui'
     exec node --max-old-space-size=768 ./node_modules/vite/bin/vite.js --mode '$name' --port $fe_port
   ")
+  fi
 
   # ---- 5. record registry ----
   cat > "$(registry "$name")" <<EOF
@@ -682,7 +759,7 @@ main() {
     gc)     cmd_gc     "$@";;
     *) cat >&2 <<EOF
 usage:
-  scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep]
+  scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep] [--prod-ui]
   scripts/instance_ctl.sh kill   <name> [--keep-env | --purge]
   scripts/instance_ctl.sh restart-backend <name>
   scripts/instance_ctl.sh status [<name>]

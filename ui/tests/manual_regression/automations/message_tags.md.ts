@@ -8,6 +8,7 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { apiContext, configuredFileEnv } from '../_shared/api';
+import { navigateInApp } from '../_shared/navigation';
 import { dismissSetupModal } from '../triggers/helpers';
 import { approvedMock, MessageTagsCoverage } from './message-tags-coverage';
 import { graphOf, telegramDouble, type Graph } from './telegram-double';
@@ -34,8 +35,9 @@ type Message = { id: string; text: string; conversation_id?: string; tags: strin
 } };
 
 async function message(): Promise<Message> { return graph('get', `flow_message/${messageId}`); }
+// Both move inside the open app: a test opens them up to eight times, and a full page load on Vite takes 15 seconds.
 async function openMessage(page: Page) {
-  await page.goto(conversationURL);
+  await navigateInApp(page, conversationURL);
   await expect(page.getByTestId(`message-bubble-${messageId}`)).toBeVisible();
 }
 function tags(page: Page) { return page.getByTestId(`message-bubble-${messageId}`).getByTestId('message-tags'); }
@@ -46,7 +48,7 @@ async function openQueue(page: Page) {
   // ⚡ shows only on a failure or while automations wait, so the panel opens by its URL whatever the queue holds.
   const url = new URL(page.url());
   url.searchParams.set('message_tags', `${messageId}:queue`);
-  await page.goto(url.toString());
+  await navigateInApp(page, url.toString());
   await expect(page.getByTestId('message-automation-queue-panel')).toBeVisible();
 }
 async function picker(page: Page) {
@@ -226,16 +228,18 @@ test('message tag and automation links resolve exact entities; back/reload retai
       await openTagGraphFromChip(page, page.getByTestId('message-tags-picker'), name);
     });
     await coverage.screen(screen, page, info);
-    await page.reload();
-    await expect(page.locator('.graph-view-root')).toBeVisible();
-    if (screen !== 'tag-view') {
-      await coverage.action(screen, 'back', async () => {
-        await page.getByTestId('tag-view-back').click();
-        await expect(page.getByTestId('message-tags-picker')).toBeVisible();
-      });
+    const backToPicker = async () => {
+      await page.getByTestId('tag-view-back').click();
+      await expect(page.getByTestId('message-tags-picker')).toBeVisible();
+    };
+    if (screen === 'tag-view') {
+      // All four tags are one view that keeps its state in the URL, so one real reload covers them; each costs ~10s on Vite.
+      await page.reload();
+      await expect(page.locator('.graph-view-root')).toBeVisible();
+      await expect(page.getByTestId('tag-view-messages')).toBeVisible();
+      await backToPicker(); // the approved mock declares no back action on this screen
     } else {
-      await openMessage(page);
-      await picker(page);
+      await coverage.action(screen, 'back', backToPicker);
     }
   }
   await coverage.action('tag-picker', 'source', async () => {

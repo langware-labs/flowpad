@@ -50,6 +50,7 @@ import { launchBrowser, openInstancePage, realConsoleErrors, resetConsoleErrors,
 import { HUB_INST_1 as INSTANCE, getInstance, instanceAvailable, type ResolvedInstance } from './_instances';
 import { hubAvailable } from './_hub';
 import { trackTypeId } from '../_cleanup';
+import { seedClaudeLaunchAnswers } from '../long_tests/_claude_launch_seed';
 
 const COUNT_TARGET = 10;
 // Per-step budgets are the real guards (NOT the it() envelope). A correlation-ID
@@ -69,6 +70,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
   let page: InstancePage | null = null;
   let proc: any = null;
   let unwatch: (() => Promise<void>) | null = null;
+  let restoreClaudeSetup: (() => void) | undefined;
   let available = false;
 
   beforeAll(async () => {
@@ -86,10 +88,18 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
 
     // Run the worker in an OUT-OF-REPO tmpdir: a worker writing under the checkout
     // trips the instance backend's file-watch and destabilises it mid-run.
-    const { mkdtempSync } = await import('node:fs');
+    const { mkdtempSync, realpathSync } = await import('node:fs');
     const os = await import('node:os');
     const nodePath = await import('node:path');
-    const workdir = mkdtempSync(nodePath.join(os.tmpdir(), 'flowpad-switch-'));
+    const workdir = realpathSync.native(mkdtempSync(nodePath.join(os.tmpdir(), 'flowpad-switch-')));
+    // Claude's launch prompts are the person's to answer: unanswered, a terminal session stops on the first one, and
+    // the next prompt is typed into its menu.
+    restoreClaudeSetup = seedClaudeLaunchAnswers({
+      trustFolders: [workdir],
+      onboarding: true,
+      bypass: true,
+      dismissAutoModeSuggestions: true,
+    });
 
     // Production START path: visible auto-start opens a live PTY and seeds the
     // launch prompt that mints the session_id. The process boots in TERMINAL
@@ -175,6 +185,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     // The process row + asset_ref are purged by the hub _setup.ts afterEach
     // (trackTypeId above); no hand-rolled DELETE needed here.
     await browser?.close().catch(() => undefined);
+    restoreClaudeSetup?.();
   });
 
   /** Poll a sync predicate against the live (watched) SDK proc. */
@@ -190,8 +201,10 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
   }
 
   /** Read the switch's presence and rendered chat surface in one
-   *  round-trip. Transport readiness/completion come from the watched process,
-   *  because the URL-first switch intentionally owns no worker lifecycle state. */
+   *  round-trip. The starting overlay has a switch of its own, removed when the
+   *  session opens, so only the ready panel's switch counts. Transport
+   *  readiness/completion come from the watched process, because the URL-first
+   *  switch intentionally owns no worker lifecycle state. */
   async function readToggle(): Promise<{ present: boolean; ptyMode: boolean | null }> {
     return page!.page.evaluate(
       (processPointer) => {
@@ -200,7 +213,10 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
         ).find((candidate) => candidate.dataset.sessionId === processPointer);
         const rawPtyMode = el?.getAttribute('data-pty-mode');
         return {
-          present: !!el && el.querySelector('[data-testid="session-runs-as-switch"]') !== null,
+          present:
+            !!el &&
+            el.querySelector('[data-testid="terminal-panel-starting"]') === null &&
+            el.querySelector('[data-testid="session-runs-as-switch"]') !== null,
           ptyMode: rawPtyMode === 'true' ? true : rawPtyMode === 'false' ? false : null,
         };
       },
@@ -249,12 +265,13 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
   async function switchTransportTo(targetPty: boolean): Promise<void> {
     await waitToggleEnabled();
     // Clicking the segment already lit is a no-op.
-    // Fire onClick directly: el.click() always invokes the production URL-first handler.
+    // A real click finds the button again if React replaces it; a scripted el.click()
+    // on a removed button does nothing. The click spends the same switch budget.
+    const end = Date.now() + SWITCH_BUDGET_MS;
     await page!.page
       .locator('[data-testid="terminal-panel"][data-active="true"]')
       .getByTestId(targetPty ? 'session-surface-terminal' : 'session-surface-chat')
-      .evaluate((el) => (el as HTMLButtonElement).click());
-    const end = Date.now() + SWITCH_BUDGET_MS;
+      .click({ timeout: SWITCH_BUDGET_MS });
     while (Date.now() < end) {
       const browserPty = await currentPty();
       const expectedMode = targetPty ? 'advanced' : 'standard';

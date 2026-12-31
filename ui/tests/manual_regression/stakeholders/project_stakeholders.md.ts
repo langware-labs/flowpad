@@ -14,14 +14,40 @@ let control = '';
 let projectId = '';
 let sourceId = '';
 let conversationId = '';
-let person: { channel: string; address: string } | undefined;
-let room: { channel: string; address: string } | undefined;
+let person: Address | undefined;
+let room: Address | undefined;
+
+type Address = {
+  channel: string;
+  address: string;
+  name?: string | null;
+};
+
+type SyncedConversation = {
+  id: string;
+  channel_source_id?: string | null;
+  room?: Address;
+  participants?: Address[];
+};
 
 async function graph<T = Record<string, unknown>>(method: 'get' | 'post' | 'patch' | 'delete', route: string, data?: unknown): Promise<T> {
   const res = await api[method](`/api/v1${route}`, data === undefined ? undefined : { data });
   const json = await res.json();
   expect(res.ok() && json.status === 'SUCCESS', `${method} ${route}: ${JSON.stringify(json).slice(0, 300)}`).toBeTruthy();
   return json.data as T;
+}
+
+/** The source's conversation once it knows its room by name: the sync answers when the message is stored, its conversation follows on the bus. */
+async function conversationOfSource(): Promise<SyncedConversation> {
+  let found: SyncedConversation | undefined;
+  await expect
+    .poll(async () => {
+      found = (await graph<SyncedConversation[]>('get', '/graph/conversation')).find((c) => c.channel_source_id === sourceId);
+      return found?.room?.name;
+    }, { message: `the source's conversation, in ${ROOM}` })
+    .toBe(ROOM);
+  if (!found) throw new Error(`no conversation in ${ROOM}`);
+  return found;
 }
 
 async function open(page: Page, route: string) {
@@ -81,6 +107,12 @@ test.beforeAll(async () => {
   expect((await api.post(`${control}/deliver`, { data: { channel: 'slack', text: `hello ${nonce}` } })).ok()).toBeTruthy();
   const report = await graph<{ health?: string; error_detail?: string }>('post', `/graph/data_source/${sourceId}/sync`, {});
   expect(report.health, `sync ${report.error_detail ?? ''}`).toBe('ok');
+
+  const conversation = await conversationOfSource();
+  conversationId = conversation.id;
+  room = conversation.room;
+  person = conversation.participants?.[0];
+  await graph('patch', `/graph/conversation/${conversationId}`, { project_id: projectId });
 });
 
 test.afterAll(async () => {
@@ -108,11 +140,7 @@ test('1. the room, in the stream inbox and on the conversation', async ({ page }
   await open(page, '/dock/stream_inbox');
   const row = page.getByTestId('stream-inbox-conversation-row').filter({ hasText: nonce });
   await expect(row.locator(`[data-chip-type="source"][data-room="${ROOM}"]`)).toBeVisible();
-  conversationId = (await row.getAttribute('data-conversation-id')) ?? '';
-  const conversation = await graph<{ room?: typeof room; participants?: Array<NonNullable<typeof person>> }>('get', `/graph/conversation/${conversationId}`);
-  room = conversation.room;
-  person = conversation.participants?.[0];
-  await graph('patch', `/graph/conversation/${conversationId}`, { project_id: projectId });
+  await expect(row).toHaveAttribute('data-conversation-id', conversationId);
 
   await open(page, `/dock/conversation/${conversationId}`);
   await expect(page.getByTestId('room-chip')).toContainText(ROOM);
@@ -122,6 +150,8 @@ test('1. the room, in the stream inbox and on the conversation', async ({ page }
 });
 
 test('2. a person: trust first', async ({ page }) => {
+  // Test 1 attaches the room through its menu; attaching it again changes nothing, so this test also runs alone.
+  await graph('post', `/graph/project/${projectId}/stakeholders-attach`, { kind: 'room', ...room });
   await open(page, `/dock/conversation/${conversationId}`);
   const who = page.getByTestId('participants-line').getByTestId('participant').first();
   await who.getByTestId('participant-name').click();

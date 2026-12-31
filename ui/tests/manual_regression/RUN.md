@@ -4,6 +4,10 @@
 
 ## Prerequisites
 - Backend running and frontend dev server running (`npm run dev` in `ui/`); base URL is `http://localhost:${VITE_PORT:-4097}`.
+- If tests time out on the dev server's page loads, run them on an instance that serves a production build:
+  `scripts/instance_ctl.sh launch <name> --prod-ui` (repo root), then `VITE_PORT=<its frontend port>`. The first launch
+  builds for minutes. Dev-only code (`import.meta.env.DEV`) is not in that build, nor are source modules: a test that
+  imports `/src/...` or `/@fs/...` in the page (`terminal/terminal_links.md.ts`, `links/`) needs the dev server.
 - `cd ui && npm ci && npx playwright install chromium`.
 - Chat/terminal areas: a signed-in, onboarded `claude` CLI and an LLM credential.
 

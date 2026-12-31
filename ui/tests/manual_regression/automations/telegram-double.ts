@@ -1,5 +1,6 @@
 /** A Telegram channel whose far end is the loopback double (`tests/e2e/channel_doubles.py`): messages arrive through
- *  the real path, no account needed. One per spec; `stop` ends the double. */
+ *  the real path, no account needed. One per spec; `stop` deletes its source, with the messages that came through it,
+ *  and ends the double. */
 import { spawn } from 'node:child_process';
 import { expect, type APIRequestContext } from '@playwright/test';
 import { apiOrigin, configuredFileEnv, REPO_ROOT } from '../_shared/api';
@@ -47,8 +48,14 @@ export async function telegramDouble(api: APIRequestContext, name: string) {
       return arrived as Arrived[];
     },
     async stop() {
-      await api.post(`${control}/shutdown`);
-      if (doubles.exitCode === null) doubles.kill('SIGTERM');
+      // The instance is shared: a source left on it is one more channel in every later spec's Stream Inbox.
+      try {
+        await graph('delete', `data_source/${source.id}`);
+      } finally {
+        // Caught, so that it neither replaces a failed delete nor keeps the process from being killed.
+        await api.post(`${control}/shutdown`).catch(() => undefined);
+        if (doubles.exitCode === null) doubles.kill('SIGTERM');
+      }
     },
   };
 }

@@ -167,7 +167,7 @@ describe('group task attachments — file + git folder across two instances', ()
     // ── Assign to Bob. The task becomes remote HERE, after the file already
     //    exists — so this is what must carry the bytes up. ──
     const created = await post(alice.apiUrl, `/graph/task/${task.id}/create-group-task`, {
-      members: [{ email: bob.email }],
+      members: [{ channel: 'email', address: bob.email }],
     });
     expect(created.status, JSON.stringify(created)).toBe('SUCCESS');
     const memberTaskIds = ((created?.data?.children ?? []) as string[])

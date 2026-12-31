@@ -1,8 +1,11 @@
 # Calendar views — the week and the day by the hour
 
-precondition: a test instance is up and signed in to a hub, and knows one other person of that hub (a second
-instance signed in to the same hub once). Its Flowpad calendar is the only one the scenario writes to; the events it
-makes are removed again.
+precondition: a test instance is up and signed in to a hub. Its Flowpad calendar is the only one the scenario writes
+to; the events it makes are removed again.
+
+setup: the guest is a person of the hub the instance already knows. When it knows none, `[api]`
+`POST /graph/contact-add` adds "Calendar Guest" (`QA_BOB_EMAIL` and `QA_BOB_HUB_ID` when set, else
+`calendar-guest@local.test`), and the contact is removed at the end.
 
 Automated (`calendar_views.md.ts`). Every test also fails on a console error or a failed request.
 

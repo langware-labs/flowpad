@@ -218,10 +218,15 @@ async def test_probe_may_not_overturn_a_refusal_the_cli_itself_made(monkeypatch)
     capability discovered, through the product's own env resolution, and the
     invalid credential is a real present-but-dead one.
     """
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import managed_env_vars
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
         resolve_worker_probe_context,
     )
 
+    # The turn must reach Anthropic itself: an endpoint this machine is funded by (a hub's
+    # ANTHROPIC_BASE_URL) answers the bad credential with a 401 the CLI retries instead of refusing.
+    for name in managed_env_vars():
+        monkeypatch.delenv(name, raising=False)
     # A credential that is present and cannot authenticate.
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "sk-ant-invalid-000")
     await run_discovery([CLAUDE_KIND])

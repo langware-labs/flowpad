@@ -251,7 +251,8 @@ test('hard-cut tag vocabulary works across API, graph, taxonomy UI, and identity
   await spaGoto(page, `/dock/tag/graph/${boundTag}?render=atlas&selected=tag-${boundTag}`);
   await page.getByTestId('atlas-drawer').getByTitle('Open in Tag Browser').click();
   await expect(page).toHaveURL((url) => url.pathname === `/dock/tag/browse/${boundTag}`);
-  await page.locator('[data-rail-item="tags"]').click();
+  await page.getByTestId('agent-page-user-avatar').click();
+  await page.getByTestId('app-tags-button').click();
   await expect(page).toHaveURL((url) => url.pathname === '/dock/tag/browse');
   await expect(page.getByTestId('tag-browser')).toBeVisible();
 

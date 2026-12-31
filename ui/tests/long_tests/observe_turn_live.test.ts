@@ -57,6 +57,9 @@ describe('observe-turn — a foreign turn renders live, once', () => {
       );
       unwatch = ap.watch ? await ap.watch() : null;
       await vi.waitFor(() => expect(ap.session_id).toBeTruthy(), { timeout: BOOT_MS, interval: 500 });
+      // session_id is assigned at turn start. Let the launchPrompt turn finish, or submit() only queues its
+      // turn behind it, and that turn runs into the next test.
+      await ap.waitForReady({ timeout: BOOT_MS });
 
       const token = `OBS${ap.id.replace(/-/g, '').slice(0, 6).toUpperCase()}END`;
       // Start the turn WITHOUT a local stream — this client is now an observer.

@@ -17,7 +17,7 @@ one of them failed; Noa's with no tag.
 - Advanced holds Classify, Edit tags… and Done. Closing and opening the menu closes it again.
 - In a short window the menu goes where there is room, and Done is in view.
 - Create new automation → the tag is filled in, no step yet. No chat on the page, only **Open in Vibe**.
-- Add step lists Mark as read, Archive, Run a script, Run an agent, Prompt. Archive → Save.
+- Add step lists Mark as read, Archive, Find the pull request, Run a script, Run an agent, Prompt. Archive → Save.
 - Back in the Stream Inbox, the menu open, the automation listed under **Automations**. It is on.
 - A new message with that tag leaves the Stream Inbox.
 

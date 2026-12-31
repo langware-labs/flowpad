@@ -182,10 +182,43 @@ export async function openAssignedConversationInUI(
   await openConversation(inst, conversationId);
 }
 
+/** Open a conversation as a click in the app does. Only a page whose app is not up is loaded: a load makes the
+ *  Vite dev server send the whole module graph again, which alone can take a test's budget. */
 export async function openConversation(inst: InstancePage, conversationId: string): Promise<void> {
-  await inst.page.goto(`${inst.feUrl}/dock/conversation/${conversationId}?viewMode=advanced`, {
-    waitUntil: 'domcontentloaded',
-  });
+  const target = `/dock/conversation/${conversationId}`;
+  // The message bubbles that must leave the screen, or null when the app is not up.
+  const leaving = await inst.page.evaluate(
+    ({ target, pointer }) => {
+      const { navigation } = window as unknown as {
+        navigation?: {
+          openDock(dock: { viewType: string; pointer: string }, extra: undefined, opts: { topLevel: boolean }): void;
+        };
+      };
+      if (window.appReady !== true || !navigation) return null;
+      const bubbles =
+        window.location.pathname === target
+          ? []
+          : Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="message-bubble-"]'))
+              .map((el) => el.dataset.testid ?? '')
+              .filter((id) => /^message-bubble-[0-9a-f-]{36}$/.test(id)); // not a bubble's own buttons
+      // topLevel: as the deep link below, never a child of the Vibe session on screen.
+      navigation.openDock({ viewType: 'conversation', pointer }, undefined, { topLevel: true });
+      return bubbles;
+    },
+    { target, pointer: conversationId },
+  );
+  if (leaving === null) {
+    // An app still starting on this very page is not started over.
+    if (new URL(inst.page.url()).pathname === target) return;
+    await inst.page.goto(`${inst.feUrl}${target}?viewMode=advanced`, { waitUntil: 'domcontentloaded' });
+    return;
+  }
+  // The last conversation stays on screen until the new one draws. A forwarded message has the same text in
+  // both, so its bubbles must be gone before a caller looks for that text.
+  await inst.page.waitForFunction(
+    (bubbles) => !bubbles.some((id) => document.querySelector(`[data-testid="${id}"]`)),
+    leaving,
+  );
 }
 
 /**

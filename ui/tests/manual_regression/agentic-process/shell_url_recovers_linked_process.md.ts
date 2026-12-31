@@ -11,7 +11,7 @@
  * own shell URL to trigger the redirect.
  */
 import { test, expect } from '@playwright/test';
-import { apiBase, dismissSetupModal, fetchProcess, gotoNewShell, startClaude } from './_ap_helpers';
+import { apiBase, dismissSetupModal, fetchProcess, gotoNewShell, startClaude, waitForRunningSession } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 // Cold-nav redirect now works: routePlainShellPointer resolves the owning
@@ -40,6 +40,8 @@ test('navigating to shell URL with linked agentic process redirects to agentic_p
 
   // Step 3: fetch the process entity to get its own shell_id
   // (the process has a dedicated PTY shell, separate from the user's interactive shell)
+  // The tab opens before its worker starts, and that start is what sets shell_id.
+  await waitForRunningSession(page, apiBase(), processId);
   const process = await fetchProcess(page, apiBase(), processId);
   const shellId = process.shell_id as string | null;
   if (!shellId) throw new Error(`Process ${processId} has no shell_id`);

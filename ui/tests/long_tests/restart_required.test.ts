@@ -56,8 +56,6 @@ const TRACKED: Array<[label: string, mutate: (p: AgenticProcess) => void]> = [
   ['cli_config.debug',           (p) => { p.cli_config = { ...(p.cli_config ?? {}), debug: true }; }],
   ['cli_config.permission_mode', (p) => { p.cli_config = { ...(p.cli_config ?? {}), permission_mode: 'plan' }; }],
   ['cli_config.worktree',        (p) => { p.cli_config = { ...(p.cli_config ?? {}), worktree: true }; }],
-  ['cli_config.verbose',         (p) => { p.cli_config = { ...(p.cli_config ?? {}), verbose: true }; }],
-  ['cli_config.output_format',   (p) => { p.cli_config = { ...(p.cli_config ?? {}), output_format: 'stream-json' }; }],
   ['cli_config.model',           (p) => { p.cli_config = { ...(p.cli_config ?? {}), model: 'claude-opus-4-7' }; }],
   ['cli_config.effort',          (p) => { p.cli_config = { ...(p.cli_config ?? {}), effort: 'high' }; }],
   ['cli_config.print_mode',      (p) => { p.cli_config = { ...(p.cli_config ?? {}), print_mode: true }; }],
@@ -84,6 +82,9 @@ const NEGATIVE: Array<[label: string, mutate: (p: AgenticProcess) => void]> = [
   ['visible',         (p) => { p.visible = true; }],
   ['target_typeid_str', (p) => { p.target_typeid_str = 'markdown-deadbeef-dead-beef-dead-beefdeadbeef'; }],
   ['plan_path',       (p) => { p.plan_path = '/tmp/some-plan.md'; }],
+  // Transport-derived: a chat has them, a terminal does not (AgenticProcess.TRANSPORT_DERIVED_WORKER_FIELDS).
+  ['cli_config.verbose',         (p) => { p.cli_config = { ...(p.cli_config ?? {}), verbose: true }; }],
+  ['cli_config.output_format',   (p) => { p.cli_config = { ...(p.cli_config ?? {}), output_format: 'stream-json' }; }],
 ];
 
 // ──────────────────────────────────────────────────────────────────────────────
