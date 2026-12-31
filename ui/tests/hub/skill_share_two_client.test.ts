@@ -19,7 +19,7 @@
  * Requires the local hub (8093) + dev-1/dev-2 launched via
  * `scripts/instance_ctl.sh launch dev-1 && … dev-2`. Skips otherwise.
  */
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { hubAvailable } from './_hub';
 import { pollUntil } from './_matrix';
 import { testEntityName, trackForCleanup } from '../_cleanup';
@@ -136,11 +136,16 @@ describe('two SDK clients in one process (realm per instance)', () => {
     // NOT installed: the skill entity does not exist on dev-2 yet.
     expect(await dev2.sdk.Skill.getById(skill.id).catch(() => null)).toBeFalsy();
 
-    // ── Install (user scope) → the skill entity materialises on dev-2. ──
+    // ── Install into a project → the skill entity materialises on dev-2. In user scope it would
+    //    land on dev-1's original (one shared ~/.claude/skills), which uninstall rightly keeps. ──
+    const project = await new dev2.sdk.Project({ name: testEntityName('project') }).save();
+    onTestFinished(async () => {
+      await project.deleteWithChildren({ deleteFolder: true, deleteChats: false });
+    });
     const install = await post(
       dev2.apiUrl,
       `/graph/message_attachment/${stagedMa.id}/install`,
-      { scope: 'user' },
+      { scope: 'project', project_id: project.id },
     );
     expect(String(install.status)).toMatch(/success/i);
     const installedSkill = await pollUntil(
