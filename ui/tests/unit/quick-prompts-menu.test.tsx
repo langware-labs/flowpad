@@ -79,7 +79,15 @@ describe('QuickPromptsMenu', () => {
     await userEvent.type(screen.getByTestId('quick-prompt-input'), '  Commit it  {Enter}');
     expect(notes.add).toHaveBeenCalledWith('Commit it', { type: 'user', id: USER, name: 'me' }, notes.prompts);
     expect(onSend).not.toHaveBeenCalled();
-    expect((screen.getByTestId('quick-prompt-input') as HTMLInputElement).value).toBe('');
+    expect(screen.getByTestId<HTMLTextAreaElement>('quick-prompt-input').value).toBe('');
+  });
+
+  it('a pasted prompt keeps its line breaks, and Shift+Enter adds one', async () => {
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-input'));
+    await userEvent.paste('Do this:\n1. Plan\n2. Commit');
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}3. Repeat{Enter}');
+    expect(notes.add.mock.calls[0][0]).toBe('Do this:\n1. Plan\n2. Commit\n3. Repeat');
   });
 
   it('a prompt just added scrolls into view and glows once, and no other row does', async () => {

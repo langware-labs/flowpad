@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Annotation } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, FolderPlus, Pencil, Plus, Trash2, User } from 'lucide-react';
@@ -25,6 +25,7 @@ import {
   useQuickPrompts,
 } from '@src/hooks/use-entity-notes';
 import { animateGlow } from '@src/lib/animate-glow';
+import { cn } from '@src/lib/utils';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { IconColorPicker } from './IconColorPicker';
 import { DEFAULT_NOTE_COLOR, noteColor, type NoteColorToken } from './note-palette';
@@ -166,17 +167,16 @@ export function QuickPromptsMenu({
           {open && <BrowseableTree roots={roots} activePointer={null} persistKey={EXPANDED_KEY} rootless />}
           <div className="mt-1 flex items-center gap-1.5 border-t border-border px-1.5 pt-2">
             <ScopeIcon project={false} />
-            <input
+            <PromptBox
               data-testid="quick-prompt-input"
+              // w-0: a long line wraps here instead of widening the menu as it is typed.
+              className="w-0"
               placeholder={t`Add new quick prompt…`}
-              onKeyDown={(e) => {
-                const text = e.currentTarget.value.trim();
-                if (e.key !== 'Enter' || e.nativeEvent.isComposing || !text) return;
-                e.preventDefault();
+              onEnter={(text, box) => {
+                if (!text) return;
                 saveMine(text);
-                e.currentTarget.value = '';
+                box.value = '';
               }}
-              className="h-6 min-w-0 flex-1 rounded border border-border bg-transparent px-1.5 text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
           {offerLast && (
@@ -284,20 +284,15 @@ function QuickPromptRow({
         </PopoverContent>
       </Popover>
       {editing ? (
-        <textarea
+        <PromptBox
           autoFocus
-          rows={1}
           defaultValue={note.content ?? ''}
           data-testid="quick-prompt-edit-input"
           onBlur={() => setEditing(false)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            const text = e.currentTarget.value.trim();
+          onEnter={(text) => {
             if (text && text !== (note.content ?? '').trim()) void saveNote(note, { content: text });
             setEditing(false);
           }}
-          className="max-h-40 min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-foreground outline-none [field-sizing:content]"
         />
       ) : (
         <button
@@ -337,6 +332,29 @@ function QuickPromptRow({
         {armed ? <Check className="h-3 w-3" /> : <Trash2 className="h-3 w-3" />}
       </button>
     </div>
+  );
+}
+
+/** The box a prompt is written in. It keeps line breaks: Enter hands the text over, Shift+Enter adds a line. */
+function PromptBox({
+  onEnter,
+  className,
+  ...props
+}: ComponentProps<'textarea'> & { onEnter: (text: string, box: HTMLTextAreaElement) => void }) {
+  return (
+    <textarea
+      rows={1}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        onEnter(e.currentTarget.value.trim(), e.currentTarget);
+      }}
+      className={cn(
+        'max-h-40 min-w-0 flex-1 resize-none rounded border border-border bg-transparent px-1.5 py-0.5 text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground',
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
