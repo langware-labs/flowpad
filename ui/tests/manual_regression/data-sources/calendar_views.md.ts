@@ -2,7 +2,7 @@
  * The Calendar's Day and Week views. The runbook is the sibling `.md`.
  *
  * It writes only to the person's own Flowpad calendar, and removes what it made. The guest is whoever else the
- * instance knows on its hub.
+ * instance knows on its hub; an instance that knows nobody (signing in brings no contacts) is given one.
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { apiContext } from '../_shared/api';
@@ -13,6 +13,7 @@ const HOUR = 46; // one hour of the grid, in pixels
 let api: APIRequestContext;
 let calendarId = '';
 let guest = '';
+let addedContactId = '';
 const problems: string[] = [];
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -38,6 +39,14 @@ const hours = async (): Promise<number[]> => {
   const entry = await data<{ data: { start: string; end: string } }>(api.get(`/api/v1/graph/source_item/${made.id}`));
   return [new Date(entry.data.start).getHours(), new Date(entry.data.end).getHours()];
 };
+type Contact = { id: string; name?: string | null; email?: string | null; user_id?: string | null };
+/** The runner's second hub user, else an address: an invitation needs no account behind it. */
+const newContact: Omit<Contact, 'id'> = process.env.QA_BOB_EMAIL
+  ? { name: 'Calendar Guest', email: process.env.QA_BOB_EMAIL.trim().toLowerCase(), user_id: process.env.QA_BOB_HUB_ID }
+  : { name: 'Calendar Guest', email: 'calendar-guest@local.test' };
+const isNewContact = (u: Contact) =>
+  u.email === newContact.email || (!!u.user_id && u.user_id === newContact.user_id);
+
 const removeMade = async () => {
   for (const item of await kept())
     await api.post(`/api/v1/graph/data_source/${calendarId}/delete_item`, { data: { item_id: item.id } });
@@ -77,13 +86,23 @@ test.beforeAll(async () => {
   const sources = await data<{ id: string; provider: string }[]>(api.get('/api/v1/graph/data_source'));
   calendarId = sources.find((s) => s.provider === 'flow_calendar')!.id;
   const me = (await data<{ login: { principal: { id: string } } }>(api.get('/api/v1/cloud/status'))).login.principal.id;
-  const people = await data<{ name: string; email?: string; user_id?: string }[]>(api.get('/api/v1/graph/user'));
-  guest = people.find((u) => u.email && u.user_id && u.user_id !== me)?.name ?? '';
-  expect(guest, 'the instance knows another person of its hub').toBeTruthy();
+  const people = await data<Contact[]>(api.get('/api/v1/graph/user'));
+  // Adding somebody already there would rename them, so they are used as they are.
+  const known = people.find((u) => u.name && u.user_id !== me && ((u.email && u.user_id) || isNewContact(u)));
+  if (known) {
+    guest = known.name ?? '';
+  } else {
+    const added = await data<Contact | null>(api.post('/api/v1/graph/contact-add', { data: newContact }));
+    guest = added?.name ?? '';
+    // A row that was there without a name is not ours to remove.
+    if (added && !people.some((u) => u.id === added.id)) addedContactId = added.id;
+  }
+  expect(guest, 'the instance knows somebody to invite').toBeTruthy();
   await removeMade();
 });
 
 test.afterAll(async () => {
+  if (addedContactId) await api.delete(`/api/v1/graph/user/${addedContactId}`);
   await removeMade();
   await api.dispose();
 });
