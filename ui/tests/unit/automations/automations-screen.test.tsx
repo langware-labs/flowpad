@@ -244,14 +244,14 @@ describe('My automations', () => {
     expect(nav.openDock.mock.calls[0][0].options).toEqual({ creating: 'schedule', recipe: 'morning-briefing' });
   });
 
-  it('each row is one line: IF its when, THEN what it does — its facts live on its page', () => {
+  it('each row is its name over IF its when, THEN what it does — its facts live on its page', () => {
     state.automations = [
-      automation({ id: 'a1', description: 'Weekday triage', last_run: run({ status: 'succeeded' }), next_run: '2026-10-06T06:00:00+00:00' }),
+      automation({ id: 'a1', name: 'Morning triage', description: 'Weekday triage', last_run: run({ status: 'succeeded' }), next_run: '2026-10-06T06:00:00+00:00' }),
     ];
     render(<AutomationsView />);
     const row = screen.getByTestId('automation-row-a1');
-    expect(row.textContent).toMatch(/If\s*Every weekday at 09:00\s*Then\s*run Chief of Staff/);
-    expect(row.getAttribute('title')).toBe('Weekday triage');
+    expect(row.textContent).toMatch(/^Morning triage\s*If\s*Every weekday at 09:00\s*Then\s*run Chief of Staff/);
+    expect(row.getAttribute('title')).toBe('Morning triage\nWeekday triage');
     expect(screen.queryByTestId('automation-last-a1')).toBeNull();
   });
 
@@ -297,6 +297,49 @@ describe('My automations', () => {
     expect(screen.queryByTestId('automation-row-live')).toBeNull();
     expect(screen.queryByTestId('automation-row-paused')).toBeNull();
     expect(screen.getByTestId('automation-row-once').textContent).toContain('Done · ran 1');
+  });
+
+  describe('search', () => {
+    const search = (value: string) => fireEvent.change(screen.getByTestId('automations-search'), { target: { value } });
+    const shown = () => screen.queryAllByTestId(/^automation-row-/).map((row) => row.dataset.automationId);
+
+    it('finds a row by its name or by what its step is told, and the tabs count the matches', () => {
+      state.automations = [
+        automation({ id: 'deploy', name: 'Deploy check', status: 'active' }),
+        automation({ id: 'ticket', name: 'Ticket', status: 'done', then: [{ ...then[0], prompt: 'Is the deploy ticket closed?' }] }),
+        automation({ id: 'other', name: 'Morning', status: 'done', last_run: run({ status: 'failed' }) }),
+        automation({ id: 'c', name: 'Classify incoming messages', group: 'builtin', classifier: true }),
+      ];
+      render(<AutomationsView />);
+      search('DEPLOY');
+      expect(shown()).toEqual(['deploy', 'ticket']);
+      expect(screen.getByTestId('automations-status-done').textContent).toContain('1');
+      expect(screen.getByTestId('automations-status-all').textContent).toContain('2');
+      // A failure is never searched away.
+      expect(screen.getByTestId('automations-attention').textContent).toContain('Morning');
+    });
+
+    it('with no match says so, and Clear search brings the list back', () => {
+      state.automations = [automation({ id: 'a1' })];
+      render(<AutomationsView />);
+      search('zzz');
+      expect(shown()).toEqual([]);
+      expect(screen.getByTestId('automations-nothing').textContent).toContain('No automations match “zzz”');
+      expect(screen.queryByTestId('automation-kind-gallery')).toBeNull();
+      fireEvent.click(screen.getByTestId('automations-search-clear'));
+      expect(shown()).toEqual(['a1']);
+    });
+
+    it('opens Flowpad’s own on a match', () => {
+      state.automations = [
+        automation({ id: 'a1' }),
+        automation({ id: 'b', name: 'Background upkeep', group: 'builtin', read_only: true }),
+        automation({ id: 'b2', name: 'Log settings', group: 'builtin', read_only: true }),
+      ];
+      render(<AutomationsView />);
+      search('upkeep');
+      expect(shown()).toEqual(['b']);
+    });
   });
 
   it('the switch and Run now act without opening the automation', () => {
@@ -552,6 +595,17 @@ describe('a package', () => {
     const parts = screen.getByTestId(`package-members-${AGENT}`);
     expect(within(parts).getAllByText(/^If$/)).toHaveLength(2);
     expect(parts.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  it('stays whole when a search matches one of its rules: its switch still speaks for all of them', () => {
+    state.automations = [
+      { ...member('answer', 'a message arrives', 'event'), name: 'Answer' },
+      { ...member('pick', 'every 30 minutes', 'schedule'), name: 'Pick', enabled: false },
+    ];
+    render(<AutomationsView />);
+    fireEvent.change(screen.getByTestId('automations-search'), { target: { value: 'answer' } });
+    expect(screen.getByTestId(`package-conditions-${AGENT}`).textContent).toBe('+1');
+    expect(screen.getByTestId(`package-toggle-${AGENT}`).getAttribute('aria-checked')).toBe('false');
   });
 });
 

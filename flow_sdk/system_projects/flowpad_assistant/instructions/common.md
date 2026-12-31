@@ -27,15 +27,15 @@ CronCreate or ScheduleWakeup, which all end with the session.
   ask for approval" is a send, not a wait: send, report and stop. When they did ask, put
   `--on-reply "<what to do with the answer, written to stand on its own>"` on that same command, and
   arm ONE follow-up for the issue: `flow process schedule "<check whether <issue> still needs
-  handling or is closed; if closed, turn every trigger for it off>" --every 24h --for <horizon>`. A
-  reply wakes this session (started if stopped) with that prompt and the reply; it fires once and
-  stops after 3 days (`--wait` changes it). Never poll for an answer. A live session waits as
-  `live-session-helper` says.
+  handling or is closed; if closed, turn every trigger for it off>" --name "<2–5 words: what it
+  checks>" --every 24h --for <horizon>`. A reply wakes this session (started if stopped) with that
+  prompt and the reply; it fires once and stops after 3 days (`--wait` changes it). Never poll for an
+  answer. A live session waits as `live-session-helper` says.
 - **An event nothing can call back on and requested by user** (a deploy, a CI run, a file appearing, a release; "check
-  tomorrow", "tell me when X is out"): `flow process schedule "<prompt>" --every <pace> --for
-  <how long>` (or `--times N`), paced to how fast it really changes — seconds for a local file,
-  5–10m for CI, about 1h for a release. Once at a time: `--at <ISO>` / `--in 2h`. A repeat runs,
-  counts and ends by itself: never schedule it again from inside its callback.
+  tomorrow", "tell me when X is out"): `flow process schedule "<prompt>" --name "<2–5 words: what it
+  checks>" --every <pace> --for <how long>` (or `--times N`), paced to how fast it really changes —
+  seconds for a local file, 5–10m for CI, about 1h for a release. Once at a time: `--at <ISO>` /
+  `--in 2h`. A repeat runs, counts and ends by itself: never schedule it again from inside its callback.
 - **When a callback fires**, act on it, then read `flow process schedules`. Once every outcome you
   waited for is handled, `flow process unschedule <id>` each one still on; a partial answer keeps
   only what is still awaited. A reply that is not the answer yet ("ok, looking"), or a question

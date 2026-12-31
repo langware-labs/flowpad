@@ -1,16 +1,18 @@
 /**
  * My automations — the simple-first view.
  *
- * One sentence per automation, its last result and what happens next, grouped
- * by whose it is: this project, mine everywhere, other projects, and — folded
- * into one line — Flowpad's own. Statuses are tabs with counts (an ended rule is
- * Done, not a switched-on row); an attention strip names failures before anyone has to look.
+ * A name and one sentence per automation, grouped by whose it is: this project,
+ * mine everywhere, other projects, and — folded into one line — Flowpad's own.
+ * Statuses are tabs with counts (an ended rule is Done, not a switched-on row); a
+ * search narrows the list and the counts, so the tabs say where the matches are. An
+ * attention strip names failures before anyone has to look, whatever is searched.
  */
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
 import { AlertTriangle, ChevronDown, ChevronRight, CloudOff, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { QuickSearchInput, useQuickSearchBy } from '@src/components/asset-counters/AssetItems';
 import { Button } from '@src/components/ui/button';
 import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { ScopeFilterBar } from '@src/components/scope-filter/ScopeFilterBar';
@@ -28,6 +30,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { AutomationRow } from './AutomationRow';
+import { searchTextOf, useAutomationWords } from './automation-words';
 import { PackageRow } from './PackageRow';
 import { KindGallery } from './KindGallery';
 import type { CreatingKind } from './automations-pointer';
@@ -38,6 +41,9 @@ type Status = NonNullable<AutomationSummary['status']>;
 const STATUS_ORDER: Status[] = ['active', 'off', 'done', 'expired', 'cancelled'];
 /** Where the rule stands (backend `lifecycle.status`); an older backend sends none, so the switch says it. */
 export const statusOf = (a: AutomationSummary): Status => a.status ?? (a.enabled ? 'active' : 'off');
+
+/** Not Flowpad's own, and not the message classifier's fixed line: what the tabs count. */
+const isYours = (a: AutomationSummary) => a.group !== 'builtin' && !a.classifier;
 
 export function AutomationsList() {
   const mobile = useIsMobile();
@@ -51,6 +57,7 @@ export function AutomationsList() {
   const [status, setStatus] = useState<Status | null>(null);
   const [showBuiltin, setShowBuiltin] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [query, setQuery] = useState('');
   // Flowpad's own rules follow no scope; yours follow the scope bar ("mine" = user scope).
   const automations = useMemo(
     () =>
@@ -60,22 +67,34 @@ export function AutomationsList() {
     [all, scope, projectId],
   );
 
-  const counts = useMemo(() => {
-    const c: Partial<Record<Status, number>> = {};
-    for (const a of automations) if (a.group !== 'builtin' && !a.classifier) c[statusOf(a)] = (c[statusOf(a)] ?? 0) + 1;
-    return c;
-  }, [automations]);
+  const yours = automations.filter(isYours);
+  const empty = !isLoading && yours.length === 0;
+
+  // With none of yours there is no search box, so what was typed before the scope changed filters nothing.
+  const search = empty ? '' : query.trim();
+  const automationWords = useAutomationWords();
+  const searchText = useCallback((a: AutomationSummary) => searchTextOf(automationWords, a), [automationWords]);
+  const matches = useQuickSearchBy(searchText, automations, search);
+  // A package has one switch for all its rules, so one match keeps the whole package.
+  const found = useMemo(() => {
+    const ids = new Set(matches.map((a) => a.id));
+    const packages = new Set(matches.filter(isYours).map((a) => a.parent_type_id).filter(Boolean));
+    return automations.filter((a) => ids.has(a.id) || (isYours(a) && packages.has(a.parent_type_id)));
+  }, [automations, matches]);
+
+  const foundYours = found.filter(isYours);
+  const counts: Partial<Record<Status, number>> = {};
+  for (const a of foundYours) counts[statusOf(a)] = (counts[statusOf(a)] ?? 0) + 1;
 
   // The message classifier is one fixed line at the top: not a built-in to unfold, not one of yours to count.
-  const classifier = all.find((a) => a.classifier);
-  const visible = automations.filter((a) => !a.classifier && (!status || statusOf(a) === status));
+  const classifier = (search ? found : all).find((a) => a.classifier);
+  const visible = found.filter((a) => !a.classifier && (!status || statusOf(a) === status));
   const groups = {
     project: visible.filter((a) => a.group === 'project' && a.project_id === projectId),
     mine: visible.filter((a) => a.group === 'mine'),
     otherProjects: visible.filter((a) => a.group === 'project' && a.project_id !== projectId),
     builtin: visible.filter((a) => a.group === 'builtin'),
   };
-  const yours = automations.filter((a) => a.group !== 'builtin' && !a.classifier);
   const failing = yours.filter((a) => a.last_run?.status === 'failed');
   // The one failing automation, and what its run said (a data source's own words, a script's last error line).
   const lone = failing.length === 1 ? failing[0] : undefined;
@@ -180,20 +199,20 @@ export function AutomationsList() {
     cancelled: t`Cancelled`,
   };
 
-  const empty = !isLoading && yours.length === 0;
-
-  // Flowpad's own, folded into one line — shown whether or not you have any yet.
+  // Flowpad's own, folded into one line — shown whether or not you have any yet. A search opens it on its matches.
+  const builtinOpen = showBuiltin || !!search;
   const builtinSection =
     groups.builtin.length > 0 ? (
       <section data-testid="automations-group-builtin" className="border-t border-border">
         <button
           type="button"
           onClick={() => setShowBuiltin((s) => !s)}
+          disabled={!!search}
           data-testid="automations-builtin-toggle"
           className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs text-muted-foreground hover:bg-accent/40"
-          aria-expanded={showBuiltin}
+          aria-expanded={builtinOpen}
         >
-          {showBuiltin ? (
+          {builtinOpen ? (
             <ChevronDown className="size-3.5" aria-hidden />
           ) : (
             <ChevronRight className="size-3.5" aria-hidden />
@@ -211,7 +230,7 @@ export function AutomationsList() {
             {builtinFailing.length ? <Trans>{builtinFailing[0].name} failed</Trans> : <Trans>All healthy</Trans>}
           </span>
         </button>
-        {showBuiltin && rows(groups.builtin)}
+        {builtinOpen && rows(groups.builtin)}
       </section>
     ) : null;
 
@@ -228,7 +247,7 @@ export function AutomationsList() {
         )}
       </header>
 
-      <div className={cn('min-h-0 flex-1 overflow-auto px-6 pb-8', mobile && 'px-4')}>
+      <div className={cn('min-h-0 flex-1 overflow-auto px-6 pb-8 [scrollbar-gutter:stable]', mobile && 'px-4')}>
         {mobile && (
           <div className="mb-3 flex flex-wrap justify-between gap-x-2 text-sm font-medium text-brand-text">
             <button className="min-h-11" onClick={() => navigation.openDock(DockPointer.forAutomations({ place: 'runs' }))}>
@@ -301,7 +320,7 @@ export function AutomationsList() {
           </div>
         ) : (
           <>
-            <div className="pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 pt-1">
               <Pills
                 testId="automations-status"
                 label={t`Filter by status`}
@@ -320,24 +339,37 @@ export function AutomationsList() {
                     value: 'all' as const,
                     label: (
                       <>
-                        {t`All`} <span className="text-muted-foreground">{yours.length}</span>
+                        {t`All`} <span className="text-muted-foreground">{foundYours.length}</span>
                       </>
                     ),
                   },
                 ]}
               />
+              <QuickSearchInput
+                value={query}
+                onChange={setQuery}
+                className={mobile ? 'w-full' : 'w-64'}
+                testId="automations-search"
+              />
             </div>
-            <div className="overflow-hidden rounded-lg border border-border [&>div:first-child]:border-t-0 [&>section:first-child>h3]:pt-3">
-              {classifier && rows([classifier])}
-              {group('project', t`This project`, groups.project)}
-              {group('mine', t`Mine, everywhere`, groups.mine)}
-              {group('other', t`Other projects`, groups.otherProjects, true)}
-              {builtinSection}
-            </div>
-            {visible.length === 0 && (
-              <p className="px-4 py-6 text-sm text-muted-foreground">
-                <Trans>Nothing here.</Trans>
-              </p>
+            {(classifier || visible.length > 0) && (
+              <div className="overflow-hidden rounded-lg border border-border [&>div:first-child]:border-t-0 [&>section:first-child>h3]:pt-3">
+                {classifier && rows([classifier])}
+                {group('project', t`This project`, groups.project)}
+                {group('mine', t`Mine, everywhere`, groups.mine)}
+                {group('other', t`Other projects`, groups.otherProjects, true)}
+                {builtinSection}
+              </div>
+            )}
+            {visible.length === 0 && !(search && classifier) && (
+              <div className="flex flex-wrap items-center gap-3 px-4 py-6 text-sm text-muted-foreground" data-testid="automations-nothing">
+                {search && found.length === 0 ? <Trans>No automations match “{search}”</Trans> : <Trans>Nothing here.</Trans>}
+                {search && (
+                  <Button variant="outline" size="sm" onClick={() => setQuery('')} data-testid="automations-search-clear">
+                    <Trans>Clear search</Trans>
+                  </Button>
+                )}
+              </div>
             )}
           </>
         )}

@@ -314,6 +314,13 @@ export function sentenceOf(
   return { when: words.when(when), then: then.map(words.then).join(', ') };
 }
 
+/** What a list row is found by: its name, what it says, whose it is, and what its steps are told. */
+export function searchTextOf(words: AutomationWords, a: AutomationSummary): string {
+  const { when, then } = sentenceOf(words, a.when, a.then, a.classifier);
+  const steps = a.then.flatMap((part) => [part.target_name, part.prompt]);
+  return [a.name, a.description, when, then, a.parent_name, ...steps].filter(Boolean).join('\n');
+}
+
 /** The sentence on one line: "Every weekday at 09:00 → run Chief of Staff". */
 export function sentenceText(words: AutomationWords, when: WhenPart, then: ThenPart[]): string {
   const s = sentenceOf(words, when, then);

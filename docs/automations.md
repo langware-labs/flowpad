@@ -12,7 +12,7 @@ The screen was the Events dock until 2026-10-05.
 
 | URL                                                       | Place          | For                                                                                                                              |
 | --------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `/dock/automations`                                       | My automations | Everyone. One sentence per automation, its last result and next run, grouped by whose it is; Flowpad's own folded into one line. |
+| `/dock/automations`                                       | My automations | Everyone. A name and one sentence per automation, grouped by whose it is; Flowpad's own folded into one line. A search (name, sentence, prompt, agent or session) narrows the list and the status counts; a package one of whose rules matches stays whole. |
 | `/dock/automations?trigger=<id>` (`&tab=runs`)            | One automation | Build it as **When · Then**, with **Test** beside it (Check, recent real events, Run once now) and its Runs one tab away.        |
 | `/dock/automations?creating=<kind>[&recipe=<id>]`         | A new one      | Same page, empty or from a starter.                                                                                              |
 | `/dock/automations/runs` (`?status=failed&trigger=&run=`) | Runs           | Every fire: why it ran, what it did, what broke; "Run again with this event".                                                    |
@@ -244,7 +244,7 @@ a person wrote them, and only a person switches them off.
 
 ## A callback into a session
 
-A session can set a one-time rule that calls back into ITSELF: `flow process schedule "<prompt>" --at <ISO time> | --in 2h` (`schedules` lists the waiting ones, `unschedule <id>` removes one). It is an
+A session can set a one-time rule that calls back into ITSELF: `flow process schedule "<prompt>" --name "<short name>" --at <ISO time> | --in 2h` (`--name` is what the list calls it, else the start of the prompt; `schedules` lists the waiting ones, `unschedule <id>` removes one). It is an
 ordinary `date` schedule made through `POST /graph/trigger` with one `prompt_process` action
 (`ActionType.PROMPT_PROCESS`: `target_type_id` is the session, `prompt` what it is asked). Row-only — a
 session id is one machine's, so no `trigger.json` can say it.
