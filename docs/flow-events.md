@@ -804,7 +804,7 @@ again, on this event and after a reconnect. The conversation itself is not annou
 
 | site | tag | target | data |
 |---|---|---|---|
-| `cli_drivers/llm_source.py`: `note_budget_used` (the hub refused a turn — a `worker-unavailable` frame whose reason is `budget_used` — and no other source can take over) and `resolve_llm_endpoint` (a spawn found no usable source) | `agent.no_token_source` | `agentic_process:<id>` | `{worker_type, code, endpoint_typeid}` — `code` is the `LLMSourceRefusal` that names the fix, `endpoint_typeid` the source it is about |
+| `cli_drivers/llm_source.py`: a turn was refused (the budget is spent, the login expired, the plan has no tokens left) and `resolve_llm_endpoint` (a spawn found no usable source) | `agent.no_token_source` | `agentic_process:<id>` | `{worker_type, code, endpoint_typeid, project_id}` — `code` is the `LLMSourceRefusal` that names the fix (`budget_used`, `signed_out`, `plan_limit`, …), `endpoint_typeid` the source it is about, `project_id` the project whose answer it waits for |
 
 **Detection.** Whether a hub budget has money is the hub's answer, given at invoke time, so a spent
 budget is learnt from a refused turn: the hub's 429 sentence (`limit 'cost_usd_total' exceeded on
@@ -815,7 +815,11 @@ funding record, the footer chip and the next spawn's launch failure (`budget_use
 all say the same thing. The mark is dropped when the hub reports money left on the chain again
 (`recheck_budgets_used`, asked on a spawn and on a funding refresh).
 
-One event per refused turn or spawn, forwarded to the app (`FORWARDED_TAG_PATTERNS`). The UI listener
-(`ui/src/components/upgrade/UpgradeScreen.tsx`) re-reads the funding record and, when `code` is
-`budget_used`, opens the Upgrade screen. Not stored and not replayed (laws 4 and 5): after a reload
+No other source ever takes over by itself: the session pauses and a person picks
+([llm-endpoints §4](snippets/llm-endpoints.md)).
+
+One event per refused turn or spawn, forwarded to the app (`FORWARDED_TAG_PATTERNS`). Two listeners:
+`ui/src/components/upgrade/UpgradeScreen.tsx` opens the Upgrade screen on `budget_used`, and
+`ui/src/components/token-source/SignedOutDialog.tsx` asks what to run on for a login or a plan — only
+in a window that has the paused session open, so an automation never raises it. Not stored and not replayed (laws 4 and 5): after a reload
 the same state is in the funding record, and the chat's own card opens the screen.

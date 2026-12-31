@@ -187,6 +187,10 @@ async def validate_lm_api(provider: LMApiProvider | str, key: str | None = None,
 
         local = await LLMEndpoint.find_by_secret(_sod_name(provider)) or LLMEndpoint(provider=provider.value)
         local._explicit_api_key = key
+        if provider is LMApiProvider.VERTEX and not local.base_url:  # a key tried before it is stored
+            from flow_sdk.external_apis.llm.vertex import canonical_config
+
+            local.base_url, _ = canonical_config("", credential=key)
         if provider is LMApiProvider.VERTEX and configuration_only:
             from flow_sdk.external_apis.llm.vertex import canonical_config
 

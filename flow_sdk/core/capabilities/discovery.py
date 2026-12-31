@@ -281,9 +281,7 @@ async def _resolve_login_states(discovered: dict[str, CapabilityValue]) -> None:
 
     ``Capability.login_state`` is ``Persist.FALSE`` -- ``None`` after every restart -- and
     ``llm_source._device_source`` reads exactly that field to decide whether the device rung
-    is proven. ``None`` means "nobody has asked", so the rung stays eligible at
-    ``_RANK_DEVICE`` and ``pick_llm_candidate`` returns it on its first pass; on an unbound
-    box the ladder therefore never descends to a hub endpoint at ``_RANK_ENDPOINT``, and
+    is proven. ``None`` means "nobody has asked", so the rung stays eligible and
     ``resolve_worker_api_auth`` hands the spawn no credentials at all.
 
     Until now the ONLY producer of ``login_state`` was ``Capability.auth_status_action`` --

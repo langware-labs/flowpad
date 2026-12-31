@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -47,11 +48,13 @@ describe('WorkerUnavailableNotice', () => {
     // stays selectable, which is what this test asserts.
     render(
       <MemoryRouter initialEntries={['/dock/shell']}>
-        <TurnGroupsList
-          groups={groupTurnEvents([unavailableEntry()])}
-          worker="claude_code"
-          onWorkerChange={onWorkerChange}
-        />
+        <QueryClientProvider client={new QueryClient()}>
+          <TurnGroupsList
+            groups={groupTurnEvents([unavailableEntry()])}
+            worker="claude_code"
+            onWorkerChange={onWorkerChange}
+          />
+        </QueryClientProvider>
       </MemoryRouter>,
     );
 

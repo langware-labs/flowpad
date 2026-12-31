@@ -67,3 +67,21 @@ def test_validate_endpoint_resolver_covers_all_providers(lm_api) -> None:
 async def test_validate_string_provider(lm_api) -> None:
     result = await lm_api.validate_lm_api("anthropic")
     assert result["valid"] is False  # no key stored → deterministic, no network
+
+
+async def test_a_key_is_tried_before_it_is_stored(lm_api, monkeypatch) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from flow_sdk.app.actions import lm_keys_action as route
+
+    refused = {"valid": False, "status": 401, "message": "invalid x-api-key"}
+    validate = AsyncMock(return_value=refused)
+    monkeypatch.setattr(route, "validate_lm_api", validate)
+    body = AsyncMock(return_value={"provider": "anthropic", "key": "typed"})
+    request = SimpleNamespace(request=SimpleNamespace(method="POST"), sub_path="test", get_post_data=body)
+    monkeypatch.setattr(route, "get_current_request_info", lambda: request)
+
+    assert (await route.lm_keys_action()).data == refused
+    validate.assert_awaited_once_with(lm_api.LMApiProvider.ANTHROPIC, key="typed")
+    assert not any(row["configured"] for row in route.list_lm_api() if row["provider"] == "anthropic")

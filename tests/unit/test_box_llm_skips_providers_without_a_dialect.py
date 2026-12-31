@@ -17,8 +17,8 @@ from flow_sdk.core.compute_op import runner
 def _rank(monkeypatch, *endpoints):
     from flow_sdk.builtin.agentic_process.cli_drivers import llm_source
 
-    async def candidates(_worker):
-        return [SimpleNamespace(endpoint=endpoint) for endpoint in endpoints]
+    async def candidates(_worker, _scope, usable):
+        return [c for c in (SimpleNamespace(endpoint=endpoint) for endpoint in endpoints) if usable(c)]
 
     monkeypatch.setattr(llm_source, "list_llm_candidates", candidates)
     monkeypatch.setattr(llm_source, "pick_llm_candidate", lambda cs: cs[0] if cs else None)
@@ -33,7 +33,9 @@ async def test_a_source_without_an_api_dialect_is_not_the_box_llm(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_a_hub_endpoint_with_an_empty_provider_is_not_dropped(monkeypatch):
-    hub_endpoint = LLMEndpoint(id="11111111-2222-4333-8444-555555555555", name="team budget")
+    monkeypatch.setattr(LLMEndpoint, "resolve_api_key", lambda _self: "fp-hub-token")
+    monkeypatch.setattr(LLMEndpoint, "_hub_invoke_url", lambda _self: "https://hub.test/invoke")
+    hub_endpoint = LLMEndpoint(id="11111111-2222-4333-8444-555555555555", name="team budget", kind="hub")
     _rank(monkeypatch, hub_endpoint)
     assert await runner._box_llm() is hub_endpoint
 
@@ -113,7 +115,7 @@ def test_hub_invoke_url_uses_public_binding_origin(monkeypatch, tmp_path, signed
 
 
 @pytest.mark.asyncio
-async def test_box_llm_skips_hub_candidate_without_resolvable_credential(monkeypatch):
+async def test_box_llm_is_none_when_its_hub_source_has_no_resolvable_credential(monkeypatch):
     from flow_sdk.builtin.agentic_process.cli_drivers import llm_source
     from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import Candidate, _hub_stub
     from flow_sdk.schema.data_spec.llm_source_spec import LLMSource
@@ -121,24 +123,17 @@ async def test_box_llm_skips_hub_candidate_without_resolvable_credential(monkeyp
     real_id = "33333333-2222-4333-8444-555555555555"
     typeid = f"llm_endpoint-{real_id}"
     hub_ep = _hub_stub(typeid, name="team budget", provider="openrouter")
-    fallback_ep = LLMEndpoint(provider="openrouter", api_key="sk-or-test")
     candidates_list = [
         Candidate(hub_ep, LLMSource(endpoint_typeid=typeid, name="team budget", eligible=True, auto=True)),
-        Candidate(fallback_ep, LLMSource(endpoint_typeid=str(fallback_ep.typeid), name="openrouter", eligible=True, auto=True)),
     ]
 
-    async def fake_candidates(_worker):
-        return candidates_list
+    async def fake_candidates(_worker, _scope, usable):
+        return [c for c in candidates_list if usable(c)]
 
     monkeypatch.setattr(llm_source, "list_llm_candidates", fake_candidates)
     monkeypatch.setenv("FLOWPAD_HUB_URL", "https://hub.example")
     monkeypatch.setattr("flow_sdk.cli.auth.hub_login.resolve_hub_api_key", lambda: None)
 
-    chosen = await runner._box_llm()
-    assert chosen is fallback_ep
-
-    # With only the unreadable private hub candidate, _box_llm() returns None.
-    candidates_list.pop()
     assert await runner._box_llm() is None
 
     # Once a hub key resolves (or the hub endpoint is public), _box_llm() picks it with its real id.

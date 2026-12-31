@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DotPulse } from '@src/components/dot-pulse';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
 import { ownerOf } from '@src/components/floating-chat/subagents';
-import { useHarnessLoginOnAuthError } from '@src/components/harness-login/use-harness-login-on-auth-error';
+import { useChatOpenHere } from '@src/components/token-source/token-source-store';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
 import { describeCurrentActivity, type CurrentActivity } from './current-activity';
 import { cn } from '@src/lib/utils';
@@ -102,10 +102,9 @@ export function ChatActivityLine({ process, trailing }: ChatActivityLineProps) {
     return () => clearInterval(id);
   }, [active]);
 
-  // A signed-out harness is the one failure the user can fix themselves, and
-  // the CLI already named it. Called before the visibility branch so the hook
-  // order stays stable whether or not the activity line renders.
-  useHarnessLoginOnAuthError(process.worker_status_detail, process.worker_type, process.worker_status_detail_id);
+  // Every chat mounts this line, busy or not: a session that stops for want of a token source asks only
+  // where someone is looking at it.
+  useChatOpenHere(process.id);
 
   if (!active) return null;
 

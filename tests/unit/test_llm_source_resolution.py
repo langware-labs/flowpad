@@ -68,13 +68,15 @@ async def _clean(env):
         # device login fails only in batch. Same rule as auth_mode above: runtime state this
         # file causes, this file clears.
         if getattr(cap, "login_state", None) is not None:
-            cap.login_state = None
+            cap.login_state = cap.login_denied = None
             cap.login_message = None
             dirty = True
         if dirty:
             await cap.save(notify=False)
     llm_endpoint.clear_hub_llm_endpoint()
     llm_endpoint.reset_cache()
+    llm_endpoint.SOURCE_CHOICES.clear()
+    llm_endpoint.BUDGETS_USED.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -133,7 +135,12 @@ EP2 = "llm_endpoint-22222222-2222-4333-8444-555555555555"
 TIERS = {"sm": "anthropic/claude-haiku-5.5", "md": "anthropic/claude-sonnet-4.5", "lg": "anthropic/claude-opus-4.1"}
 
 
-def _bind(monkeypatch, *, login: bool = True, typeid: str = EP1) -> None:
+def _bind(monkeypatch, *, login: bool = True, typeid: str = EP1, hub_run: bool = True) -> None:
+    """Bind the box to a hub budget, on a machine the hub runs -- the one place a budget pays with nobody
+    picking it. ``hub_run=False`` is the same binding on a person's own computer, where it is an offer."""
+    from flow_sdk.instance_settings import runtime
+
+    monkeypatch.setattr(runtime, "get_assigned_runtime", lambda: "sandbox" if hub_run else None)
     from flow_sdk.cli.auth.hub_login import set_api_key
     from flow_sdk.config import default_service_config
     from flow_sdk.instance_settings import llm_endpoint
@@ -283,12 +290,36 @@ async def test_a_stored_key_does_not_outrank_a_signed_in_device_login(env) -> No
     assert str((await resolve_llm_endpoint(_process())).endpoint.kind) == "device"
 
 
-async def test_a_stored_key_funds_a_harness_whose_login_nobody_checked(env) -> None:
-    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import resolve_llm_endpoint
+@pytest.mark.parametrize("login", [None, DeviceLoginState.IDLE])
+async def test_an_unusable_login_is_never_replaced_by_another_source(env, monkeypatch, login) -> None:
+    """THE rule (2026-12-31: expired logins moved running sessions onto a budget nobody picked, and spent
+    it). On a person's computer a stored key and a bound budget both work, and neither is touched: the
+    spawn is refused with the login's own reason, and the announcement names it."""
+    from flow_sdk.builtin.agentic_process.agent_on_tag import NO_TOKEN_SOURCE
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_capability_kind
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import LLMSourceError, llm_picker_view
+    from flow_sdk.builtin.capability import Capability
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
+    from flow_sdk.tags.bus import event_bus
 
     set_lm_api("sk-or-test", LMApiProvider.OPENROUTER)
-    assert str((await resolve_llm_endpoint(_process())).endpoint.kind) == "api_key"
+    _bind(monkeypatch, hub_run=False)
+    cap = await Capability.get_by_kind(worker_capability_kind("claude"))
+    cap.login_state = login
+    await cap.save(notify=False)
+
+    heard: list = []
+    off = event_bus.on(NO_TOKEN_SOURCE, lambda event: heard.append(event.data))
+    try:
+        with pytest.raises(LLMSourceError):
+            await _resolve_source(_process())
+    finally:
+        off()
+    code = "signed_out" if login else "login_not_checked"
+    assert heard[0]["code"] == code
+    view = await llm_picker_view("claude")
+    assert (view.chosen, view.blocked_code) == (None, code)
+    assert sum(c.source.eligible for c in view.offers) == 2, "both stay on offer, for a person to pick"
 
 
 async def test_a_stored_keys_offer_shows_its_masked_hint_and_nothing_else(env) -> None:
@@ -358,46 +389,100 @@ async def test_a_spent_budget_leaves_no_token_source_until_the_hub_has_money_aga
     finally:
         off()
         BUDGETS_USED.clear()
-    said = ("agentic_process:p1", {"worker_type": "claude", "code": "budget_used", "endpoint_typeid": EP1})
+    said = ("agentic_process:p1", {"worker_type": "claude", "code": "budget_used", "endpoint_typeid": EP1, "project_id": ""})
     assert heard == [said, said] and NO_TOKEN_SOURCE in FORWARDED_TAG_PATTERNS
 
 
-async def test_a_granted_budget_outranks_a_harness_nobody_has_signed_into(env, monkeypatch) -> None:
-    """A budget you can spend beats a login nobody has verified — bound or not.
-
-    Reported from a real desktop install: the user was granted a budget on the hub, installed
-    Flowpad and Claude Code fresh, and every spawn died on Claude's own "Could not resolve
-    authentication method" with the budget untouched. The ladder asked whether a wallet had
-    been ASSIGNED to this box rather than whether one could be SPENT, so an unprobed device
-    login sat at ``_RANK_DEVICE`` with ``auto=True`` and won against an eligible hub endpoint
-    at ``_RANK_ENDPOINT``. Restarting fixed it only because the probe then had something to
-    answer about.
-    """
-    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import list_llm_candidates, resolve_llm_endpoint
-
-    _grant(monkeypatch)
-    device = _by_kind(await list_llm_candidates("claude"), "device")[0]
-    assert not device.auto, "an unverified login must not auto-win while a wallet is spendable"
-
-    endpoint, chosen = await resolve_llm_endpoint(_process())
-    assert str(endpoint.kind) == "hub" and chosen.endpoint_typeid == EP1
-
-
-async def test_a_granted_budget_actually_reaches_the_spawn(env, monkeypatch) -> None:
-    """The half the user feels: the spawn is handed hub credentials, not nothing.
-
-    Enters through ``resolve_worker_api_auth``, the binding a spawn really uses, rather than
-    the resolver above it — a DEVICE win returns ``None`` there, which is precisely "spawn with
-    whatever the vendor CLI has", and the vendor CLI had nothing.
-    """
+async def test_a_granted_budget_is_an_offer_until_someone_picks_it(env, monkeypatch) -> None:
+    """A grant funds nothing by itself; picked in a project, it funds that project's spawns only, and the
+    pick is gone with the process that held it (a restart)."""
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth
+    from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import select_llm_source
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import LLMSourceError
+    from flow_sdk.instance_settings.llm_endpoint import SOURCE_CHOICES, get_hub_llm_endpoint
 
     _grant(monkeypatch)
-    auth = await resolve_worker_api_auth(_process())
-    assert auth is not None, (
-        "the spawn was handed no credentials while a granted budget was available — this is the "
-        "state that dies on the vendor's own 'Could not resolve authentication method'"
+    here, there = "11111111-aaaa-4333-8444-555555555555", "22222222-aaaa-4333-8444-555555555555"
+    with pytest.raises(LLMSourceError):
+        await _resolve_source(_process(project_id=here))
+
+    status = await select_llm_source(
+        {"scope": "session_choice", "project_id": here, "harness": "claude", "endpoint_typeid": EP1}
     )
+    assert status["resolved"]["harness.claude.cli"]["endpoint_typeid"] == EP1
+    assert (await resolve_worker_api_auth(_process(project_id=here))).endpoint_typeid == EP1
+    with pytest.raises(LLMSourceError):
+        await _resolve_source(_process(project_id=there))
+    assert get_hub_llm_endpoint() is None, "a pick for one project does not bind the box"
+
+    SOURCE_CHOICES.clear()
+    with pytest.raises(LLMSourceError):
+        await _resolve_source(_process(project_id=here))
+
+
+async def test_a_spent_budget_does_not_go_back_to_the_login(env, monkeypatch) -> None:
+    """The other direction of the same rule: the login works, the person picked the budget, it ran out."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import select_llm_source
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import llm_picker_view
+    from flow_sdk.instance_settings.llm_endpoint import BUDGETS_USED
+
+    await _signed_in("claude")
+    _grant(monkeypatch)
+    await select_llm_source({"scope": "session_choice", "harness": "claude", "endpoint_typeid": EP1})
+    BUDGETS_USED.add(EP1)
+    view = await llm_picker_view("claude")
+    assert (view.chosen, view.blocked_code) == (None, "budget_used")
+
+    device = _by_kind(view.offers, "device")[0]
+    await select_llm_source({"scope": "session_choice", "harness": "claude", "endpoint_typeid": device.endpoint_typeid})
+    assert (await llm_picker_view("claude")).chosen.source.endpoint_typeid == device.endpoint_typeid
+
+
+async def test_a_session_says_which_source_it_moved_to_and_only_when_it_moved(env, monkeypatch) -> None:
+    from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import funding_status, select_llm_source
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (
+        LLMScope,
+        resolve_llm_endpoint,
+        source_notice,
+    )
+
+    await _signed_in("claude")
+    _grant(monkeypatch)
+    project = "11111111-aaaa-4333-8444-555555555555"
+    process = _process(project_id=project)
+    process.source_notice = await source_notice(process, await resolve_llm_endpoint(process))
+    assert (process.source_notice["kind"], process.source_notice["previous"]) == ("device", "")
+    assert await source_notice(process, await resolve_llm_endpoint(process)) is None
+
+    login = process.source_notice["endpoint_typeid"]
+    pick = {"scope": "session_choice", "project_id": project, "harness": "claude", "endpoint_typeid": EP1}
+    await select_llm_source(pick)
+    moved = await source_notice(process, await resolve_llm_endpoint(process))
+    assert (moved["endpoint_typeid"], moved["previous"], moved["until_restart"]) == (EP1, login, True)
+    kind = "harness.claude.cli"
+    assert (await funding_status(scope=LLMScope(project_id=project))).chosen[kind] is True
+    assert (await funding_status()).chosen[kind] is False
+
+
+async def test_a_login_refused_mid_turn_stops_paying_everywhere(env, monkeypatch) -> None:
+    """The harness said its login expired: recorded on its Capability with no window open, and announced for
+    the session's project -- also on a machine the hub runs, whose person was using their own login."""
+    from flow_sdk.builtin.agentic_process.agent_on_tag import NO_TOKEN_SOURCE
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import llm_picker_view, note_signed_out
+    from flow_sdk.tags.bus import event_bus
+
+    await _signed_in("claude")
+    _bind(monkeypatch)
+    process = _process(project_id="11111111-aaaa-4333-8444-555555555555")
+    process.id = "p1"
+    heard: list = []
+    off = event_bus.on(NO_TOKEN_SOURCE, lambda event: heard.append(event.data))
+    try:
+        await note_signed_out(process, "Login expired · Please run /login")
+    finally:
+        off()
+    assert [(e["code"], e["project_id"]) for e in heard] == [("signed_out", process.project_id)]
+    assert (await llm_picker_view("claude")).blocked_code == "signed_out"
 
 
 async def test_a_signed_out_device_login_is_ruled_out_with_a_reason(env) -> None:
@@ -507,6 +592,7 @@ async def test_an_explicit_preference_wins_and_rules_the_rest_out(env) -> None:
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
 
     set_lm_api("sk-or-test", LMApiProvider.OPENROUTER)
+    await _signed_in("claude")
     cap = await Capability.get_by_kind(worker_capability_kind("claude"))
     cap.auth_mode, cap.api_provider = "api", "openrouter"
     await cap.save(notify=False)
@@ -844,6 +930,7 @@ async def test_the_picker_marks_in_use_from_the_resolver_not_from_an_offer(env, 
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
 
     set_lm_api("sk-or-test", LMApiProvider.OPENROUTER)
+    await _signed_in("claude")
     _bind(monkeypatch)
 
     view = await llm_picker_view("claude")
@@ -851,7 +938,7 @@ async def test_the_picker_marks_in_use_from_the_resolver_not_from_an_offer(env, 
     # from ``auto`` would claim two sources are in use at once.
     assert sum(1 for c in view.offers if c.source.auto) > 1
     assert view.chosen is not None
-    assert str(view.chosen.endpoint.kind) == "api_key", "rung 4 spends the key before the budget"
+    assert str(view.chosen.endpoint.kind) == "device"
 
 
 # ── assigning a wallet to a box that already has something ───────────────────────
@@ -860,10 +947,8 @@ async def test_the_picker_marks_in_use_from_the_resolver_not_from_an_offer(env, 
 async def test_a_wallet_assigned_to_a_signed_in_box_does_not_take_over(env, monkeypatch) -> None:
     """**Assigning a budget to a machine with a working Claude login changes nothing.**
 
-    Rung 4 is ``device -> api_key -> endpoint`` and a PROVEN device login sits at
-    ``_RANK_DEVICE`` with ``auto``, bound box or not -- the demotion to
-    ``_RANK_DEVICE_UNPROVEN`` is in the *unprobed* branch only. So the OAuth session keeps
-    winning and the new wallet is an offer nobody took.
+    The login is the default, bound box or not, so the OAuth session keeps paying and the new
+    wallet is an offer nobody took.
 
     Asserted end-to-end rather than on ``_device_source`` alone (which the table at the top of
     this file already covers), because "I gave them a wallet and nothing happened" is what a
@@ -880,12 +965,12 @@ async def test_a_wallet_assigned_to_a_signed_in_box_does_not_take_over(env, monk
 
     endpoint, chosen = await resolve_llm_endpoint(_process())
     assert str(endpoint.kind) == "device", "a proven login outranks a budget it was never asked to yield to"
-    assert chosen.auto and chosen.rank == 0
+    assert chosen.auto and str(chosen.origin) == "default"
 
 
 async def test_a_wallet_assigned_to_a_signed_out_box_takes_over(env, monkeypatch) -> None:
     """The other half, and the one that makes the wallet worth assigning: a device login the
-    probe positively called signed out is ineligible, so the endpoint wins.
+    probe positively called signed out is ineligible, so on a machine the hub runs the endpoint wins.
 
     Distinct from ``test_a_bound_box_funds_an_unprobed_harness_from_its_endpoint``, which is
     the NEVER-probed box. There the device rung yields on rank; here it is ruled out on a
@@ -907,27 +992,13 @@ async def test_a_wallet_assigned_to_a_signed_out_box_takes_over(env, monkeypatch
     assert not device.eligible and "signed out" in device.reason
 
 
-async def test_a_key_on_the_machine_is_spent_before_an_assigned_wallet(env, monkeypatch) -> None:
-    """A provider key the user stored themselves outranks a hub budget: rung 4 is
-    ``device -> api_key -> endpoint``, in ascending marginal cost.
-
-    Worth pinning because it is the case where assigning a wallet looks like it did nothing
-    for a REASON nobody guesses -- the box is not signed in and the budget is real, but a
-    stray OpenRouter key from some earlier experiment is still cheaper by this ordering and
-    quietly keeps the spend. Nothing here is broken; it is simply the one precedence a person
-    cannot see from the outside.
-    """
-    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import list_llm_candidates, resolve_llm_endpoint
+async def test_a_hub_run_machine_spends_its_budget_before_a_key_on_it(env, monkeypatch) -> None:
+    """The budget the hub gave the machine counts as the choice. A stray key does not take the spend."""
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
 
     set_lm_api("sk-or-test", LMApiProvider.OPENROUTER)
     _bind(monkeypatch)
-
-    endpoint, chosen = await resolve_llm_endpoint(_process())
-    assert str(endpoint.kind) == "api_key" and endpoint.provider == "openrouter"
-    # The wallet is still listed and still spendable -- it lost on rank, it was not ruled out.
-    hub = _by_kind(await list_llm_candidates("claude"), "hub")[0]
-    assert hub.eligible and not hub.reason
+    assert (await _resolve_source(_process())).endpoint_typeid == EP1
 
 
 async def test_explicit_unbinding_hands_a_signed_out_box_back_nothing(env, monkeypatch) -> None:
@@ -1072,26 +1143,11 @@ async def test_a_status_read_costs_one_inventory_per_harness(env, monkeypatch) -
     assert projects == 1, f"the project is the same for every harness; looked it up {projects} times"
 
 
-async def test_a_flowpad_pin_is_not_applied_while_signed_out(env) -> None:
-    """A preference names which source to prefer; it cannot conjure one this box has no key
-    to sign for.
-
-    The real report: a Windows box pinned to Flowpad and signed OUT of it had a working
-    device login and a stored OpenRouter key, and could start nothing —
-
-        claude has no usable LLM source:
-          - claude device login: claude is set to use flowpad
-          - openrouter key: claude is set to use flowpad
-
-    — because applying the pin selected no hub candidate (there is none when signed out) and
-    only made everything else ineligible. Dropping it lands the box on the ranking underneath,
-    which is where a box with no preference already lands: device before key.
-
-    The pin is NOT cleared. It is a stored choice that becomes live again on sign-in, and the
-    sibling test above is that same state with a key, still failing loudly.
-    """
+async def test_a_flowpad_setup_while_signed_out_of_the_hub_is_refused_not_replaced(env) -> None:
+    """The machine was set up to spend Flowpad and is signed out of it. The working login and the stored key
+    are offers; neither pays until someone picks it, and the refusal says what is wrong."""
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_capability_kind
-    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import llm_picker_view, resolve_llm_endpoint
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import llm_picker_view
     from flow_sdk.builtin.capability import Capability
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
 
@@ -1101,15 +1157,10 @@ async def test_a_flowpad_pin_is_not_applied_while_signed_out(env) -> None:
     await cap.save(notify=False)
     set_lm_api("sk-or-test", LMApiProvider.OPENROUTER)
 
-    endpoint, _ = await resolve_llm_endpoint(_process())
-    assert str(endpoint.kind) == "device", "the ladder underneath, in its own order: device before key"
-
     view = await llm_picker_view("claude")
-    assert view.chosen is not None, "something funds the harness — this is not the blocked state"
-    assert not view.blocked
-    # And it says so, because a pin that silently stops applying is its own confusion: the
-    # screen would show "use Flowpad" selected while something else plainly does the spending.
-    assert "signed out of Flowpad" in view.note
+    assert (view.chosen, view.blocked_code) == (None, "hub_signed_out")
+    assert "signed out of Flowpad" in view.blocked
+    assert sum(c.source.eligible for c in view.offers) == 2
 
 
 async def test_create_refuses_a_harness_with_nothing_to_run_on(env, monkeypatch) -> None:
@@ -1280,7 +1331,7 @@ async def test_a_flowpad_preference_holds_on_a_public_binding(env, monkeypatch) 
     purpose. Dropping it as "signed out" would fund the box from whatever else is lying around --
     here a stored key the user never picked."""
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_capability_kind
-    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import llm_picker_view, resolve_llm_endpoint
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import resolve_llm_endpoint
     from flow_sdk.builtin.capability import Capability
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
 
@@ -1292,7 +1343,6 @@ async def test_a_flowpad_preference_holds_on_a_public_binding(env, monkeypatch) 
 
     endpoint, source = await resolve_llm_endpoint(_process())
     assert (str(endpoint.kind), source.endpoint_typeid) == ("hub", EP1)
-    assert not (await llm_picker_view("claude")).note, "nothing was ignored, so there is nothing to explain"
 
 
 async def test_a_process_pinned_to_a_public_endpoint_spends_it_without_a_login(env, monkeypatch) -> None:

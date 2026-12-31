@@ -15,7 +15,8 @@ _CODES = {
     **dict.fromkeys(("rate_limit", "usage_limit_exceeded", "429"), "limit"),
     **dict.fromkeys(("authentication_failed", "authentication_error", "unauthorized", "401"), "signed_out"),
 }
-_SIGNED_OUT = ("not logged in", "please run /login", "invalid api key", "unauthorized", "unauthenticated", "401")
+_SIGNED_OUT = ("not logged in", "please run /login", "invalid api key", "unauthorized", "unauthenticated", "401",
+               "login expired", "sign in again", "login reached its time limit")
 
 
 def turn_error_reason(detail: StatusDetail | None) -> str:

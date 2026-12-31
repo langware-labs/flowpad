@@ -410,8 +410,7 @@ class Capability(Entity):
 
         ``device`` is the field default and therefore reads as "no preference", so this
         does not pin the login -- it drops the harness back onto the ordinary ladder,
-        where a probed login (``_RANK_DEVICE``) outranks a hub endpoint on its own
-        merits. That is the whole change: a stale pin stops speaking for the user.
+        whose default is the login. That is the whole change: a stale pin stops speaking for the user.
 
         Only an EXPLICIT pin is cleared, and only on a completed login. A box that
         never stated a preference is already at the default, and a login that failed
@@ -466,13 +465,16 @@ class Capability(Entity):
 
         Idempotent: the session pre-probes and short-circuits to
         ``authenticated`` when the CLI already holds credentials, so a click
-        never wastes a one-time device code.
+        never wastes a one-time device code. Not when those credentials were just
+        refused (``login_denied``): then only a new sign-in helps.
         """
         from flow_sdk.builtin.agentic_process.cli_drivers.device_login import start_device_login
 
         worker_type = self._login_worker_type()
         if worker_type is not None:
-            session = await start_device_login(worker_type, on_change=self._apply_login_session)
+            session = await start_device_login(
+                worker_type, on_change=self._apply_login_session, refused=self.login_denied
+            )
             await self._apply_login_session(session)
             return ApiSuccessResponse(data=session.to_json())
         runner = self._device_login_runner()
@@ -542,8 +544,15 @@ class Capability(Entity):
         keeps): the user is mid-sign-in and the stale turn error is older than
         what they are doing right now.
         """
-        if self.login_state in (DeviceLoginState.AWAITING_USER, DeviceLoginState.STARTING):
+        if not await self.record_signed_out(message):
             return ApiSuccessResponse(data={"recorded": False, "reason": "login in flight"})
+        return ApiSuccessResponse(data={"recorded": True})
+
+    async def record_signed_out(self, message: str) -> bool:
+        """The write behind ``report-signed-out``, for the backend's own witness of a refused turn
+        (``llm_source.note_signed_out``). False when a login is in flight."""
+        if self.login_state in (DeviceLoginState.AWAITING_USER, DeviceLoginState.STARTING):
+            return False
         self.login_state = DeviceLoginState.IDLE
         self.login_denied = True
         self.login_message = message.strip() or f"{self.kind} reported that it is not logged in."
@@ -554,7 +563,7 @@ class Capability(Entity):
         # Saved, not just broadcast: the funding resolver reads a FRESH row, so an unsaved
         # denial never reached it and the harness kept funding turns it had just refused.
         await self.save(notify=False)
-        return ApiSuccessResponse(data={"recorded": True})
+        return True
 
     async def refresh_login_state(self):
         """Ask the vendor CLI whether it is signed in, and mirror the verdict.

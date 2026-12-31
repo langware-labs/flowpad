@@ -771,6 +771,8 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
         if api_auth.endpoint_typeid:
             process.resolved_llm_endpoint_typeid = api_auth.endpoint_typeid
             process.resolved_model_slug = api_auth.model_slug
+            if api_auth.source_notice:
+                process.source_notice = api_auth.source_notice
             try:
                 await process.save()
             except Exception:
@@ -1703,20 +1705,33 @@ CREDENTIAL_CODES = ("signed_out", "not_authenticated", "key_rejected")
 
 async def latch_credential_failure(process: "AgenticProcess", error, evidence: str) -> None:
     """Latch a first-turn failure; a refused credential is key_rejected (marked) only for a stored key, else signed_out."""
-    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import resolve_llm_endpoint  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (  # noqa: PLC0415
+        list_llm_candidates,
+        note_signed_out,
+        note_source_refused,
+        ran_on,
+        scope_of_process,
+    )
     from flow_sdk.builtin.agentic_process.launch_health import LaunchError, LaunchErrorCode  # noqa: PLC0415
     from flow_sdk.cli.auth.lm_api_keys import mark_key_rejected  # noqa: PLC0415
 
     facts = {}
     if error.code is LaunchErrorCode.KEY_REJECTED:
-        endpoint, source = await resolve_llm_endpoint(process)
-        if endpoint.kind != "api_key":
+        ran = ran_on(process, await list_llm_candidates(process.driver.name, await scope_of_process(process)))
+        if ran is None or ran.endpoint.kind != "api_key":
             error = LaunchError.of(LaunchErrorCode.SIGNED_OUT, error.detail, error.worker_type)
         else:
-            mark_key_rejected(endpoint.provider, error.detail, source.detail)
-            facts = {"provider": endpoint.provider, "key_hint": source.detail}
+            mark_key_rejected(ran.endpoint.provider, error.detail, ran.source.detail)
+            facts = {"provider": ran.endpoint.provider, "key_hint": ran.source.detail}
     process.latch_launch_failure(error, phase="first_turn", evidence=evidence, facts=facts)
     await process.save()
+    try:
+        if error.code is LaunchErrorCode.SIGNED_OUT:
+            await note_signed_out(process, error.detail)
+        elif error.code is LaunchErrorCode.KEY_REJECTED:
+            await note_source_refused(process)
+    except Exception:  # reporting a refusal must not become one
+        logger.warning("AgenticProcess %s: could not note the refused source", process.id, exc_info=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1917,6 +1932,11 @@ class WorkerDriver(Protocol):
     async def get_current_model(self, process: "AgenticProcess") -> str | None:
         """Observe this session's model without sending input or preparing a launch."""
         ...
+
+    def model_after_endpoint(self, process: "AgenticProcess", model: str | None) -> str | None:
+        """The vendor's own name for a session's model that only an endpoint knew, for a turn back on the
+        login; ``None`` when the CLI can restore the session's model by itself."""
+        return None
 
     def cli_options(self, process: "AgenticProcess") -> AgentOptions:
         """Return a fully-configured options object (model, session_id,

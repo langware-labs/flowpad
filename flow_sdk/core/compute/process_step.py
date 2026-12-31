@@ -95,7 +95,7 @@ def _progress_for(process_id: str, worker_status: Any) -> ProcessProgress:
     return ProcessProgress(text=text, counters=counters, blocked=blocked)
 
 
-async def _unfunded(worker_type: Any) -> Optional[str]:
+async def _unfunded(worker_type: Any, project_id: str = "") -> Optional[str]:
     """Why NOTHING can fund this agent, or ``None`` when something can.
 
     The same question, from the same resolver, that refuses an agent launch at the API edge
@@ -125,7 +125,7 @@ async def _unfunded(worker_type: Any) -> Optional[str]:
     # A launch is an action: an installed harness nobody has probed is asked now, rather than
     # refused for a login that may well work (funding never presumes one does).
     await check_unchecked_login(name)
-    funding = await llm_picker_view(name, LLMScope(project_id=""))
+    funding = await llm_picker_view(name, LLMScope(project_id=project_id))
     if funding.chosen is not None:
         return None
     return funding.blocked or "no source is configured"
@@ -213,6 +213,9 @@ async def launch_step_process(
     remember_prompt: bool = True,
     #: The project the session belongs to: its packages are mounted. Empty: the agent's own project.
     project_id: str = "",
+    #: Whether an unfunded step may open the source chooser. Off for an automation: nobody started it
+    #: just now, so it stops and says why instead of putting a screen in front of someone.
+    may_ask: bool = True,
 ) -> PromptResult:
     """Spawn a headless agent process for one step and wait for it to settle.
 
@@ -254,12 +257,13 @@ async def launch_step_process(
     # No LLM source able to fund this agent: put the chooser in front of the person (only when
     # someone is watching) and, once they pick one, go on to launch — the same attempt, made again
     # with a source. Skipped, or nobody there: the step fails, and says why, as it always did.
-    refusal = await _unfunded(worker_type)
+    refusal = await _unfunded(worker_type, project_id)
     if refusal is not None:
-        if on_status is not None:
-            on_status(ProcessProgress(text="waiting for you to choose an LLM source", blocked=True))
-        settled = await settle_llm_source(only_if_watched=True)
-        refusal = await _unfunded(worker_type) if settled.ok else refusal
+        if may_ask:
+            if on_status is not None:
+                on_status(ProcessProgress(text="waiting for you to choose an LLM source", blocked=True))
+            settled = await settle_llm_source(only_if_watched=True)
+            refusal = await _unfunded(worker_type, project_id) if settled.ok else refusal
         if refusal is not None:
             return PromptResult.not_yet(
                 f"{getattr(worker_type, 'value', worker_type)} {NO_USABLE_LLM_SOURCE}: {refusal}", ran=False

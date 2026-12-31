@@ -252,6 +252,20 @@ def test_user_text_block_yields_meta_user_message():
     assert fd.flow_value == "hi"
 
 
+def test_a_refused_login_is_a_turn_the_worker_could_not_serve():
+    event = {
+        "type": "assistant",
+        "error": "authentication_failed",
+        "isApiErrorMessage": True,
+        "uuid": "login-event",
+        "sessionId": "s",
+        "message": {"content": [{"type": "text", "text": "Login expired · Please run /login"}]},
+    }
+    [frame] = convert_event(event)
+    assert frame.attributes["element-type"] == FlowElementType.WORKER_UNAVAILABLE
+    assert frame.attributes["reason"] == "signed_out"
+
+
 # ── rate_limit_event ──────────────────────────────────────────────────────────
 
 

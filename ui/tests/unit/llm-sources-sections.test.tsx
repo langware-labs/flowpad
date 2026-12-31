@@ -62,7 +62,7 @@ vi.mock('@sdk', async (importOriginal) => {
   return {
     ...actual,
     capabilityManager: { getSnapshot: () => ({ capability: null }), subscribe: h.subscribe },
-    llmSourcesService: { chain: h.getChain, testSource: vi.fn(), select: vi.fn() },
+    llmSourcesService: { chain: h.getChain, testSource: vi.fn(), choose: vi.fn() },
     lmKeysService: { setLmApi: vi.fn(), testLmApi: vi.fn(), deleteLmApi: vi.fn(), saveEndpoint: vi.fn(), listDeviceEndpoints: h.devices, saveDeviceEndpoint: h.saveDevice, listModels: vi.fn(async () => []) },
     dataContext: { caps: { localFiles: true } },
     statusService: { refresh: h.refresh },
@@ -83,7 +83,8 @@ function funding() {
     sources: { [CLAUDE]: [{ endpoint_typeid: HUB, name: 'alice default', rank: 20, eligible: true, auto: true }] },
     resolved: { [CLAUDE]: { endpoint_typeid: HUB, name: 'alice default' } },
     blocked: {},
-    notes: {},
+    blocked_codes: {},
+    chosen: {},
     endpoints: { [HUB]: { id: HUB_ID, kind: 'hub', provider: 'openrouter', name: 'alice default' } },
     available: [
       { id: HUB_ID, kind: 'hub', provider: 'openrouter', name: 'alice default' },

@@ -117,6 +117,9 @@ class LLMSourceRefusal(StrEnum):
     ENDPOINT_DISABLED = "endpoint_disabled"
     #: Another source is required (a process or project pin) or chosen (a stated preference).
     PINNED_ELSEWHERE = "pinned_elsewhere"
+    #: It works, but nobody picked it: a source is never switched to without consent.
+    NOT_CHOSEN = "not_chosen"
+    PLAN_LIMIT = "plan_limit"  # the vendor plan behind the login is used up until it resets
     KEY_REJECTED = "key_rejected"  # the provider refused the stored key; cleared on replace
     CLI_CRASHED = "cli_crashed"  # on disk but cannot start
     BUDGET_NOT_READY = "budget_not_ready"  # signed in to the hub, budget list not fetched yet
@@ -321,8 +324,10 @@ class FundingStatusSpec(DataSpec):
     resolved: dict[str, LLMSource | None]
     #: Per harness: when ``resolved`` is None, the top-ranked refusal, verbatim.
     blocked: dict[str, str]
-    #: Per harness: a stated preference that is not in force, and why.
-    notes: dict[str, str]
+    #: Per harness: the same refusal as an ``LLMSourceRefusal`` code, for a surface that offers the fix.
+    blocked_codes: dict[str, str]
+    #: Per harness: a person picked this source for the project, until Flowpad restarts.
+    chosen: dict[str, bool]
     #: The endpoint rows the verdicts name (wire form), keyed by endpoint typeid.
     endpoints: dict[str, dict[str, Any]]
     #: Every hub endpoint this user could be pointed at (wire form, with admin flags).
@@ -333,3 +338,19 @@ class FundingStatusSpec(DataSpec):
     default: DefaultFundingSpec = DefaultFundingSpec()
     #: The decision API (box-wide): what answers a fast decision, or why nothing does.
     decision: DecisionApiSpec = DecisionApiSpec()
+
+
+class SourceNoticeSpec(DataSpec):
+    """What a session's worker runs on since its source last changed: what the chat tells the person."""
+
+    spec_kind: ClassVar[str] = "llm.source_notice"
+
+    at: str
+    endpoint_typeid: str
+    name: str = ""
+    kind: str = ""
+    provider: str = ""
+    #: The source the session ran on before; empty for its first.
+    previous: str = ""
+    #: A person picked it, so it lasts until Flowpad restarts.
+    until_restart: bool = False

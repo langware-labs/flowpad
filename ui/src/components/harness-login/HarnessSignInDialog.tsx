@@ -65,7 +65,7 @@ export function statusTextFor(state: RowState): { label: string; dot: string; to
 
 /** The harness's status record, its live Capability row (code, URL), and the sign-in actions.
  *  Nothing here decides a fact. */
-function useHarnessSignIn(kind: string) {
+export function useHarnessSignIn(kind: string) {
   const { t } = useLingui();
   const { status: record } = useStatusRecord();
   const h = harnessStatus(record, kind);

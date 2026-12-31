@@ -125,9 +125,11 @@ no live entity query behind it; the frontend gets these through the funding stat
 
 ## 4. What a harness will actually use
 
-The resolver ranks every candidate for one harness and explains the ones it ruled out. An
-ineligible source carries the sentence saying why, and that sentence is what the picker and
-the spawn error both render.
+The resolver names the ONE source that pays for a harness and explains why the others do not. By
+default that is the harness's own login; a source a person picked for the project (until Flowpad
+restarts), one the machine was set up with, or a project's pin takes its place. **A source is never
+switched without consent:** when the named one stops working there is no answer (`None`), the spawn is
+refused with that source's reason, and nothing else is spent until someone picks it.
 
 ```python
 from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (
@@ -135,7 +137,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (
     resolve_box_llm_endpoint,
 )
 
-endpoint, verdict = await resolve_box_llm_endpoint("claude")
+funded = await resolve_box_llm_endpoint("claude")    # None: nothing may pay right now
 for endpoint, verdict in await list_llm_candidates("claude"):
     print(endpoint.kind, endpoint.provider, verdict.eligible, verdict.reason)
 ```

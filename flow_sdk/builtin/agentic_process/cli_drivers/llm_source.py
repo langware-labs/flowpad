@@ -17,56 +17,40 @@ matters: **resolution makes no network calls.** It needs a typeid, a local key r
 cached availability -- nothing else. Merge the two and the first person to need a fresh
 endpoint list puts an ``await`` on the hub in front of every worker spawn.
 
-The ladder, most specific first::
+The ladder, most specific first -- it names the ONE source that may pay::
 
-    1. process.llm_endpoint_typeid    hard -- this process was told to spend it
-    2. project.llm_endpoint_typeid    hard -- the project enforces it
-    3. Capability.auth_mode/provider  hard -- what the user explicitly asked for
-    4. device -> api_key -> endpoint  soft -- the default order, when nobody asked
+    1. process.llm_endpoint_typeid    this process was told to spend it
+    2. project.llm_endpoint_typeid    the project enforces it
+    3. SOURCE_CHOICES                 what a person picked for this project, until restart
+    4. Capability.auth_mode/provider  what this machine was set up to spend
+    5. the hub's binding              on a machine the hub runs, or a public budget
+    6. the default                    the first kind this harness has (``llm_source_order``):
+                                      its own login, for every harness that has one
 
-Everything EXPLICIT is hard; only the default order is soft. When a hard rung cannot be
-honoured we raise, naming what imposed it -- falling back would lose the accounting the
-constraint existed to guarantee and silently spend something the caller did not choose.
-Rung 4 is the only one that yields, because nothing was asked for in the first place.
+**A source is never switched without consent.** Whatever the ladder names is the only source a
+spawn may spend. When it stops working -- a login expired, a budget ran out, a key was refused --
+nothing takes its place: the spawn is refused with that source's own reason, ``agent.no_token_source``
+is announced, and a person picks (rung 3). Every other source stays listed, ruled out as
+``not_chosen``. Falling through to "the next one that works" is what once moved running sessions onto
+a hub budget nobody had picked, and spent it.
 
-### Why the device rung is not simply "first"
-
-``Capability.login_state`` is ``Persist.FALSE`` -- DB-only, never mirrored into
-metadata.json. The startup sweep RESOLVES it (``discovery._resolve_login_states``) and
-re-probes on every boot, so it is normally a real verdict rather than ``None`` by the time
-anything resolves a spawn. ``_mirror_probe_to_login_state`` deliberately never writes a
-verdict for a probe that did not decide, so ``None`` still means *"nobody has asked"*, not
-*"asked and it failed"* -- it just is no longer the COMMON state.
-
-It used to be. Nothing probed at startup, so ``None`` was what every box had, and the rule
-below silently resolved every unbound desktop box to a device login nobody had verified --
-a spawn handed no credentials at all when that login did not exist.
-
-That leaves two failure modes pulling in opposite directions:
-
-* treat ``None`` as usable and a fresh sandbox -- claude installed, never logged in --
-  picks device login and hangs the turn on a vendor login picker;
-* treat ``None`` as unusable and every desktop user who never opened the harness screen
-  loses a device login that works perfectly well.
-
-The signal that separates them is the **box binding**: the hub pushing an endpoint to a
-box is a deliberate act that says what that box is for. So an unproven device login
-keeps its place at the head of the order on an unbound box (which is exactly today's
-behaviour, preserved), and yields to the endpoint on a bound one. A device login the
-box has positively been TOLD is signed out is ineligible either way -- that is a
-verdict, and we honour verdicts.
+``Capability.login_state`` is resolved by the startup sweep (``discovery._resolve_login_states``) and,
+for a login nobody has checked, by the spawn itself (``check_unchecked_login``). An unchecked login is
+never presumed to work.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec
 from flow_sdk.builtin.agentic_process.launch_health import CLI_CRASHES, WINNING_REFUSALS
 from flow_sdk.cli.auth.lm_api_keys import KEY_REJECTIONS
+from flow_sdk.core.capabilities.models import now_iso
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
-from flow_sdk.instance_settings.llm_endpoint import BUDGETS_USED
+from flow_sdk.instance_settings.llm_endpoint import BUDGETS_USED, SOURCE_CHOICES
 from flow_sdk.schema.data_spec.llm_source_spec import (
     LLMScope,
     LLMSource,
@@ -84,8 +68,8 @@ logger = logging.getLogger(__name__)
 
 def _rank(kind: str) -> int:
     """The rank band of a source kind (``device`` / ``api_key`` / ``endpoint``) in the user's order
-    (``preferences.llm_source_order``). Only rung 4 (nobody asked) reads it -- a process, project or
-    explicit harness choice still wins."""
+    (``preferences.llm_source_order``). Only the default (nobody asked) reads it -- anything
+    more specific on the ladder still wins."""
     from flow_sdk.preferences import llm_source_order  # noqa: PLC0415
 
     return llm_source_order().index(kind) * 10
@@ -477,6 +461,37 @@ def _hub_spendable() -> bool:
     return _hub_has_token() or public_binding() is not None
 
 
+async def _project_of(scope: LLMScope):
+    """The project a scope is about: the one it names, else its owner's nearest ancestor project
+    (the same fallback the secret resolver uses -- see ``apply_worker_secret_env``)."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    project = await Project.get_by_id(scope.project_id) if scope.project_id else None
+    if project is None and scope.owner_typeid:
+        try:
+            project = await Project.get_ancestor(scope.owner_typeid)
+        except Exception:  # noqa: BLE001 -- no project is an ordinary state, not an error
+            project = None
+    return project
+
+
+async def scope_of_process(process) -> LLMScope:
+    """``LLMScope.of_process``, naming its project even when only an ancestor does -- so a choice made
+    for the project covers an embedded process too."""
+    scope = LLMScope.of_process(process)
+    if scope.project_id:
+        return scope
+    project = await _project_of(scope)
+    return scope if project is None else scope.model_copy(update={"project_id": str(project.id)})
+
+
+async def scope_of_owner(typeid: str) -> LLMScope:
+    """The scope of work that has no process of its own: its owner's project, when it has one."""
+    scope = LLMScope(owner_typeid=typeid)
+    project = await _project_of(scope) if typeid else None
+    return scope if project is None else scope.model_copy(update={"project_id": str(project.id)})
+
+
 async def resolve_constraint(scope: LLMScope) -> Constraint | None:
     """The endpoint this question is REQUIRED to answer with, and who required it.
 
@@ -497,17 +512,7 @@ async def resolve_constraint(scope: LLMScope) -> Constraint | None:
             dict(scope.process_llm_endpoint_tiers),
         )
 
-    from flow_sdk.builtin.project import Project
-
-    project = None
-    if scope.project_id:
-        project = await Project.get_by_id(scope.project_id)
-    if project is None and scope.owner_typeid:
-        # Same fallback the secret resolver uses -- see ``apply_worker_secret_env``.
-        try:
-            project = await Project.get_ancestor(scope.owner_typeid)
-        except Exception:  # noqa: BLE001 -- no project is an ordinary state, not an error
-            project = None
+    project = await _project_of(scope)
     typeid = str(getattr(project, "llm_endpoint_typeid", "") or "") if project is not None else ""
     if typeid:
         return Constraint(typeid, LLMSourceOrigin.PROJECT)
@@ -533,8 +538,11 @@ def _apply_constraint(
     hub stub below, and spawn against ``<hub>/llm_endpoint/<local id>/invoke`` -- a
     budget the hub has never heard of, answered with 403 ``target_not_found``.
     """
-    scope = "this process" if origin is LLMSourceOrigin.PROCESS else "this project"
-    why = f"{scope} requires endpoint {typeid}"
+    if origin is LLMSourceOrigin.USER:
+        why, code = "another source was picked for this project", LLMSourceRefusal.NOT_CHOSEN
+    else:
+        scope = "this process" if origin is LLMSourceOrigin.PROCESS else "this project"
+        why, code = f"{scope} requires endpoint {typeid}", LLMSourceRefusal.PINNED_ELSEWHERE
     out: list[Candidate] = []
     named = False
     for endpoint, source in candidates:
@@ -544,7 +552,7 @@ def _apply_constraint(
                 Candidate(endpoint, source.model_copy(update={"rank": -1, "auto": source.eligible, "origin": origin}))
             )
         else:
-            out.append(Candidate(endpoint, source.ineligible(why, LLMSourceRefusal.PINNED_ELSEWHERE)))
+            out.append(Candidate(endpoint, source.ineligible(why, code)))
     if not named:
         # Not in the inventory is not a refusal: the hub authorizes every invoke against
         # the endpoint in the URL, so a typeid we have not heard of can only earn a
@@ -581,26 +589,11 @@ def _apply_constraint(
 
 
 def _preferred(cap) -> str:
-    """The funding source the user explicitly asked for, or ``""``.
+    """The provider this machine was SET UP to spend (``flow llm user use``, first-run setup), or ``""``.
 
-    Today that is the legacy ``auth_mode``/``api_provider`` pair, which names a PROVIDER
-    rather than an endpoint. Collapsing it to a single preferred endpoint typeid is Phase 3
-    and needs the picker to write the new field in the same change; reading a field nothing
-    writes yet would be a dead branch under a docstring claiming otherwise.
-
-    ``auth_mode == "device"`` is the FIELD DEFAULT and therefore indistinguishable from
-    "never touched" -- so it is read as no preference, and the default order applies. Only an
-    explicit ``api`` mode names a provider.
-
-    A stated preference is a CONSTRAINT, not a hint: when the named source has no usable
-    credential the spawn fails loudly rather than quietly spending something else. Silently
-    substituting would spend a subscription or a budget the user did not choose -- and the
-    fall-through it replaces (the vendor device-login picker) hangs the turn rather than
-    failing it.
-
-    Known limitation, unchanged: there is no way to say "device, explicitly", because
-    ``device`` is the field's default. Expressing it needs a third state, which the Phase 3
-    picker is the right place to introduce.
+    ``auth_mode == "device"`` is the field default, so it is read as "nothing was set up" and the default
+    applies -- which is the login anyway. A person's pick in the app is not here: it is
+    ``SOURCE_CHOICES``, which can name the login explicitly and ends with the restart.
     """
     if cap is None or getattr(cap, "auth_mode", "device") != "api":
         return ""
@@ -623,54 +616,97 @@ def _matches_preference(endpoint, source: LLMSource, preferred: str) -> bool:
     return endpoint.kind == LLMEndpointKind.API_KEY and endpoint.provider == preferred
 
 
+def _only(candidates: list[Candidate], named: Candidate | None, why: str, origin: LLMSourceOrigin,
+          code: LLMSourceRefusal = LLMSourceRefusal.NOT_CHOSEN) -> list[Candidate]:
+    """The list with ``named`` as the only source that may pay. Every other USABLE source is ruled out
+    with ``why``; one that could not pay anyway keeps its own reason, which is the one worth reading."""
+    out = []
+    for c in candidates:
+        if c is named:
+            update = {"rank": -1, "auto": c.source.eligible, "origin": origin}
+            out.append(Candidate(c.endpoint, c.source.model_copy(update=update)))
+        else:
+            out.append(Candidate(c.endpoint, c.source.ineligible(why, code)) if c.source.eligible else c)
+    return out
+
+
 def _apply_preference(
     candidates: list[Candidate], cap, worker_type: str, scope: LLMScope = LLMScope()
-) -> list[Candidate]:
-    """Rung 3 -- the user's stated preference -- rendered ONTO the list, the same way
-    ``_apply_constraint`` renders rungs 1 and 2.
+) -> list[Candidate] | None:
+    """Rung 4 -- what this machine was set up to spend -- rendered ONTO the list; None when nothing was.
 
-    Pure, and separate from :func:`list_llm_candidates`, because the overlay answers "what
-    funds a spawn" while the picker asks "what may the user choose". Those are different
-    questions about one inventory, and the picker must not ask this one: filtering the list
-    of choices BY the current choice is circular, and it is what left a box pinned to a
-    vanished endpoint with no row it could click. See :func:`llm_picker_view`.
+    A setup is a constraint: when its source cannot pay, the spawn is refused and says so. That holds for
+    a Flowpad setup on a box signed out of the hub too -- spending the login or a stored key instead
+    would be a switch nobody agreed to.
 
-    **A Flowpad preference is not applied while this box is signed out of the hub.** A
-    preference names which source to prefer; it cannot conjure one this box has no key to
-    sign for. Applied anyway it did not select the hub budget -- there is no hub candidate
-    at all when signed out -- it only made everything ELSE ineligible, so a machine with a
-    working device login and a stored key had nothing to spawn with:
+    The picker's OFFERS do not come through here (:func:`llm_picker_view`): filtering the list of choices
+    by the current choice is circular, and it once left a box with no row it could click.
 
-        claude has no usable LLM source:
-          - claude device login: claude is set to use flowpad
-          - openrouter key: claude is set to use flowpad
-
-    Ignoring it drops the box through to the ranking underneath, which is exactly where a
-    box with no stated preference already lands. Nothing about the order is redefined here
-    and the preference is not cleared -- it is a stored choice that becomes live again the
-    moment the box signs in, and rewriting it on a transient sign-out would silently
-    discard a decision the user made.
-
-    Nor is one that names a source the agent's enforced provider rules out: two rules that each
+    Not applied when it names a source the agent's enforced provider rules out: two rules that each
     refuse the other's source would leave nothing to spend, and the agent's is the one that holds.
     """
     preferred = _preferred(cap)
     if not preferred:
-        return candidates
-    if scope.agent_provider_enforced and not any(
-        _matches_preference(*c, preferred) and payer_of(c.endpoint) == scope.agent_provider for c in candidates
-    ):
-        return candidates
+        return None
+    matching = [c for c in candidates if _matches_preference(*c, preferred)]
+    if scope.agent_provider_enforced and not any(payer_of(c.endpoint) == scope.agent_provider for c in matching):
+        return None
+    # "Flowpad" can match several budgets: the bound one is the one it was set up with.
+    named = next((c for c in matching if _is_bound(c)), None) or next(iter(matching), None)
     if preferred == LMApiProvider.FLOWPAD.value and not _hub_spendable():
-        return candidates
-    name = next((c.source.name for c in candidates if _matches_preference(*c, preferred)), preferred)
-    why = f"{worker_type} is set to use {name}"
-    return [
-        Candidate(endpoint, source.model_copy(update={"rank": -1, "origin": LLMSourceOrigin.USER}))
-        if _matches_preference(endpoint, source, preferred)
-        else Candidate(endpoint, source.ineligible(why, LLMSourceRefusal.PINNED_ELSEWHERE))
-        for endpoint, source in candidates
+        why, code = f"{worker_type} is set to use Flowpad, but this box is signed out of Flowpad", LLMSourceRefusal.HUB_SIGNED_OUT
+    else:
+        why, code = f"{worker_type} is set to use {named.source.name if named else preferred}", LLMSourceRefusal.PINNED_ELSEWHERE
+    return _only(candidates, named, why, LLMSourceOrigin.USER, code)
+
+
+def _is_bound(candidate: Candidate) -> bool:
+    from flow_sdk.instance_settings.llm_endpoint import get_hub_llm_endpoint  # noqa: PLC0415
+
+    bound = get_hub_llm_endpoint()
+    return bound is not None and candidate.source.endpoint_typeid == bound.endpoint_typeid
+
+
+def _budget_is_given(cap) -> bool:
+    """Whether the bound budget needs nobody's consent: the hub runs this machine and gave it the budget,
+    or it is a PUBLIC one, which a box is only ever bound to on purpose. Not once the harness's own login
+    was refused mid-turn: that person was on their login, and is asked."""
+    from flow_sdk.instance_settings.llm_endpoint import public_binding  # noqa: PLC0415
+    from flow_sdk.instance_settings.runtime import get_assigned_runtime  # noqa: PLC0415
+
+    if getattr(cap, "login_denied", None):
+        return False
+    return get_assigned_runtime() is not None or public_binding() is not None
+
+
+#: What a source that is only a SLOT is refused with: nothing is configured there, so the harness does not have it.
+_ABSENT = (LLMSourceRefusal.NO_KEY, LLMSourceRefusal.UNSUPPORTED_PROVIDER, LLMSourceRefusal.NO_LOGIN)
+
+
+def _default_source(candidates: list[Candidate], cap, scope: LLMScope) -> tuple[Candidate | None, LLMSourceOrigin]:
+    """Rungs 5 and 6: the source a harness runs on when nobody picked one.
+
+    The FIRST one it has, working or not -- its login when it has one. A refused first source stays the
+    answer (and the refusal), because taking the next would be the silent switch.
+    """
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
+
+    has = [
+        c
+        for c in candidates
+        if c.source.reason_code not in _ABSENT
+        and (c.endpoint.kind != LLMEndpointKind.HUB or _is_bound(c))  # an unbound budget is only an offer
     ]
+    has.sort(key=lambda c: c.source.rank)
+    if scope.agent_provider:
+        own = [c for c in has if payer_of(c.endpoint) == scope.agent_provider]
+        if own or scope.agent_provider_enforced:
+            return next(iter(own), None), LLMSourceOrigin.AGENT
+    first = next(iter(has), None)
+    if first is not None and first.endpoint.kind == LLMEndpointKind.DEVICE and not first.source.eligible:
+        given = next((c for c in has if _is_bound(c)), None) if _budget_is_given(cap) else None
+        return given or first, LLMSourceOrigin.DEFAULT
+    return first, LLMSourceOrigin.DEFAULT
 
 
 def payer_of(endpoint: "LLMEndpoint") -> str:
@@ -690,29 +726,45 @@ def payer_of(endpoint: "LLMEndpoint") -> str:
 
 
 def _apply_agent_provider(candidates: list[Candidate], scope: LLMScope) -> list[Candidate]:
-    """The provider the process's agent names, rendered onto the list like the rungs around it.
-
-    Enforced, only its own sources may pay, whatever pinned or preferred another. Recommended, its sources go first
-    when nobody asked for one: the person's own choice still wins.
-    """
-    if not scope.agent_provider:
+    """An agent that ENFORCES its provider runs only on that provider's sources, whatever else was pinned
+    or picked. (One that only recommends it names the default -- :func:`_default_source`.)"""
+    if not scope.agent_provider or not scope.agent_provider_enforced:
         return candidates
-    if scope.agent_provider_enforced:
-        why = f"this agent runs only on {scope.agent_provider}"
-        return [
-            c
-            if payer_of(c.endpoint) == scope.agent_provider
-            else Candidate(c.endpoint, c.source.ineligible(why, LLMSourceRefusal.PINNED_ELSEWHERE))
-            for c in candidates
-        ]
-    if any(c.source.origin is not LLMSourceOrigin.DEFAULT for c in candidates):
-        return candidates
+    why = f"this agent runs only on {scope.agent_provider}"
     return [
-        Candidate(c.endpoint, c.source.model_copy(update={"rank": -1, "origin": LLMSourceOrigin.AGENT}))
-        if c.source.eligible and payer_of(c.endpoint) == scope.agent_provider
-        else c
+        c
+        if payer_of(c.endpoint) == scope.agent_provider
+        else Candidate(c.endpoint, c.source.ineligible(why, LLMSourceRefusal.PINNED_ELSEWHERE))
         for c in candidates
     ]
+
+
+def choice_key(project_id: str, worker_type: str) -> tuple[str, str]:
+    """The ``SOURCE_CHOICES`` key: by capability kind, the one spelling every caller agrees on."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (  # noqa: PLC0415
+        worker_capability_kind,
+    )
+
+    return project_id, worker_capability_kind(worker_type)
+
+
+def is_choice(worker_type: str, project_id: str, typeid: str) -> bool:
+    """Whether ``typeid`` is what a person picked for this harness in this project since Flowpad started."""
+    return bool(typeid) and SOURCE_CHOICES.get(choice_key(project_id, worker_type)) == typeid
+
+
+def _choice(candidates: list[Candidate], worker_type: str, scope: LLMScope) -> str:
+    """Rung 3: the source a person picked for this harness in this project, until Flowpad restarts. Skipped
+    where it cannot apply: an agent that enforces another provider, or a login asked to answer an API call."""
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint  # noqa: PLC0415
+
+    typeid = SOURCE_CHOICES.get(choice_key(scope.project_id, worker_type), "")
+    named = next((c for c in candidates if c.source.endpoint_typeid == typeid), None)
+    if named is None and typeid == str(LLMEndpoint.device_projection(worker_type).typeid):
+        return ""
+    if scope.agent_provider_enforced and (named is None or payer_of(named.endpoint) != scope.agent_provider):
+        return ""
+    return typeid
 
 
 def _overlay(
@@ -733,12 +785,19 @@ def _overlay(
     """
     if constraint is not None:
         ranked = _apply_constraint(candidates, *constraint, _hub_has_token())
+    elif picked := _choice(candidates, worker_type, scope):
+        ranked = _apply_constraint(candidates, picked, LLMSourceOrigin.USER, False, None, _hub_has_token())
     else:
         ranked = _apply_preference(candidates, cap, worker_type, scope)
+        if ranked is None:
+            named, origin = _default_source(candidates, cap, scope)
+            ranked = _only(candidates, named, f"nobody picked this source for {worker_type}", origin)
     return sorted(_apply_agent_provider(ranked, scope), key=lambda c: c.source.rank)
 
 
-async def list_llm_candidates(worker_type: str, scope: LLMScope = LLMScope()) -> list[Candidate]:
+async def list_llm_candidates(
+    worker_type: str, scope: LLMScope = LLMScope(), usable: Callable[[Candidate], bool] | None = None
+) -> list[Candidate]:
     """Every endpoint that could fund *worker_type*, ranked, each with its verdict — within
     *scope* when one is given, otherwise the box-wide view.
 
@@ -749,8 +808,13 @@ async def list_llm_candidates(worker_type: str, scope: LLMScope = LLMScope()) ->
     picker passes ``LLMScope.of_project(project_id)``; the rungs applied are the same either
     way, which is the whole reason the scope is a value rather than a process. Anything that
     answers "what funds this harness" and does not come through here is a second resolver.
+
+    *usable* narrows the inventory BEFORE the ladder is applied: a model call through an API cannot use
+    a vendor login, so its default is the first source that can answer one.
     """
     candidates, cap = await _inventory(worker_type)
+    if usable is not None:
+        candidates = [c for c in candidates if usable(c)]
     if not candidates:
         return []
     return _overlay(candidates, cap, worker_type, await resolve_constraint(scope), scope)
@@ -760,22 +824,11 @@ async def list_llm_candidates(worker_type: str, scope: LLMScope = LLMScope()) ->
 
 
 def pick_llm_candidate(candidates: list[Candidate]) -> Candidate | None:
-    """The winner of a ranked list: *first eligible AND auto*, else *first eligible*.
+    """The source that pays: the one the ladder named, when it can. Never the next one that could.
 
-    The second pass picks a usable source nobody marked automatic -- an unbound hub endpoint
-    on a box with nothing else -- rather than refusing a spawn something could fund.
-
-    One function, so the answer a spawn uses and the answer a picker displays cannot drift
-    apart. That drift is precisely what made a stale ``login_state`` tell users their working
-    harness was signed out.
+    One function, so the answer a spawn uses and the answer a picker displays cannot drift apart.
     """
-    for candidate in candidates:
-        if candidate.source.eligible and candidate.source.auto:
-            return candidate
-    for candidate in candidates:
-        if candidate.source.eligible:
-            return candidate
-    return None
+    return next((c for c in candidates if c.source.eligible and c.source.auto), None)
 
 
 async def resolve_box_llm_endpoint(worker_type: str, scope: LLMScope = LLMScope()) -> Candidate | None:
@@ -805,12 +858,6 @@ class PickerView(NamedTuple):
     #: other way to say WHY a box is stuck once the choices stop carrying the overlay's
     #: sentence, and "the list is the explanation" has to keep holding.
     blocked: str
-    #: A stated preference that is NOT in force, and why -- empty when the preference (if any)
-    #: is being honoured. Distinct from ``blocked``: nothing is stuck, something is funding the
-    #: harness, and the screen would otherwise show a Flowpad preference silently having no
-    #: effect. Saying it is the difference between "your setting is being ignored, here is
-    #: why" and a box that appears to disobey its own configuration.
-    note: str = ""
     blocked_code: str = ""  # ``blocked`` as an LLMSourceRefusal code, for the launch card
 
 
@@ -844,53 +891,32 @@ async def picker_view_for(worker_type: str, constraint: Constraint | None, scope
         offers=sorted(inventory, key=lambda c: c.source.rank),
         chosen=chosen,
         blocked=named.reason if named else "",
-        note=_ignored_preference_note(worker_type, cap, constraint),
         blocked_code=code,
     )
 
 
 def _blocked(overlaid: list[Candidate], worker_type: str) -> tuple[str, LLMSource | None]:
-    """Why nothing funds the harness: the code that names the fix, and the source to name with it
-    (the one carrying that code, so the sentence and the code agree; else the top refusal)."""
-    top = next((c.source for c in overlaid if c.source.reason), None)
-    code = _blocked_code(top, overlaid, worker_type)
-    return code, next((c.source for c in overlaid if c.source.reason_code == code), top)
-
-
-def _blocked_code(top: LLMSource | None, overlaid: list[Candidate], worker_type: str) -> str:
-    # The top refusal — but a rejected key or a spent budget wins, and signed in with no budget list yet is budget_not_ready.
+    """Why nothing funds the harness: the code that names the fix, and the source it is about -- the one
+    the ladder named (rank -1), so an unrelated spent budget never hides "signed out"."""
+    named = next((c.source for c in overlaid if c.source.rank < 0 and c.source.reason), None)
+    top = named or next((c.source for c in overlaid if c.source.reason), None)
     code, spec = (top.reason_code if top else ""), driver_api_auth_spec(worker_type)
-    if code in ("not_installed", "cli_crashed", "pinned_elsewhere"):
-        return code
-    codes = {c.source.reason_code for c in overlaid}
-    if won := next((w for w in WINNING_REFUSALS if w in codes), None):
-        return won
-    return "budget_not_ready" if spec and spec.hub_endpoint_binding and _hub_budget_pending() else code
+    waits_for_budgets = named is None or named.origin is not LLMSourceOrigin.DEFAULT
+    if (
+        waits_for_budgets
+        and code not in ("not_installed", "cli_crashed", "pinned_elsewhere", *WINNING_REFUSALS)
+        and spec
+        and spec.hub_endpoint_binding
+        and _hub_budget_pending()
+    ):
+        return "budget_not_ready", top  # signed in to the hub, its budget list not read yet
+    return code, top
 
 
 def _hub_budget_pending() -> bool:  # signed in to the hub, endpoint list never fetched this run
     from flow_sdk.instance_settings.llm_endpoint import _list_cache, get_instance_settings  # noqa: PLC0415
 
     return _hub_has_token() and get_instance_settings().instance_name not in _list_cache
-
-
-def _ignored_preference_note(worker_type: str, cap, constraint) -> str:
-    """The sentence for a Flowpad preference this box cannot act on.
-
-    ``_apply_preference`` drops such a preference so the ranking underneath still funds the
-    harness. That rescue is silent by construction, and silence is its own bug here: the
-    screen shows "use Flowpad" selected while something else plainly does the spending, and
-    a reader has no way to connect the two. This is the connection.
-
-    Says nothing when a constraint is in force -- a process or project pin already outranks
-    the preference, so reporting the preference as "ignored" would blame the wrong rung.
-    """
-    if constraint is not None or _preferred(cap) != LMApiProvider.FLOWPAD.value or _hub_spendable():
-        return ""
-    return (
-        f"{worker_type} is set to use Flowpad, but this box is signed out of Flowpad — "
-        f"falling back to its other sources until you sign in."
-    )
 
 
 def _worker_type_of(process) -> str:
@@ -912,40 +938,122 @@ async def resolve_llm_endpoint(process) -> Candidate:
         )
 
         await recheck_budgets_used()
-    candidates = await list_llm_candidates(worker_type, LLMScope.of_process(process))
+    scope = await scope_of_process(process)
+    candidates = await list_llm_candidates(worker_type, scope)
     chosen = pick_llm_candidate(candidates)
     if chosen is None:
-        _announce_no_token_source(process, worker_type, candidates)
+        _announce_no_token_source(process, worker_type, candidates, scope)
         raise LLMSourceError(worker_type, [c.source for c in candidates])
     return chosen
 
 
-def _announce_no_token_source(process, worker_type: str, candidates: list[Candidate]) -> None:
+def _announce_no_token_source(process, worker_type: str, candidates: list[Candidate], scope: LLMScope) -> None:
     """``agent.no_token_source``, with the picker's own blocked code and the source it names."""
     from flow_sdk.builtin.agentic_process.agent_on_tag import emit_no_token_source  # noqa: PLC0415
 
     code, named = _blocked(candidates, worker_type)
     emit_no_token_source(
-        str(getattr(process, "id", "") or ""), worker_type, code, named.endpoint_typeid if named else ""
+        str(getattr(process, "id", "") or ""),
+        worker_type,
+        code,
+        named.endpoint_typeid if named else "",
+        scope.project_id,
     )
+
+
+def ran_on(process, candidates: list[Candidate]) -> Candidate | None:
+    """The source this process's worker was started on -- which a pick made since may no longer name."""
+    typeid = getattr(process, "resolved_llm_endpoint_typeid", None)
+    started = next((c for c in candidates if typeid and c.source.endpoint_typeid == typeid), None)
+    return started or pick_llm_candidate(candidates)
+
+
+async def source_notice(process, candidate: Candidate) -> dict | None:
+    """The ``SourceNoticeSpec`` of a launch on ``candidate``; None when the session already runs on it. Kept
+    apart from ``resolved_llm_endpoint_typeid``, which a refused launch empties: the last source that really
+    paid is what "now using" is measured against."""
+    from flow_sdk.schema.data_spec.llm_source_spec import SourceNoticeSpec  # noqa: PLC0415
+
+    typeid = candidate.source.endpoint_typeid
+    last = getattr(process, "source_notice", None) or {}
+    if last.get("endpoint_typeid") == typeid:
+        return None
+    return SourceNoticeSpec(
+        at=now_iso(),
+        endpoint_typeid=typeid,
+        name=candidate.source.name,
+        kind=str(candidate.endpoint.kind),
+        provider=str(candidate.endpoint.provider or ""),
+        previous=last.get("endpoint_typeid", ""),
+        until_restart=is_choice(_worker_type_of(process), (await scope_of_process(process)).project_id, typeid),
+    ).model_dump(mode="json")
+
+
+async def source_changed(process) -> bool:
+    """Whether a worker started now would run on another source than the live one does."""
+    typeid = getattr(process, "resolved_llm_endpoint_typeid", None)
+    if not typeid:
+        return False
+    chosen = pick_llm_candidate(await list_llm_candidates(_worker_type_of(process), await scope_of_process(process)))
+    return chosen is not None and chosen.source.endpoint_typeid != typeid
+
+
+async def note_source_refused(process) -> None:
+    """The source this process's turn ran on stopped paying: announce it, unless a pick made since
+    already pays for the next turn."""
+    worker_type = _worker_type_of(process)
+    scope = await scope_of_process(process)
+    candidates = await list_llm_candidates(worker_type, scope)
+    if pick_llm_candidate(candidates) is None:
+        _announce_no_token_source(process, worker_type, candidates, scope)
+
+
+async def note_signed_out(process, message: str) -> None:
+    """The harness itself said, mid-turn, that its login no longer works. Recorded on its ``Capability``
+    whatever window is open -- a session nobody is watching must stop its login from paying too."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (  # noqa: PLC0415
+        worker_capability_kind,
+    )
+    from flow_sdk.builtin.capability import Capability  # noqa: PLC0415
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
+
+    worker_type = _worker_type_of(process)
+    source = ran_on(process, await list_llm_candidates(worker_type, await scope_of_process(process)))
+    if source is None or source.endpoint.kind != LLMEndpointKind.DEVICE:
+        return
+    cap = await Capability.get_by_kind(worker_capability_kind(worker_type))
+    if cap is not None and await cap.record_signed_out(message):
+        await note_source_refused(process)
+
+
+async def note_plan_limit(process) -> None:
+    """The vendor's own plan is used up until it resets. The login still works, so nothing is marked: the
+    person is told, and may pick another source meanwhile."""
+    from flow_sdk.builtin.agentic_process.agent_on_tag import emit_no_token_source  # noqa: PLC0415
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
+
+    worker_type = _worker_type_of(process)
+    scope = await scope_of_process(process)
+    chosen = ran_on(process, await list_llm_candidates(worker_type, scope))
+    if chosen is not None and chosen.endpoint.kind == LLMEndpointKind.DEVICE:
+        emit_no_token_source(
+            str(process.id), worker_type, LLMSourceRefusal.PLAN_LIMIT.value, chosen.source.endpoint_typeid, scope.project_id
+        )
 
 
 async def note_budget_used(process) -> None:
     """The hub refused this process's turn because its budget is spent. Remember it on the endpoint
     that was funding the process — the hop that ran out may be a pool further up its chain — and
-    announce ``agent.no_token_source`` when no other source can take over."""
+    announce ``agent.no_token_source``: nothing takes over from it by itself."""
     worker_type = _worker_type_of(process)
-    scope = LLMScope.of_process(process)
-    chosen = pick_llm_candidate(await list_llm_candidates(worker_type, scope))
+    chosen = ran_on(process, await list_llm_candidates(worker_type, await scope_of_process(process)))
     from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
 
     if chosen is None or chosen.endpoint.kind != LLMEndpointKind.HUB:
         return  # not a hub budget's refusal: nothing here to mark
 
     BUDGETS_USED.add(chosen.source.endpoint_typeid)
-    candidates = await list_llm_candidates(worker_type, scope)
-    if pick_llm_candidate(candidates) is None:
-        _announce_no_token_source(process, worker_type, candidates)
+    await note_source_refused(process)
 
 
 async def check_unchecked_login(worker_type: str) -> None:

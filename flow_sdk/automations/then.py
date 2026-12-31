@@ -207,6 +207,7 @@ async def run_then(trigger: Any, *, inputs: dict[str, Any], scope_key: str = "",
 
     async def launch(*, agent: str, prompt: str, **options):
         options["project_id"] = project
+        options["may_ask"] = False
         if options["context_data"]["compute_op"] in asked and getattr(await _agent(agent), "output", None) is None:
             return await launch_with_outcome(agent=agent, prompt=f"{prompt}\n\n{ANSWER_IS_POSTED}", **options)
         return await launch_step_process(agent=agent, prompt=prompt, **options)

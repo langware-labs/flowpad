@@ -68,6 +68,9 @@ def _fake_process(shell, *, driver, running: bool):
     async def _reconcile_name(**_kw):
         return None
 
+    async def _same_source():
+        return None
+
     fake = SimpleNamespace(
         id="proc-gated-prompt",
         driver=driver,
@@ -78,6 +81,7 @@ def _fake_process(shell, *, driver, running: bool):
         is_running=_is_running,
         start_pty=_start_pty,
         reconcile_name=_reconcile_name,
+        _leave_changed_source=_same_source,
     )
     fake.send = AgenticProcess.send.__get__(fake)
     fake._typed_pty_delivery = AgenticProcess._typed_pty_delivery.__get__(fake)

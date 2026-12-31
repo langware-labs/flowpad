@@ -780,6 +780,11 @@ msgstr "ל-{0} כבר יש גישה."
 msgid "{0} annotations on this row"
 msgstr "{0} הערות בשורה זו"
 
+#. placeholder {0}: providerName(row?.provider ?? '')
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "{0} API key for {h}"
+msgstr "מפתח API של {0} עבור {h}"
+
 #. placeholder {0}: runExisting.data
 #: src/components/automations/MessageRulePage.tsx
 msgid "{0} archived"
@@ -1175,6 +1180,11 @@ msgstr "מפתחות {0} מתחילים ב-{1} — המפתח הזה לא."
 msgid "{0} kinds"
 msgstr "{0} סוגים"
 
+#. placeholder {0}: formatUsd(usd)
+#: src/components/token-source/use-token-sources.ts
+msgid "{0} left"
+msgstr "נשארו {0}"
+
 #. placeholder {0}: formatUsd(budget.left)
 #. placeholder {1}: formatUsd(budget.limit)
 #: src/components/token-plan/SourceSummary.tsx
@@ -1418,6 +1428,11 @@ msgstr ""
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 msgid "{0} refs · click to open"
 msgstr ""
+
+#. placeholder {0}: providerName(provider)
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "{0} refused this key. Check it and try again."
+msgstr "{0} דחה את המפתח הזה. בדקו אותו ונסו שוב."
 
 #. placeholder {0}: sessions.length
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
@@ -2118,6 +2133,22 @@ msgstr "{guestName} רוצה להריץ במחשב שלכם:"
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "{guestName} wants to run prompts on your machine."
 msgstr "{guestName} רוצה להריץ פרומפטים במחשב שלכם."
+
+#: src/components/token-source/pause-words.ts
+msgid "{h} has nothing to run on"
+msgstr "ל-{h} אין על מה לרוץ"
+
+#: src/components/token-source/pause-words.ts
+msgid "{h} is signed out"
+msgstr "{h} לא מחובר"
+
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "{h} login"
+msgstr "חשבון {h}"
+
+#: src/components/token-source/pause-words.ts
+msgid "{h} plan limit reached"
+msgstr "הגעתם למכסת התוכנית של {h}"
 
 #: src/utils/format-time-ago.ts
 msgid "{h}h ago"
@@ -4727,6 +4758,10 @@ msgstr "הוספת עוד אחד"
 msgid "Add another account"
 msgstr ""
 
+#: src/components/token-source/SourceButtons.tsx
+msgid "Add another source"
+msgstr "הוסיפו מקור אחר"
+
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 msgid "Add API key"
@@ -6451,6 +6486,7 @@ msgstr "מפתח API"
 #: src/components/llm-endpoints/SourcePicker.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
 #: src/components/organization/budgets/PayingProviderSetup.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 msgid "API key"
 msgstr "מפתח API"
 
@@ -7621,6 +7657,7 @@ msgstr "אזור AWS עבור Bedrock"
 #: src/components/phone-shell/PhoneTopBar.tsx
 #: src/components/tags/tag-browser-parts.tsx
 #: src/components/tags/tag-browser-parts.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
@@ -8799,6 +8836,7 @@ msgstr "שרשרת"
 #: src/components/inbound/InboundView.tsx
 #: src/components/project-plugins/PluginSettings.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
+#: src/components/token-source/NowUsingLine.tsx
 #: src/components/version-popover/version-popover.tsx
 #: src/pages/hub-home/NewSandboxDialog.tsx
 msgid "Change"
@@ -9463,6 +9501,10 @@ msgstr "יש לבחור את הפרויקט שייטען, וכן חבילות נ
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 msgid "Choose the project this session is forwarded to and which worker handles it."
 msgstr "בחרו לאיזה פרויקט הסשן מועבר ואיזה עובד מטפל בו."
+
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Choose what {h} runs on."
+msgstr "בחרו על מה {h} ירוץ."
 
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/related-items/RelatedItems.tsx
@@ -15518,6 +15560,7 @@ msgstr "הושלם"
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/components/wizard/WizardHost.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/LaunchSandboxDialog.tsx
@@ -18651,6 +18694,10 @@ msgstr "FlowPad ייעצר, יעודכן לגרסה האחרונה ויופעל 
 msgid "Flowpad tab"
 msgstr "לשונית Flowpad"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Flowpad tokens"
+msgstr "טוקנים של Flowpad"
+
 #: src/components/version-popover/version-chip.tsx
 msgid "Flowpad version"
 msgstr "גרסת Flowpad"
@@ -21673,6 +21720,10 @@ msgstr "לא נדרשים פרטי גישה."
 #: src/components/needs-you/event-items.tsx
 msgid "It repeats: your answer is for all its dates."
 msgstr "האירוע חוזר: התשובה היא לכל המועדים שלו."
+
+#: src/components/token-source/pause-words.ts
+msgid "It resets at {until}. Your message is waiting."
+msgstr "המכסה מתאפסת ב-{until}. ההודעה שלכם ממתינה."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "It runs after {tool}."
@@ -27578,6 +27629,10 @@ msgstr "אין משלו · נשמר בתוך השורות של הסכמה שמש
 msgid "None of the selected projects has harness history"
 msgstr "לאף אחד מהפרויקטים שנבחרו אין היסטוריית רתמה"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "None of your budgets has tokens left."
+msgstr "לא נשארו טוקנים באף אחד מהתקציבים שלכם."
+
 #: src/components/automations/TestPanel.tsx
 msgid "None picked: a sample event is used."
 msgstr "לא נבחר אירוע: ייעשה שימוש באירוע לדוגמה."
@@ -28514,10 +28569,29 @@ msgstr "עכשיו"
 msgid "Now send your messages to the hub. Paste these into your server's webhook settings:"
 msgstr "עכשיו שלחו את ההודעות שלכם ל-hub. הדביקו את הערכים האלה בהגדרות ה-webhook של השרת שלכם:"
 
-#. placeholder {0}: landed?.name ?? source.name
-#: src/components/llm-sources/LlmSourcesView.tsx
+#. placeholder {0}: notice.name
+#: src/components/token-source/NowUsingLine.tsx
 msgid "Now using {0}"
 msgstr "עכשיו בשימוש: {0}"
+
+#. placeholder {0}: notice.name
+#. placeholder {0}: source.name
+#: src/components/llm-sources/LlmSourcesView.tsx
+#: src/components/token-source/NowUsingLine.tsx
+msgid "Now using {0} until you restart Flowpad"
+msgstr "עכשיו בשימוש: {0}, עד להפעלה מחדש של Flowpad"
+
+#: src/components/token-source/NowUsingLine.tsx
+msgid "Now using your {h} login"
+msgstr "עכשיו בשימוש: חשבון ה-{h} שלכם"
+
+#: src/components/token-source/NowUsingLine.tsx
+msgid "Now using your {provider} API key"
+msgstr "עכשיו בשימוש: מפתח ה-API שלכם ב-{provider}"
+
+#: src/components/token-source/NowUsingLine.tsx
+msgid "Now using your {provider} API key until you restart Flowpad"
+msgstr "עכשיו בשימוש: מפתח ה-API שלכם ב-{provider}, עד להפעלה מחדש של Flowpad"
 
 #: src/components/icons/IconBuilderPage.tsx
 msgid "Now, at real size"
@@ -30042,6 +30116,7 @@ msgid "Open the session: {0}"
 msgstr ""
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 msgid "Open the sign-in page"
 msgstr "פתחו את דף ההתחברות"
 
@@ -30972,6 +31047,14 @@ msgstr "הדבקת נתיב במיקום הסמן"
 msgid "Paste path of {0}"
 msgstr "הדבקת נתיב של {0}"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Paste the code your browser shows"
+msgstr "הדביקו את הקוד שמופיע בדפדפן"
+
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Paste the key"
+msgstr "הדביקו את המפתח"
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Paste the token it gives you here."
 msgstr "הדביקו כאן את האסימון שקיבלתם."
@@ -31441,6 +31524,10 @@ msgstr "קבלו"
 #: src/components/conversation/TicketPage.tsx
 msgid "Pick up to reply to {asker}"
 msgstr "יש לקחת את הפנייה כדי להשיב ל-{asker}"
+
+#: src/components/token-source/pause-words.ts
+msgid "Pick what it should use to start this chat; what you wrote is kept."
+msgstr "בחרו במה להשתמש כדי להתחיל את הצ'אט; מה שכתבתם נשמר."
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Pick what to do with this invitation."
@@ -35004,6 +35091,7 @@ msgstr "חודש — הבדיקה הבאה תתבצע במחזור הקרוב."
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/SessionEventLine.tsx
+#: src/components/entity-execution-panel/WorkerUnavailableNotice.tsx
 #: src/components/graph-view/webglSupport.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 #: src/components/home-tiles/HomeTiles.tsx
@@ -35015,6 +35103,7 @@ msgstr "חודש — הבדיקה הבאה תתבצע במחזור הקרוב."
 #: src/components/task-receive/IncomingTaskDialog.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
+#: src/components/token-source/PausedCard.tsx
 #: src/notifications/ingest.ts
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Retry"
@@ -37074,6 +37163,11 @@ msgstr "בחרו את כל ההתאמות"
 msgid "Select an available harness, or install one from its homepage and re-check it."
 msgstr "בחרו רתמה זמינה, או התקינו אחת מעמוד הבית שלו ובדקו שוב."
 
+#: src/components/token-source/SourceButtons.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Select budget"
+msgstr "בחרו תקציב"
+
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Select capability…"
 msgstr "בחרו יכולת…"
@@ -37748,6 +37842,10 @@ msgstr "מוגדר · ב-{0} מתוך מכונה אחת"
 msgid "Set {0}"
 msgstr "הגדרת {0}"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Set an API key"
+msgstr "הגדירו מפתח API"
+
 #: src/components/token-plan/BudgetHero.tsx
 #: src/components/token-plan/BudgetHero.tsx
 msgid "Set budget"
@@ -37775,6 +37873,10 @@ msgstr "נקבע על ידי הבעלים של כל שורש. קריאה שלא 
 msgid "Set conversation project"
 msgstr "הגדירו פרויקט שיחה"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Set Flowpad tokens"
+msgstr "הגדירו טוקנים של Flowpad"
+
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Set for this deployment"
 msgstr "הוגדר לפריסה הזאת"
@@ -37797,6 +37899,10 @@ msgstr "הגדירו פרויקט"
 #~ msgid "Set public"
 #~ msgstr "הפכו לציבורי"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Set the key"
+msgstr "הגדירו את המפתח"
+
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Set the value in the agent's Settings, under Environment."
@@ -37815,6 +37921,7 @@ msgstr "הגדירו את הערך בהגדרות הסוכן, תחת סביבה.
 #: src/components/project-setup/ProjectLoadDialog.tsx
 #: src/components/project-setup/ProjectLoadGate.tsx
 #: src/components/project-setup/ProjectLoadGate.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 #: src/journey/SetupJourneyButton.tsx
 msgid "Set up"
@@ -38729,6 +38836,7 @@ msgstr "ניתוק {title} במחשב הזה, בכל הטרמינלים"
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/llm-sources/LlmSourcesView.tsx
 #: src/components/project-home/ProjectGitChecksDialog.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/notifications/ingest.ts
 #: src/notifications/ingest.ts
 #: src/notifications/ingest.ts
@@ -38764,6 +38872,13 @@ msgstr "התחברות ל-{0}"
 msgid "Sign in to {0} first, then save again."
 msgstr "יש להתחבר קודם ל-{0} ואז לשמור שוב."
 
+#: src/components/token-source/SourceButtons.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
+#: src/components/upgrade/UpgradeScreen.tsx
+msgid "Sign in to {h}"
+msgstr "התחברו ל-{h}"
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Sign in to {name}"
 msgstr "התחברות ל-{name}"
@@ -38788,6 +38903,7 @@ msgstr "התחברו כדי לבחור אחד מהריפוזיטוריים של�
 msgid "Sign in to create sandboxes"
 msgstr "התחברו כדי ליצור סנדבוקסים"
 
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/pages/entry/InstallLanding.tsx
 msgid "Sign in to Flowpad"
 msgstr "התחברו ל-Flowpad"
@@ -38808,6 +38924,10 @@ msgstr "יש להתחבר ל-FlowPad Hub תחילה — אישור מכונה מ
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Sign in to Flowpad to use remote control."
 msgstr "יש להתחבר ל-Flowpad כדי להשתמש בשליטה מרחוק."
+
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Sign in to Flowpad to use your budgets."
+msgstr "התחברו ל-Flowpad כדי להשתמש בתקציבים שלכם."
 
 #: src/components/project-plugins/plugin-words.tsx
 msgid "Sign in to Flowpad, then try again."
@@ -38937,6 +39057,7 @@ msgstr "מחובר"
 #: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/harness-login/HarnessSignInDialog.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/navigation/smart-ask.ts
 #: src/pages/entry/AgentLaunchLanding.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-menu-header.tsx
@@ -39004,6 +39125,7 @@ msgstr "לא מחובר"
 #: src/components/credentials/access-look.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/llm-sources/llm-source-visuals.ts
+#: src/components/token-source/TokenSourceWizard.tsx
 msgid "Signed out"
 msgstr "לא מחובר"
 
@@ -39493,6 +39615,8 @@ msgstr "צליל"
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/pages/discover-page/DiscoverRow.tsx
 msgid "Source"
 msgstr "מקור"
@@ -40145,7 +40269,10 @@ msgid "Step {0}"
 msgstr "שלב {0}"
 
 #. placeholder {0}: at + 1
+#. placeholder {0}: at ? 2 : 1
+#. placeholder {1}: 2
 #. placeholder {1}: WIZARD.length
+#: src/components/token-source/TokenSourceWizard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Step {0} of {1}"
 msgstr "שלב {0} מתוך {1}"
@@ -42032,6 +42159,10 @@ msgstr "המפתח הוצא מ־{0}"
 msgid "The key is stored here"
 msgstr "המפתח נשמר כאן"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "The key saved on this computer"
+msgstr "המפתח ששמור במחשב הזה"
+
 #: src/pages/hub-home/HubHome.tsx
 msgid "The keys that open your machines."
 msgstr "המפתחות שפותחים את המכונות שלכם."
@@ -42458,6 +42589,10 @@ msgstr "לא ניתן היה למשוך את המקור"
 #: src/components/data-sources/source-parts.tsx
 msgid "The source did not answer"
 msgstr "המקור לא ענה"
+
+#: src/components/token-source/pause-words.ts
+msgid "The source it used cannot pay any more, so the assistant has paused. Your work is saved."
+msgstr "המקור שבו השתמש העוזר כבר לא יכול לשלם, ולכן העוזר הושהה. העבודה שלכם שמורה."
 
 #: src/components/data-sources/use-source-delete.ts
 msgid "The source was not removed."
@@ -43254,6 +43389,10 @@ msgstr "אי אפשר לפתוח את המפתח הזה כאן — יש לבקש
 #: src/components/llm-endpoints/endpoint-catalog.ts
 msgid "This key contains a space or line break. It was probably copied along with the text around it."
 msgstr "המפתח הזה מכיל רווח או ירידת שורה. כנראה הועתק יחד עם הטקסט שסביבו."
+
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "This key could not be tested."
+msgstr "לא ניתן היה לבדוק את המפתח הזה."
 
 #: src/components/llm-endpoints/endpoint-catalog.ts
 msgid "This key looks cut short. Check the whole value was copied."
@@ -44207,6 +44346,7 @@ msgid "Token plan"
 msgstr "תוכנית טוקנים"
 
 #: src/components/assets/editor/agent-profile/TokenAllocationField.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
 msgid "Token source"
 msgstr "מקור טוקנים"
 
@@ -45494,8 +45634,18 @@ msgstr "השתמשו"
 msgid "Use \"Send to Expert\" to create a task"
 msgstr "השתמשו ב\"שלח למומחה\" ליצירת משימה"
 
-#~ msgid "Use {0}"
-#~ msgstr "שימוש ב-{0}"
+#. placeholder {0}: budget.name
+#. placeholder {0}: only.name
+#: src/components/token-source/SourceButtons.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Use {0}"
+msgstr "שימוש ב-{0}"
+
+#. placeholder {0}: only.name
+#. placeholder {1}: only.left
+#: src/components/token-source/SourceButtons.tsx
+msgid "Use {0} · {1}"
+msgstr "השתמשו ב-{0} · {1}"
 
 #: src/components/icons/IconBuilderPage.tsx
 msgid "Use {number} on {on}"
@@ -45588,6 +45738,12 @@ msgstr "השתמשו באותיות אנגליות קטנות, ספרות, נק�
 msgid "Use mine"
 msgstr "השתמשו בשלכם"
 
+#: src/components/token-source/SourceButtons.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
+#: src/components/upgrade/UpgradeScreen.tsx
+msgid "Use my {h} login"
+msgstr "השתמשו בחשבון ה-{h} שלי"
+
 #: src/components/upgrade/UpgradeScreen.tsx
 msgid "Use my own AI account"
 msgstr "שימוש בחשבון ה-AI שלי"
@@ -45635,6 +45791,10 @@ msgstr "השתמשו בכפתור הרענון בסרגל הכלים כדי לנ
 msgid "Use the selected browser"
 msgstr "להשתמש בדפדפן הנבחר"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Use this key"
+msgstr "השתמשו במפתח הזה"
+
 #~ msgid "Use this vault on this computer"
 #~ msgstr "שימוש בכספת הזו במחשב הזה"
 
@@ -45675,6 +45835,11 @@ msgstr "בשימוש על ידי"
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "Used by: {usedBy}"
 msgstr "בשימוש על ידי: {usedBy}"
+
+#: src/components/token-source/SourceButtons.tsx
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Used until you restart Flowpad"
+msgstr "בשימוש עד להפעלה מחדש של Flowpad"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Used when no model is requested. Enter sm, md, lg, or an exact model ID. Empty restores inheritance."
@@ -46207,6 +46372,14 @@ msgstr "נראה"
 msgid "Visitor"
 msgstr "מבקר"
 
+#: src/components/token-source/SourceButtons.tsx
+msgid "Wait"
+msgstr "המתינו"
+
+#: src/components/token-source/SourceButtons.tsx
+msgid "Wait until {until}"
+msgstr "המתינו עד {until}"
+
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "waiting"
 msgstr ""
@@ -46659,6 +46832,10 @@ msgstr "על מה עבד"
 msgid "What people see in their mail app."
 msgstr "מה שאנשים רואים באפליקציית המייל שלהם."
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "What should {h} run on?"
+msgstr "על מה {h} ירוץ?"
+
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "What should change here?"
@@ -46954,9 +47131,17 @@ msgstr "איזה סוכן זה?"
 msgid "Which agent runs here?"
 msgstr "איזה סוכן ירוץ כאן?"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Which budget should {h} use?"
+msgstr "באיזה תקציב {h} ישתמש?"
+
 #: src/i18n/pref-labels.ts
 msgid "Which engine does the heavy file scanning: Python (built in), or Rust (a bundled binary, much faster on large projects). Falls back to Python automatically when the Rust binary is unavailable. Takes effect on the next scan."
 msgstr "איזה מנוע מבצע את סריקת הקבצים הכבדה: Python (מובנה), או Rust (קובץ בינארי מצורף, מהיר בהרבה בפרויקטים גדולים). חוזר אוטומטית ל-Python כשהקובץ הבינארי של Rust אינו זמין. נכנס לתוקף בסריקה הבאה."
+
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Which key should {h} use?"
+msgstr "באיזה מפתח {h} ישתמש?"
 
 #: src/components/task-receive/LaunchDialog.tsx
 msgid "Which project should it work on?"
@@ -47803,6 +47988,26 @@ msgstr "הוזמנתם לשיחה"
 msgid "Your {0} API key"
 msgstr "מפתח ה-API שלך של {0}"
 
+#: src/components/token-source/pause-words.ts
+msgid "Your {h} login expired, so the assistant has paused. Your work is saved."
+msgstr "ההתחברות שלכם ל-{h} פגה, ולכן העוזר הושהה. העבודה שלכם שמורה."
+
+#: src/components/token-source/pause-words.ts
+msgid "Your {h} login expired. Sign in to start this chat; what you wrote is kept."
+msgstr "ההתחברות שלכם ל-{h} פגה. התחברו כדי להתחיל את הצ'אט; מה שכתבתם נשמר."
+
+#: src/components/token-source/pause-words.ts
+msgid "Your {h} login expired. Your message is waiting and your work is saved."
+msgstr "ההתחברות שלכם ל-{h} פגה. ההודעה שלכם ממתינה והעבודה שמורה."
+
+#: src/components/token-source/pause-words.ts
+msgid "Your {h} plan has no tokens left until {until}, so the assistant has paused. Your work is saved."
+msgstr "לא נשארו טוקנים בתוכנית ה-{h} שלכם עד {until}, ולכן העוזר הושהה. העבודה שלכם שמורה."
+
+#: src/components/token-source/pause-words.ts
+msgid "Your {h} plan has no tokens left, so the assistant has paused. Your work is saved."
+msgstr "לא נשארו טוקנים בתוכנית ה-{h} שלכם, ולכן העוזר הושהה. העבודה שלכם שמורה."
+
 #: src/components/data-sources/ChoiceField.tsx
 msgid "Your {title} sign-in does not let Flowpad show this list."
 msgstr "ההתחברות שלכם ל-{title} לא מאפשרת ל-Flowpad להציג את הרשימה הזו."
@@ -47855,6 +48060,10 @@ msgstr "התקציב שלך, הצריכה ומועד האיפוס — עבורך
 msgid "your budget: {short}"
 msgstr "התקציב שלך: {short}"
 
+#: src/components/token-source/TokenSourceWizard.tsx
+msgid "Your budgets"
+msgstr "התקציבים שלכם"
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Your business number in your own Meta app. Meta calls the hub's webhook URL."
 msgstr "מספר העסק באפליקציית Meta שלכם. Meta קוראת לכתובת ה-webhook של ה-hub."
@@ -47905,6 +48114,10 @@ msgid "your Flowpad"
 msgstr "ה-Flowpad שלכם"
 
 #: src/components/upgrade/UpgradeScreen.tsx
+msgid "Your Flowpad budget is used up and {h} is signed out, so the assistant has paused. Your work is saved."
+msgstr "תקציב ה-Flowpad שלכם נוצל ו-{h} לא מחובר, ולכן העוזר הושהה. העבודה שלכם שמורה."
+
+#: src/components/upgrade/UpgradeScreen.tsx
 msgid "Your Flowpad budget is used up, so the assistant has paused. Your work is saved — upgrade to pick up right where you left off."
 msgstr "תקציב Flowpad שלך נוצל במלואו, ולכן העוזר הושהה. העבודה שלך נשמרה — שדרגו כדי להמשיך מאותה נקודה."
 
@@ -47949,6 +48162,10 @@ msgstr "המכונות שלכם"
 #: src/components/image-annotator/ImageAnnotator.tsx
 msgid "Your markup and caption on this image will be lost."
 msgstr "ההערות והכיתוב שלכם בתמונה זו יאבדו."
+
+#: src/components/token-source/pause-words.ts
+msgid "Your message is waiting."
+msgstr "ההודעה שלכם ממתינה."
 
 #: src/components/api-keys-view/use-user-api-keys.ts
 msgid "Your new API key has been created. Please save it securely."

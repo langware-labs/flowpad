@@ -23,6 +23,7 @@ import {
   Loader2,
   MessageCircle,
   Moon,
+  Pause,
   Square,
   Wrench,
   type LucideIcon,
@@ -56,6 +57,10 @@ const SESSION_STATUS_LOOK: Record<string, Omit<StatusConfig, 'label'>> = {
   'ready.goal': { icon: SquareCheckBig, ...GREEN },
   'ready.interrupted': { icon: Square, ...AMBER },
   'ready.background': { icon: Loader2, ...GREEN, color: 'text-emerald-500', animate: true },
+  // Nothing broke: the session waits for a token source, and the chat says which way on.
+  'error.signed_out': { icon: Pause, ...AMBER },
+  'error.turn.signed_out': { icon: Pause, ...AMBER },
+  'error.turn.limit': { icon: Pause, ...AMBER },
   'error.crashed': { icon: AlertCircle, ...RED },
   error: { icon: AlertCircle, ...RED },
   closing: { icon: Loader2, ...GREY, animate: true },

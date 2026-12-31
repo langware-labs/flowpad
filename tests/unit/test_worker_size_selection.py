@@ -134,3 +134,33 @@ async def test_unmapped_device_size_is_refused_before_spawn(worker):
         assert await binding_for_candidate(worker, candidate) is None
     finally:
         await configure_device(worker, original)
+
+
+@pytest.mark.parametrize(("last_model", "expected"), [
+    ("anthropic/claude-opus-5.5", ("opus",)),       # what a budget ran: the login refuses this name
+    ("google/gemini-3-pro", ("default",)),          # no Claude size in it
+    ("claude-opus-5-5", ()),                        # Anthropic's own name: the CLI restores it itself
+])
+async def test_a_session_back_on_the_login_does_not_resume_the_budgets_model(monkeypatch, tmp_path, last_model, expected):
+    """2026-12-31: after a login came back, sessions a budget had run failed with "issue with the selected
+    model (anthropic/claude-opus-5.5)": with no ``--model``, Claude restores the session's own last one."""
+    import json
+
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.cli_drivers import api_auth, llm_source
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(json.dumps({"type": "assistant", "message": {"model": last_model}}) + "\n")
+    endpoint = LLMEndpoint.device_projection("claude")
+
+    async def device(process):
+        return llm_source.Candidate(endpoint, LLMSource(endpoint_typeid=str(endpoint.typeid)))
+
+    monkeypatch.setattr(llm_source, "resolve_llm_endpoint", device)
+    monkeypatch.setattr(ClaudeDriver, "transcript_path", lambda self, process: transcript)
+    process = AgenticProcess(worker_type="claude_code", session_id=str(mint_uuid()), cli_config={})
+    cmd = ClaudeAgentOptions()
+    await api_auth.apply_api_model_to_options(cmd, process, prepare_launch=True)
+    assert _model_flags(cmd._emit_flags()) == expected

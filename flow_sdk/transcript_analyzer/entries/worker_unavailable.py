@@ -14,7 +14,7 @@ from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
 from .._helpers import render_block
 from ..entry import EntryKind, TranscriptEntry
 
-WorkerUnavailableReason = Literal["quota_exhausted", "rate_limited", "budget_used"]
+WorkerUnavailableReason = Literal["quota_exhausted", "rate_limited", "budget_used", "signed_out"]
 
 # The vendor-blind vocabulary every parser classifies a provider limit with.
 # One owner, so ``reason`` means the same thing whichever CLI reported it.

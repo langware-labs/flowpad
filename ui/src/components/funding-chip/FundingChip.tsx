@@ -1,11 +1,16 @@
 import { useLingui } from '@lingui/react/macro';
+import { CapabilityKinds } from '@sdk';
+import { useContext } from '@sdk/react/hooks';
+import { useEffect, useRef } from 'react';
 
+import { animateGlow } from '@src/lib/animate-glow';
 import { cn } from '@src/lib/utils';
 import { providerMetaFor } from '@src/tabs/provider-meta';
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
 import { HARNESS_CAPABILITY_BY_WORKER } from '@src/components/workers/worker-types';
 import { glyphForFundingKind } from '@src/components/llm-sources/llm-source-visuals';
 import { openHarnessLoginModal } from '@src/components/harness-login/harness-login-store';
+import { openTokenSourceWizard } from '@src/components/token-source/token-source-store';
 import { endpointOf, labelForWorker, useLlmSources, workerOf } from '@src/components/llm-sources/use-llm-sources';
 
 /**
@@ -22,8 +27,9 @@ import { endpointOf, labelForWorker, useLlmSources, workerOf } from '@src/compon
  * alongside the Assistants & keys dialog and the LLM sources page. Three surfaces meant three
  * vocabularies for one question, and they had already drifted: this one said "Automatic" for
  * the state the dialog calls a device login, and listed sources the dialog grouped differently.
- * Clicking now opens the ONE dialog, which `flow llm set auto` also opens. One picker, three
- * ways in.
+ * Clicking opens the token source wizard for Claude, and Assistants & keys for every other default.
+ *
+ * It glows for five seconds when what pays CHANGES, so a switch is seen without looking for it.
  *
  * What is left here is the part nothing else does: saying the answer without being asked.
  *
@@ -39,6 +45,18 @@ export function FundingChip() {
   const kind = HARNESS_CAPABILITY_BY_WORKER[worker];
   const harnessMeta = providerMetaFor(worker);
   const harnessLabel = labelForWorker(workerOf(kind));
+
+  const projectId = useContext().project?.id ?? '';
+  const chip = useRef<HTMLButtonElement>(null);
+  // `undefined` until the box answered: a first read, or another project's, is no change.
+  const payer = status ? (status.resolved?.[kind]?.endpoint_typeid ?? '') : undefined;
+  const seen = useRef<{ of: string; payer: string } | null>(null);
+  useEffect(() => {
+    if (payer === undefined) return;
+    const of = `${projectId}|${kind}`;
+    if (seen.current?.of === of && seen.current.payer !== payer && chip.current) animateGlow(chip.current, 5000);
+    seen.current = { of, payer };
+  }, [payer, projectId, kind]);
 
   // Two different nulls, and collapsing them made the chip pop into the footer seconds after
   // everything else and shove the version chip sideways:
@@ -75,8 +93,9 @@ export function FundingChip() {
 
   return (
     <button
+      ref={chip}
       type="button"
-      onClick={() => openHarnessLoginModal()}
+      onClick={() => (kind === CapabilityKinds.ClaudeCode ? openTokenSourceWizard({ kind }) : openHarnessLoginModal())}
       className={cn(
         'flex items-center gap-1 rounded-sm px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
         unfunded && 'animate-unfunded-flash motion-reduce:animate-none motion-reduce:bg-red-400/30',

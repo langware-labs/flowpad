@@ -270,6 +270,11 @@ _list_cache: dict[str, tuple[float, list["LLMEndpoint"]]] = {}
 #: hub's answer, given at invoke time, so this is learnt from a refused turn and never guessed.
 BUDGETS_USED: set[str] = set()
 
+#: ``(project id, capability kind) -> endpoint typeid``: the source a person picked for a harness in one project
+#: (``""`` is work outside any project). In memory on purpose: a pick lasts until Flowpad restarts, and then
+#: the harness is back on its own login. What a machine is SET UP to spend is stored (``Capability.auth_mode``).
+SOURCE_CHOICES: dict[tuple[str, str], str] = {}
+
 
 def invalidate_endpoint_listing() -> None:
     """Drop the readable endpoint cache; read visibility never revokes a binding."""

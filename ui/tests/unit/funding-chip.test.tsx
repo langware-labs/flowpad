@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   select: vi.fn(),
   setReferenceKind: vi.fn(),
   loading: vi.fn(() => false),
+  glow: vi.fn(),
 }));
 
 vi.mock('@sdk', async (importOriginal) => {
@@ -37,6 +38,8 @@ vi.mock('@src/components/llm-sources/use-llm-sources', async (importOriginal) =>
   return { ...actual, useLlmSources: () => ({ status: h.status(), isLoading: h.loading() }) };
 });
 
+vi.mock('@src/lib/animate-glow', () => ({ animateGlow: h.glow }));
+
 vi.mock('@src/contexts/HarnessCapabilitiesContext', () => ({
   useDefaultWorkerType: () => 'claude_code',
 }));
@@ -45,6 +48,7 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openPage: vi.fn() } }),
 }));
 
+import { useWizardStore } from '@src/components/token-source/token-source-store';
 import { FundingChip } from '@src/components/funding-chip/FundingChip';
 
 const KIND = 'harness.claude.cli';
@@ -116,14 +120,12 @@ function statusWith(resolvedTypeid: string | null, over: Partial<LLMFundingStatu
   };
 }
 
-function renderChip() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <FundingChip />
-    </QueryClientProvider>,
-  );
-}
+const chip = () => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <FundingChip />
+  </QueryClientProvider>
+);
+const renderChip = () => render(chip());
 
 afterEach(() => {
   cleanup();
@@ -194,6 +196,24 @@ describe('FundingChip', () => {
     h.status.mockReturnValue(statusWith(null) as never);
     renderChip();
     await waitFor(() => expect(screen.getByTestId('funding-chip-word').textContent).toBe('No source'));
+  });
+
+  it('glows for five seconds when what pays changes, not on the first answer', () => {
+    h.status.mockReturnValue(statusWith(null) as never);
+    const { rerender } = renderChip();
+    rerender(chip());
+    expect(h.glow).not.toHaveBeenCalled();
+    h.status.mockReturnValue(statusWith(HUB) as never);
+    rerender(chip());
+    expect(h.glow).toHaveBeenCalledTimes(1);
+    expect(h.glow).toHaveBeenCalledWith(screen.getByTestId('funding-chip-trigger'), 5000);
+  });
+
+  it('opens the token source wizard for Claude', () => {
+    h.status.mockReturnValue(statusWith(HUB) as never);
+    renderChip();
+    screen.getByTestId('funding-chip-trigger').click();
+    expect(useWizardStore.getState().payload).toEqual({ kind: KIND });
   });
 
   it('holds its place while the box has not answered yet, without claiming a kind', async () => {

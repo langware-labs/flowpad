@@ -170,7 +170,8 @@ def _funding(monkeypatch, *, resolved: dict, blocked: dict, default: str = "harn
 
     async def _funding_status(*, refresh=False, scope=None):
         return FundingStatusSpec(
-            sources={}, resolved=picks, blocked=blocked, notes={}, endpoints={}, available=[], active_for=[],
+            sources={}, resolved=picks, blocked=blocked, blocked_codes={}, chosen={}, endpoints={}, available=[],
+            active_for=[],
             default=DefaultFundingSpec(
                 kind=default, installed=True, source=picks.get(default), reason=blocked.get(default, "")
             ),

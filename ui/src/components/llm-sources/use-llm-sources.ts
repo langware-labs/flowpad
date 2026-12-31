@@ -19,7 +19,6 @@ import {
   LLMFundingKind,
   type LLMFundingStatus,
   type LLMSource,
-  type LLMSourceRef,
 } from '@sdk';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
@@ -76,24 +75,25 @@ export function useLlmSources() {
   return { status: data ?? null, isLoading };
 }
 
-/** Choose which source funds a harness. One write, straight through the SDK — the page never
- *  touches `auth_mode` / `api_provider` itself, so the kind→fields mapping lives in Python. */
+/** One pick: what `harness` runs on, in `projectId` (absent: the active project). */
+interface SourcePick {
+  harness: string;
+  endpointTypeId: string;
+  projectId?: string;
+}
+
+/** Pick what a harness runs on in one project, until Flowpad restarts. */
 export function useSelectSource() {
   const qc = useQueryClient();
   const params = useFundingParams();
   return useMutation({
-    mutationFn: ({ harness, source }: { harness: string; source: LLMSourceRef }) =>
-      llmSourcesService.select(harness, source),
-    onSuccess: (status) => {
-      qc.setQueryData(lazyAssets.key(LazyAsset.LlmFunding, params), status);
-      // `select` writes the same `auth_mode` / `api_provider` that `capabilityManager.setAuthMode`
-      // does, but server-side — so it bypasses that manager's own invalidation. Everything else
-      // that shows a harness's auth mode (the login modal, the footer warnings, the terminal
-      // strip) reads `capabilityManager.getSnapshot`, and would keep showing the previous source
-      // until something unrelated reloaded it. One write, one cache refresh.
-      // Fire-and-forget: awaiting it would hold `isPending` (and every row's button) for an
-      // extra round-trip after the write already landed.
-      void capabilityManager.load(true);
+    mutationFn: ({ harness, endpointTypeId, projectId }: SourcePick) =>
+      llmSourcesService.choose(harness, endpointTypeId, projectId ?? params.projectId),
+    onSuccess: (status, { projectId }) => {
+      // Another project's answer says nothing about what this one runs on.
+      if (projectId === undefined || projectId === (params.projectId ?? '')) {
+        qc.setQueryData(lazyAssets.key(LazyAsset.LlmFunding, params), status);
+      }
     },
   });
 }

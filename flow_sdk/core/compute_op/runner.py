@@ -1334,9 +1334,9 @@ def _output_form(spec: ComputeOpSpec) -> Any:
     return fields_of_kind(shape) if isinstance(shape, str) else shape
 
 
-async def _prompt(spec: ComputeOpSpec, *, input: Any = MISSING, **_: Any) -> PromptResult:
+async def _prompt(spec: ComputeOpSpec, *, input: Any = MISSING, subject: str = "", **_: Any) -> PromptResult:
     """One model call with no tools, through the box's default LLM source."""
-    endpoint = await _box_llm()
+    endpoint = await _box_llm(subject)
     if endpoint is None:
         return PromptResult.not_yet(
             f"{spec.display_label}: this box has no LLM source that can answer a prompt.",
@@ -1360,42 +1360,40 @@ async def _prompt(spec: ComputeOpSpec, *, input: Any = MISSING, **_: Any) -> Pro
                                   **({"value_present": bool(text.strip())} if spec.output is not None else {}))
 
 
-async def _box_llm() -> Any:
-    """The box's default LLM source, when it can answer an API call — else None.
+async def _box_llm(subject: str = "") -> Any:
+    """The source an API call from this box spends — else None.
 
-    The box's own ranking (``pick_llm_candidate``) over the sources that can: a
-    device login (a vendor CLI signed in) funds a harness, not an API call, and
-    must not shadow a stored key here.
+    The spawn's own ladder over the sources that CAN answer an API call: a device login (a vendor CLI
+    signed in) funds a harness, not an API call, and must not shadow a stored key here. One that is
+    refused is not replaced by the next: that would spend a source nobody picked.
     """
     try:
         from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (  # noqa: PLC0415
             list_llm_candidates,
             pick_llm_candidate,
+            scope_of_owner,
         )
         from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
         from flow_sdk.core.capabilities.registry import resolve_default_worker_type  # noqa: PLC0415
 
-        candidates = await list_llm_candidates(str(await resolve_default_worker_type()))
+        chosen = pick_llm_candidate(
+            await list_llm_candidates(
+                str(await resolve_default_worker_type()),
+                await scope_of_owner(subject),
+                usable=lambda c: c.endpoint.kind != LLMEndpointKind.DEVICE and c.endpoint.dialect is not None,
+            )
+        )
     except Exception:  # noqa: BLE001 — no source is an answer, not a crash
         return None
-    def _can_answer_api(candidate: Any) -> bool:
-        endpoint = candidate.endpoint
-        if endpoint.kind == LLMEndpointKind.DEVICE or endpoint.dialect is None:
-            return False
-        # ``list_llm_candidates`` marks hub endpoints eligible from the plaintext user record
-        # (``hub_auth_available``) so UI status polls stay keychain-safe. Before choosing a hub
-        # endpoint for a real API call, verify this process can actually resolve a credential
-        # (public bindings resolve ``PUBLIC_ENDPOINT_TOKEN`` and need no hub login).
-        if (
-            endpoint.kind == LLMEndpointKind.HUB
-            and getattr(candidate, "source", None) is not None
-            and (not endpoint.resolve_api_key() or not endpoint._hub_invoke_url())
-        ):
-            return False
-        return True
-
-    chosen = pick_llm_candidate([c for c in candidates if _can_answer_api(c)])
-    return chosen.endpoint if chosen is not None else None
+    if chosen is None:
+        return None
+    endpoint = chosen.endpoint
+    # A hub endpoint reads eligible from the plaintext user record (``hub_auth_available``) so UI status
+    # polls stay keychain-safe. Before a real API call, check that this process can resolve a credential
+    # (public bindings resolve ``PUBLIC_ENDPOINT_TOKEN`` and need no hub login).
+    if endpoint.kind == LLMEndpointKind.HUB and (not endpoint.resolve_api_key() or not endpoint._hub_invoke_url()):
+        return None
+    return endpoint
 
 
 async def _agent(spec: ComputeOpSpec, *, workdir: Path, **kwargs: Any) -> PromptResult:

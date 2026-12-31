@@ -169,6 +169,8 @@ class WorkerApiAuth:
     provider_key: str = ""
     credential_artifact: CredentialArtifact | None = field(default=None, repr=False)
     endpoint_typeid: str | None = None
+    #: ``SourceNoticeSpec`` when this launch runs on another source than the session's last one did.
+    source_notice: dict | None = None
     #: A native resume must also discard the previous launch's raw model argument.
     use_native_model: bool = False
 
@@ -608,6 +610,7 @@ async def resolve_worker_api_auth(
         LLMSourceError,
         _hub_budget_pending,
         resolve_llm_endpoint,
+        source_notice,
     )
     from flow_sdk.builtin.llm_endpoint import LLMEndpointKind
     from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
@@ -628,12 +631,20 @@ async def resolve_worker_api_auth(
     model = (process.cli_config or {}).get("model")
     if candidate.endpoint.kind == LLMEndpointKind.DEVICE and _resume_native_model(process, model, resume=resume):
         model = NATIVE_MODEL
+    renamed = None
+    if candidate.endpoint.kind == LLMEndpointKind.DEVICE and (after := getattr(process.driver, "model_after_endpoint", None)):
+        renamed = await asyncio.to_thread(after, process, None if model == NATIVE_MODEL else model)
+    if renamed:  # a size the login's own row maps still runs what it maps to
+        model = driver_api_auth_spec(worker_type).native_tiers.get(renamed, NATIVE_MODEL)
     auth = await binding_for_candidate(worker_type, candidate, tier=model)
     if auth is None and not include_device:
         return None
     if auth is None:
         auth = WorkerApiAuth(use_native_model=model == NATIVE_MODEL)
+    if renamed and not auth.model_slug:
+        auth.model_slug, auth.use_native_model = renamed, False
     auth.endpoint_typeid = candidate.source.endpoint_typeid
+    auth.source_notice = await source_notice(process, candidate)
     return auth
 
 

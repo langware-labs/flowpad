@@ -1,4 +1,4 @@
-"""``preferences.llm.source_order``: which KIND of source wins when nobody asked (rung 4).
+"""``preferences.llm.source_order``: which KIND of source is the default when nobody picked one.
 
 The default is device < api_key < endpoint. The preference reorders those rank bands only; a
 process or project pin still wins. Fixtures and helpers are the ones in
@@ -30,13 +30,13 @@ pytestmark = pytest.mark.usefixtures("harness_installed", "env")
 
 async def _ranks(monkeypatch) -> dict[str, int]:
     """The rank of each kind's eligible source, with all three available (device, key, endpoint)."""
-    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import list_llm_candidates
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import llm_picker_view
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
 
     _bind(monkeypatch)
     set_lm_api("sk-or-test", LMApiProvider.OPENROUTER)
     await _signed_in("claude")
-    listed = await list_llm_candidates("claude")
+    listed = (await llm_picker_view("claude")).offers
     out = {}
     for kind in ("device", "api_key", "endpoint"):
         endpoint_kind = "hub" if kind == "endpoint" else kind

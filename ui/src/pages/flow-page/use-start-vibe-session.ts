@@ -275,8 +275,8 @@ export async function continueVibeSessionForProject(opts: {
  * workdir and surfaces errors as toasts.
  */
 export interface StartVibeSession {
-  /** Submit the first prompt and open the session. */
-  start: (message: string, files?: File[], model?: VibeModelChoice, workerType?: WorkerType) => void;
+  /** Submit the first prompt and open the session. Resolves to `false` when the start was refused. */
+  start: (message: string, files?: File[], model?: VibeModelChoice, workerType?: WorkerType) => void | Promise<boolean>;
   /**
    * The "install a harness" dialog, which a failed start may raise. Render it
    * — a caller that drops it silently loses the only recovery this failure has.
@@ -330,10 +330,10 @@ export function useStartVibeSession(): StartVibeSession {
         promptToInstall();
         return;
       }
-      launch();
+      return launch();
 
-      function launch() {
-        void launchVibeSessionForProject({
+      function launch(): Promise<boolean> {
+        const starting = launchVibeSessionForProject({
           projectId,
           workdir,
           message,
@@ -373,9 +373,11 @@ export function useStartVibeSession(): StartVibeSession {
                 // line in front of the user as if it were an explanation.
                 message: errorDetail(error) || t`Failed to start the build session.`,
               }),
-            () => Promise.resolve(launch()),
+            launch,
           );
+          return '';
         });
+        return starting.then(Boolean);
       }
     },
     [project?.id, project?.fs_storage_mount_path, project?.name, navigation, t, confirmMissingThen, promptToInstall],
