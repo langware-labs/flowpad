@@ -123,9 +123,11 @@ async def _on_server_startup():
 
     install_gate_opener()
 
-    # Establish local identities before background services use them. Assemble
-    # the type payload after those services have registered their entity types.
-    from flow_sdk.server.routes.bootstrap import _ensure_local_entities, initialize_bootstrap
+    # Establish local identities before background services use them. The full
+    # bootstrap payload (JSON schemas for every entity type) is built lazily on
+    # first ``GET /api/v1/graph/bootstrap`` off the event loop so cold boot can
+    # bind and answer ``/health/status`` without stalling.
+    from flow_sdk.server.routes.bootstrap import _ensure_local_entities
 
     await _ensure_local_entities()
 
@@ -202,10 +204,6 @@ async def _on_server_startup():
     except Exception:
         logging.getLogger(__name__).exception("Audience listeners could not start")
 
-    from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
-
-    threading.Thread(target=run_old_record_cleanup, daemon=True, name="old-record-cleanup").start()
-
     # Seed system Capability rows (claude/codex/chrome + the Default-harness
     # reference). The generic graph routes hit the DB directly — they never
     # pass through Capability.get_all's lazy ensure_seeded — so a fresh
@@ -227,6 +225,66 @@ async def _on_server_startup():
         print(f"  Tag seed: {_tag_rows} row(s) written")
     except Exception as _e:  # noqa: BLE001
         print(f"  Tag seed: failed ({_e})")
+
+    # Reconcile orphaned headless workers BEFORE serving: a restart kills the
+    # previous backend's child workers, but their ``visible=false`` records keep
+    # status=RUNNING and would show as phantom "Background" agents in the footer
+    # chip. Stamp them STOPPED now (pure DB writes — no spawn — so the first
+    # bootstrap is already clean). Visible PTYs are handled by the recovery
+    # watchdog below, not here.
+    try:
+        from flow_sdk.server.pty_recovery import reconcile_orphaned_workers
+
+        await reconcile_orphaned_workers()
+        print("  Orphaned-worker reconcile: done")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Orphaned-worker reconcile: failed ({_e})")
+
+    # Search uses FTS5 (built into SQLite) — no external index needed.
+    print("  Search index: FTS5 (SQLite built-in)")
+
+    # Start cron job scheduler
+    try:
+        from flow_sdk.server.scheduler import start_scheduler
+
+        start_scheduler()
+        print("  Cron scheduler: started")
+    except Exception as e:
+        print(f"  Cron scheduler: failed to start ({e})")
+
+    from flow_sdk.builtin.data_source import on_status_moved
+    from flow_sdk.ingest.poller import read_once_active
+
+    on_status_moved(read_once_active)
+
+    # Arm backend→app tag forwarding (unified event bus — docs/flow-events.md).
+    try:
+        from flow_sdk.tags.ws_forward import start_tag_forwarding
+
+        start_tag_forwarding()
+        print("  Tag forwarding: armed")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Tag forwarding: failed to arm ({_e})")
+
+    await _seed_service_triggers()
+    await _prune_orphan_scheduler_jobs()
+    await _prune_fileless_data_sources()
+    await _migrate_list_configs()
+    await _prune_retired_type_rows()
+    await _prune_web_delivery_rows()
+    await _start_agent_server()
+    await _start_fsop_watcher()
+    await _start_transcript_streamer()
+
+    # Spawn detached background warmers and watchers at the very end of
+    # pre-bind lifespan so they do not contend with synchronous startup steps
+    # on the event loop before Uvicorn opens the listening socket.
+    from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
+
+    threading.Thread(target=run_old_record_cleanup, daemon=True, name="old-record-cleanup").start()
+
+    await _start_notification_scanner()
+    await _start_pty_parked_reaper()
 
     # Discover capability values in the background (every restart). The env
     # probe runs in a separate subprocess with a hard cap — nothing blocks
@@ -268,20 +326,6 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Capability discovery: failed to start ({_e})")
 
-    # Reconcile orphaned headless workers BEFORE serving: a restart kills the
-    # previous backend's child workers, but their ``visible=false`` records keep
-    # status=RUNNING and would show as phantom "Background" agents in the footer
-    # chip. Stamp them STOPPED now (pure DB writes — no spawn — so the first
-    # bootstrap is already clean). Visible PTYs are handled by the recovery
-    # watchdog below, not here.
-    try:
-        from flow_sdk.server.pty_recovery import reconcile_orphaned_workers
-
-        await reconcile_orphaned_workers()
-        print("  Orphaned-worker reconcile: done")
-    except Exception as _e:  # noqa: BLE001
-        print(f"  Orphaned-worker reconcile: failed ({_e})")
-
     # PTY recovery watchdog: respawn a visible session whose worker died, but only
     # while a live UI is watching it (on-demand — never a global sweep, which would
     # exhaust the pty device pool). Periodic, so a worker that crashes mid-session
@@ -320,54 +364,12 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Installed channels: failed to start loading ({_e})")
 
-    await _start_pty_parked_reaper()
-
-    # Search uses FTS5 (built into SQLite) — no external index needed.
-    print("  Search index: FTS5 (SQLite built-in)")
-
-    # Start cron job scheduler
-    try:
-        from flow_sdk.server.scheduler import start_scheduler
-
-        start_scheduler()
-        print("  Cron scheduler: started")
-    except Exception as e:
-        print(f"  Cron scheduler: failed to start ({e})")
-
-    from flow_sdk.builtin.data_source import on_status_moved
-    from flow_sdk.ingest.poller import read_once_active
-
-    on_status_moved(read_once_active)
-
-    # Arm backend→app tag forwarding (unified event bus — docs/flow-events.md).
-    try:
-        from flow_sdk.tags.ws_forward import start_tag_forwarding
-
-        start_tag_forwarding()
-        print("  Tag forwarding: armed")
-    except Exception as _e:  # noqa: BLE001
-        print(f"  Tag forwarding: failed to arm ({_e})")
-
-    await _start_notification_scanner()
     await _start_cloud_ws_listener()
     await _start_remote_control_worker()
     await _start_keep_alive_loop()
     await _start_session_expiry_loop()
     await _start_stream_inbox_catchup()
-    await _seed_service_triggers()
-    await _prune_orphan_scheduler_jobs()
-    await _prune_fileless_data_sources()
-    await _migrate_list_configs()
-    await _prune_retired_type_rows()
-    await _prune_web_delivery_rows()
-    await _start_agent_server()
-    await _start_fsop_watcher()
-    await _start_transcript_streamer()
     await _start_system_content_index()
-    # Startup imports (notably the trigger callbacks) bind additional entity
-    # types and invalidate schema memos. Warming earlier made the first cache
-    # expiry rebuild every schema on the HTTP path (~500 ms).
-    await initialize_bootstrap()
     await _start_app_ready_signal()
     # Last, so worker starts do not compete with the rest of startup: carry on what the restart cut.
     from flow_sdk.request_context.detached import create_detached_task
