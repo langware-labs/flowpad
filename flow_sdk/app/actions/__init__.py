@@ -40,6 +40,7 @@ from . import (  # noqa: F401
     source_route_action,
     source_setup_action,
     stream_inbox_action,
+    subscription_action,
     tag_action,
     task_assign_action,
     task_receive_action,

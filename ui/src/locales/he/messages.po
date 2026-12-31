@@ -2700,6 +2700,14 @@ msgstr "{percent}% ביטחון"
 msgid "{place} refuses it"
 msgstr "{place} דחתה אותו"
 
+#: src/components/billing/plan-format.ts
+msgid "{price} a month"
+msgstr "{price} לחודש"
+
+#: src/components/billing/plan-format.ts
+msgid "{price} a year"
+msgstr "{price} לשנה"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
 msgstr "ל-{projectName} אין מנהל סודות"
@@ -4054,6 +4062,10 @@ msgstr "שם אחד חל על כל צורות הכתיב של המודל."
 msgid "a name in scope, or a literal"
 msgstr "שם בטווח, או ערך מילולי"
 
+#: src/components/billing/PlanManager.tsx
+msgid "A new card"
+msgstr "כרטיס חדש"
+
 #~ msgid "A new FlowPad update has been downloaded and is ready to install."
 #~ msgstr "עדכון חדש של FlowPad הורד ומוכן להתקנה."
 
@@ -5276,6 +5288,10 @@ msgstr "אחרי {tool}"
 msgid "after every tool"
 msgstr "אחרי כל כלי"
 
+#: src/components/billing/BillingDialog.tsx
+msgid "After that: {price}"
+msgstr "אחר כך: {price}"
+
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Age"
 msgstr ""
@@ -5952,6 +5968,10 @@ msgstr "ממצאים נוספים"
 #: src/i18n/pref-labels.ts
 msgid "Also open sidecar OS Terminal"
 msgstr "פתחו גם חלון Terminal נלווה של מערכת ההפעלה"
+
+#: src/components/billing/PlanCard.tsx
+msgid "Also pays for"
+msgstr "משלם גם על"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Also share the secret values, through a <0/> or by <1/>."
@@ -7847,6 +7867,7 @@ msgstr "ליד השם"
 msgid "Betas allowed"
 msgstr "גרסאות בטא מותרות"
 
+#: src/components/account/account-info.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Billing"
@@ -8228,6 +8249,10 @@ msgstr "רשימת נקודות"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Business Settings › System users › Generate token — never expires, with whatsapp_business_messaging. Stored write-only."
 msgstr "Business Settings › System users › Generate token — ללא תפוגה, עם whatsapp_business_messaging. נשמר לכתיבה בלבד."
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Buy {planName} ({intervalName})"
+msgstr "רכישת {planName} ({intervalName})"
 
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "By"
@@ -8625,6 +8650,12 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 msgid "Cancel"
 msgstr "ביטול"
 
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Cancel plan"
+msgstr "ביטול התוכנית"
+
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Cancel reply"
@@ -8865,6 +8896,11 @@ msgstr "שינוי שפה"
 msgid "Change now ↵"
 msgstr "לשנות עכשיו ↵"
 
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Change plan"
+msgstr "החלפת תוכנית"
+
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/credentials/VaultRow.tsx
 msgid "Change project"
@@ -8913,6 +8949,10 @@ msgstr "שנו את שפת הפרויקט"
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Change this…"
 msgstr "לשנות את זה…"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Change to {planName} ({intervalName})"
+msgstr "מעבר ל-{planName} ({intervalName})"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Change to… from now"
@@ -8982,6 +9022,11 @@ msgstr "שינויים בתור במסמך הזה"
 #~ msgid "Changes saved"
 #~ msgstr ""
 
+#. placeholder {0}: day(state.renews_at)
+#: src/components/billing/PlanManager.tsx
+msgid "Changes to {nextName} ({nextInterval}) on {0}"
+msgstr "יתחלף ל-{nextName} ({nextInterval}) ב-{0}"
+
 #: src/components/asset-exchange/AssetExchangeLine.tsx
 msgid "channel"
 msgstr ""
@@ -9050,6 +9095,10 @@ msgstr "ערוצים: נוסף על ידי Flowpad, לקריאה בלבד"
 
 #~ msgid "Charged to your image budget"
 #~ msgstr ""
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Charged today to the saved card of {payerName}, and again at every renewal."
+msgstr "יחויב היום בכרטיס השמור של {payerName}, ושוב בכל חידוש."
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/chart/MermaidChartView.tsx
@@ -9348,6 +9397,11 @@ msgstr "ראש המטה"
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Choose"
 msgstr "בחרו"
+
+#. placeholder {0}: plans[plan]
+#: src/components/billing/PlanManager.tsx
+msgid "Choose {0}"
+msgstr "בחירת {0}"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Choose a catalog model or enter its exact ID. Listed models are not proof of access; use Test to check this source."
@@ -10307,6 +10361,7 @@ msgstr "הקוד פג תוקף. סגרו והקליקו על Connect שוב כד
 msgid "Code expires"
 msgstr "תוקף הקוד מסתיים"
 
+#: src/components/billing/BillingDialog.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Code from the email"
 msgstr "הקוד מהאימייל"
@@ -10730,6 +10785,10 @@ msgstr "אישור: {label}"
 msgid "Confirm: Delete"
 msgstr "אישור: מחיקה"
 
+#: src/components/billing/PlanManager.tsx
+msgid "Confirming your payment…"
+msgstr "מאשרים את התשלום…"
+
 #: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/connections-manager.tsx
@@ -11051,6 +11110,10 @@ msgstr "המשיכו"
 msgid "Continue journey"
 msgstr "המשיכו במסע"
 
+#: src/components/billing/PlanManager.tsx
+msgid "Continue on the payment page."
+msgstr "ממשיכים בדף התשלום."
+
 #. placeholder {0}: pending.label
 #: src/components/setup-wizard/SetupStagesButton.tsx
 msgid "Continue setup: {0}"
@@ -11059,6 +11122,15 @@ msgstr "להמשיך בהגדרה: {0}"
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
 msgid "Continue this conversation"
 msgstr "המשיכו בשיחה זו"
+
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Continue to payment"
+msgstr "המשך לתשלום"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Continue to the card page"
+msgstr "המשך לדף הכרטיס"
 
 #: src/components/login-required-dialog.tsx
 msgid "Continue with Email"
@@ -11798,6 +11870,7 @@ msgstr "לא ניתן ליצור אינדקס"
 msgid "Could not create group task"
 msgstr "לא ניתן ליצור משימת קבוצה"
 
+#: src/components/billing/ChooseOrganization.tsx
 #: src/components/organization/organization-page.tsx
 msgid "Could not create organization"
 msgstr "לא ניתן ליצור ארגון"
@@ -12397,6 +12470,15 @@ msgstr "לא ניתן היה לקרוא את הקובץ"
 #: src/components/rag/RagChunkBrowser.tsx
 msgid "Could not read the index"
 msgstr "לא ניתן לקרוא את האינדקס"
+
+#: src/components/billing/InvoiceList.tsx
+msgid "Could not read the invoices."
+msgstr "לא ניתן לקרוא את החשבוניות."
+
+#: src/components/account/billing-section.tsx
+#: src/components/billing/PlanCard.tsx
+msgid "Could not read the plan."
+msgstr "לא ניתן לקרוא את התוכנית."
 
 #: src/components/project-setup/use-setup-readiness.ts
 msgid "Could not read the project's setup"
@@ -13141,6 +13223,10 @@ msgstr "לא ניתן לאמת את {0}"
 msgid "Could not verify available assets."
 msgstr "לא ניתן לאמת את הנכסים הזמינים."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "Could not work out the price of this change."
+msgstr "לא ניתן לחשב את מחיר השינוי."
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "Couldn’t ask"
 msgstr "השאלה לא נשלחה"
@@ -13382,6 +13468,7 @@ msgid "CPU:"
 msgstr "מעבד:"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/billing/ChooseOrganization.tsx
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
@@ -13665,6 +13752,10 @@ msgstr "קישור חוצה"
 msgid "Cross-links"
 msgstr "קישורים צולבים"
 
+#: src/components/billing/PlanManager.tsx
+msgid "Currency"
+msgstr "מטבע"
+
 #: src/components/assets/editor/revisions/RevisionsPanel.tsx
 #: src/components/version-popover/version-popover.tsx
 msgid "current"
@@ -13689,6 +13780,10 @@ msgstr "תיקייה נוכחית (לחצו לרענון)"
 #: src/components/assets/editor/DocumentSaveNotice.tsx
 msgid "Current file on disk"
 msgstr "הקובץ הנוכחי בדיסק"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Current plan"
+msgstr "התוכנית הנוכחית"
 
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/record-search-bar/SearchScopeToggle.tsx
@@ -15854,6 +15949,11 @@ msgstr "הפעולה מוחקת את רשומות המקור ומאפסת את �
 msgid "Due"
 msgstr "תאריך יעד"
 
+#. placeholder {0}: money(preview.amount_due, preview.currency)
+#: src/components/billing/BillingDialog.tsx
+msgid "Due today: {0}"
+msgstr "לתשלום היום: {0}"
+
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 msgid "Duplicate"
 msgstr "שכפול"
@@ -16440,6 +16540,11 @@ msgstr ""
 #: src/components/calendar-view/run-words.ts
 msgid "Ends in {left} min"
 msgstr "מסתיים בעוד {left} דק׳"
+
+#. placeholder {0}: day(state.ends_at)
+#: src/components/billing/PlanManager.tsx
+msgid "Ends on {0}"
+msgstr "מסתיימת ב-{0}"
 
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Enforced"
@@ -18899,6 +19004,14 @@ msgstr "נמצא ב-{vault}."
 msgid "free"
 msgstr "חינם"
 
+#: src/components/billing/plan-format.ts
+msgid "Free"
+msgstr "חינם"
+
+#: src/components/account/billing-section.tsx
+msgid "Free plan"
+msgstr "תוכנית חינם"
+
 #: src/i18n/pref-labels.ts
 msgid "Free-form JSON for experimental feature toggles. Invalid JSON is not saved."
 msgstr "JSON חופשי עבור מתגי תכונות ניסיוניות. JSON לא תקין אינו נשמר."
@@ -20262,6 +20375,10 @@ msgstr "כמה אירועי סניפר הוקים לשמור במאגר."
 msgid "How many lines of terminal output to retain in the scrollback buffer."
 msgstr "כמה שורות פלט טרמינל לשמור במאגר הגלילה לאחור."
 
+#: src/components/billing/PlanManager.tsx
+msgid "How often to pay"
+msgstr "תדירות התשלום"
+
 #: src/components/privacy-mode/privacy-mode-popover.tsx
 msgid "How privacy modes work"
 msgstr "כיצד מצבי הפרטיות פועלים"
@@ -21385,6 +21502,10 @@ msgstr "הזמנה לשיתוף: {noun}."
 msgid "Invites you to the {noun} \"{name}\"."
 msgstr "הזמנה לשיתוף: {noun} \"{name}\"."
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Invoices"
+msgstr "חשבוניות"
+
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "Is it usable?"
 msgstr "האם היא שמישה?"
@@ -21865,6 +21986,10 @@ msgstr "השם שלו עובד בכל מקום"
 #~ msgid "its own servers"
 #~ msgstr "שרתים משלו"
 
+#: src/components/account/billing-section.tsx
+msgid "Its owners manage the plan."
+msgstr "הבעלים של הארגון מנהלים את התוכנית."
+
 #: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
@@ -21967,6 +22092,12 @@ msgstr "לשמור"
 #: src/components/project-plugins/ReleaseDialog.tsx
 msgid "Keep {names} for now"
 msgstr "השאירו את {names} בינתיים"
+
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Keep {planName}"
+msgstr "להישאר ב-{planName}"
 
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Keep after restart"
@@ -23832,6 +23963,7 @@ msgstr "הגדירו כעוזר ברירת המחדל"
 msgid "Make your records searchable"
 msgstr "הפכו את הרשומות שלכם לניתנות לחיפוש"
 
+#: src/components/account/billing-section.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 msgid "Manage"
 msgstr "ניהול"
@@ -23845,6 +23977,11 @@ msgstr "ניהול מפתחות API"
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Manage assets"
 msgstr "ניהול נכסים"
+
+#. placeholder {0}: payer.name
+#: src/components/billing/PlanManager.tsx
+msgid "Manage in {0}"
+msgstr "ניהול דרך {0}"
 
 #: src/components/ai-config-view/ai-config-view.tsx
 msgid "Manage LLM providers and CLI integrations"
@@ -24704,6 +24841,7 @@ msgstr "חודש"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/automations/blocks/WhenBlock.tsx
+#: src/components/billing/plan-format.ts
 msgid "Monthly"
 msgstr "חודשי"
 
@@ -25490,6 +25628,11 @@ msgstr "הערה חדשה"
 #: src/components/organization/organization-page.tsx
 msgid "New organization"
 msgstr "ארגון חדש"
+
+#: src/components/billing/ChooseOrganization.tsx
+#: src/components/billing/ChooseOrganization.tsx
+msgid "New organization name…"
+msgstr "שם הארגון החדש…"
 
 #: src/components/project-plugins/NewPluginDialog.tsx
 #: src/components/project-plugins/ProjectPluginsPage.tsx
@@ -27867,6 +28010,10 @@ msgstr "גם לא במחשב הזה — {0}"
 msgid "Not opened yet"
 msgstr "עוד לא נפתח"
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Not paid"
+msgstr "לא שולמה"
+
 #: src/components/conversation/conversation-category.ts
 #: src/components/conversation/TicketStatusControl.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
@@ -28389,6 +28536,11 @@ msgstr "אין מה לאנדקס"
 #: src/components/conversation/StagedMessageReview.tsx
 msgid "Nothing to install"
 msgstr "אין מה להתקין"
+
+#. placeholder {0}: day(preview.starts_at)
+#: src/components/billing/BillingDialog.tsx
+msgid "Nothing to pay today. You stay on {planName} until {0}, then the plan changes."
+msgstr "אין מה לשלם היום. נשארים ב-{planName} עד {0}, ואז התוכנית מתחלפת."
 
 #: src/lib/publish-state.ts
 msgid "Nothing to publish"
@@ -28924,6 +29076,10 @@ msgstr "רק על"
 #: src/components/automations/BusView.tsx
 msgid "Only about (optional)"
 msgstr "רק לגבי (אופציונלי)"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Only an owner can change the plan."
+msgstr "רק בעלים יכולים לשנות את התוכנית."
 
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 msgid "Only conversations with a ticked tag show"
@@ -29634,6 +29790,10 @@ msgstr "בעיות פתוחות שבקרוב ימנעו ממשהו לעבוד"
 #: src/components/automations/ThenSteps.tsx
 msgid "Open it"
 msgstr "פתיחה"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Open it again"
+msgstr "פתיחה מחדש"
 
 #: src/pages/entry/OpenSandboxLanding.tsx
 msgid "Open it now"
@@ -30745,6 +30905,20 @@ msgstr "דפים במחשב הזה שביקשו להשתמש ב-Flowpad."
 msgid "pagination"
 msgstr "עמודים"
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Paid"
+msgstr "שולמה"
+
+#. placeholder {0}: data.payer.name
+#: src/components/account/billing-section.tsx
+msgid "Paid by {0}"
+msgstr "משולם על ידי {0}"
+
+#. placeholder {0}: payer.name
+#: src/components/billing/PlanManager.tsx
+msgid "Paid by {0}. Its owners manage this plan."
+msgstr "משולם על ידי {0}. התוכנית מנוהלת על ידי הבעלים שם."
+
 #. placeholder {0}: device?.harness ?? ''
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Paid by your {0} subscription. Choose the model each size runs; an empty size is the assistant's own default."
@@ -31046,6 +31220,18 @@ msgstr "מושהה · יתעורר בהודעה הבאה"
 msgid "Paused."
 msgstr "מושהה."
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Pay"
+msgstr "תשלום"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Pay and change plan"
+msgstr "תשלום והחלפת התוכנית"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Pay and start {planName}"
+msgstr "תשלום והפעלת {planName}"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Pay for their LLM"
@@ -31054,6 +31240,11 @@ msgstr "לממן להם את ה-LLM"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Pay only while it runs."
 msgstr "תשלום רק בזמן הפעילות."
+
+#: src/components/billing/PlanManager.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Pay with"
+msgstr "תשלום באמצעות"
 
 #: src/components/graph-workflows/panels/InjectPanel.tsx
 msgid "payload"
@@ -31508,6 +31699,7 @@ msgstr "היסט Y בפיקסלים מראש אזור התצוגה הגלוי (v
 #~ msgid "placed on {0} of {1}"
 #~ msgstr "הוצב ב-{0} מתוך {1}"
 
+#: src/components/billing/PlanCard.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/hooks/event-summaries.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
@@ -31565,6 +31757,14 @@ msgstr "כותרת התוכנית…"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Plans"
 msgstr "תכניות"
+
+#: src/components/account/billing-section.tsx
+msgid "Plans belong to an organization. Upgrading creates one for you."
+msgstr "תוכנית שייכת לארגון. השדרוג ייצור עבורכם ארגון."
+
+#: src/components/billing/ChooseOrganization.tsx
+msgid "Plans belong to an organization. Working alone? Use your own name."
+msgstr "תוכנית שייכת לארגון. עובדים לבד? אפשר להשתמש בשם שלכם."
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Plans Directory"
@@ -34298,6 +34498,11 @@ msgstr "שינוי שם…"
 msgid "Renew key"
 msgstr "חידוש מפתח"
 
+#. placeholder {0}: day(state.renews_at)
+#: src/components/billing/PlanManager.tsx
+msgid "Renews on {0}"
+msgstr "מתחדשת ב-{0}"
+
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -34343,6 +34548,11 @@ msgstr "נסחו מחדש"
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Replace"
 msgstr "החלפה"
+
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Replace card"
+msgstr "החלפת כרטיס"
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "Replace existing"
@@ -37211,6 +37421,7 @@ msgstr "שלחו הודעה לסוכן הזה."
 #~ msgid "Send a message to this deployed agent."
 #~ msgstr "שליחת הודעה לסוכן הפרוס"
 
+#: src/components/billing/BillingDialog.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Send a new code"
 msgstr "שליחת קוד חדש"
@@ -37363,6 +37574,7 @@ msgstr "שליחה"
 msgid "Sending in {0}: “{sendingText}”"
 msgstr "שולח ב{0}: \"{sendingText}\""
 
+#: src/components/billing/BillingDialog.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Sending the code…"
 msgstr "שולח את הקוד…"
@@ -38406,6 +38618,7 @@ msgstr "הציגו {type}"
 msgid "Show a progress bar in the terminal"
 msgstr "להציג שורת התקדמות בטרמינל"
 
+#: src/components/billing/InvoiceList.tsx
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
@@ -41311,6 +41524,10 @@ msgstr "הסוכן הזה כבר אינו בסביבת העבודה שלכם"
 msgid "That code is wrong or has expired. Check the email and try again."
 msgstr "הקוד שגוי או שפג תוקפו. יש לבדוק את האימייל ולנסות שוב."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "That did not work."
+msgstr "הפעולה לא הצליחה."
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "That did not work. Try again."
@@ -41605,6 +41822,11 @@ msgstr "התקציב הנוכחי נשאר, אלא אם מגדירים כאן א
 msgid "The call failed."
 msgstr "השיחה נכשלה."
 
+#. placeholder {0}: p.name || p.id
+#: src/components/billing/PlanManager.tsx
+msgid "The card of {0}"
+msgstr "הכרטיס של {0}"
+
 #: src/components/data-sources/use-source-toggle.ts
 msgid "The change was not saved."
 msgstr "השינוי לא נשמר."
@@ -41649,6 +41871,10 @@ msgstr "ספק הענן והפרויקט שבהם נמצאים הסודות של
 #: src/notifications/ingest.ts
 msgid "The cloud service returned an error. Please try again in a moment."
 msgstr "שירות הענן החזיר שגיאה. יש לנסות שוב בעוד רגע."
+
+#: src/components/billing/BillingDialog.tsx
+msgid "The code could not be sent."
+msgstr "לא ניתן לשלוח את הקוד."
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "The code is no longer valid. Press Add a device at the machine and scan again."
@@ -42044,6 +42270,15 @@ msgstr "השפה שבה עובדים בפרויקט, לכל המשתתפים ב�
 msgid "The last lines of this computer's logs, secrets masked."
 msgstr "השורות האחרונות ביומני המחשב הזה, כשהסודות מוסתרים."
 
+#: src/components/account/billing-section.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "The last payment did not go through."
+msgstr "התשלום האחרון לא עבר."
+
+#: src/components/billing/PlanManager.tsx
+msgid "The last payment did not go through. Pay the open invoice, or replace the card."
+msgstr "התשלום האחרון לא עבר. אפשר לשלם את החשבונית הפתוחה או להחליף כרטיס."
+
 #: src/components/data-sources/source-attention.ts
 msgid "The last poll failed on a configuration error."
 msgstr "המשיכה האחרונה נכשלה בגלל שגיאת תצורה."
@@ -42136,6 +42371,10 @@ msgstr "השמות לא נשמרו. לחצו שוב על \"בוצע\" כדי ל�
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
 msgstr "התקציב החדש נכנס לתוקף מיד, והנוכחי נסגר. מה שכבר נוצל נשאר מנוצל."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "The new card is entered on Stripe's page."
+msgstr "את הכרטיס החדש מזינים בדף של Stripe."
+
 #. placeholder {0}: needing .map((n) => `${n.scope_name ?? n.name} (${n.models.join(', ')})`) .join('; ')
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "The new provider does not offer the models these budgets are set to. Open each team and pick a model it can use, or its members will be refused: {0}"
@@ -42200,6 +42439,14 @@ msgstr "בטלפון מוצג אותו קוד."
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone was not added."
 msgstr "הטלפון לא נוסף."
+
+#: src/components/billing/BillingDialog.tsx
+msgid "The plan ends with the paid period. After that the organization is on the free plan."
+msgstr "התוכנית מסתיימת בסוף התקופה ששולמה. אחר כך הארגון עובר לתוכנית החינמית."
+
+#: src/components/billing/BillingDialog.tsx
+msgid "The plan goes on as it is, and renews as usual."
+msgstr "התוכנית ממשיכה כמו שהיא ומתחדשת כרגיל."
 
 #: src/components/assets/editor/WikiResolveView.tsx
 msgid "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
@@ -43393,6 +43640,10 @@ msgstr "הפעולה הזו אינה מגיעה עם Flowpad. הרצתה מרי�
 msgid "This option changed nothing"
 msgstr ""
 
+#: src/components/billing/InvoiceList.tsx
+msgid "This organization"
+msgstr "הארגון הזה"
+
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization draws its budget from Flowpad's shared pool. Bringing your own key isn't offered for an organization already set up this way."
 msgstr "הארגון הזה מקבל את התקציב שלו מהמאגר המשותף של Flowpad. אפשרות להשתמש במפתח משלכם אינה זמינה לארגון שהוגדר כבר בדרך זו."
@@ -44110,9 +44361,17 @@ msgstr "אל"
 msgid "To check it is you, we emailed a 6-digit code to {email}."
 msgstr "כדי לאמת את זהותך, שלחנו קוד בן 6 ספרות אל {email}."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "To check it is you, we emailed you a 6-digit code."
+msgstr "כדי לוודא שזה באמת מכם, שלחנו לכם במייל קוד בן 6 ספרות."
+
 #: src/pages/entry/entry-shell.tsx
 msgid "To open the {label}:"
 msgstr "כדי לפתוח:"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "To try again, send a new code."
+msgstr "כדי לנסות שוב, יש לשלוח קוד חדש."
 
 #: src/components/conversation/ParticipantsLine.tsx
 msgid "To:"
@@ -44569,6 +44828,8 @@ msgstr "ניסיון"
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/assets/editor/use-ask-doc-chat.ts
+#: src/components/billing/InvoiceList.tsx
+#: src/components/billing/PlanCard.tsx
 #: src/components/conversation/AgentWorkLines.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
@@ -45328,6 +45589,9 @@ msgstr "מעדכן תוכנית"
 msgid "Updating…"
 msgstr "מתעדכן…"
 
+#: src/components/account/billing-section.tsx
+#: src/components/billing/ChooseOrganization.tsx
+#: src/components/billing/PlanManager.tsx
 #: src/components/entity-execution-panel/WorkerUnavailableNotice.tsx
 #: src/components/upgrade/UpgradeScreen.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -46033,6 +46297,7 @@ msgstr "וידאו"
 
 #: src/components/account/system-diagnoses.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
+#: src/components/billing/InvoiceList.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
@@ -46958,6 +47223,10 @@ msgstr "איזה סוכן ירוץ כאן?"
 msgid "Which engine does the heavy file scanning: Python (built in), or Rust (a bundled binary, much faster on large projects). Falls back to Python automatically when the Rust binary is unavailable. Takes effect on the next scan."
 msgstr "איזה מנוע מבצע את סריקת הקבצים הכבדה: Python (מובנה), או Rust (קובץ בינארי מצורף, מהיר בהרבה בפרויקטים גדולים). חוזר אוטומטית ל-Python כשהקובץ הבינארי של Rust אינו זמין. נכנס לתוקף בסריקה הבאה."
 
+#: src/components/billing/ChooseOrganization.tsx
+msgid "Which organization is the plan for?"
+msgstr "עבור איזה ארגון התוכנית?"
+
 #: src/components/task-receive/LaunchDialog.tsx
 msgid "Which project should it work on?"
 msgstr "על איזה פרויקט הוא יעבוד?"
@@ -47294,6 +47563,10 @@ msgstr "עבודה על {0}"
 msgid "Working on {hostName}'s machine…"
 msgstr "עובדים על המחשב של {hostName}…"
 
+#: src/components/billing/BillingDialog.tsx
+msgid "Working out the price…"
+msgstr "מחשבים את המחיר…"
+
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Working tree"
 msgstr "עץ העבודה"
@@ -47479,6 +47752,10 @@ msgstr "זיכרון xterm: <0>{0}</0> נתחים ({1})"
 #: src/components/version-popover/version-popover.tsx
 msgid "yanked"
 msgstr "הסור"
+
+#: src/components/billing/plan-format.ts
+msgid "Yearly"
+msgstr "שנתי"
 
 #: src/components/data-sources/DataDriversView.tsx
 msgid "yes"
@@ -47714,6 +47991,11 @@ msgstr "אין לכם פרויקטים בענן. הדביקו כתובת של מ
 msgid "You have this repo in more than one project. Open it in:"
 msgstr "המאגר הזה נמצא ביותר מפרויקט אחד. פתחו אותו ב:"
 
+#. placeholder {0}: day(current.renews_at)
+#: src/components/billing/BillingDialog.tsx
+msgid "You keep {planName} until {0}. After that the organization is on the free plan."
+msgstr "{planName} נשארת עד {0}. אחר כך הארגון עובר לתוכנית החינמית."
+
 #: src/components/remote-control/RemoteControlBanner.tsx
 msgid "you locked it"
 msgstr "נעלתם אותו"
@@ -47757,6 +48039,14 @@ msgstr "דחיתם אותה"
 #: src/components/conversation-app/shipped-words.ts
 msgid "You removed it"
 msgstr "הסרתם אותה"
+
+#: src/components/billing/PlanManager.tsx
+msgid "You see the price on the next page, before you pay."
+msgstr "המחיר מוצג בדף הבא, לפני התשלום."
+
+#: src/components/billing/PlanManager.tsx
+msgid "You see what is due today before you confirm."
+msgstr "הסכום לתשלום היום מוצג לפני האישור."
 
 #: src/components/connections-manager.tsx
 msgid "You type a short code into the provider's site"
@@ -47838,6 +48128,10 @@ msgstr "מפתח ה-API שלכם לאימות בקשות API ל-FlowPad"
 #: src/components/api-keys-view/api-keys-view.tsx
 msgid "Your API Keys"
 msgstr "מפתחות ה-API שלכם"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Your bank did not approve the payment. The plan changes once you pay on Stripe's page."
+msgstr "הבנק לא אישר את התשלום. התוכנית תתחלף אחרי התשלום בדף של Stripe."
 
 #: src/components/graph-view/webglSupport.tsx
 msgid "Your browser could not create a WebGL context, so the graph cannot render. This usually means graphics acceleration is disabled or the GPU process crashed."

@@ -2700,6 +2700,14 @@ msgstr "متأكد بنسبة {percent}%"
 msgid "{place} refuses it"
 msgstr "رفضها {place}"
 
+#: src/components/billing/plan-format.ts
+msgid "{price} a month"
+msgstr "{price} شهريًا"
+
+#: src/components/billing/plan-format.ts
+msgid "{price} a year"
+msgstr "{price} سنويًا"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "{projectName} has no secret manager"
 msgstr "لا يوجد مدير أسرار لدى {projectName}"
@@ -4054,6 +4062,10 @@ msgstr "الاسم الواحد يشمل كل طرق كتابة النموذج."
 msgid "a name in scope, or a literal"
 msgstr "اسم ضمن النطاق، أو قيمة حرفية"
 
+#: src/components/billing/PlanManager.tsx
+msgid "A new card"
+msgstr "بطاقة جديدة"
+
 #~ msgid "A new FlowPad update has been downloaded and is ready to install."
 #~ msgstr "تم تنزيل تحديث جديد لـ FlowPad وهو جاهز للتثبيت."
 
@@ -5276,6 +5288,10 @@ msgstr "بعد {tool}"
 msgid "after every tool"
 msgstr "بعد كل أداة"
 
+#: src/components/billing/BillingDialog.tsx
+msgid "After that: {price}"
+msgstr "بعد ذلك: {price}"
+
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Age"
 msgstr ""
@@ -5952,6 +5968,10 @@ msgstr "لوحظ أيضًا"
 #: src/i18n/pref-labels.ts
 msgid "Also open sidecar OS Terminal"
 msgstr "افتحوا أيضًا نافذة طرفية مرافقة لنظام التشغيل"
+
+#: src/components/billing/PlanCard.tsx
+msgid "Also pays for"
+msgstr "يدفع أيضًا عن"
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Also share the secret values, through a <0/> or by <1/>."
@@ -7847,6 +7867,7 @@ msgstr "بجانب الاسم"
 msgid "Betas allowed"
 msgstr "إصدارات بيتا المسموح بها"
 
+#: src/components/account/account-info.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Billing"
@@ -8228,6 +8249,10 @@ msgstr "قائمة نقطية"
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "Business Settings › System users › Generate token — never expires, with whatsapp_business_messaging. Stored write-only."
 msgstr "Business Settings › System users › Generate token — بلا انتهاء صلاحية، مع whatsapp_business_messaging. يُحفظ للكتابة فقط."
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Buy {planName} ({intervalName})"
+msgstr "شراء {planName} ({intervalName})"
 
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "By"
@@ -8625,6 +8650,12 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 msgid "Cancel"
 msgstr "إلغاء"
 
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Cancel plan"
+msgstr "إلغاء الخطة"
+
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Cancel reply"
@@ -8865,6 +8896,11 @@ msgstr "تغيير اللغة"
 msgid "Change now ↵"
 msgstr "تغيير الآن ↵"
 
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Change plan"
+msgstr "تغيير الخطة"
+
 #: src/components/conversation/ConversationRoute.tsx
 #: src/components/credentials/VaultRow.tsx
 msgid "Change project"
@@ -8913,6 +8949,10 @@ msgstr "تغيير لغة هذا المشروع"
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Change this…"
 msgstr "تغيير هذا…"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Change to {planName} ({intervalName})"
+msgstr "التغيير إلى {planName} ({intervalName})"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Change to… from now"
@@ -8982,6 +9022,11 @@ msgstr "التغييرات في قائمة الانتظار لهذا المست�
 #~ msgid "Changes saved"
 #~ msgstr ""
 
+#. placeholder {0}: day(state.renews_at)
+#: src/components/billing/PlanManager.tsx
+msgid "Changes to {nextName} ({nextInterval}) on {0}"
+msgstr "يتغيّر إلى {nextName} ({nextInterval}) في {0}"
+
 #: src/components/asset-exchange/AssetExchangeLine.tsx
 msgid "channel"
 msgstr ""
@@ -9050,6 +9095,10 @@ msgstr "القنوات: أضافها Flowpad، للقراءة فقط"
 
 #~ msgid "Charged to your image budget"
 #~ msgstr ""
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Charged today to the saved card of {payerName}, and again at every renewal."
+msgstr "يُخصم اليوم من البطاقة المحفوظة لدى {payerName}، ومجددًا عند كل تجديد."
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/assets/editor/chart/MermaidChartView.tsx
@@ -9348,6 +9397,11 @@ msgstr "رئيس الأركان"
 #: src/components/organization/budgets/ShareProjectPanel.tsx
 msgid "Choose"
 msgstr "اختيار"
+
+#. placeholder {0}: plans[plan]
+#: src/components/billing/PlanManager.tsx
+msgid "Choose {0}"
+msgstr "اختيار {0}"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Choose a catalog model or enter its exact ID. Listed models are not proof of access; use Test to check this source."
@@ -10307,6 +10361,7 @@ msgstr "انتهت صلاحية الرمز. يُرجى إغلاق النافذة
 msgid "Code expires"
 msgstr "ينتهي الرمز في"
 
+#: src/components/billing/BillingDialog.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Code from the email"
 msgstr "الرمز من البريد الإلكتروني"
@@ -10730,6 +10785,10 @@ msgstr "تأكيد: {label}"
 msgid "Confirm: Delete"
 msgstr "تأكيد: حذف"
 
+#: src/components/billing/PlanManager.tsx
+msgid "Confirming your payment…"
+msgstr "جارٍ تأكيد الدفع…"
+
 #: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/connections-manager.tsx
@@ -11051,6 +11110,10 @@ msgstr "متابعة"
 msgid "Continue journey"
 msgstr "متابعة الرحلة"
 
+#: src/components/billing/PlanManager.tsx
+msgid "Continue on the payment page."
+msgstr "أكمل في صفحة الدفع."
+
 #. placeholder {0}: pending.label
 #: src/components/setup-wizard/SetupStagesButton.tsx
 msgid "Continue setup: {0}"
@@ -11059,6 +11122,15 @@ msgstr "متابعة الإعداد: {0}"
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
 msgid "Continue this conversation"
 msgstr "متابعة هذه المحادثة"
+
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Continue to payment"
+msgstr "المتابعة إلى الدفع"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Continue to the card page"
+msgstr "المتابعة إلى صفحة البطاقة"
 
 #: src/components/login-required-dialog.tsx
 msgid "Continue with Email"
@@ -11798,6 +11870,7 @@ msgstr "تعذّر إنشاء فهرس"
 msgid "Could not create group task"
 msgstr "تعذر إنشاء مهمة المجموعة"
 
+#: src/components/billing/ChooseOrganization.tsx
 #: src/components/organization/organization-page.tsx
 msgid "Could not create organization"
 msgstr "تعذّر إنشاء المؤسسة"
@@ -12397,6 +12470,15 @@ msgstr "تعذّرت قراءة الملف"
 #: src/components/rag/RagChunkBrowser.tsx
 msgid "Could not read the index"
 msgstr "تعذّرت قراءة الفهرس"
+
+#: src/components/billing/InvoiceList.tsx
+msgid "Could not read the invoices."
+msgstr "تعذّرت قراءة الفواتير."
+
+#: src/components/account/billing-section.tsx
+#: src/components/billing/PlanCard.tsx
+msgid "Could not read the plan."
+msgstr "تعذّرت قراءة الخطة."
 
 #: src/components/project-setup/use-setup-readiness.ts
 msgid "Could not read the project's setup"
@@ -13141,6 +13223,10 @@ msgstr "تعذر التحقق من {0}"
 msgid "Could not verify available assets."
 msgstr "تعذّر التحقق من الأصول المتاحة."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "Could not work out the price of this change."
+msgstr "تعذّر حساب سعر هذا التغيير."
+
 #: src/components/automations/MessageRulePage.tsx
 msgid "Couldn’t ask"
 msgstr "تعذّر طرح السؤال"
@@ -13382,6 +13468,7 @@ msgid "CPU:"
 msgstr "المعالج:"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/billing/ChooseOrganization.tsx
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
@@ -13665,6 +13752,10 @@ msgstr "ربط متبادل"
 msgid "Cross-links"
 msgstr "روابط متبادلة"
 
+#: src/components/billing/PlanManager.tsx
+msgid "Currency"
+msgstr "العملة"
+
 #: src/components/assets/editor/revisions/RevisionsPanel.tsx
 #: src/components/version-popover/version-popover.tsx
 msgid "current"
@@ -13689,6 +13780,10 @@ msgstr "المجلد الحالي (انقروا للتحديث)"
 #: src/components/assets/editor/DocumentSaveNotice.tsx
 msgid "Current file on disk"
 msgstr "الملف الحالي على القرص"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Current plan"
+msgstr "الخطة الحالية"
 
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/record-search-bar/SearchScopeToggle.tsx
@@ -15854,6 +15949,11 @@ msgstr "يحذف سجلات هذا المصدر ويعيد ضبط موضع ال�
 msgid "Due"
 msgstr "الاستحقاق"
 
+#. placeholder {0}: money(preview.amount_due, preview.currency)
+#: src/components/billing/BillingDialog.tsx
+msgid "Due today: {0}"
+msgstr "المستحق اليوم: {0}"
+
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 msgid "Duplicate"
 msgstr "تكرار"
@@ -16440,6 +16540,11 @@ msgstr ""
 #: src/components/calendar-view/run-words.ts
 msgid "Ends in {left} min"
 msgstr "ينتهي خلال {left} د"
+
+#. placeholder {0}: day(state.ends_at)
+#: src/components/billing/PlanManager.tsx
+msgid "Ends on {0}"
+msgstr "تنتهي في {0}"
 
 #: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 msgid "Enforced"
@@ -18899,6 +19004,14 @@ msgstr "موجود في {vault}."
 msgid "free"
 msgstr "مجاني"
 
+#: src/components/billing/plan-format.ts
+msgid "Free"
+msgstr "مجانية"
+
+#: src/components/account/billing-section.tsx
+msgid "Free plan"
+msgstr "الخطة المجانية"
+
 #: src/i18n/pref-labels.ts
 msgid "Free-form JSON for experimental feature toggles. Invalid JSON is not saved."
 msgstr "JSON حر لمفاتيح الميزات التجريبية. لا يتم حفظ JSON غير الصالح."
@@ -20262,6 +20375,10 @@ msgstr "عدد أحداث متتبّع الخطافات التي يُحتفظ ب
 msgid "How many lines of terminal output to retain in the scrollback buffer."
 msgstr "عدد أسطر مخرجات الطرفية التي يُحتفظ بها في مخزن التمرير للخلف."
 
+#: src/components/billing/PlanManager.tsx
+msgid "How often to pay"
+msgstr "وتيرة الدفع"
+
 #: src/components/privacy-mode/privacy-mode-popover.tsx
 msgid "How privacy modes work"
 msgstr "كيفية عمل أوضاع الخصوصية"
@@ -21385,6 +21502,10 @@ msgstr "دعوة إلى {noun}."
 msgid "Invites you to the {noun} \"{name}\"."
 msgstr "دعوة إلى {noun} \"{name}\"."
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Invoices"
+msgstr "الفواتير"
+
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "Is it usable?"
 msgstr "هل هو قابل للاستخدام؟"
@@ -21865,6 +21986,10 @@ msgstr "اسمها يعمل في كل مكان"
 #~ msgid "its own servers"
 #~ msgstr "خوادمه الخاصة"
 
+#: src/components/account/billing-section.tsx
+msgid "Its owners manage the plan."
+msgstr "يدير مالكو المؤسسة الخطة."
+
 #: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
 #: src/components/icons/IconAtRealSize.tsx
@@ -21967,6 +22092,12 @@ msgstr "إبقاء"
 #: src/components/project-plugins/ReleaseDialog.tsx
 msgid "Keep {names} for now"
 msgstr "أبقِ {names} في الوقت الحالي"
+
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Keep {planName}"
+msgstr "الاحتفاظ بخطة {planName}"
 
 #: src/components/preferences-view/TraceLoggingSection.tsx
 msgid "Keep after restart"
@@ -23832,6 +23963,7 @@ msgstr "تعيين هذا كمساعد افتراضي"
 msgid "Make your records searchable"
 msgstr "اجعلوا سجلاتكم قابلة للبحث"
 
+#: src/components/account/billing-section.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 msgid "Manage"
 msgstr "إدارة"
@@ -23845,6 +23977,11 @@ msgstr "إدارة مفاتيح API"
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Manage assets"
 msgstr "إدارة الأصول"
+
+#. placeholder {0}: payer.name
+#: src/components/billing/PlanManager.tsx
+msgid "Manage in {0}"
+msgstr "الإدارة في {0}"
 
 #: src/components/ai-config-view/ai-config-view.tsx
 msgid "Manage LLM providers and CLI integrations"
@@ -24704,6 +24841,7 @@ msgstr "شهر"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/automations/blocks/WhenBlock.tsx
+#: src/components/billing/plan-format.ts
 msgid "Monthly"
 msgstr "شهريًا"
 
@@ -25490,6 +25628,11 @@ msgstr "ملاحظة جديدة"
 #: src/components/organization/organization-page.tsx
 msgid "New organization"
 msgstr "مؤسسة جديدة"
+
+#: src/components/billing/ChooseOrganization.tsx
+#: src/components/billing/ChooseOrganization.tsx
+msgid "New organization name…"
+msgstr "اسم المؤسسة الجديدة…"
 
 #: src/components/project-plugins/NewPluginDialog.tsx
 #: src/components/project-plugins/ProjectPluginsPage.tsx
@@ -27867,6 +28010,10 @@ msgstr "ولا على هذا الكمبيوتر أيضًا — {0}"
 msgid "Not opened yet"
 msgstr "لم يُفتح بعد"
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Not paid"
+msgstr "غير مدفوعة"
+
 #: src/components/conversation/conversation-category.ts
 #: src/components/conversation/TicketStatusControl.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
@@ -28389,6 +28536,11 @@ msgstr "لا يوجد ما يُفهرس"
 #: src/components/conversation/StagedMessageReview.tsx
 msgid "Nothing to install"
 msgstr "لا شيء للتثبيت"
+
+#. placeholder {0}: day(preview.starts_at)
+#: src/components/billing/BillingDialog.tsx
+msgid "Nothing to pay today. You stay on {planName} until {0}, then the plan changes."
+msgstr "لا شيء للدفع اليوم. تبقى على {planName} حتى {0}، ثم تتغيّر الخطة."
 
 #: src/lib/publish-state.ts
 msgid "Nothing to publish"
@@ -28924,6 +29076,10 @@ msgstr "فقط عن"
 #: src/components/automations/BusView.tsx
 msgid "Only about (optional)"
 msgstr "خاص بـ (اختياري)"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Only an owner can change the plan."
+msgstr "يمكن للمالك فقط تغيير الخطة."
 
 #: src/components/stream-inbox-view/TagFilterButton.tsx
 msgid "Only conversations with a ticked tag show"
@@ -29634,6 +29790,10 @@ msgstr "مشكلات مفتوحة ستمنع عمل شيء ما قريبًا"
 #: src/components/automations/ThenSteps.tsx
 msgid "Open it"
 msgstr "فتحه"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Open it again"
+msgstr "افتحها مجددًا"
 
 #: src/pages/entry/OpenSandboxLanding.tsx
 msgid "Open it now"
@@ -30745,6 +30905,20 @@ msgstr "صفحات على هذا الكمبيوتر طلبت استخدام Flow
 msgid "pagination"
 msgstr "ترقيم الصفحات"
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Paid"
+msgstr "مدفوعة"
+
+#. placeholder {0}: data.payer.name
+#: src/components/account/billing-section.tsx
+msgid "Paid by {0}"
+msgstr "يدفعها {0}"
+
+#. placeholder {0}: payer.name
+#: src/components/billing/PlanManager.tsx
+msgid "Paid by {0}. Its owners manage this plan."
+msgstr "يدفعها {0}. يدير المالكون هناك هذه الخطة."
+
 #. placeholder {0}: device?.harness ?? ''
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Paid by your {0} subscription. Choose the model each size runs; an empty size is the assistant's own default."
@@ -31046,6 +31220,18 @@ msgstr "متوقف مؤقتاً · يستأنف مع الرسالة التالي
 msgid "Paused."
 msgstr "متوقف مؤقتاً."
 
+#: src/components/billing/InvoiceList.tsx
+msgid "Pay"
+msgstr "الدفع"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Pay and change plan"
+msgstr "الدفع وتغيير الخطة"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "Pay and start {planName}"
+msgstr "الدفع وبدء {planName}"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "Pay for their LLM"
@@ -31054,6 +31240,11 @@ msgstr "ادفعوا تكلفة LLM الخاص بهم"
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Pay only while it runs."
 msgstr "الدفع فقط أثناء التشغيل."
+
+#: src/components/billing/PlanManager.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Pay with"
+msgstr "الدفع بواسطة"
 
 #: src/components/graph-workflows/panels/InjectPanel.tsx
 msgid "payload"
@@ -31508,6 +31699,7 @@ msgstr "إزاحة Y بالبكسل من أعلى منطقة العرض المر
 #~ msgid "placed on {0} of {1}"
 #~ msgstr "موضوع على {0} من {1}"
 
+#: src/components/billing/PlanCard.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/hooks/event-summaries.tsx
 #: src/components/llm-sources/llm-source-visuals.ts
@@ -31565,6 +31757,14 @@ msgstr "عنوان الخطة…"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Plans"
 msgstr "الخطط"
+
+#: src/components/account/billing-section.tsx
+msgid "Plans belong to an organization. Upgrading creates one for you."
+msgstr "الخطط تخص المؤسسات. ستُنشئ الترقية مؤسسة لكم."
+
+#: src/components/billing/ChooseOrganization.tsx
+msgid "Plans belong to an organization. Working alone? Use your own name."
+msgstr "الخطط تخص مؤسسة. تعمل بمفردك؟ استخدم اسمك."
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Plans Directory"
@@ -34298,6 +34498,11 @@ msgstr "إعادة التسمية…"
 msgid "Renew key"
 msgstr "تجديد المفتاح"
 
+#. placeholder {0}: day(state.renews_at)
+#: src/components/billing/PlanManager.tsx
+msgid "Renews on {0}"
+msgstr "تتجدد في {0}"
+
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -34343,6 +34548,11 @@ msgstr "إعادة الصياغة"
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Replace"
 msgstr "استبدال"
+
+#: src/components/billing/BillingDialog.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "Replace card"
+msgstr "استبدال البطاقة"
 
 #: src/components/install/AddAssetDialog.tsx
 msgid "Replace existing"
@@ -37211,6 +37421,7 @@ msgstr "أرسل رسالة إلى هذا الوكيل."
 #~ msgid "Send a message to this deployed agent."
 #~ msgstr "إرسال رسالة إلى هذا الوكيل المنشور."
 
+#: src/components/billing/BillingDialog.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Send a new code"
 msgstr "إرسال رمز جديد"
@@ -37363,6 +37574,7 @@ msgstr "الإرسال"
 msgid "Sending in {0}: “{sendingText}”"
 msgstr "جارٍ الإرسال في {0}: \"{sendingText}\""
 
+#: src/components/billing/BillingDialog.tsx
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "Sending the code…"
 msgstr "جارٍ إرسال الرمز…"
@@ -38406,6 +38618,7 @@ msgstr "إظهار {type}"
 msgid "Show a progress bar in the terminal"
 msgstr "عرض شريط تقدم في الطرفية"
 
+#: src/components/billing/InvoiceList.tsx
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/related-items/RelatedItems.tsx
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
@@ -41311,6 +41524,10 @@ msgstr "هذا الوكيل لم يعد موجودًا في مساحة عملك�
 msgid "That code is wrong or has expired. Check the email and try again."
 msgstr "الرمز غير صحيح أو انتهت صلاحيته. يُرجى التحقق من البريد الإلكتروني والمحاولة مجددًا."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "That did not work."
+msgstr "لم تنجح العملية."
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "That did not work. Try again."
@@ -41605,6 +41822,11 @@ msgstr "تبقى الميزانية الحالية كما هي، ما لم تح�
 msgid "The call failed."
 msgstr "فشلت المكالمة."
 
+#. placeholder {0}: p.name || p.id
+#: src/components/billing/PlanManager.tsx
+msgid "The card of {0}"
+msgstr "بطاقة {0}"
+
 #: src/components/data-sources/use-source-toggle.ts
 msgid "The change was not saved."
 msgstr "لم يتم حفظ التغيير."
@@ -41649,6 +41871,10 @@ msgstr "مزوّد السحابة والمشروع حيث توجد أسرار ه
 #: src/notifications/ingest.ts
 msgid "The cloud service returned an error. Please try again in a moment."
 msgstr "حدث خطأ في الخدمة السحابية. يرجى المحاولة مرة أخرى بعد قليل"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "The code could not be sent."
+msgstr "تعذّر إرسال الرمز."
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "The code is no longer valid. Press Add a device at the machine and scan again."
@@ -42044,6 +42270,15 @@ msgstr "اللغة التي يُعمل بها في هذا المشروع، وه�
 msgid "The last lines of this computer's logs, secrets masked."
 msgstr "آخر أسطر سجلات هذا الحاسوب مع إخفاء الأسرار."
 
+#: src/components/account/billing-section.tsx
+#: src/components/billing/PlanManager.tsx
+msgid "The last payment did not go through."
+msgstr "لم تتم الدفعة الأخيرة."
+
+#: src/components/billing/PlanManager.tsx
+msgid "The last payment did not go through. Pay the open invoice, or replace the card."
+msgstr "لم تتم عملية الدفع الأخيرة. ادفع الفاتورة المفتوحة أو استبدل البطاقة."
+
 #: src/components/data-sources/source-attention.ts
 msgid "The last poll failed on a configuration error."
 msgstr "فشل الجلب الأخير بسبب خطأ في الإعداد."
@@ -42136,6 +42371,10 @@ msgstr "لم تُحفظ الأسماء. اضغط \"مكتمل\" مرة أخرى 
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
 msgstr "تسري الميزانية الجديدة فورًا وتُغلق الحالية. ما أُنفق يبقى مُنفقًا."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "The new card is entered on Stripe's page."
+msgstr "يتم إدخال البطاقة الجديدة في صفحة Stripe."
+
 #. placeholder {0}: needing .map((n) => `${n.scope_name ?? n.name} (${n.models.join(', ')})`) .join('; ')
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "The new provider does not offer the models these budgets are set to. Open each team and pick a model it can use, or its members will be refused: {0}"
@@ -42200,6 +42439,14 @@ msgstr "يعرض الهاتف الرمز نفسه."
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone was not added."
 msgstr "لم تتم إضافة الهاتف."
+
+#: src/components/billing/BillingDialog.tsx
+msgid "The plan ends with the paid period. After that the organization is on the free plan."
+msgstr "تنتهي الخطة بانتهاء الفترة المدفوعة. بعد ذلك تنتقل المؤسسة إلى الخطة المجانية."
+
+#: src/components/billing/BillingDialog.tsx
+msgid "The plan goes on as it is, and renews as usual."
+msgstr "تستمر الخطة كما هي وتتجدّد كالمعتاد."
 
 #: src/components/assets/editor/WikiResolveView.tsx
 msgid "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
@@ -43393,6 +43640,10 @@ msgstr "هذه العملية ليست جزءاً من Flowpad. تشغيلها �
 msgid "This option changed nothing"
 msgstr ""
 
+#: src/components/billing/InvoiceList.tsx
+msgid "This organization"
+msgstr "هذه المؤسسة"
+
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "This organization draws its budget from Flowpad's shared pool. Bringing your own key isn't offered for an organization already set up this way."
 msgstr "تستمد هذه المؤسسة ميزانيتها من الرصيد المشترك لـ Flowpad، ولا يُتاح خيار المفتاح الخاص لمؤسسة مُعدّة بهذه الطريقة."
@@ -44110,9 +44361,17 @@ msgstr "إلى"
 msgid "To check it is you, we emailed a 6-digit code to {email}."
 msgstr "للتحقق من هويتك، أرسلنا رمزًا من 6 أرقام إلى {email}."
 
+#: src/components/billing/BillingDialog.tsx
+msgid "To check it is you, we emailed you a 6-digit code."
+msgstr "للتأكد من أنه أنت، أرسلنا إليك رمزًا من 6 أرقام بالبريد الإلكتروني."
+
 #: src/pages/entry/entry-shell.tsx
 msgid "To open the {label}:"
 msgstr "للفتح:"
+
+#: src/components/billing/BillingDialog.tsx
+msgid "To try again, send a new code."
+msgstr "للمحاولة مرة أخرى، أرسل رمزًا جديدًا."
 
 #: src/components/conversation/ParticipantsLine.tsx
 msgid "To:"
@@ -44569,6 +44828,8 @@ msgstr "تجربة"
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 #: src/components/assets/editor/use-ask-doc-chat.ts
+#: src/components/billing/InvoiceList.tsx
+#: src/components/billing/PlanCard.tsx
 #: src/components/conversation/AgentWorkLines.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
@@ -45328,6 +45589,9 @@ msgstr "يحدّث الخطة"
 msgid "Updating…"
 msgstr "جاري التحديث…"
 
+#: src/components/account/billing-section.tsx
+#: src/components/billing/ChooseOrganization.tsx
+#: src/components/billing/PlanManager.tsx
 #: src/components/entity-execution-panel/WorkerUnavailableNotice.tsx
 #: src/components/upgrade/UpgradeScreen.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -46033,6 +46297,7 @@ msgstr "فيديو"
 
 #: src/components/account/system-diagnoses.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
+#: src/components/billing/InvoiceList.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
@@ -46958,6 +47223,10 @@ msgstr "أي وكيل يعمل هنا؟"
 msgid "Which engine does the heavy file scanning: Python (built in), or Rust (a bundled binary, much faster on large projects). Falls back to Python automatically when the Rust binary is unavailable. Takes effect on the next scan."
 msgstr "المحرّك الذي ينفّذ فحص الملفات الثقيل: Python (مدمج)، أو Rust (ملف ثنائي مرفق، أسرع بكثير في المشاريع الكبيرة). يعود تلقائيًا إلى Python عندما لا يتوفر ملف Rust الثنائي. يسري مفعوله عند الفحص التالي."
 
+#: src/components/billing/ChooseOrganization.tsx
+msgid "Which organization is the plan for?"
+msgstr "لأي مؤسسة هذه الخطة؟"
+
 #: src/components/task-receive/LaunchDialog.tsx
 msgid "Which project should it work on?"
 msgstr "على أي مشروع يجب أن يعمل؟"
@@ -47294,6 +47563,10 @@ msgstr "جارٍ العمل على {0}"
 msgid "Working on {hostName}'s machine…"
 msgstr "جاري العمل على جهاز {hostName}…"
 
+#: src/components/billing/BillingDialog.tsx
+msgid "Working out the price…"
+msgstr "جارٍ حساب السعر…"
+
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Working tree"
 msgstr "شجرة العمل"
@@ -47479,6 +47752,10 @@ msgstr "ذاكرة xterm: <0>{0}</0> أجزاء ({1})"
 #: src/components/version-popover/version-popover.tsx
 msgid "yanked"
 msgstr "مسحوب"
+
+#: src/components/billing/plan-format.ts
+msgid "Yearly"
+msgstr "سنوي"
 
 #: src/components/data-sources/DataDriversView.tsx
 msgid "yes"
@@ -47714,6 +47991,11 @@ msgstr "لا توجد لديكم مشاريع في السحابة. الصقوا 
 msgid "You have this repo in more than one project. Open it in:"
 msgstr "هذا المستودع موجود لديك في أكثر من مشروع. افتحوه في:"
 
+#. placeholder {0}: day(current.renews_at)
+#: src/components/billing/BillingDialog.tsx
+msgid "You keep {planName} until {0}. After that the organization is on the free plan."
+msgstr "تبقى {planName} حتى {0}. بعد ذلك تنتقل المؤسسة إلى الخطة المجانية."
+
 #: src/components/remote-control/RemoteControlBanner.tsx
 msgid "you locked it"
 msgstr "أنتم قفلتموه"
@@ -47757,6 +48039,14 @@ msgstr "لقد رفضتها"
 #: src/components/conversation-app/shipped-words.ts
 msgid "You removed it"
 msgstr "لقد أزلتها"
+
+#: src/components/billing/PlanManager.tsx
+msgid "You see the price on the next page, before you pay."
+msgstr "ترى السعر في الصفحة التالية، قبل الدفع."
+
+#: src/components/billing/PlanManager.tsx
+msgid "You see what is due today before you confirm."
+msgstr "يظهر المبلغ المستحق اليوم قبل التأكيد."
 
 #: src/components/connections-manager.tsx
 msgid "You type a short code into the provider's site"
@@ -47838,6 +48128,10 @@ msgstr "مفتاح API الخاص بكم لمصادقة طلبات API المو�
 #: src/components/api-keys-view/api-keys-view.tsx
 msgid "Your API Keys"
 msgstr "مفاتيح API الخاصة بكم"
+
+#: src/components/billing/PlanManager.tsx
+msgid "Your bank did not approve the payment. The plan changes once you pay on Stripe's page."
+msgstr "لم يوافق البنك على الدفع. تتغيّر الخطة بعد الدفع في صفحة Stripe."
 
 #: src/components/graph-view/webglSupport.tsx
 msgid "Your browser could not create a WebGL context, so the graph cannot render. This usually means graphics acceleration is disabled or the GPU process crashed."

@@ -189,8 +189,18 @@ function budgetsRead(type: 'organization' | 'team', id: string) {
 export class BudgetsService {
   /** Every org and team the caller is on, with `can_read_budgets` answered by the hub's own policy. */
   async myScopes(): Promise<MyScope[]> {
-    const data = await dataManager.callAction<undefined, { scopes: MyScope[] }>(hubAction('scopes', 'token_plan', null, 'GET'));
-    return data.scopes;
+    const answer = await dataManager.callAction<undefined, { scopes: MyScope[] }>(
+      hubAction('scopes', 'token_plan', null, 'GET'),
+    );
+    return answer.scopes;
+  }
+
+  /** `myScopes`, with whether paid plans are sold on this hub: also for someone who has no organization yet. Quiet: a
+   *  screen that gets no answer just does not offer plans. */
+  plansOffer(): Promise<{ scopes: MyScope[]; plans_sold?: boolean }> {
+    const info = hubAction('scopes', 'token_plan', null, 'GET');
+    info.quiet = true;
+    return dataManager.callAction(info);
   }
 
   /** The organization's pool and one row per team in it. Admin on the org. */

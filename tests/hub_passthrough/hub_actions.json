@@ -203,6 +203,96 @@
   ]
  },
  {
+  "name": "organization.subscription",
+  "fn": "subscription_action",
+  "methods": [
+   "get"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-cancel",
+  "fn": "subscription_cancel_action",
+  "methods": [
+   "post"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-change",
+  "fn": "subscription_change_action",
+  "methods": [
+   "post"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-checkout",
+  "fn": "subscription_checkout_action",
+  "methods": [
+   "post"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-code",
+  "fn": "subscription_code_action",
+  "methods": [
+   "post"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-invoices",
+  "fn": "subscription_invoices_action",
+  "methods": [
+   "get"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-portal",
+  "fn": "subscription_portal_action",
+  "methods": [
+   "post"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-preview",
+  "fn": "subscription_preview_action",
+  "methods": [
+   "post"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
+  "name": "organization.subscription-resume",
+  "fn": "subscription_resume_action",
+  "methods": [
+   "post"
+  ],
+  "types": [
+   "all"
+  ]
+ },
+ {
   "name": "plugin_manifest.install",
   "fn": "install",
   "methods": [
