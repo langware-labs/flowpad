@@ -399,7 +399,7 @@ async def test_a_parked_turn_is_torn_down_before_it_reads_idle():
         _cleanup(process.id)
 
     turn = ["teardown(busy=True)", "end_headless_turn"]
-    assert [c for c in calls if c != "notify"] == [
+    assert [c for c in calls if c not in ("notify", "save")] == [
         *turn, *turn, "exit", "teardown(busy=False)", "end_headless_turn",
     ]
 
