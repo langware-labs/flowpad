@@ -11,6 +11,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { apiContext } from '../_shared/api';
+import { navigateInApp } from '../_shared/navigation';
 
 const INSTANCE = process.env.FLOW_INSTANCE || 'prod';
 const FLOW_HOME = process.env.FLOW_HOME || path.join(os.homedir(), '.flow');
@@ -89,7 +90,7 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-/** Opens `route` with the test's project as the open one. */
+/** Opens `route` with the test's project as the open one. Only a page with no app in it yet is loaded. */
 async function open(page: Page, route: string) {
   await page.addInitScript(() => {
     try {
@@ -98,9 +99,9 @@ async function open(page: Page, route: string) {
       /* sandboxed frame */
     }
   });
-  await page.goto(`/dock/project/${projectId}`);
+  await navigateInApp(page, `/dock/project/${projectId}`);
   await expect(page.getByRole('button', { name: 'Open project home' })).toContainText(`scope ${stamp}`);
-  if (route) await page.goto(route);
+  if (route) await navigateInApp(page, route);
 }
 
 const dialogTitled = (page: Page, title: RegExp) =>
@@ -157,6 +158,7 @@ test('1. a message channel is saved for Me, though a project is open', async ({ 
   await expect(page.getByTestId('attached-channel-row').filter({ hasText: NAMES.mine })).toBeVisible();
   await page.keyboard.press('Escape');
   await open(page, '');
+  await expect(page.getByTestId('project-home-overview')).toBeVisible();
   await expect(projectTiles(page).filter({ hasText: NAMES.mine })).toHaveCount(0);
 });
 
@@ -190,6 +192,6 @@ test('3. a data source starts on Project; Me keeps it out', async ({ page }) => 
   expect(sourcesIn(mount)).not.toContain(path.basename(mine.asset_ref));
 
   // The source's own page says where it is saved.
-  await page.goto(`/dock/data-sources/${mine.id}/settings`);
+  await navigateInApp(page, `/dock/data-sources/${mine.id}/settings`);
   await expect(page.getByTestId('data-source-page-scope')).toHaveText('Me');
 });
