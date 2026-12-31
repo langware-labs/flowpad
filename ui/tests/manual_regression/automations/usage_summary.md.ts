@@ -14,6 +14,7 @@
  */
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { apiContext } from '../_shared/api';
+import { navigateInApp } from '../_shared/navigation';
 import { dismissSetupModal } from '../triggers/helpers';
 
 const NAME = 'Daily usage summary';
@@ -54,7 +55,7 @@ test('the Daily usage summary answers in its conversation', async ({ page }) => 
   await expect.poll(posted, { timeout: 60_000 }).toBe(before + 1);
   expect((await messages()).length).toBe(1);
   const [conv] = await messages();
-  await page.goto(`/dock/conversation/${conv.id}`);
+  await navigateInApp(page, `/dock/conversation/${conv.id}`);
   await expect(page.getByRole('button', { name: 'Ask about this' }).last()).toBeVisible({ timeout: 30_000 });
   const usageChip = page.getByRole('button', { name: 'Usage Summary' }).last();
   await expect(usageChip).toBeVisible();
