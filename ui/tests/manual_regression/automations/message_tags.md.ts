@@ -8,6 +8,7 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { apiContext, configuredFileEnv } from '../_shared/api';
+import { navigateInApp } from '../_shared/navigation';
 import { dismissSetupModal } from '../triggers/helpers';
 import { approvedMock, MessageTagsCoverage } from './message-tags-coverage';
 import { graphOf, telegramDouble, type Graph } from './telegram-double';
@@ -34,8 +35,9 @@ type Message = { id: string; text: string; conversation_id?: string; tags: strin
 } };
 
 async function message(): Promise<Message> { return graph('get', `flow_message/${messageId}`); }
+// Both move inside the open app: a test opens them up to eight times, and a full page load on Vite takes 15 seconds.
 async function openMessage(page: Page) {
-  await page.goto(conversationURL);
+  await navigateInApp(page, conversationURL);
   await expect(page.getByTestId(`message-bubble-${messageId}`)).toBeVisible();
 }
 function tags(page: Page) { return page.getByTestId(`message-bubble-${messageId}`).getByTestId('message-tags'); }
@@ -46,7 +48,7 @@ async function openQueue(page: Page) {
   // ⚡ shows only on a failure or while automations wait, so the panel opens by its URL whatever the queue holds.
   const url = new URL(page.url());
   url.searchParams.set('message_tags', `${messageId}:queue`);
-  await page.goto(url.toString());
+  await navigateInApp(page, url.toString());
   await expect(page.getByTestId('message-automation-queue-panel')).toBeVisible();
 }
 async function picker(page: Page) {
