@@ -22,12 +22,13 @@
  * connection), which is exactly the link the bug severed.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess, ConnectionManager, Shell, apiClient, dataContext, GRAPH_API_PREFIX } from '@sdk';
+import { seedClaudeLaunchAnswers } from '../long_tests/_claude_launch_seed';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
 const INSTANCE = process.env.FLOW_INSTANCE || '';
@@ -125,6 +126,29 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
   let proc: any;
   let shellId: string;
   let pane: Shell;
+  let folder: string;
+  let restoreClaudeSetup: (() => void) | undefined;
+
+  // Claude's launch prompts are the person's to answer: unanswered, the pane stops on the first one and never
+  // starts a session. The tab runs in a folder of its own, so the folder trusted here is the one Claude asks about.
+  beforeAll(() => {
+    folder = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'agentic-echo-')));
+    restoreClaudeSetup = seedClaudeLaunchAnswers({
+      trustFolders: [folder],
+      onboarding: true,
+      bypass: true,
+      dismissAutoModeSuggestions: true,
+    });
+  });
+
+  afterAll(async () => {
+    try {
+      await proc?.exit();
+    } finally {
+      restoreClaudeSetup?.();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 
   const termUrl = (op: string) => `${GRAPH_API_PREFIX}/compute_node/${cnId}/terminal-command/${op}`;
   const sendInput = (data: string) => apiClient.post(termUrl('input'), { shell_id: shellId, data });
@@ -139,7 +163,7 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
     const manager = ConnectionManager.getInstance();
 
     // 1. Real claude tab, worker alive; shell_id arrives once the PTY spawns.
-    proc = await AgenticProcess.openTab('claude_code', 'stay open and wait');
+    proc = await AgenticProcess.openTab('claude_code', 'stay open and wait', { fs_storage_mount_path: folder });
     const osStatusUrl = `${GRAPH_API_PREFIX}/${AgenticProcess.type}/${proc.id}/os-status`;
     await vi.waitFor(
       async () => {

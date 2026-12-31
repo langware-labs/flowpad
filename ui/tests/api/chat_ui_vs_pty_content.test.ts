@@ -16,12 +16,13 @@
  * launcher registry must match that name + backend port and hold a live backend
  * PID before the suite can run.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as sdk from '@sdk';
+import { seedClaudeLaunchAnswers } from '../long_tests/_claude_launch_seed';
 import { apiTestSetup } from '../utils/test-utils';
 
 const INSTANCE = process.env.FLOW_INSTANCE || '';
@@ -95,9 +96,31 @@ interface SessionResult {
 }
 
 suite(`PTY vs chat UI content across 5 heavy sessions (instance=${INSTANCE || 'unset'})`, () => {
+  let procs: sdk.AgenticProcess[] = [];
+  let folder: string;
+  let restoreClaudeSetup: (() => void) | undefined;
+
+  // Claude's launch prompts are the person's to answer: unanswered, every session stops on the first one and shows
+  // no agent output. The tabs run in a folder of their own, so the folder trusted here is the one Claude asks about.
   beforeAll(async () => {
+    folder = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'chat-vs-pty-')));
+    restoreClaudeSetup = seedClaudeLaunchAnswers({
+      trustFolders: [folder],
+      onboarding: true,
+      bypass: true,
+      dismissAutoModeSuggestions: true,
+    });
     await apiTestSetup();
   }, 60_000);
+
+  afterAll(async () => {
+    try {
+      await Promise.all(procs.map((proc) => proc.exit()));
+    } finally {
+      restoreClaudeSetup?.();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 
   it('reports core text the PTY shows but the chat UI omits, per session', async () => {
     const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`.toUpperCase();
@@ -120,8 +143,10 @@ suite(`PTY vs chat UI content across 5 heavy sessions (instance=${INSTANCE || 'u
     };
 
     // 1. Open all five heavy sessions concurrently.
-    const procs: any[] = await Promise.all(
-      SCENARIOS.map((s, i) => sdk.AgenticProcess.openTab('claude_code', instructionFor(i, s.tag))),
+    procs = await Promise.all(
+      SCENARIOS.map((s, i) =>
+        sdk.AgenticProcess.openTab('claude_code', instructionFor(i, s.tag), { fs_storage_mount_path: folder }),
+      ),
     );
     procs.forEach((p) => expect(p?.id).toBeTruthy());
 
