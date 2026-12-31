@@ -3,9 +3,17 @@
  * shared by the dock sweep and the navigation specs.
  */
 import { execFileSync } from 'child_process';
+import { existsSync } from 'fs';
+import path from 'path';
 import { expect, type Page } from '@playwright/test';
 import { REPO_ROOT } from './api';
 import { adjusted } from '../../adjustableTimeout';
+
+/** This checkout's own `flow`; `uv run` finds it when the checkout has no environment yet, at the cost of a slower start. */
+function flowCommand(): [string, string[]] {
+  const own = ['.venv/bin/flow', '.venv/Scripts/flow.exe'].map((file) => path.join(REPO_ROOT, file)).find((file) => existsSync(file));
+  return own !== undefined ? [own, []] : ['uv', ['run', '--project', REPO_ROOT, 'flow']];
+}
 
 /** Run a flow CLI verb against `instance` (default: this run's FLOW_INSTANCE), from `cwd` and with `env` over this run's. */
 export function flow(
@@ -13,8 +21,9 @@ export function flow(
   instance = process.env.FLOW_INSTANCE ?? '',
   { cwd = REPO_ROOT, env = {} }: { cwd?: string; env?: Record<string, string> } = {},
 ): { code: number; out: string } {
+  const [command, first] = flowCommand();
   try {
-    const out = execFileSync('uv', ['run', '--project', REPO_ROOT, 'flow', ...args], {
+    const out = execFileSync(command, [...first, ...args], {
       cwd,
       env: { ...process.env, FLOW_INSTANCE: instance, ...env },
       encoding: 'utf8',
@@ -22,8 +31,10 @@ export function flow(
     });
     return { code: 0, out };
   } catch (e: unknown) {
-    const err = e as { status?: number; stdout?: string; stderr?: string };
-    return { code: err.status ?? 1, out: `${err.stdout ?? ''}${err.stderr ?? ''}` };
+    const err = e as { status?: number | null; signal?: string | null; code?: string; stdout?: string; stderr?: string };
+    // No exit code: it was killed (our timeout is ETIMEDOUT) or never started. Say so, or the failure reads as an empty answer.
+    const ended = err.status == null ? `flow did not exit by itself: ${err.code ?? ''} ${err.signal ?? ''}` : '';
+    return { code: err.status ?? 1, out: `${err.stdout ?? ''}${err.stderr ?? ''}${ended}` };
   }
 }
 
