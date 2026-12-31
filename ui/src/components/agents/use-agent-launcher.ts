@@ -3,7 +3,11 @@ import { useLingui } from '@lingui/react/macro';
 import { Agent, AgenticProcess, lastChatQuery, mostRecentProcess, tabManager, TypeId } from '@sdk';
 
 import { notify } from '@src/notifications';
+import { normalizeWorkerType } from '@src/components/workers/worker-types';
+import { newSessionViewMode } from '@src/contexts/view-mode-context';
 import { DockPointer } from '@src/navigation/DockPointer';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
+import { explainChatFailure, openNewChat } from '@src/navigation/open-new-chat';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { embedVibeSubagent } from '@src/pages/flow-page/use-start-vibe-session';
 import { holdLaunchWatch, releaseLaunchWatch } from './launch-watch';
@@ -24,7 +28,7 @@ import { holdLaunchWatch, releaseLaunchWatch } from './launch-watch';
  *   open         →  the vibe workspace for that process
  *
  * No prompt dialog: opening an agent is continuing the conversation with it.
- * A fresh session is "+ New" inside Vibe.
+ * A fresh session is "+ New" on the session bar.
  *
  * The agent is a PARAMETER, not a closure: a list of agent tiles needs one
  * controller for the whole list rather than a hook per row, so `busy` is the
@@ -77,6 +81,35 @@ export async function startAgentSession(
   const { process_id } = await agent.use(projectId, autoPrompt, workerType);
   await prepareAgentSession(process_id);
   return process_id;
+}
+
+/**
+ * A NEW session of the agent `process` is a session of, or null when it is no agent's (or the
+ * agent is gone) — what "+ New" starts from, Vibe open or closed. The caller opens it.
+ */
+export async function startSameAgentSession(
+  process: AgenticProcess | null | undefined,
+  projectId: string | null,
+): Promise<string | null> {
+  const target = process?.target_typeid_str;
+  if (!target?.startsWith(`${Agent.type}${TypeId.DELIMITER}`)) return null;
+  const agent = await Agent.getById<Agent>(new TypeId(target).id);
+  return agent ? startAgentSession(agent, projectId) : null;
+}
+
+/**
+ * "+ New" on a session's own tab (Vibe closed): a new session of the same agent, else a plain chat
+ * with the same harness — in the Chat | Terminal last picked. A failure is shown; never rejects.
+ */
+export async function openNewChatLike(navigation: NavigationActions, process: AgenticProcess): Promise<void> {
+  const workerType = normalizeWorkerType(process.worker_type);
+  try {
+    const processId = await startSameAgentSession(process, process.project_id ?? null);
+    if (processId) await navigation.openShellProcess(processId, { viewMode: newSessionViewMode() });
+    else await openNewChat(navigation, { workerType, projectId: process.project_id ?? undefined });
+  } catch (err) {
+    explainChatFailure(err, () => openNewChatLike(navigation, process), workerType);
+  }
 }
 
 /** `startAgentSession` on the machine of one deployment of `agent`. */
