@@ -1,5 +1,5 @@
 // The lw (langware) cards: ```statements and ```test_debug fences (docs/lw.md).
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { indexBlocks, type PlacedBlock } from '@src/components/tags/block-index';
 import { NO_HOST_SERVICES } from '@src/components/milkdown-editor/plugins/fence-render/host-services';
 import { getFenceRenderer } from '@src/components/milkdown-editor/plugins/fence-render/registry';
@@ -65,6 +65,9 @@ function render(
 
 const texts = (host: HTMLElement, testId: string) =>
   [...host.querySelectorAll(`[data-testid="${testId}"]`)].map((node) => node.textContent);
+
+// Every file of the tier shares one document: a card left in it is found by the next file's queries.
+afterEach(() => document.body.replaceChildren());
 
 describe('a statements card', () => {
   it('shows what it depends on and one row per statement: the sentence and its basis, nothing else', () => {
