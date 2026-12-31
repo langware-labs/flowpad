@@ -10,15 +10,17 @@ them, detaches one and takes it back with Undo. Stakeholders stay on this comput
 
 Setup, once: `[api]` the local user and a project (`GET /graph/project`); a Slack source on the double
 whose channel is `{id, name: "#room-<nonce>"}`, verified; the doubles' `POST /deliver`, then
-`POST /graph/data_source/<id>/sync`.
+`POST /graph/data_source/<id>/sync`; the source's conversation (`GET /graph/conversation`), once its
+room has its name, is filed in the project (`PATCH project_id`).
 
 test 1 — the room, in the stream inbox and on the conversation:
 - [browser] `/dock/stream_inbox`: the row carrying the nonce wears a source chip with
-  `data-room="#room-<nonce>"`; `[api]` its conversation is filed in the project (`project_id`)
+  `data-room="#room-<nonce>"`, and is the source's conversation
 - [browser] the conversation: `room-chip` reads the room's name; its menu's
   `room-attach-<project id>` attaches it, and a `stakeholder-project-chip` appears beside the room
 
 test 2 — a person: trust first:
+- [api] the room is attached (`POST /graph/project/<id>/stakeholders-attach`; no change after test 1)
 - [browser] the participant's name opens its menu: `participant-attach-<project id>` is disabled
   ("trust first"); `participant-trust`, then the same item attaches — a second project chip and a
   `trusted-check`
