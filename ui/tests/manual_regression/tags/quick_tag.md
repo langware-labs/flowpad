@@ -18,7 +18,7 @@ FLOW_INSTANCE=dev-1 VITE_PORT=5001 LOCAL_SERVER_PORT=6001 npx playwright test \
 ```
 
 Each test makes its own tags and document, and deletes them. The messages come from the Telegram loopback double
-(`automations/telegram-double.ts`) and stay, so use a disposable instance. The tags are in the branch messages are
+(`automations/telegram-double.ts`), which deletes them at the end. The tags are in the branch messages are
 classified into (`stream_inbox` unless the instance was changed), so the message's menu lists them.
 
 ## Tests
