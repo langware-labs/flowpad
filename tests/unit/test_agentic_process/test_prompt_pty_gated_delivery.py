@@ -70,6 +70,7 @@ def _fake_process(shell, *, driver, running: bool):
 
     fake = SimpleNamespace(
         id="proc-gated-prompt",
+        status="ready",
         driver=driver,
         pty_mode=True,
         context_data={},  # prompt() drops a saved question before it routes

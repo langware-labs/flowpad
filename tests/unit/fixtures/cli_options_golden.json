@@ -2997,15 +2997,21 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd . && codex -c check_for_update_on_startup=false -- $'-rf danger'",
-        "shell_instr": "cd . && codex -c check_for_update_on_startup=false -- $'fix the bug'",
-        "shell_multi": "cd . && codex -c check_for_update_on_startup=false -- $'line one\\nline two'",
-        "shell_none": "cd . && codex -c check_for_update_on_startup=false",
+        "shell_dash": "cd . && codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"' -- $'-rf danger'",
+        "shell_instr": "cd . && codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"' -- $'fix the bug'",
+        "shell_multi": "cd . && codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"' -- $'line one\\nline two'",
+        "shell_none": "cd . && codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"'",
         "spawn_dash": {
           "argv": [
             "codex",
             "-c",
             "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\"",
             "--",
             "-rf danger"
           ],
@@ -3016,6 +3022,12 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\"",
             "--",
             "fix the bug"
           ],
@@ -3026,6 +3038,12 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\"",
             "--",
             "line one\nline two"
           ],
@@ -3035,7 +3053,13 @@
           "argv": [
             "codex",
             "-c",
-            "check_for_update_on_startup=false"
+            "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\""
           ],
           "env": {}
         }
@@ -3054,15 +3078,21 @@
           "workdir": null,
           "worker_type": "codex"
         },
-        "shell_dash": "cd '.'; codex -c check_for_update_on_startup=false ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
-        "shell_instr": "cd '.'; codex -c check_for_update_on_startup=false ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
-        "shell_multi": "cd '.'; codex -c check_for_update_on_startup=false ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
-        "shell_none": "cd '.'; codex -c check_for_update_on_startup=false",
+        "shell_dash": "cd '.'; codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('LXJmIGRhbmdlcg==')))",
+        "shell_instr": "cd '.'; codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('Zml4IHRoZSBidWc=')))",
+        "shell_multi": "cd '.'; codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"' ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('bGluZSBvbmUKbGluZSB0d28=')))",
+        "shell_none": "cd '.'; codex -c check_for_update_on_startup=false -c 'tui.notifications=[\"approval-requested\"]' -c 'tui.notification_method=\"osc9\"' -c 'tui.notification_condition=\"always\"'",
         "spawn_dash": {
           "argv": [
             "codex",
             "-c",
             "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\"",
             "--",
             "-rf danger"
           ],
@@ -3073,6 +3103,12 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\"",
             "--",
             "fix the bug"
           ],
@@ -3083,6 +3119,12 @@
             "codex",
             "-c",
             "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\"",
             "--",
             "line one\nline two"
           ],
@@ -3092,7 +3134,13 @@
           "argv": [
             "codex",
             "-c",
-            "check_for_update_on_startup=false"
+            "check_for_update_on_startup=false",
+            "-c",
+            "tui.notifications=[\"approval-requested\"]",
+            "-c",
+            "tui.notification_method=\"osc9\"",
+            "-c",
+            "tui.notification_condition=\"always\""
           ],
           "env": {}
         }

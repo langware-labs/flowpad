@@ -182,6 +182,13 @@ class CodexDriver:
     # is painted contiguously, so it survives ``strip_pty_controls``.
     launch_screen = None
     pty_composer_ready_pattern = re.compile(r">_ OpenAI Codex")
+    # What it announces when it asks for permission (OSC 9, turned on by ``_permission_announcement_flags``):
+    # ``Approval requested: <command>``, ``Codex wants to edit <files>``. The group is what it asks about.
+    pty_permission_pattern = re.compile(
+        rb"\x1b\]9;(?:Approval requested: |(?=Approval requested|Codex wants))([^\x07\x1b]+)(?:\x07|\x1b\\)"
+    )
+    # Its answers have letters beside the numbers: "Yes, proceed (y)", "don't ask again (p)".
+    pty_permission_letters = (b"y", b"p", b"a", b"d", b"n")
     # A PTY launch drops the prompt (codex reads it from stdin); prompt() types it.
     pty_launch_drops_prompt = True
     pins_resume_cwd = False  # codex mints its own rollout; no Claude transcript-cwd pinning

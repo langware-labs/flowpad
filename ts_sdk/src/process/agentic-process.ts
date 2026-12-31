@@ -1238,9 +1238,15 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * The question the worker is blocked on, as its `PreToolUse` hook reported it
    * (`AskUserQuestion` / `ExitPlanMode`). Claude may keep such a call out of
    * its transcript until it is answered, so this is how a chat surface can show
-   * it at all. Null once answered; computed on every process payload.
+   * it at all. `kind: 'permission'` is a permission prompt open in its terminal, about that tool and input.
+   * Null once answered; computed on every process payload.
    */
-  pending_user_input?: { tool_use_id: string; tool_name: string; input: Record<string, unknown> } | null;
+  pending_user_input?: {
+    kind?: string;
+    tool_use_id?: string;
+    tool_name: string;
+    input: Record<string, unknown>;
+  } | null;
   /** The worker's `/goal` was judged met (newest goal check in its transcript). */
   goal_met?: boolean;
   /** The person reviewed the current status: it is off the "Needs you" menu. */

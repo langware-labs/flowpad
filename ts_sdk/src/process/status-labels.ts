@@ -57,6 +57,7 @@ const SESSION_STATUS_LABEL: Record<string, string> = {
   working: 'Working',
   'waiting.question': 'Question',
   'waiting.plan': 'Plan to approve',
+  'waiting.permission': 'Needs permission',
   waiting: 'Waiting for you',
   ready: 'Ready',
   'ready.done': 'Done',

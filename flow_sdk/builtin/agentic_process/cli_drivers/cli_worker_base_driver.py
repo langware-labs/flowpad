@@ -2071,6 +2071,14 @@ class WorkerDriver(Protocol):
     # ``getattr`` with a False default, so a vendor that does not declare it keeps
     # resolving on every read.
 
+    # Optional, for a harness that stops on a permission prompt (``agentic_process.permission_wait``), read via
+    # ``getattr``. Its ``PermissionRequest`` hook says a prompt opened; one that has no such hook declares
+    # ``pty_permission_pattern`` (what it announces in its terminal; the group is what it asks about) or
+    # ``open_permission(path) -> {tool_name, input} | None`` (what its record says is open now).
+    # ``asks_with_full_access``: it can ask even under full access. ``pty_permission_letters``: the keys that answer
+    # beside Enter, a digit and Esc. ``call_answered(path, tool_name, input, offset) -> bool``: that call has a
+    # result written after ``offset``.
+
     # Optional ``live_session_id(pid) -> str | None``: the session the running worker
     # ``pid`` reports now, for a harness that can move a worker off the id it was
     # launched with. Read via ``getattr``; without it the launch id stands.

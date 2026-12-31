@@ -205,6 +205,20 @@ describe('a session on it', () => {
     expect(answers()).toEqual(offered);
   });
 
+  it('a permission prompt shows the command and is answered only in its terminal', () => {
+    h.sessions = [
+      session({
+        status: SessionStatus.WAITING_PERMISSION,
+        pending_user_input: { kind: 'permission', tool_name: 'Bash', input: { command: 'rm -rf build' } },
+      }),
+    ];
+    render(<Chats />);
+    expect(screen.getByTestId('needs-you-line')).toHaveTextContent('rm -rf build');
+    point();
+    expect(answers()).toEqual([]);
+    expect(screen.queryByTestId('needs-you-reply')).toBeNull();
+  });
+
   it('a refused turn is written another way, never sent again as it is', async () => {
     h.sessions = [session({ status: 'error.turn.refused' })];
     render(<Chats />);

@@ -12,6 +12,7 @@ import time
 
 from flow_sdk import toplog
 from flow_sdk.builtin.agentic_process.recap_run import TIMEOUT_STATUS, NoRecap, forget_agent, runs_root, write_recap
+from flow_sdk.builtin.agentic_process.session_status import WAITING_PERMISSION
 from flow_sdk.request_context.detached import create_detached_task
 
 _log = logging.getLogger(__name__)
@@ -61,7 +62,8 @@ def note(process_id: str, status: str, needs_you: bool, *, needed_you: bool, lau
     if status not in (TIMEOUT_STATUS, "working"):
         _end_extension(process_id)
     held = _RUNS.get(process_id)
-    if needs_you:
+    # A permission prompt says itself what it needs, and is usually answered before a recap is written.
+    if needs_you and status != WAITING_PERMISSION:
         if held is not None and held[0] == status:
             toplog.log("needs_you", "recap already running process=%s status=%s", process_id, status)
             return

@@ -27,6 +27,7 @@ from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.permission import call_answered
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.person_tasks import person_task_ids
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
     get_session_jsonl_path,
@@ -131,7 +132,8 @@ _RESPONSE_EVENTS = frozenset({HookEventType.USER_PROMPT_SUBMIT, HookEventType.SE
 #: ``Stop`` carries the worker's own list of background work still running
 #: (``background_tasks``), which is how a turn that ended is told from a session
 #: that is done (``AgenticProcess._note_background_tasks``).
-_PROCESS_EVENTS = PROCESS_EVENTS | {HookEventType.PRE_TOOL_USE, HookEventType.STOP}
+#: ``PermissionRequest`` is the only sign of a permission prompt: the transcript reads as a running command.
+_PROCESS_EVENTS = PROCESS_EVENTS | {HookEventType.PRE_TOOL_USE, HookEventType.PERMISSION_REQUEST, HookEventType.STOP}
 _PRE_TOOL_USE_MATCHER = "|".join(sorted(USER_INPUT_TOOLS))
 
 #: Hooks added to every process-hook plugin, beside its configured events. Local
@@ -820,6 +822,13 @@ class ClaudeDriver:
         from flow_sdk.transcript_analyzer.worker_status import tail_status_detail  # noqa: PLC0415
 
         return tail_status_detail(transcript_path)
+
+    #: Its safety check asks about some commands even under ``--dangerously-skip-permissions``.
+    asks_with_full_access = True
+
+    def call_answered(self, transcript_path: Path, tool_name: str, tool_input: dict, offset: int) -> bool:
+        """The call a permission prompt asked about has its result."""
+        return call_answered(transcript_path, tool_name, tool_input, offset)
 
     def goal_met(self, transcript_path: Path) -> bool:
         """The session's ``/goal`` was judged met (newest goal check in the JSONL)."""

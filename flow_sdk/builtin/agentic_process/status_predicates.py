@@ -103,7 +103,8 @@ def is_turn_busy(
          lands), OR
       4. the raw ``worker_status`` is a mid-turn activity state
          (``_BUSY_WORKER_STATUSES``) — **INTERACTIVE (PTY) transport only**, and
-         only if the live worker wrote that tail (:func:`_tail_predates_worker`), OR
+         only if the live worker wrote that tail (:func:`_tail_predates_worker`); a permission
+         prompt holds the turn midway, so it counts too, OR
       5. another live OS process is running a turn on it
          (:func:`turn_owned_elsewhere` — a local deployment's loop), OR
       6. its headless turn task is still running its tail (slot release, turn-end
@@ -150,6 +151,10 @@ def is_turn_busy(
     if get_worker_mode(process) is not WorkerMode.INTERACTIVE:
         return False
     resolved = worker_status if worker_status is not None else process.fetch_worker_status()
+    if resolved is WorkerStatus.PENDING_USER:
+        from flow_sdk.builtin.agentic_process import permission_wait  # noqa: PLC0415 -- cycle
+
+        return permission_wait.open_for(process) is not None
     if resolved not in _BUSY_WORKER_STATUSES or _tail_predates_worker(process):
         return False
     # A mid-turn tail counts only while the worker that writes it is alive: a killed worker's last

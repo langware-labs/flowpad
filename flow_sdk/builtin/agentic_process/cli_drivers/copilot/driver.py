@@ -46,7 +46,11 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import (
     user_turn_count as _user_turn_count,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_error_detail, copilot_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import (
+    copilot_error_detail,
+    copilot_open_permission,
+    copilot_tail_status,
+)
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.stream_worker import (
     CopilotCLIStreamWorker,
 )
@@ -535,6 +539,10 @@ class CopilotDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return copilot_tail_status(transcript_path)
+
+    def open_permission(self, transcript_path: Path) -> dict | None:
+        """What its open permission prompt asks about (``permission_wait``)."""
+        return copilot_open_permission(transcript_path)
 
     def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
         """The CLI's own words for the turn that failed."""

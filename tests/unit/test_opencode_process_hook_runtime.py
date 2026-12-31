@@ -31,7 +31,7 @@ from flow_sdk.builtin.flowpad_runner_wrapper import get_installed_flow_invocatio
 from flow_sdk.builtin.hooks.types import HookEventType
 from flow_sdk.instance_settings import reset_instance_settings
 
-EVENTS = (HookEventType.USER_PROMPT_SUBMIT, HookEventType.SESSION_START)
+EVENTS = (HookEventType.USER_PROMPT_SUBMIT, HookEventType.SESSION_START, HookEventType.PERMISSION_REQUEST)
 
 
 @pytest.fixture()
@@ -65,9 +65,10 @@ def test_projection_writes_the_plugin_and_adds_nothing_to_argv(tmp_path, isolate
     command, prefix = get_installed_flow_invocation()
     assert command in source
     assert "hooks report --process-id" in source
-    # Both declared events are wired: one named hook, one firehose filter.
+    # All declared events are wired: one named hook, two through the firehose filter.
     assert '"chat.message": "UserPromptSubmit"' in source
     assert '"session.created": "SessionStart"' in source
+    assert '"permission.asked": "PermissionRequest"' in source
 
     # Projecting must not materialize a global runner wrapper.
     assert not get_wrapper_path().exists()

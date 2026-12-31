@@ -146,13 +146,17 @@ async def test_a_persons_session_launches_with_the_question_hook(no_save, record
 
     chat = make(visible=True)
     prepared = await chat.prepare_process_assets()
-    assert {"PreToolUse", "Stop"} <= set(chat.process_hook_events)
+    assert {"PreToolUse", "PermissionRequest", "Stop"} <= set(chat.process_hook_events)
     hooks = (Path(prepared.hook_runtime.plugin_dirs[0]) / "hooks" / "hooks.json").read_text()
     assert "AskUserQuestion" in hooks and "ExitPlanMode" in hooks
 
     for other in (make(visible=False), make(visible=True, process_type=ProcessKind.EXECUTION)):
         await other.prepare_process_assets()
         assert not other.process_hook_events
+
+    opencode = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.OPENCODE, cli_config={"permission_mode": "askUser"})
+    opencode.enable_worker_report_hooks()
+    assert opencode.process_hook_events == ["PermissionRequest"], "it asks only without full access"
 
 
 @pytest.mark.asyncio

@@ -38,8 +38,8 @@ from flow_sdk.assets.directory import AssetDir
 from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
+from flow_sdk.builtin.agentic_process import idle_rest, permission_wait, transcript_cache, turn_cut, worker_identity
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import idle_rest, transcript_cache, turn_cut, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -214,6 +214,7 @@ PENDING_USER_INPUT_KEY = "pending_user_input"
 #: The background work a worker's last ``Stop`` hook said is still running.
 BACKGROUND_TASKS_KEY = "background_tasks"
 _LAUNCH_WATCHES: set = set()  # keeps watcher tasks alive
+_ANNOUNCEMENT_BYTES = 4096  # an announcement split over two chunks of terminal output is still read whole
 # Gap ``submit`` leaves between staged input and Enter for TUIs that don't submit on paste
 # (claude/codex/copilot). A vendor that submits on paste gets no gap.
 _PTY_SUBMIT_SETTLE_S = 0.4
@@ -679,6 +680,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     forget_recovered(key)
     forget_subagents(key)
     turn_cut.forget(key)
+    permission_wait.forget(key)
     session_ended(key)  # it waits for no vault any more
     task = _DEBOUNCE_TASKS.pop(key, None)
     # A flush that releases its own process must not cancel itself.
@@ -1322,7 +1324,10 @@ class AgenticProcess(Entity):
         )
 
     def _asked_event(self) -> StatusEvent:
-        tool = (self.pending_user_input() or {}).get("tool_name")
+        pending = self.pending_user_input() or {}
+        if pending.get("kind") == "permission":
+            return StatusEvent.PERMISSION_ASKED
+        tool = pending.get("tool_name")
         if tool:  # the hook reported it
             plan = tool == "ExitPlanMode"
         else:  # the driver read it from the transcript
@@ -2136,6 +2141,18 @@ class AgenticProcess(Entity):
                     return
                 text = (text + strip_pty_controls(chunk))[-16384:]
 
+    async def _watch_permission_prompts(self, shell: "Shell") -> None:
+        """For a worker whose only sign of a permission prompt is what it announces in its terminal (Codex)."""
+        async with shell._output_feed() as feed:
+            held = b""
+            while feed is not None and not feed.closed:
+                held += await feed.next()
+                while said := self.driver.pty_permission_pattern.search(held):
+                    held = held[said.end() :]
+                    process = await AgenticProcess.get_by_id(self.id) or self
+                    await process.permission_asked("shell", {"command": said[1].decode("utf-8", "replace")})
+                held = held[-_ANNOUNCEMENT_BYTES:]
+
     async def _apply_launch_screen(self, verdict: str | None, text: str, screen) -> None:
         proc = await AgenticProcess.get_by_id(self.id) or self
         proc._clear_pending_input(launch=True)
@@ -2672,6 +2689,10 @@ class AgenticProcess(Entity):
                         task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))
                     )
                     task.add_done_callback(_LAUNCH_WATCHES.discard)
+                if shell is not None and hasattr(self.driver, "pty_permission_pattern") and self._may_ask_permission():
+                    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+                    create_detached_task(self._watch_permission_prompts(shell), name=f"permission-watch-{self.id}")
 
             # Completion detection is now driven by the TranscriptStreamer
             # subscriber (transcript_subscriber.py → on_transcript_change →
@@ -4665,6 +4686,9 @@ class AgenticProcess(Entity):
         Args:
             instruction: The prompt text to send.
         """
+        if self.status == ss.WAITING_PERMISSION:  # typed now, it would answer the permission prompt
+            entry = await self._enqueue(instruction, source="prompt")
+            return ApiSuccessResponse(data={"status": "queued", "entry_id": entry.get("id")})
         # A new turn answers (or moves past) any question the hook reported.
         if PENDING_USER_INPUT_KEY in (self.context_data or {}) and not self.launch_blocked():
             self._clear_pending_input()
@@ -4744,6 +4768,10 @@ class AgenticProcess(Entity):
         headless queue), so the two can't drift."""
         return self.pty_mode and await self.is_running()
 
+    async def _takes_typing(self) -> bool:
+        """Its live PTY takes text as a message. On a permission prompt it would be the answer: it is queued."""
+        return self.status != ss.WAITING_PERMISSION and await self._is_live_pty()
+
     async def input(self, text: str, options: dict[str, Any] | None = None) -> ApiSuccessResponse | ApiFailResponse:
         """Stage input WITHOUT submitting — "type" *text* into the input, no Enter.
 
@@ -4762,7 +4790,7 @@ class AgenticProcess(Entity):
         through to the queue (e.g. ``{"source": "..."}``) for the headless path.
         """
         options = options or {}
-        if await self._is_live_pty():
+        if await self._takes_typing():
             # A raw PTY write bypasses shell.write()'s readiness gate, so a
             # freshly-(re)booted TUI (e.g. right after switch→Interactive resumes
             # the session) would DROP these keystrokes. Wait for the prompt to be
@@ -4811,7 +4839,7 @@ class AgenticProcess(Entity):
             staged = await self.input(instruction, options=options)
             if isinstance(staged, ApiFailResponse):
                 return staged
-        if await self._is_live_pty():
+        if await self._takes_typing():
             # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) take an Enter glued to
             # the typed text as input, so the box settles first.
             if not self.driver.pty_submits_on_paste:
@@ -5306,15 +5334,17 @@ class AgenticProcess(Entity):
                 status_code=409,
             )
 
-        if self._deployment_in_standby():
-            if _turn_permission_mode is not None:  # the queue carries text only: the turn would run in another mode
-                return ApiFailResponse(
-                    message="the agent is being updated: send this again when that is done", status_code=409
-                )
+        standby = self._deployment_in_standby()
+        if standby and _turn_permission_mode is not None:
+            # The queue carries text only: the turn would run in another mode.
+            return ApiFailResponse(
+                message="the agent is being updated: send this again when that is done", status_code=409
+            )
+        if standby or self.status == ss.WAITING_PERMISSION:  # typed now, it would answer the permission prompt
             await self._enqueue(message, source="ui")
             held = StreamingResponseHandler()
             await held.on_end()
-            return _sse_response(held)  # no turn to follow yet: it runs, like any queued one, after the standby
+            return _sse_response(held)  # no turn to follow yet: it runs, like any queued one, once that is over
 
         lock = keyed_loop_lock(_PROMPT_LOCKS, str(self.id))
         if lock.locked():
@@ -5569,6 +5599,7 @@ class AgenticProcess(Entity):
             # stopping the turn. Default stays Ctrl-C for every vendor that
             # doesn't declare otherwise. Each key press is its own write.
             turn_cut.note_press(str(self.shell_id))
+            permission_wait.forget(str(self.id))  # the interrupt keys close it
             try:
                 for key in getattr(self.driver, "pty_interrupt_sequence", (b"\x03",)):
                     await self.send(key)
@@ -6966,8 +6997,8 @@ class AgenticProcess(Entity):
     def enable_worker_report_hooks(self) -> None:
         """Have the worker report what its transcript does not show in time, where
         its driver can: the moment it blocks on a question (``PreToolUse`` for
-        ``USER_INPUT_TOOLS``), and the background work still running when a turn
-        ends (``Stop``).
+        ``USER_INPUT_TOOLS``) or on a permission prompt (``PermissionRequest``), and the
+        background work still running when a turn ends (``Stop``).
 
         Set by every launch of a person's session (``prepare_process_assets``),
         before the restart snapshot is taken, so it never flips ``restart_required``.
@@ -6976,6 +7007,8 @@ class AgenticProcess(Entity):
 
         supported = self.hooks.supported_events(HookScope.PROCESS)
         wanted = {e.value for e in (HookEventType.PRE_TOOL_USE, HookEventType.STOP) if e in supported}
+        if HookEventType.PERMISSION_REQUEST in supported and self._may_ask_permission():
+            wanted.add(HookEventType.PERMISSION_REQUEST.value)
         events = set(self.process_hook_events or [])
         if not wanted <= events:
             self.process_hook_events = sorted(events | wanted)
@@ -7000,6 +7033,29 @@ class AgenticProcess(Entity):
         await self._note_in_context(PENDING_USER_INPUT_KEY, pending)
         # The hook is the moment it asks: the status says so now, not at the next transcript flush.
         await self.transition(self._asked_event())
+
+    def _may_ask_permission(self) -> bool:
+        """Its worker can stop on a permission prompt: always with Claude, whose safety check asks even with full
+        access; the others only without it."""
+        full_access = (self.cli_config or {}).get("permission_mode", "bypassPermissions") == "bypassPermissions"
+        return not full_access or getattr(self.driver, "asks_with_full_access", False)
+
+    async def permission_asked(self, tool_name: str, tool_input: dict) -> None:
+        """The worker shows a permission prompt in its terminal. A question or a plan raises the same signal, and
+        is told by its own (``_note_pending_user_input``)."""
+        if tool_name in USER_INPUT_TOOLS or not (self.pty_mode and self.shell_id):
+            return
+        permission_wait.note(self, tool_name, tool_input)
+        await self.transition(StatusEvent.PERMISSION_ASKED)
+
+    @classmethod
+    async def permission_key(cls, shell_id: str, data: bytes) -> None:
+        """What the person typed in this terminal. A key that answers its permission prompt sends the worker back
+        to work: a command that runs for long writes nothing until it ends."""
+        process_id = permission_wait.answered_by(shell_id, data)
+        process = await cls.get_by_id(process_id) if process_id else None
+        if process is not None:
+            await process.transition(StatusEvent.TURN_STARTED)
 
     async def _note_background_tasks(self, raw: dict) -> None:
         """Record the background work a ``Stop`` hook says is still running.
@@ -7051,7 +7107,7 @@ class AgenticProcess(Entity):
         return list(reported.get("tasks") or [])
 
     def pending_user_input(self) -> dict | None:
-        """The hook-reported question still waiting for its answer, or None.
+        """The question or permission prompt still waiting for its answer, or None.
 
         Waiting means the transcript has no result for the call yet — an answer
         typed in the terminal lands there, and so does Claude's own
@@ -7060,6 +7116,8 @@ class AgenticProcess(Entity):
         pending = (self.context_data or {}).get(PENDING_USER_INPUT_KEY)
         if self.launch_blocked():
             return pending  # waits until the screen watcher sees the prompt leave
+        if (permission := permission_wait.open_for(self)) is not None:
+            return permission
         if not isinstance(pending, dict) or not pending.get("tool_use_id"):
             return None
         # Asked in an earlier session (or before the stamp existed): the next session never answers it.
@@ -7090,6 +7148,9 @@ class AgenticProcess(Entity):
             raise ValueError(f"process hook event is not configured: {event.value}")
         if event is HookEventType.PRE_TOOL_USE:
             await self._note_pending_user_input(data.hook_data.get("raw_hook_data") or {})
+        elif event is HookEventType.PERMISSION_REQUEST:
+            raw = data.hook_data.get("raw_hook_data") or {}
+            await self.permission_asked(str(raw.get("tool_name") or ""), raw.get("tool_input") or {})
         elif event is HookEventType.STOP:
             raw = data.hook_data.get("raw_hook_data") or {}
             idle_rest.note_turn_end(self.id)

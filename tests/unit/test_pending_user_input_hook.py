@@ -16,8 +16,10 @@ import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from tests.utils.session_status import set_status
 
 from .conftest import write_claude_transcript
 
@@ -40,6 +42,13 @@ def _hook(process_id: str, tool_name: str) -> AgentHookData:
     raw = {"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_use_id": "toolu_q", "tool_input": QUESTION}
     return AgentHookData(
         agentic_process_id=process_id, hook_data={"hook_event_name": "PreToolUse", "raw_hook_data": raw}
+    )
+
+
+def _permission_hook(process_id: str, tool_name: str, tool_input: dict) -> AgentHookData:
+    raw = {"hook_event_name": "PermissionRequest", "tool_name": tool_name, "tool_input": tool_input}
+    return AgentHookData(
+        agentic_process_id=process_id, hook_data={"hook_event_name": "PermissionRequest", "raw_hook_data": raw}
     )
 
 
@@ -137,3 +146,45 @@ async def test_plan_answered_in_an_earlier_session_is_not_pending_in_the_next(cl
     write_claude_transcript(claude_projects, second)  # the plan was approved; the work goes on in session B
     process.session_id = second
     assert process.fetch_worker_status() is not WorkerStatus.PENDING_USER
+
+
+def _call(call_id: str, command: str) -> dict:
+    block = {"type": "tool_use", "id": call_id, "name": "Bash", "input": {"command": command}}
+    return {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [block]}}
+
+
+def _result(call_id: str) -> dict:
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": call_id, "content": "ok"}]}}
+
+
+_TURN_ENDED = {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Done"}]}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("last, still_asks", [(_result("other"), True), (_result("asked"), False), (_TURN_ENDED, False)])
+async def test_a_permission_prompt_waits_until_its_own_call_has_a_result_or_the_turn_ends(
+    initialize_test_db, tmp_path, last, still_asks
+):
+    """Nobody pressed a key: Claude refuses the command by itself after two minutes, or the turn ends."""
+    process = AgenticProcess(id=mint_uuid(), worker_type="claude_code", pty_mode=True, visible=True, shell_id=mint_uuid())
+    set_status(process, ss.WORKING)
+    process.enable_worker_report_hooks()
+    await process.save(notify=False)
+    transcript = tmp_path / "s.jsonl"
+
+    def write(*lines):
+        with transcript.open("a") as fh:
+            fh.write("".join(json.dumps(line) + "\n" for line in lines))
+
+    write(_call("other", "sleep 5"), _call("asked", "rm -rf build"))
+    with patch.object(AgenticProcess, "transcript_path", new_callable=PropertyMock, return_value=transcript):
+        await process.on_hook(_permission_hook(str(process.id), "AskUserQuestion", QUESTION))
+        assert process.status == ss.WORKING, "a question raises this event too, and is told by its own"
+
+        await process.on_hook(_permission_hook(str(process.id), "Bash", {"command": "rm -rf build"}))
+        assert (process.status, process.needs_you) == (ss.WAITING_PERMISSION, True)
+        assert process.pending_user_input() == {
+            "kind": "permission", "tool_name": "Bash", "input": {"command": "rm -rf build"}
+        }
+        write(last)
+        assert (process.pending_user_input() is not None) is still_asks

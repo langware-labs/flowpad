@@ -10,7 +10,7 @@ import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_open_permission, copilot_tail_status
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
@@ -104,3 +104,17 @@ async def test_a_terminal_back_at_its_prompt_ends_only_a_running_turn(before, af
     process = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.COPILOT, status=before, pty_mode=True)
     await process.follow_worker(WorkerStatus.IDLE)
     assert process.status == after
+
+
+def test_an_open_permission_prompt_is_the_one_nobody_answered(tmp_path):
+    def asked(request_id: str, command: str) -> dict:
+        request = {"kind": "shell", "fullCommandText": command}
+        return {"type": "permission.requested", "data": {"requestId": request_id, "permissionRequest": request}}
+
+    path = tmp_path / "events.jsonl"
+    done = {"type": "permission.completed", "data": {"requestId": "r1", "result": {"kind": "approved"}}}
+    events = [*_TURN[:2], asked("r1", "ls"), done, asked("r2", "rm -rf build")]
+    path.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+    assert copilot_open_permission(path) == {"tool_name": "shell", "input": {"command": "rm -rf build"}}
+    path.write_text("\n".join(json.dumps(e) for e in events[:-1]) + "\n")
+    assert copilot_open_permission(path) is None

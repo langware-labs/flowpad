@@ -17,6 +17,9 @@ its last row says how many more there are, and brings ten of them at each press.
 One thing is on one list: a conversation that belongs to a task or an event on its own list is not under Messages too,
 nor is the mail that brought an event's invitation.
 
+A session whose agent asks permission to run something shows the command. It is answered in its terminal only: the row
+opens it and offers no reply, and a message sent to the session meanwhile waits in its queue.
+
 ## Which message waits
 
 Narrower than unread, and decided by the backend alone: `message_needing_you` (`flow_sdk/stream_inbox/__init__.py`),

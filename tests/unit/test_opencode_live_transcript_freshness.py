@@ -19,6 +19,7 @@ fell through to blind delivery and then reported ``user-turn-not-landed``):
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import types
@@ -313,8 +314,12 @@ def test_descriptor_is_none_when_no_worker_ever_started(db, tmp_path, monkeypatc
     assert drv.OpenCodeDriver()._session_descriptor(never_started) is None
 
 
-def test_a_turn_the_person_stopped_reads_as_interrupted(db):
-    """OpenCode marks a stopped turn on its message row, not in a part."""
+@pytest.mark.parametrize("error, tool_error", [
+    ({"name": "MessageAbortedError", "data": {}}, "Tool execution aborted"),
+    (None, "The user rejected permission to use this specific tool call."),  # No, on its permission prompt
+])
+def test_a_turn_the_person_stopped_reads_as_interrupted(db, error, tool_error):
+    """OpenCode marks a stopped turn on its message row, a refused permission only on its tool."""
     from flow_sdk.builtin.agentic_process.cli_drivers.opencode import session_history
     from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_tail_status
     from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
@@ -324,8 +329,12 @@ def test_a_turn_the_person_stopped_reads_as_interrupted(db):
         db,
         "ses_x",
         10,
-        message='{"role":"assistant","error":{"name":"MessageAbortedError","data":{}}}',
-        parts=['{"type":"step-start"}', '{"type":"tool","tool":"bash","state":{"status":"error"}}'],
+        message=json.dumps({"role": "assistant", "error": error}),
+        parts=[
+            '{"type":"step-start"}',
+            json.dumps({"type": "tool", "tool": "bash", "state": {"status": "error", "error": tool_error}}),
+            '{"type":"step-finish","reason":"tool-calls"}',
+        ],
     )
     assert opencode_tail_status(session_history.assemble_session_jsonl("ses_x", "p1")) is WorkerStatus.INTERRUPTED
 

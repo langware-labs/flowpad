@@ -51,6 +51,7 @@ def _process(shell, pattern):
 
     fake = SimpleNamespace(
         id="proc-input-gate",
+        status="ready",
         driver=SimpleNamespace(pty_composer_ready_pattern=pattern),
         pty_mode=True,
         shell=_shell,
@@ -58,6 +59,7 @@ def _process(shell, pattern):
         send=_send,
     )
     fake._is_live_pty = AgenticProcess._is_live_pty.__get__(fake)
+    fake._takes_typing = AgenticProcess._takes_typing.__get__(fake)
     return AgenticProcess.input.__get__(fake), sent
 
 

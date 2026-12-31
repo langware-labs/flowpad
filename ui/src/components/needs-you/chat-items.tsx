@@ -130,7 +130,8 @@ export function useChatItems(now: Date): NeedsYouItem[] {
         when: formatTimeAgoShort(process.updated_date),
         open,
         answers,
-        reply: leaveWith,
+        // A permission prompt is answered in its terminal: words sent there would press one of its keys.
+        reply: status === SessionStatus.WAITING_PERMISSION ? undefined : leaveWith,
         later: process.hub_route ? undefined : (at) => trace('later', () => process.remind(at.toISOString())),
         dismiss: () => trace('dismiss', () => process.dismiss()),
       };

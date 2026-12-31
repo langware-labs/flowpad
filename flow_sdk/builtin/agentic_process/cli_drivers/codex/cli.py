@@ -153,6 +153,20 @@ class CodexAgentOptions(AgentOptions):
         """
         return ["-c", "check_for_update_on_startup=false"]
 
+    def _permission_announcement_flags(self) -> list[str]:
+        """Have Codex announce a permission prompt in its terminal (``CodexDriver.pty_permission_pattern``).
+
+        Its record shows only a running command. Its ``PermissionRequest`` hook would need
+        ``--dangerously-bypass-hook-trust``, which also runs a project's own unapproved hooks.
+        """
+        if self.permission_mode == "bypassPermissions":
+            return []
+        return [
+            "-c", 'tui.notifications=["approval-requested"]',
+            "-c", 'tui.notification_method="osc9"',
+            "-c", 'tui.notification_condition="always"',
+        ]
+
     def _extra_config_override_flags(self) -> list[str]:
         """Explicit effort supersedes the provider fallback. With neither, Codex decides."""
         overrides = self.extra_config_overrides
@@ -208,6 +222,7 @@ class CodexAgentOptions(AgentOptions):
                 + bypass
                 + self._interactive_update_flags()
                 + self._interactive_trust_flags()
+                + self._permission_announcement_flags()
                 + cfg_overrides
                 + dev_flags
                 + self._common_tail()

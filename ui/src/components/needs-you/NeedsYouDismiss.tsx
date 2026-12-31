@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { statusFamily, toplog, type AgenticProcess } from '@sdk';
+import { describeToolInput } from '@src/components/flowdata-renderer/ToolCallMessageComponent';
 import { RemindButton, RemindForm } from './NeedsYouRemind';
 import { ToneButton } from './ToneButton';
 
@@ -18,10 +19,12 @@ export async function traceNeedsYou(process: AgenticProcess, what: string, run: 
 
 export type Question = { question?: string; header?: string; options?: { label: string }[] };
 
-/** The session's line on "Needs you": its recap, else the question, the plan's first line, or the failure. */
+/** The session's line on "Needs you": its recap, else the question, what it asks permission for, the plan's first
+ *  line, or the failure. */
 export function needsYouLine(p: AgenticProcess): string {
   if (p.recap?.summary) return p.recap.summary;
   const pending = p.pending_user_input;
+  if (pending?.kind === 'permission') return describeToolInput(pending) || pending.tool_name;
   if (pending?.tool_name === 'AskUserQuestion') {
     const q = (pending.input?.questions as Question[] | undefined)?.[0];
     return q?.question ?? '';

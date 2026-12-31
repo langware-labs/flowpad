@@ -137,6 +137,17 @@ def tail_status(
 
 
 
+def tail_rows(path: str | Path) -> Iterator[dict[str, Any]]:
+    """The parsed lines of the file's tail, newest first; none when it cannot be read."""
+    file_path = Path(path)
+    try:
+        size = file_path.stat().st_size
+        rows = _rows_backwards(file_path, size, min(size, TAIL_BYTES))
+    except OSError:
+        return
+    yield from (raw for _offset, raw in rows)
+
+
 def tail_error_detail(
     path: str | Path,
     prompt_type: str,

@@ -207,7 +207,15 @@ once a minute. A status can therefore trail its transcript by up to ~6 s; a ques
 does not, since its hook moves the status at once. Claude keeps a pending `AskUserQuestion` /
 `ExitPlanMode` out of its transcript until it is answered, so that hook is the only signal: every
 person's session (`is_persons_session`) gets `PreToolUse` + `Stop` at launch
-(`prepare_process_assets` → `enable_worker_report_hooks`). The flush:
+(`prepare_process_assets` → `enable_worker_report_hooks`).
+
+A permission prompt (`waiting.permission`, `permission_wait.py`) reads in the transcript as a command that runs, so each
+worker's own signal says it: Claude's and OpenCode's `PermissionRequest` hook, the announcement Codex prints in its
+terminal, the `permission.requested` line of Copilot's record. It is over at the first of: a key that answers it, the
+result of its own command, the end of the turn. The key counts because a command that runs for long writes nothing until
+it ends. Text typed into the prompt would answer it, so messages are queued meanwhile and `busy` stays true.
+
+The flush:
 
 1. recomputes the raw `worker_status` (`fetch_worker_status`),
 2. computes `busy` (`is_turn_busy`),
