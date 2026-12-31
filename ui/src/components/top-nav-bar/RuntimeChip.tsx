@@ -16,10 +16,11 @@ import {
   ProjectListOpenDialog,
   ProjectListPopoverContent,
   useProjectListMenu,
+  type ProjectListMenu,
 } from '@src/components/terminal/project-list-menu';
 import { cn } from '@src/lib/utils';
 import { tagAttrs } from '@src/tags/tag-attrs';
-import { useRef, useState, type ReactNode } from 'react';
+import { memo, useRef, useState, type ReactNode } from 'react';
 import { gfmSlug } from '@src/lib/heading-slug';
 import { RUNTIME_APPEARANCE } from './runtime-appearance';
 
@@ -110,10 +111,24 @@ export interface RuntimeChipProps {
   project?: Project | null;
 }
 
+/** Holds the project list, which follows the address, for the pill, which draws nothing of it. */
 export function RuntimeChip({ kind, project }: RuntimeChipProps) {
+  const menu = useProjectListMenu({ currentProjectId: project?.id, currentProjectName: project?.displayName });
+  return <ProjectPill kind={kind} project={project} folderNameMismatch={project?.folderNameMismatch} menu={menu} />;
+}
+
+const ProjectPill = memo(function ProjectPill({
+  kind,
+  project,
+  folderNameMismatch,
+  menu,
+}: RuntimeChipProps & {
+  /** Its own prop: a rename changes the project in place, so `project` alone would look the same. */
+  folderNameMismatch: Project['folderNameMismatch'] | undefined;
+  menu: ProjectListMenu;
+}) {
   const navigation = useNavigationActions();
   const { t } = useLingui();
-  const menu = useProjectListMenu({ currentProjectId: project?.id, currentProjectName: project?.displayName });
 
   // The hover card is controlled so it can never sit on top of the open list:
   // while the list is open (the popover hangs right under the pill, so the
@@ -183,10 +198,10 @@ export function RuntimeChip({ kind, project }: RuntimeChipProps) {
                       className={cn(SEGMENT, 'gap-1.5 pl-3 pr-2.5')}
                     >
                       <PillLabel kind={kind}>{menu.projectName ?? project.displayName}</PillLabel>
-                      {project.folderNameMismatch ? (
+                      {folderNameMismatch ? (
                         <span
                           className="-ms-1 hidden sm:inline"
-                          title={t`The project's folder is named "${project.folderNameMismatch}"`}
+                          title={t`The project's folder is named "${folderNameMismatch}"`}
                           data-testid="top-nav-project-folder-mismatch"
                         >
                           *
@@ -292,4 +307,4 @@ export function RuntimeChip({ kind, project }: RuntimeChipProps) {
       <ProjectListOpenDialog menu={menu} />
     </HoverCard>
   );
-}
+});

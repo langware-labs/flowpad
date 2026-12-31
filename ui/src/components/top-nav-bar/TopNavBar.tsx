@@ -82,6 +82,7 @@ const MemoUpdateReadyIndicator = memo(UpdateReadyIndicator);
 const MemoNowMeetingIndicator = memo(NowMeetingIndicator);
 const MemoMeetingReminders = memo(MeetingReminders);
 const MemoScreenAskForHelp = memo(ScreenAskForHelp);
+const MemoTopBarActions = memo(TopBarActions);
 
 const TopBarHistoryControls = memo(function TopBarHistoryControls() {
   const { t } = useLingui();
@@ -173,7 +174,7 @@ const TopBarAddressAndActions = memo(function TopBarAddressAndActions() {
       <MemoUpdateReadyIndicator />
       <MemoNowMeetingIndicator />
       <MemoMeetingReminders />
-      <TopBarActions targetTypeId={targetTypeId} targetTitle={targetTitle} dock={currentDock} />
+      <MemoTopBarActions targetTypeId={targetTypeId} targetTitle={targetTitle} dock={currentDock} />
     </>
   );
 });

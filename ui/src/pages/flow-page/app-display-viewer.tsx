@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import { reloadOnNewEpoch, type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { WebappDisplay } from '@src/components/webapp-display/WebappDisplay';
 import { AppLifecyclePanel } from '@src/components/webapp-display/AppLifecyclePanel';
 import { useAppLifecycle } from '@src/components/webapp-display/useAppLifecycle';
 import { hostBrand, useAppDisplay } from '@src/hooks/flow-hooks';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { type AppRuntime } from '@src/navigation/app-dock';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -111,7 +112,16 @@ export function guestExternalUrl(data: unknown): string | null {
   return message?.type === OPEN_EXTERNAL_MESSAGE ? externalUrl(message.url) : null;
 }
 
-export function AppDisplayViewer({
+/**
+ * Reads the address for the view, and nothing else: a view parked in the pool (`AppPool`) stays mounted on every
+ * page, and is drawn again only when something it shows changes.
+ */
+export function AppDisplayViewer(props: AppDisplayViewerProps) {
+  const { currentDock, navigation } = useDockNavigation();
+  return <AppView {...props} navigation={navigation} hostProcessId={currentDock?.hostProcessId ?? ''} />;
+}
+
+const AppView = memo(function AppView({
   artifactId,
   microAppId = null,
   endpointId = null,
@@ -123,8 +133,9 @@ export function AppDisplayViewer({
   tabHash,
   actionsBarRef,
   stateKey: dockKey,
-}: AppDisplayViewerProps) {
-  const { currentDock, navigation } = useDockNavigation();
+  navigation,
+  hostProcessId,
+}: AppDisplayViewerProps & { navigation: NavigationActions; hostProcessId: string }) {
   const { project } = useContext();
   const frameRef = useRef<PersistentIframeHandle>(null);
   const { t } = useLingui();
@@ -148,7 +159,7 @@ export function AppDisplayViewer({
   // Files served as they are need nothing brought up, wherever they live (a mock in $TMPDIR).
   const servedFiles = appDisplay.endpoint?.backend?.type === 'static';
   const lifecycle = useAppLifecycle(appDisplay.loading ? null : webappId, {
-    display: currentDock?.hostProcessId ?? '',
+    display: hostProcessId,
     autoUp: active && !servedFiles,
   });
   const definition = microAppId ? lifecycle.app : null;
@@ -317,4 +328,4 @@ export function AppDisplayViewer({
     </div>
   );
   return display;
-}
+});

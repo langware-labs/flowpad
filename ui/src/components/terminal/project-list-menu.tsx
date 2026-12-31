@@ -513,6 +513,9 @@ export function useProjectListMenu({
   const [projectDialogOpen, setProjectDialogOpen] = useState(false);
   const [projectDialogStart, setProjectDialogStart] = useState<'create' | 'git' | null>(null);
   const { currentDock, navigation } = useDockNavigation();
+  // Read by the handlers when they run: nothing the menu draws comes from the address.
+  const address = useRef(currentDock);
+  address.current = currentDock;
   const { buckets: allBuckets, globalTabCount, closeGlobal } = useTabProjectBuckets();
 
   // App-managed projects (the shipped "Flowpad Assistant", a help-desk portal
@@ -571,7 +574,7 @@ export function useProjectListMenu({
         return;
       }
       closeForNavigation();
-      navigation.openDock(await dockForProjectEntry(recovered.id, currentDock), undefined, { topLevel: true });
+      navigation.openDock(await dockForProjectEntry(recovered.id, address.current), undefined, { topLevel: true });
     } finally {
       setRecoveringId(null);
     }
@@ -597,7 +600,7 @@ export function useProjectListMenu({
       closeForNavigation();
       // A resumed tab is a TOP-LEVEL tab, as its chip is: never a child of the
       // workspace being left, never painted in its mode.
-      navigation.openDock(await dockForProjectEntry(bucket.project.id, currentDock), undefined, { topLevel: true });
+      navigation.openDock(await dockForProjectEntry(bucket.project.id, address.current), undefined, { topLevel: true });
     }
     // 'loading' — ignore; spinner is rendered in the row.
   };
@@ -636,7 +639,7 @@ export function useProjectListMenu({
   const handleCloseProject = async (bucket: TabProjectBucket) =>
     closeScope(
       bucket.projectId,
-      bucket.projectId === currentProjectId ? () => leaveProjectScope(currentDock) : null,
+      bucket.projectId === currentProjectId ? () => leaveProjectScope(address.current) : null,
       bucket.closeAll,
     );
   const handleCloseGlobal = () => closeScope(GLOBAL_ROW_ID, globalHomeDock, closeGlobal);
@@ -646,7 +649,7 @@ export function useProjectListMenu({
   // global tab (or Home) and navigate; the loader re-scopes off the URL.
   const handleSelectGlobal = async () => {
     closeForNavigation();
-    navigation.openDock(await dockForGlobalEntry(currentDock));
+    navigation.openDock(await dockForGlobalEntry(address.current));
   };
 
   // Quick tab switch from a row's submenu. URL-first: navigate to the tab's own
@@ -670,7 +673,7 @@ export function useProjectListMenu({
     setProjectDialogOpen(true);
   };
 
-  return {
+  const menu: ProjectListMenu = {
     open,
     setOpen,
     closeForNavigation,
@@ -696,6 +699,26 @@ export function useProjectListMenu({
     projectDialogStart,
     handleOpenProject,
   };
+  // One object until something the menu draws, or one of its handlers closes over, changes: a navigation inside the
+  // project does not draw the chip again. (The state setters are stable and the address is read when a handler runs.)
+  return useMemo(
+    () => menu,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `menu` is new every render; these are what it is made of
+    [
+      t,
+      navigation,
+      open,
+      currentProjectId,
+      buckets,
+      globalTabCount,
+      closeGlobal,
+      projectName,
+      recoveringId,
+      closingId,
+      projectDialogOpen,
+      projectDialogStart,
+    ],
+  );
 }
 
 /**
@@ -705,6 +728,10 @@ export function useProjectListMenu({
  */
 export function ProjectListOpenDialog({ menu }: { menu: ProjectListMenu }) {
   const { refetch: refetchProjects } = useProjects();
+  // Closed, the dialog still draws its body and follows the address: mounted from its first opening on.
+  const everOpened = useRef(false);
+  if (menu.projectDialogOpen) everOpened.current = true;
+  if (!everOpened.current) return null;
   return (
     <OpenProjectComponent
       open={menu.projectDialogOpen}
