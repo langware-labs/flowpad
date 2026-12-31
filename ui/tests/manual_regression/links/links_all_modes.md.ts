@@ -47,6 +47,8 @@ interface Kind {
   /** Markdown syntax; a terminal or a plain-text message shows it verbatim. */
   markdown?: boolean;
   media?: boolean;
+  /** Has a workspace of its own, so a Vibe click opens it there, not in the Display. */
+  outsideWorkspace?: boolean;
   /** What a click must have put on screen. */
   landed: (page: Page) => Promise<void>;
 }
@@ -127,6 +129,7 @@ const KINDS: Kind[] = [
     key: 'k11',
     text: () => `project-${projectId}`,
     link: () => `project-${projectId}`,
+    outsideWorkspace: true,
     // The path ENDS at the project page: a chat's scope query and a vibe Display path both carry the id.
     landed: () => expect.poll(() => new URL(pageUrl()).pathname).toMatch(new RegExp(`project/${projectId}$`)),
   },
@@ -591,7 +594,8 @@ for (const surface of SURFACES) {
         await kind.landed(page);
         if (surface.vibe && !kind.media) {
           // The active Display, in either address form (project-placed, or hosted by the process).
-          await expect(page).toHaveURL(displayRe());
+          if (kind.outsideWorkspace) await expect(page).not.toHaveURL(displayRe());
+          else await expect(page).toHaveURL(displayRe());
           await expect.poll(lastShownAt).not.toBe(before);
         }
         expect(popups, 'a click never opens a browser tab').toBe(opened);

@@ -15,7 +15,7 @@ One link layer serves every surface that shows text:
 |---|---|---|---|
 | Terminal | Advanced, Dev | the shell (its live cwd) | opens a tab |
 | Chat | Standard | the agentic process (its shell, workdir, project) | opens a tab |
-| Chat | Vibe | the agentic process | shows in the process's Display (`flow show` channel, lands in Display history) |
+| Chat | Vibe | the agentic process | shows in the process's Display (`flow show` channel, lands in Display history); a project opens on its own page, outside the Display |
 | Floating assistant | any | the assistant's process | opens a tab |
 | Conversation message | conversation dock | the message (absolute links only) | opens a tab |
 
