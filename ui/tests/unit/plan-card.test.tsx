@@ -433,7 +433,7 @@ describe('one organization pays for another', () => {
 
   it('charges the saved card it names, and opens no page', async () => {
     // The menu calls it, and jsdom has none.
-    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: vi.fn(), configurable: true });
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: vi.fn(), configurable: true, writable: true });
     const user = userEvent.setup();
     h.checkout.mockResolvedValue(null);
     draw({ payers: [ACME] });
