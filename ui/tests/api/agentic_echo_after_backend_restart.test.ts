@@ -125,7 +125,8 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
   let cnId: string;
   let proc: any;
   let shellId: string;
-  let pane: Shell;
+  let pane: Shell | undefined;
+  const opened: AgenticProcess[] = [];
   let folder: string;
   let restoreClaudeSetup: (() => void) | undefined;
 
@@ -143,7 +144,7 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
 
   afterAll(async () => {
     try {
-      await proc?.exit();
+      await Promise.all(opened.map((process) => process.exit()));
     } finally {
       restoreClaudeSetup?.();
       rmSync(folder, { recursive: true, force: true });
@@ -152,6 +153,30 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
 
   const termUrl = (op: string) => `${GRAPH_API_PREFIX}/compute_node/${cnId}/terminal-command/${op}`;
   const sendInput = (data: string) => apiClient.post(termUrl('input'), { shell_id: shellId, data });
+
+  const osStatusUrlOf = (process: AgenticProcess) =>
+    `${GRAPH_API_PREFIX}/${AgenticProcess.type}/${process.id}/os-status`;
+
+  /** A real claude tab with a live worker, and the PANE on it: Shell + PtyConnection attach, as a terminal does. */
+  async function openAttachedPane(): Promise<Shell> {
+    proc = await AgenticProcess.openTab('claude_code', 'stay open and wait', { fs_storage_mount_path: folder });
+    opened.push(proc);
+    // shell_id arrives once the PTY spawns.
+    await vi.waitFor(
+      async () => {
+        const s: any = await apiClient.get(osStatusUrlOf(proc));
+        if (!s?.worker_alive || !s?.shell_id) throw new Error('worker not alive yet');
+        shellId = s.shell_id;
+        if (!proc.session_id || !transcriptExistsInConfiguredHome(proc.session_id)) {
+          throw new Error(`Claude transcript not visible in configured root ${CLAUDE_HOME}`);
+        }
+      },
+      { timeout: 60_000, interval: 1_000 },
+    );
+    const attached = new Shell({ id: shellId, compute_node_id: cnId });
+    await attached.attachPty({ ptyId: shellId, cols: 80, rows: 24 });
+    return attached;
+  }
 
   beforeEach(async (ctx: any) => {
     await apiTestSetup(info, ctx.task.name);
@@ -162,33 +187,17 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
   it('echo keeps reaching the already-attached pane after restart (self-healing attach)', async () => {
     const manager = ConnectionManager.getInstance();
 
-    // 1. Real claude tab, worker alive; shell_id arrives once the PTY spawns.
-    proc = await AgenticProcess.openTab('claude_code', 'stay open and wait', { fs_storage_mount_path: folder });
-    const osStatusUrl = `${GRAPH_API_PREFIX}/${AgenticProcess.type}/${proc.id}/os-status`;
-    await vi.waitFor(
-      async () => {
-        const s: any = await apiClient.get(osStatusUrl);
-        if (!s?.worker_alive || !s?.shell_id) throw new Error('worker not alive yet');
-        shellId = s.shell_id;
-        if (!proc.session_id || !transcriptExistsInConfiguredHome(proc.session_id)) {
-          throw new Error(`Claude transcript not visible in configured root ${CLAUDE_HOME}`);
-        }
-      },
-      { timeout: 60_000, interval: 1_000 },
-    );
-
-    // 2. The PANE: real Shell + PtyConnection attach (what a mounted terminal
-    //    does), then baseline echo over the live transport.
-    pane = new Shell({ id: shellId, compute_node_id: cnId });
-    await pane.attachPty({ ptyId: shellId, cols: 80, rows: 24 });
+    // 1. The open pane, then baseline echo over the live transport.
+    pane = await openAttachedPane();
+    const osStatusUrl = osStatusUrlOf(proc);
     await sendInput('BASELINE_MARK');
     await waitForEcho(manager, shellId, 'BASELINE_MARK', 20_000);
 
-    // 3. Backend-only restart. The pane stays "mounted": no loader re-run, no
+    // 2. Backend-only restart. The pane stays "mounted": no loader re-run, no
     //    manual attach from here on — the SDK must self-heal.
     restartBackendOnly();
 
-    // 4. The client's own machinery reconnects (bug B's fix) and the UI's
+    // 3. The client's own machinery reconnects (bug B's fix) and the UI's
     //    watch layer re-registers on reconnect — mirror that one call.
     await vi.waitFor(
       () => {
@@ -198,7 +207,7 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
     );
     await proc.watch();
 
-    // 5. Watchdog respawns the worker (HTTP probe, never attaches us).
+    // 4. Watchdog respawns the worker (HTTP probe, never attaches us).
     await vi.waitFor(
       async () => {
         const s: any = await apiClient.get(osStatusUrl);
@@ -207,7 +216,7 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
       { timeout: 60_000, interval: 2_000 },
     );
 
-    // 6. THE CONTRACT: typing renders to the already-open pane — the
+    // 5. THE CONTRACT: typing renders to the already-open pane — the
     //    PtyConnection re-attach hooks must have restored membership.
     await vi.waitFor(
       async () => {
@@ -220,6 +229,8 @@ suite(`Agentic pane echo after backend restart (official client, instance=${INST
 
   it('control: an explicit forced attach also restores echo', async () => {
     const manager = ConnectionManager.getInstance();
+    // After the restart test this is its recovered pane; run alone, or after that test failed early, it opens its own.
+    pane ??= await openAttachedPane();
     await pane.attachPty({ ptyId: shellId, cols: 80, rows: 24, force: true });
     await sendInput('MARK_CONTROL');
     await waitForEcho(manager, shellId, 'MARK_CONTROL', 20_000);
