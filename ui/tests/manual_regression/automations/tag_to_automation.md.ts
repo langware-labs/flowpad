@@ -48,7 +48,7 @@ const chatsOn = async (message: Arrived) =>
 const made = async (tag = INTRO) => (await graph<Rule[]>('get', 'trigger')).filter((rule) => rule.message_tags?.includes(tag));
 /** The Stream Inbox, with the menu of this message's tag open. */
 async function menu(page: Page, message: Arrived) {
-  await page.goto('/dock/stream_inbox');
+  await navigateInApp(page, '/dock/stream_inbox');
   await row(page, message).getByTestId('message-tags-menu').click();
   const open = page.getByTestId('message-tags-picker');
   await expect(open).toBeVisible();
@@ -127,7 +127,7 @@ test('1 · by hand: the tag, Create new automation, Archive, Save, and back in t
   expect(await made()).toMatchObject([{ enabled: true, then: { steps: [{ ref: 'archive-conversation' }] } }]);
 
   // It does what it says: the next message that gets that tag leaves the Stream Inbox.
-  await page.goto('/dock/stream_inbox');
+  await navigateInApp(page, '/dock/stream_inbox');
   const [next] = await telegram.deliver([{ sender: `Maya ${stamp}`, text: `Another introduction ${stamp}` }]);
   await expect(row(page, next)).toBeVisible();
   await graph('post', `flow_message/${next.id}/run-once`, {});
@@ -188,7 +188,7 @@ test('2 · with the Vibe button: the chat fills in the form, and the person save
   await navigateInApp(page, '/dock/stream_inbox');
   await expect(row(page, tom)).toBeVisible();
   await expect(chipOf(page, tom)).toHaveCount(0);
-  await page.goto(`/dock/automations?trigger=${saved.id}`);
+  await navigateInApp(page, `/dock/automations?trigger=${saved.id}`);
   await page.getByTestId('automation-vibe').click();
   expect(await inVibe(page)).toBe(host);
   await expect(chat(page)).toContainText('Press Save to turn it on');
@@ -252,12 +252,12 @@ test('4 · a failed automation: from the tag to why it failed, and a fix to save
 test('5 · a message with no tag, from the message itself: its button and its menu open the same chat', async ({ page }) => {
   const open = await menu(page, noa);
   await expect(open).toContainText('No tags yet');
-  await page.goto(`/dock/conversation/${noa.conversation_id}`);
+  await navigateInApp(page, `/dock/conversation/${noa.conversation_id}`);
   const bubble = page.getByTestId(`message-bubble-${noa.id}`);
   await bubble.getByTestId('message-automate-button').click();
   const host = await inVibe(page);
   await expect(page.getByTestId('message-rule-tags').locator('[data-tag]')).toHaveCount(0);
-  await page.goto(`/dock/conversation/${noa.conversation_id}`);
+  await navigateInApp(page, `/dock/conversation/${noa.conversation_id}`);
   await bubble.getByTestId('message-actions-menu').click();
   await page.getByTestId('message-automate').click();
   expect(await inVibe(page)).toBe(host);
