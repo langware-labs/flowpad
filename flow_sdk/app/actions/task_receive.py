@@ -219,10 +219,11 @@ async def _receive_thread(task: Task, recipient: str, someone_typeid) -> Task:
     current = await Task.get_one({"id": task.id})
     if not current or not current.remote or current.received_by == recipient:
         return current or task
-    current.received_by = recipient
-    current.received_at = current.fetched_at = datetime.now(UTC)
+    # These fields only: a hand-over may be saved after the read above, and saving the whole copy would undo it.
+    now = datetime.now(UTC)
     with remote_reflection():
-        return await current.save(someone_typeid)
+        stamped = await current.save_fields({"received_by": recipient, "received_at": now, "fetched_at": now})
+    return stamped or current
 
 
 async def _pull_history(task: Task, someone_typeid) -> None:
