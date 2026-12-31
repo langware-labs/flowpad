@@ -273,7 +273,7 @@ async def _on_server_startup():
     await _migrate_list_configs()
     await _prune_retired_type_rows()
     await _prune_web_delivery_rows()
-    await _start_agent_server()
+    _start_event_runtimes()
     await _start_fsop_watcher()
     await _start_transcript_streamer()
 
@@ -300,8 +300,38 @@ async def _stop_after_bind() -> None:
     await asyncio.gather(task, return_exceptions=True)
 
 
+#: How long the steps after the bind leave the machine to the first page.
+FIRST_PAGE_WAIT_S = 3.0
+
+
+async def _wait_for_first_page() -> None:
+    """Until the first bootstrap is answered: it builds every type's schema, and the steps after the bind would
+    slow it down. A server no page opens goes on after ``FIRST_PAGE_WAIT_S``."""
+    from flow_sdk.server.routes.bootstrap import first_bootstrap_served
+
+    try:
+        await asyncio.wait_for(first_bootstrap_served.wait(), timeout=FIRST_PAGE_WAIT_S)
+    except asyncio.TimeoutError:
+        pass
+
+
+async def _start_bus_sources() -> None:
+    """Subscribe the sources the bus tells to pull now: the Tasks channel, the calendar, conversations."""
+    try:
+        from flow_sdk.ingest import bus_sources
+
+        bus_sources.start()
+    except Exception:
+        logging.getLogger(__name__).exception("Bus sources: start failed")
+
+
 async def _start_after_bind() -> None:
     """The startup steps no request waits for, in order: the local person's own channels, then the warmers."""
+    await _wait_for_first_page()
+    # Both load every shipped driver, and neither misses what came before: the agent server reconciles from the
+    # rows, a source reads at its next poll what the bus did not tell it.
+    await _start_agent_server()
+    await _start_bus_sources()
     await _ensure_own_channels()
 
     from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
@@ -664,11 +694,16 @@ async def _start_agent_server() -> None:
         await _AGENT_SERVER.start()
     except Exception:
         logging.getLogger(__name__).exception("Agent server: start failed")
+
+
+def _start_event_runtimes() -> None:
+    """What acts on an event nothing repeats: armed before the first request can cause one."""
     try:
         # The task ledger's runtime: dispatch subagent runs, deliver task news, feed the Tasks channel.
         from flow_sdk.tasks import runtime as task_runtime
 
-        task_runtime.start()
+        # The sources fed by the bus follow after the bind (``_start_bus_sources``).
+        task_runtime.start(sources=False)
     except Exception:
         logging.getLogger(__name__).exception("Task runtime: start failed")
     try:

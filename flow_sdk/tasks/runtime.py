@@ -34,8 +34,8 @@ async def on_task_event(data: dict) -> None:
         await dispatch.check_budget(task)
 
 
-def start(*, watchdog: bool = True) -> None:
-    """Idempotent."""
+def start(*, watchdog: bool = True, sources: bool = True) -> None:
+    """Idempotent. ``sources=False`` leaves ``bus_sources.start()`` to the caller: it loads every shipped driver."""
     if _UNSUBSCRIBE:
         return
     from flow_sdk.ingest import bus_sources  # noqa: PLC0415
@@ -49,7 +49,8 @@ def start(*, watchdog: bool = True) -> None:
         add_detached_done_callback(task, _INFLIGHT.discard)
 
     _UNSUBSCRIBE.append(on_tag("task.*", _on))
-    bus_sources.start()
+    if sources:
+        bus_sources.start()
     if watchdog:
         _WATCHDOG.append(asyncio.get_running_loop().create_task(_watch(), name="task-stall-watchdog"))
 
