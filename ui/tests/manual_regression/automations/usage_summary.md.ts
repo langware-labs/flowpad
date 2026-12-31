@@ -57,6 +57,8 @@ test('the Daily usage summary answers in its conversation', async ({ page }) => 
   const [conv] = await messages();
   await navigateInApp(page, `/dock/conversation/${conv.id}`);
   await expect(page.getByRole('button', { name: 'Ask about this' }).last()).toBeVisible({ timeout: 30_000 });
+  // The message carries the report and its values: several attachments fold into one chip.
+  await page.getByTestId('message-attachments-chip').last().click();
   const usageChip = page.getByRole('button', { name: 'Usage Summary' }).last();
   await expect(usageChip).toBeVisible();
 
