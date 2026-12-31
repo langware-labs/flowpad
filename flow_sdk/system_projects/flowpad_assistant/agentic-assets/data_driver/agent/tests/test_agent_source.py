@@ -24,6 +24,7 @@ from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.protocols import Messaging
 from flow_sdk.sources.testing import Subject, checks_for
 from flow_sdk.sources.values.items import EmailMessageData, MessageItem
+from flow_sdk.transcript_analyzer import EntryKind
 
 AgentSource = asset_module("agent").AgentSource
 
@@ -432,8 +433,9 @@ def test_media_a_worker_saved_moves_into_the_sources_folder_under_the_messages_n
 class _Proc:
     """An agentic process as the transport drives it; ``wait`` writes what a worker would, or hangs."""
 
-    def __init__(self, base: Path, *, receipt=None, batch=None):
+    def __init__(self, base: Path, *, receipt=None, batch=None, answers=()):
         self.id, self.base, self.receipt, self.batch, self.exited = "proc-1", base, receipt, batch, False
+        self.answers = answers
         self.instruction_content = ""
 
     async def save(self):
@@ -450,6 +452,11 @@ class _Proc:
         if self.batch is not None:
             (out / "batch.json").write_text(json.dumps(self.batch))
 
+    def _load_transcript(self):
+        return SimpleNamespace(
+            entries=[SimpleNamespace(kind=EntryKind.TOOL_RESULT, tool_output=answer) for answer in self.answers]
+        )
+
     async def exit(self):
         self.exited = True
 
@@ -459,10 +466,10 @@ def harness(monkeypatch, tmp_path):
     """The real transport over a scripted process: its deployment, its folder, a launchable harness."""
     transport = asset_module("agent", "transport")
     made: list[_Proc] = []
-    state = SimpleNamespace(receipt=None, batch=None, made=made)
+    state = SimpleNamespace(receipt=None, batch=None, answers=(), made=made)
 
     async def create_process(_prompt, **_options):
-        made.append(_Proc(tmp_path, receipt=state.receipt, batch=state.batch))
+        made.append(_Proc(tmp_path, receipt=state.receipt, batch=state.batch, answers=state.answers))
         return made[-1]
 
     async def deployment(_name):
@@ -500,6 +507,59 @@ async def test_a_finished_run_hands_back_its_batch_and_its_worker_ends(harness):
     receipt = await _fetch()
     assert [item.origin.key for item in receipt["items"]] == ["<m-1@x>"]
     assert harness.made[0].exited
+
+
+async def test_a_mail_is_stored_whole_as_the_connector_returned_it(harness):
+    """The worker writes ids; the rest comes from the connector's answers, spacing and all, whether it opened one
+    message or a thread, and however late a search repeats it. A mail whose opened answer was cut keeps the
+    search's first lines, and one in no answer is what the worker wrote."""
+
+    def mail(key, **more):
+        return {
+            "id": key,
+            "threadId": "t-1",
+            "subject": "Re: “Hi”",
+            "sender": "dana@x",
+            "date": "2026-09-01T10:00:00Z",
+            "addressDisplayNames": [{"displayName": "Dana", "emailAddress": "dana@x"}],
+            **more,
+        }
+
+    full = {"m-1": "Fixed.\n\n    - indented\n" + "long " * 200, "m-2": "The second, whole."}
+    typed = {
+        "provider": "gmail",
+        "kind": "content.message.email",
+        "external_id": "m-4",
+        "name": "Hello",
+        "body": "typed",
+        "occurred_at": "2026-09-01T10:00:00+00:00",
+        "author_external_id": "dana@x",
+    }
+    harness.receipt = {"high_water": "2026-09-01T10:00:00+00:00", "error": None}
+    harness.batch = [{"external_id": "m-1"}, {"external_id": "m-2"}, {"external_id": "m-3"}, typed]
+    harness.answers = (
+        json.dumps(mail("m-1", plaintextBody=full["m-1"])),
+        json.dumps({"id": "t-1", "messages": [mail("m-2", plaintextBody=full["m-2"])]}),
+        '{"id": "m-3", "plaintextBody": "cut in the mid',
+        json.dumps(
+            {
+                "threads": [
+                    {
+                        "id": "t-1",
+                        "messages": [mail(key, snippet="&quot;first&quot; lines") for key in ("m-1", "m-2", "m-3")],
+                    }
+                ]
+            }
+        ),
+    )
+    items = {item.origin.key: item.data for item in (await _fetch())["items"]}
+    assert {key: data.text for key, data in items.items()} == {**full, "m-3": '"first" lines', "m-4": "typed"}
+    assert (items["m-1"].subject, items["m-1"].conversation.key, items["m-1"].sent_at) == (
+        "Re: “Hi”",
+        "t-1",
+        datetime(2026, 9, 1, 10, tzinfo=timezone.utc),
+    )
+    assert (items["m-1"].sender.address, items["m-1"].sender.name) == ("dana@x", "Dana")
 
 
 async def test_a_stopped_run_ends_its_worker(harness):

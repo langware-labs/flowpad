@@ -21,7 +21,7 @@ import logging
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Any, Mapping, Optional, Sequence
 
 from flow_sdk.builtin.agentic_process.launch_health import (
@@ -36,6 +36,7 @@ from flow_sdk.sources import BrowserRefused, MessageItem, ReactionItem, report_p
 from flow_sdk.sources.errors import AccountShared
 from flow_sdk.sources.errors import SourceError as ContractError
 from flow_sdk.sources.values.items import ReactionData
+from flow_sdk.transcript_analyzer import EntryKind
 
 from .source import NOT_SELECTED, PERSON_FIXES, RUN_ITEMS, MachineBrowsers, browser_of, pinned_browser, profile_of
 
@@ -200,7 +201,7 @@ class HarnessWorker:
             await _exit_quietly(proc)
         receipt = read_receipt(receipt_path)
         if not receipt.get("error"):
-            receipt["items"] = await read_batch(batch_path, source_id)
+            receipt["items"] = await read_batch(batch_path, source_id, await returned_rows(proc, config))
         receipt.setdefault("last_run_at", datetime.now(timezone.utc).isoformat())
         receipt.setdefault("browser", browser)
         return receipt
@@ -645,9 +646,41 @@ def read_receipt(path: Path) -> dict[str, Any]:
     return data
 
 
-async def read_batch(path: Path, source_id: str) -> list[MessageItem | ReactionItem]:
+async def returned_rows(proc: Any, config: Mapping[str, Any]) -> dict[str, dict[str, str]]:
+    """The messages the connector returned to the run's worker, as batch rows by id — read from the run's
+    transcript. A worker that typed 25 whole mails would run out of its time limit, and would not type them
+    exactly."""
+    profile = profile_of(config)
+    if profile.rows_of is None:
+        return {}
+    transcript = await asyncio.to_thread(proc._load_transcript)
+    answered: list[dict] = []
+
+    def collect(value: Any) -> None:
+        if isinstance(value, dict):
+            answered.append(value)
+            value = list(value.values())
+        for child in value if isinstance(value, list) else ():
+            collect(child)
+
+    for entry in transcript.entries if transcript else ():
+        if entry.kind is EntryKind.TOOL_RESULT and entry.tool_output.startswith("{"):
+            try:
+                collect(json.loads(entry.tool_output))
+            except ValueError:
+                continue  # not an answer of the connector, or a cut one
+    return {
+        key: {**row, "provider": str(config.get("connector")), "kind": profile.kind}
+        for key, row in profile.rows_of(answered).items()
+    }
+
+
+async def read_batch(
+    path: Path, source_id: str, returned: Mapping[str, Mapping[str, str]] = MappingProxyType({})
+) -> list[MessageItem | ReactionItem]:
     """The worker's batch as items: each row lifted the way the write route lifts one, so a message
-    keeps the identity it had when the worker recorded it itself. No batch is nothing read."""
+    keeps the identity it had when the worker recorded it itself. No batch is nothing read.
+    ``returned``: what the connector said of a message, by its id, over what the worker wrote."""
     from flow_sdk.ingest.ingestor import lift_page  # noqa: PLC0415
     from flow_sdk.schema.data_spec.source_item_spec import SourceItemSpec  # noqa: PLC0415
 
@@ -661,8 +694,13 @@ async def read_batch(path: Path, source_id: str) -> list[MessageItem | ReactionI
         rows = json.loads(raw)
         if not isinstance(rows, list):
             raise ValueError("not a JSON list")
-        specs = [SourceItemSpec.model_validate({**row, "data_source_id": source_id}) for row in rows]
-    except (ValueError, TypeError) as exc:
+        specs = [
+            SourceItemSpec.model_validate(
+                {**row, **returned.get(str(row.get("external_id")), {}), "data_source_id": source_id}
+            )
+            for row in rows
+        ]
+    except (ValueError, TypeError, AttributeError) as exc:
         raise SourceError.transient("bad_batch", f"the worker's batch is not valid: {exc}") from exc
     return [
         (ReactionItem if isinstance(spec.data, ReactionData) else MessageItem)(origin=spec.origin, data=spec.data)
@@ -700,6 +738,7 @@ __all__ = [
     "fetch_instruction",
     "read_batch",
     "read_receipt",
+    "returned_rows",
     "send_instruction",
     "send_result_from",
 ]

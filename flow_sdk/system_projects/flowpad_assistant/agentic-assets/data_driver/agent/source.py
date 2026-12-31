@@ -20,7 +20,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
+from html import unescape
+from typing import Annotated, Any, AsyncGenerator, Callable, ClassVar, Mapping, Optional, Protocol, Sequence, Union
 
 from pydantic import StringConstraints, field_validator
 
@@ -50,6 +51,25 @@ _RESUME = "resume:"
 RUN_ITEMS = 25
 
 
+def gmail_rows(answered: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, str]]:
+    """The messages the Gmail connector returned, as rows. An opened message (its full text) outranks a
+    search's first lines of the same one, whichever came last."""
+    rows: dict[str, dict[str, str]] = {}
+    for message in sorted((m for m in answered if m.get("id") and m.get("sender")), key=lambda m: "plaintextBody" in m):
+        sender = message["sender"]
+        names = {n.get("emailAddress"): n.get("displayName") for n in message.get("addressDisplayNames") or ()}
+        row = {
+            "name": message.get("subject"),
+            "body": message.get("plaintextBody") or unescape(message.get("snippet") or ""),
+            "author_external_id": sender,
+            "author_display": names.get(sender) or sender,
+            "occurred_at": message.get("date"),
+            "thread_key": message.get("threadId"),
+        }
+        rows[message["id"]] = {**rows.get(message["id"], {}), **{field: value for field, value in row.items() if value}}
+    return rows
+
+
 @dataclass(frozen=True)
 class ConnectorProfile:
     """Everything about this transport that varies BY CONNECTOR, in one row: the kind its items
@@ -77,6 +97,9 @@ class ConnectorProfile:
     threads_in_mailbox: bool = False
     #: A browser channel's page: where its one tab (``BrowserTab``) is opened, and the site that tab stays on.
     page: str = ""
+    #: The messages in the connector's own answers as batch rows, by id: what the mailbox has, exactly. The worker
+    #: then writes ids alone (``returned_rows``). ``None``: it writes whole rows.
+    rows_of: Optional[Callable[[Sequence[Mapping[str, Any]]], dict[str, dict[str, str]]]] = None
 
 
 #: WhatsApp Web's attach menu: one file per message, the text as its caption.
@@ -97,6 +120,7 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
         subagent="email_analyzer",
         send_agent="emailer",
         send_subagent="email_sender",
+        rows_of=gmail_rows,
     ),
     "slack": ConnectorProfile(
         kind="content.message.chat",
