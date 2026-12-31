@@ -16,11 +16,10 @@ vi.mock('@sdk/react/hooks', () => ({
   useProject: () => ({ project: h.project }),
 }));
 
-vi.mock('@src/hooks/use-project-agents', () => ({
+vi.mock('@src/hooks/use-project-agents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@src/hooks/use-project-agents')>()),
   useProjectAgents: () => ({ agents: h.agents }),
   useListedAgents: () => h.listed,
-  // The strip slices by it; a mock without it renders nothing but the error.
-  MAX_HOME_AGENTS: 8,
 }));
 
 vi.mock('@src/components/agents/use-agent-launcher', () => ({
@@ -67,6 +66,13 @@ afterEach(() => {
   h.openDock.mockReset();
 });
 
+// flowpad:capsule tag
+// version: 1
+// data:
+//   tags:
+//     breadcrumb.test.listed_agent_dedup.rules: FAILING? read this tag's rules before
+//       editing
+// flowpad:endcapsule tag
 describe('ProjectAgentsStrip agent actions', () => {
   it('keeps the main tile as Use and gives Edit its own one-click URL navigation', async () => {
     const user = userEvent.setup();
@@ -93,6 +99,31 @@ describe('ProjectAgentsStrip agent actions', () => {
     expect(h.launch).toHaveBeenCalledWith(h.listed[0], PROJECT_ID, { fresh: false });
     expect(h.openDock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('project-agent-edit')).toBeNull();
+  });
+
+  it('renders a shipped listed agent once with no duplicate React key when it already belongs to the viewed project', () => {
+    const iconBuilder = {
+      id: '6e2cc016-43b2-48e7-a788-e3003ee0ef51',
+      name: 'icon-builder',
+      displayName: 'Icon Builder',
+      shipped: true,
+      enabled: true,
+    } as Agent;
+    h.project = { id: PROJECT_ID, context_roots: ['/system_projects/flowpad_assistant'] } as Project;
+    h.agents = [iconBuilder];
+    h.listed = [iconBuilder];
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<ProjectAgentsStrip projectId={PROJECT_ID} presentation="browse" />);
+      const tiles = screen.getAllByTestId('project-agent-tile');
+      expect(tiles).toHaveLength(1);
+      expect(tiles[0]).toHaveTextContent('Icon Builder');
+      const dupKeyErrors = consoleError.mock.calls.filter((args) => args.join(' ').includes('same key'));
+      expect(dupKeyErrors).toEqual([]);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('labels the hover-card action Use agent and launches from it', async () => {
