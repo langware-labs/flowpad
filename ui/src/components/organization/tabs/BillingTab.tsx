@@ -8,6 +8,7 @@
 import type { OrgBudgets } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 
+import { PlanCard } from '@src/components/billing/PlanCard';
 import { providerSpec } from '@src/components/llm-endpoints/endpoint-catalog';
 import { formatUsd } from '@src/components/llm-endpoints/usage-math';
 import { AdvancedButton } from '@src/components/organization/budgets/AdvancedEndpointDialog';
@@ -16,12 +17,14 @@ import { EndpointControls } from '@src/components/organization/budgets/EndpointC
 import { MoneyBox } from '@src/components/organization/budgets/MoneyBox';
 import { PayingProviderSetup } from '@src/components/organization/budgets/PayingProviderSetup';
 import { useSetLifetimeCap } from '@src/components/organization/budgets/use-budgets';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 import { SpendBar, TabTitle, savingCap } from './shared';
 
 export function BillingTab({ data }: { data: OrgBudgets }) {
   const { t } = useLingui();
   const { org } = data;
+  const { currentDock } = useDockNavigation();
   const setCap = useSetLifetimeCap();
   const spec = org.provider ? providerSpec(org.provider) : undefined;
   const over = org.limit_usd !== null && org.allocated_usd !== null && org.allocated_usd > org.limit_usd;
@@ -32,6 +35,8 @@ export function BillingTab({ data }: { data: OrgBudgets }) {
         title={<Trans>Billing &amp; keys</Trans>}
         sub={<Trans>Who pays for AI usage in this organization, and how much it may spend.</Trans>}
       />
+
+      <PlanCard key={org.id} orgId={org.id} justPaid={currentDock?.options?.checkout === 'done'} />
 
       <section className="mb-5 rounded-lg border border-border" data-testid="org-who-pays">
         <div className="border-b border-border px-4 py-3 text-sm font-semibold">

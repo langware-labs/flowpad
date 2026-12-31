@@ -11,6 +11,7 @@ export * from './llm-sources-service';
 export * from './status-service';
 export * from './token-plan-service';
 export * from './budgets-service';
+export * from './subscription-service';
 export * from './notification-rules-service';
 export * from './access-key';
 export * from './remote-control-service';

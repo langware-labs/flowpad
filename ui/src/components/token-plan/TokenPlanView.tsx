@@ -8,6 +8,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowUpRight, Gauge } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { UpgradeButton } from '@src/components/billing/ChooseOrganization';
 import { LlmEndpointDialog } from '@src/components/llm-endpoints/LlmEndpointDialog';
 import {
   endpointIdFromTypeId,
@@ -71,6 +72,7 @@ export function TokenPlanView({ pointer }: { pointer?: string }) {
         <h1 className="text-lg font-semibold">
           <Trans>Token plan</Trans>
         </h1>
+        <UpgradeButton />
       </header>
       <p className="mb-4 max-w-2xl text-sm text-muted-foreground">
         <Trans>Your budget, what you burned, and when it resets — for you, your team and your organization.</Trans>
