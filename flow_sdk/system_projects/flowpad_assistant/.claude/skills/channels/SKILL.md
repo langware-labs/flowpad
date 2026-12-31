@@ -34,7 +34,7 @@ fall back to another channel.
 ## Find
 
 ```bash
-flow channels find <channel> ["<text>"] [--since 1h|1d|7d|1w|1m|all] [--limit 20] [--source <id>]
+flow channels find <channel> ["<text>"] [--since 12h|3d|2w|1m|1y|all] [--limit 20] [--source <id>]
 ```
 
 It pulls new messages first, then returns the ones whose text, title or sender contains the text,

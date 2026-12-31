@@ -59,7 +59,7 @@ import { dockForDisplayTarget } from './display-target-pointer';
 import { opensOutsideWorkspace } from './open-active-display';
 import { SeveralFiles } from './NavigationError';
 import { withHomePage } from '@src/project-home-page/home-page-state';
-import { makeVibeTab, openAsLastTab } from '@src/tabs/tab-content-lifecycle';
+import { makeVibeTab, placeNewTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
 import { assetDocumentAtOwner } from './asset-document-owner';
 import { highlightTab } from '@src/tabs/tab-highlight';
@@ -115,9 +115,11 @@ export interface NavigationCommitOptions {
   topLevel?: boolean;
   /**
    * A tab this opens goes LAST in the strip, as a browser's "+" puts it. Without it a new tab
-   * lands right after the one on screen, as a link's does. A tab already open keeps its place.
+   * lands right after the one last on screen, as a link's does. A tab already open keeps its place.
    */
   last?: boolean;
+  /** Same, right after the tab with this id. */
+  after?: string;
   /**
    * The navigation was asked for by a link from OUTSIDE the app (a deep link): it does not get the app's
    * page key, so a page it names still asks the user first.
@@ -787,7 +789,7 @@ export class NavigationActions {
     const basePath = stripDockPortion(currentPath);
     const url = basePath && fullUrl.startsWith(basePath) ? fullUrl.substring(basePath.length) : fullUrl;
 
-    if (opts?.last) openAsLastTab(targetDock);
+    if (opts?.after || opts?.last) placeNewTab(targetDock, opts.after ?? null);
     this.commitBrowserNavigation(targetDock, fullUrl, url, opts);
   }
 
@@ -1331,6 +1333,12 @@ export class NavigationActions {
     if (resumed) this.openDock(resumed, undefined, { topLevel: true });
     else this.openDock(process.terminalDockPointer, extraOptions, commit);
     return process;
+  }
+
+  /** Fork `source` and open the fork in a tab right after the session's own. */
+  async forkSession(source: AgenticProcess): Promise<void> {
+    const fork = await source.fork(true);
+    this.openDock(fork.terminalDockPointer, undefined, { after: tabManager.sessionTab(source.id)?.id });
   }
 
   /**

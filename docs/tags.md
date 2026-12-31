@@ -354,7 +354,7 @@ as read, archive, a script) has neither, and goes first in the message's queue:
   `skipped` with how sure it was. A person's own Classify or tag always runs.
 
 A message rule's `then` is one agent, one script, or a sequence (`steps` + `ops`). The
-rule page writes five step kinds: mark as read (the shipped block `mark-message-read`), archive (the shipped
+rule page writes six step kinds: find the pull request (`find-pull-requests`), mark as read (the shipped block `mark-message-read`), archive (the shipped
 block `archive-conversation`: the message's conversation leaves the Stream Inbox, in Flowpad, not at the mail provider; a new
 message brings it back), run a script, run an agent with a prompt, and a bare prompt (run on the shipped
 `prompt-runner` agent). An inline agent step is handed the message and stamped with the

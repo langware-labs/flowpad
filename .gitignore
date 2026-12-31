@@ -366,3 +366,6 @@ LICENSES.chromium.html
 
 # docit fetch — scenario data (people's messages), never committed
 notes/
+
+# Screen recordings a person makes in Flowpad: theirs, never the repository's
+/recordings/

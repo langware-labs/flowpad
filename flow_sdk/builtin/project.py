@@ -81,6 +81,7 @@ if TYPE_CHECKING:
     from flow_sdk.assets.hub_repo_sync import HubRepoMirror
     from flow_sdk.assets.scanning import AssetCandidate
     from flow_sdk.builtin.agent import Agent
+    from flow_sdk.db.drivers.query import ExpressionNode
     from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex
     from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
     from flow_sdk.schema.data_spec.flow_json_spec import DependencyState
@@ -1932,18 +1933,25 @@ class Project(SetupSkippable, Entity):
         owners = [p for p in matches if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
 
-    @classmethod
-    async def any_at_or_under(cls, path: str) -> bool:
-        """Whether ``path`` (canonical) is a project's folder or holds one: one ranged query, never a scan."""
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
-        def mount(op: QueryOp, value: str) -> ExpressionNode:
-            return ExpressionNode(op=op, operands=["fs_storage_mount_path", value])
+    @staticmethod
+    def _mounted_under(path: str) -> "ExpressionNode":
+        """Matches exactly the projects whose folder is inside ``path`` (canonical), as a range and never a scan."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
 
         at = path.rstrip("/")
         # "0" is the character after "/": everything under the folder sorts between the two.
-        under = ExpressionNode(op=QueryOp.AND, operands=[mount(QueryOp.GE, f"{at}/"), mount(QueryOp.LT, f"{at}0")])
-        match = ExpressionNode(op=QueryOp.OR, operands=[mount(QueryOp.EQ, at), under])
+        return ExpressionNode(op=QueryOp.AND, operands=[
+            ExpressionNode(op=QueryOp.GE, operands=["fs_storage_mount_path", f"{at}/"]),
+            ExpressionNode(op=QueryOp.LT, operands=["fs_storage_mount_path", f"{at}0"]),
+        ])
+
+    @classmethod
+    async def any_at_or_under(cls, path: str) -> bool:
+        """Whether ``path`` (canonical) is a project's folder or holds one."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        at = ExpressionNode(op=QueryOp.EQ, operands=["fs_storage_mount_path", path.rstrip("/")])
+        match = ExpressionNode(op=QueryOp.OR, operands=[at, cls._mounted_under(path)])
         return bool(await cls.get_all(QueryFilter(match=match, limit=1)))
 
     async def find_existing_for_create(self) -> "Project | None":
@@ -3638,13 +3646,10 @@ class Project(SetupSkippable, Entity):
                 raise NestedProjectError(
                     f"{mount} is inside project {owner.name!r} ({owner.fs_storage_mount_path}); projects do not nest"
                 )
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
-        below = await type(self).get_all(
-            QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["fs_storage_mount_path", f"{mount}/%"]))
-        )
-        for inner in below:
-            if (inner.fs_storage_mount_path or "").startswith(f"{mount}/") and _counts(inner):
+        for inner in await type(self).get_all(QueryFilter(match=self._mounted_under(mount))):
+            if _counts(inner):
                 raise NestedProjectError(
                     f"{mount} contains project {inner.name!r} ({inner.fs_storage_mount_path}); projects do not nest"
                 )
@@ -5227,22 +5232,14 @@ class Project(SetupSkippable, Entity):
             return "this project has no folder on disk"
         if self.protected_path:
             return f"{mount} is a protected folder and is never deleted"
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
         # Any row on or below the folder blocks it, hidden or not: its files would go
         # too. An enclosing row blocks only when visible, the rule nesting uses:
         # hidden rows (the workspace root, shipped assets) enclose every project.
         others = [p for p in await self._mount_owners(mount) if str(p.id) != str(self.id)]
         others += [p for p in await self._enclosing_owners(mount) if p._visible()]
-        others += [
-            p
-            for p in await type(self).get_all(
-                QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["fs_storage_mount_path", f"{mount}/%"]))
-            )
-            # LIKE over-fetches (`_`/`%` in a path are wildcards, and it ignores case):
-            # this prefix check is what makes the match exact. Do not drop it.
-            if (p.fs_storage_mount_path or "").startswith(f"{mount}/")
-        ]
+        others += await type(self).get_all(QueryFilter(match=self._mounted_under(mount)))
         if others:
             names = ", ".join(sorted({f"{p.name!r} ({p.fs_storage_mount_path})" for p in others}))
             return f"{mount} is shared with other projects: {names}"

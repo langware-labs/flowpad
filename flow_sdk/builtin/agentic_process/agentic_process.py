@@ -3224,6 +3224,12 @@ class AgenticProcess(Entity):
         # prompt surfaces an openable "room" chip on its run.
         if is_valid_entity_id(self.collaboration_room_id):
             refs.append(TypeId(type=BuiltinEntityType.COLLABORATION_ROOM.value, id=self.collaboration_room_id))
+        # The automation that started it. Never in the shared context: there it says the session BUILT the
+        # automation (`madeAutomation` in the UI) or set it as its callback (`Trigger.link_process`).
+        lineage = (self.context_data or {}).get("automation")
+        rule = lineage.get("trigger_id") if isinstance(lineage, dict) else None
+        if is_valid_entity_id(rule):
+            refs.append(TypeId(type=BuiltinEntityType.TRIGGER.value, id=rule))
         return refs
 
     @action.post(action_name="recover-project")

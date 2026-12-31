@@ -13,12 +13,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Sequence
 from typing import Any, Optional
 
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.conversation_channel import AUTOMATIONS
 from flow_sdk.builtin.flow_message import CARD_FILE, FlowMessageKind
 from flow_sdk.core.webapp.nano import APP_FILE, read_nano_app, render_header
+from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.schema.data_spec.automation_spec import AutomationRef, AutomationResult, AutomationResultStatus
 
@@ -60,10 +62,13 @@ async def post_message(
     asset_references: Optional[list[str]] = None,
     private: bool = False,
     app: Any = None,
+    reply_to_id: str = "",
+    made_by: Sequence[TypeId] = (),
 ) -> Optional[str]:
     """Write Flowpad's message into the conversation and raise its arrival; the new message's id.
     ``private``: a private message -- this machine's user reads it there and shares or dismisses it.
-    ``app``: an app message's ``MessageAppSpec``, written with the row."""
+    ``app``: an app message's ``MessageAppSpec``, written with the row.
+    ``reply_to_id``: the message it answers. ``made_by``: what it came from, linked on this machine only."""
     from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
     from flow_sdk.notifications import notify_message_arrival  # noqa: PLC0415
 
@@ -77,7 +82,9 @@ async def post_message(
         body.update(private=True, sender_name=sender_name)
     if asset_references:
         body["asset_references"] = list(asset_references)
-    added = await handle_add_message(body, someone, app=app)
+    if reply_to_id:
+        body["reply_to_id"] = reply_to_id
+    added = await handle_add_message(body, someone, app=app, made_by=made_by)
     message_id = (added.data or {}).get("id") if isinstance(added, ApiSuccessResponse) else None
     if message_id:
         await notify_message_arrival(conversation_id, message_id, sender_name=sender_name, text=text)
@@ -204,8 +211,10 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
     the message that fired it, as a private message, or into the rule's Automations conversation. The answer
     is the last step's: what it said (an agent's reply, a script's output), and its value as
     ``card.value.json`` when it returned one. Nothing is posted for a run that said nothing, or a rule that
-    reports nowhere."""
+    reports nowhere. The answer is linked to its run, its rule and the message it is about, which it replies to
+    when it is posted beside it."""
     from flow_sdk.automations.execution import words_of  # noqa: PLC0415
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.schema.data_spec.returned_value_spec import ExitCode  # noqa: PLC0415
     from flow_sdk.schema.data_spec.spec import DataSpec  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
@@ -225,6 +234,15 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
     if not private:
         ref = AutomationRef(trigger_id=str(trigger.id), name=trigger.name or "")
         conversation_id = (await automation_conversation(ref, someone)).id
+    message_id = getattr(execution.state, "message_id", "")
+    asked = await FlowMessage.get_by_id(message_id) if message_id else None
+    # Deleted or moved while the run worked: the answer is still posted, as no reply.
+    beside = asked is not None and str(asked.conversation_id or "") == str(conversation_id)
+    made_by = [trigger.typeid]
+    if execution.process_id:
+        made_by.append(TypeId(f"agentic_process-{execution.process_id}"))
+    if asked is not None:
+        made_by.append(asked.typeid)
     return await post_message(
         conversation_id, text,
         kind=FlowMessageKind.USER if private else FlowMessageKind.AUTOMATION_RESULT,
@@ -232,4 +250,6 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
         someone=someone,
         files={CARD_FILE: value_json(value)} if value is not None else None,
         private=private,
+        reply_to_id=str(asked.id) if beside else "",
+        made_by=made_by,
     )

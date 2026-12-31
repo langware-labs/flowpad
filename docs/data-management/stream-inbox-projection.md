@@ -211,7 +211,8 @@ touched thread recounted or destroyed when empty, and a conversation with no
 messages and no threads left goes with it. Mandatory under the reference
 model, not hygiene: an orphaned reference renders blank. Hub-native messages
 never carry `source_item_id`, so a mixed conversation loses only its channel
-half.
+half. An item removed while it is being placed leaves nothing either: its first
+placement asks for the item again once the message is written.
 
 ## Filing — a new message gets its project and its group
 

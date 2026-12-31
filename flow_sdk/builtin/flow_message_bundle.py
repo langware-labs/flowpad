@@ -46,6 +46,7 @@ from flow_sdk.builtin.flow_message import (
     FILE_VFS_PREFIX,
     PROMPT_FILE_VFS_PREFIX,
     AttachmentType,
+    derive_from_hub,
     is_image_filename,
 )
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
@@ -2644,15 +2645,16 @@ async def _unpack_flow_message_entry(entry_dir: Path, entry_id: str, ctx: "_Unpa
     fm_data = _read_entity_header(entry_dir)
     if fm_data is None:
         return
-    fm_data.pop("expand", None)
+    fm_data.pop("metadata", None)  # as for the message itself
     fm_id = fm_data.get("id") or entry_id
     existing_fm = await FlowMessage.get_one({"id": fm_id})
     if existing_fm is not None and not ctx.overwrite:
         return  # already exists — skip without aborting the whole unpack
     _rewrite_file_attachments(fm_data, ctx.tmp_root, fm_id)
     _restore_send_time(fm_data, ctx.tmp_root, fm_id, ctx.hub_updated if fm_id == ctx.top_fm_id else None)
-    inner_fm = FlowMessage.model_validate({**fm_data, **FlowMessage.arrived_from_hub()})
+    inner_fm = FlowMessage.model_validate(FlowMessage.accepted_from_hub(fm_data))
     inner_fm.id = fm_id
+    derive_from_hub(inner_fm, fm_data)
     await inner_fm.save(ctx.owner_typeid)
 
 
@@ -2737,6 +2739,7 @@ async def unpack_bundle(
         if msg_data is None:
             raise ValueError("Invalid .flowmsg: missing flow_message.json/header.json")
         msg_data.pop("expand", None)  # strip transient field before validation
+        msg_data.pop("metadata", None)  # what the hub writes on a message; this header is its sender's
         gives_asset = _gives_asset(msg_data.get("attachment"))
 
         # Resolve owner
@@ -3121,8 +3124,9 @@ async def unpack_bundle(
                 raise FlowMessageExistsError([{"type": BuiltinEntityType.FLOW_MESSAGE.value, "id": top_fm_id_check}])
         if not target_conv_id:
             # Bundle has no conversation pointer — fall back to a bare save.
-            top_fm = FlowMessage.model_validate({**msg_data, **FlowMessage.arrived_from_hub()})
+            top_fm = FlowMessage.model_validate(FlowMessage.accepted_from_hub(msg_data))
             top_fm.id = top_fm_id
+            derive_from_hub(top_fm, msg_data)
             saved_fm = await top_fm.save(owner_typeid)
             await _notify_staged_attachments(staged_mas)
             return saved_fm

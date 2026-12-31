@@ -50,3 +50,10 @@ one of them failed; Noa's with no tag.
 
 ## 6. The chat cannot start
 - It says why, and the wand works the next time.
+
+## 7. The tag has automations already
+- Dana's tag → Create new automation: beside the form, "Already on refund" with what each one does. Add an Archive step.
+- Open one from the list: it is in the form, and marked in the list. Add Mark as read, then open another: the first says
+  "Not saved". **New automation** → the new one, its Archive step still there.
+- Browser Back, twice → the first one, its new step still there. Save → the message, its menu open. That automation
+  changed, and no new one was made.

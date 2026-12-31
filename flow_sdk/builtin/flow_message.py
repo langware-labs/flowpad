@@ -945,10 +945,12 @@ class FlowMessage(Entity):
     )
 
     @classmethod
-    def arrived_from_hub(cls) -> dict:
-        """What only this machine writes. A sender's ``app`` would make their page an app of ours, with a key of its
-        own; their ``value`` would be read by the conversation's app as this machine's word."""
-        return {"app": None, "value": None}
+    def accepted_from_hub(cls, payload: dict) -> dict:
+        """What a new row takes of a message that arrived: all but what only this machine writes (``PRIVATE``). A
+        sender's ``app`` would make their page an app of ours, their ``value`` be read as this machine's word. Who
+        made the message is the hub's to say."""
+        refused = cls.fields_not_in_bundle() - {"created_by", "updated_by"}
+        return {k: v for k, v in payload.items() if k not in refused}
 
     @model_validator(mode="before")
     @classmethod

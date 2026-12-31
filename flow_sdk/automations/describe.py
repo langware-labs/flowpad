@@ -106,8 +106,13 @@ def describe_when(trigger: Any, catalog: Optional[dict[str, tuple[str, str]]] = 
         event = describe_event(str(trigger.tag_pattern or ""), trigger.tag_target, catalog)
         subject = for_pattern(event.pattern)
         tags = list(getattr(trigger, "message_tags", None) or [])
+        if tags or subject is not None:
+            event = event.model_copy(update={
+                "message_tags": tags,
+                "condition": str((trigger.gate or {}).get("sentence") or ""),
+                "channels": list(trigger.tag_scope or []),
+            })
         if tags:
-            event = event.model_copy(update={"message_tags": tags})
             return WhenPart(kind=kind, text=f"When a message is tagged {' or '.join(tags)}", event=event)
         if subject is not None and subject.when_text:
             return WhenPart(kind=kind, text=subject.when_text, event=event)

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Funnel } from 'lucide-react';
+import { Funnel, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Spec, TypeId } from '@sdk';
+import { Spec, Trigger, TypeId } from '@sdk';
 import type { ContextRelation } from '@sdk/types/context-relation';
 import { WorkerIcon } from '@src/components/entity-execution-panel/history-row';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -15,7 +15,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@src/components/ui/table';
 import { cn } from '@src/lib/utils';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
-import { RELATED_GROUPS, relatedGroupOf, typesOf, useRelatedFilter, type RelatedGroup } from './related-filter';
+import { RELATED_GROUPS, relatedGroupOf, typesOf, useRelatedFilter, type RelatedGroup, type RelatedPlace } from './related-filter';
 import { useRelatedItems } from './use-related-items';
 
 /** One row of the list: something linked in the context, or something the place itself adds (a task's files). */
@@ -32,12 +32,10 @@ export interface RelatedItem {
   action?: ReactNode;
 }
 
-interface RelatedItemsProps {
-  typeId: TypeId;
-  /** Names the place that shows the list: the person's filter is kept per place. */
-  place: string;
-  /** The groups this place hides until the person chooses. */
-  startsHidden?: readonly RelatedGroup[];
+interface RelatedListProps {
+  /** What is linked (`useRelatedItems`), and which kinds show (`useRelatedFilter`). */
+  related: Pick<ReturnType<typeof useRelatedItems>, 'rows' | 'failed' | 'open'>;
+  filter: ReturnType<typeof useRelatedFilter>;
   /** Rows that are not in the context. */
   extra?: readonly RelatedItem[];
   /** The linked entity (`<type>-<id>`) that comes first, and its button. */
@@ -46,6 +44,16 @@ interface RelatedItemsProps {
   headerActions?: ReactNode;
   /** Under "Nothing related yet": how to add something here. */
   emptyHint?: ReactNode;
+  /** A narrow panel beside something: one line a row, all of it the link. `onClose` closes the panel. */
+  compact?: { onClose: () => void };
+}
+
+interface RelatedItemsProps extends Omit<RelatedListProps, 'related' | 'filter' | 'compact'> {
+  typeId: TypeId;
+  /** The place that shows the list: the person's filter is kept per place. */
+  place: RelatedPlace;
+  /** The groups this place hides until the person chooses. */
+  startsHidden?: readonly RelatedGroup[];
 }
 
 const when = (item: RelatedItem) => (item.updated ? new Date(item.updated).getTime() : 0);
@@ -54,19 +62,32 @@ const when = (item: RelatedItem) => (item.updated ? new Date(item.updated).getTi
  * Everything an entity is linked to, as one table: who holds it in its context and what it holds, plus the place's
  * own rows, newest first. The filter says which kinds show. Any page about one entity can carry it.
  */
-export function RelatedItems({ typeId, place, startsHidden = [], extra = [], pinned, headerActions, emptyHint }: RelatedItemsProps) {
+export function RelatedItems({ typeId, place, startsHidden = [], ...list }: RelatedItemsProps) {
+  const filter = useRelatedFilter(place, startsHidden);
+  const related = useRelatedItems(typeId, { exclude: typesOf(filter.hidden) });
+  return <RelatedList related={related} filter={filter} {...list} />;
+}
+
+/** The list itself, for a place that reads the links on its own (a draft has no panel when it is linked to nothing). */
+export function RelatedList({ related, filter, extra = [], pinned, headerActions, emptyHint, compact }: RelatedListProps) {
   const { t } = useLingui();
   const thingIcon = useThingIcon();
-  const filter = useRelatedFilter(place, startsHidden);
-  const { rows, failed, open } = useRelatedItems(typeId, { exclude: typesOf(filter.hidden) });
+  const { rows, failed, open } = related;
 
   const groupLabel: Record<RelatedGroup, string> = {
     conversations: t`Conversations`,
     sessions: t`Sessions`,
+    automations: t`Automations`,
     tasks: t`Tasks`,
     files: t`Files and documents`,
     messages: t`Messages`,
     project: t`Project`,
+  };
+
+  const typeWord = (type: string, group: RelatedGroup) => {
+    if (group === 'sessions') return t`Session`;
+    if (type === Trigger.type) return t`Automation`;
+    return type === Spec.type ? t`Plan` : labelForType(type);
   };
 
   const fromContext = (row: ContextRelation): RelatedItem => {
@@ -81,7 +102,7 @@ export function RelatedItems({ typeId, place, startsHidden = [], extra = [], pin
         <Icon className="h-4 w-4 text-muted-foreground" />
       ),
       name: row.name,
-      type: group === 'sessions' ? t`Session` : row.type === Spec.type ? t`Plan` : labelForType(row.type),
+      type: typeWord(row.type, group),
       updated: row.updated,
       open: () => void open(row),
       action: row.typeid === pinned?.typeid ? pinned.action : undefined,
@@ -97,7 +118,7 @@ export function RelatedItems({ typeId, place, startsHidden = [], extra = [], pin
 
   return (
     <div className="flex flex-col" data-testid="related-items" data-loading={loading}>
-      <div className="flex items-center gap-1.5 border-b px-6 py-1.5">
+      <div className={cn('flex items-center gap-1.5', compact ? 'px-2 pt-1.5' : 'border-b px-6 py-1.5')}>
         <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
           <Trans>Related</Trans>
         </span>
@@ -132,15 +153,43 @@ export function RelatedItems({ typeId, place, startsHidden = [], extra = [], pin
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        {compact && (
+          <button
+            type="button"
+            className="ms-auto rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={compact.onClose}
+            title={t`Close`}
+            aria-label={t`Close`}
+            data-testid="related-close"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
-      <div className="p-3">
+      <div className={compact ? 'p-1' : 'p-3'}>
         {failed && (
           <p className="px-2 py-1 text-xs text-muted-foreground">
             <Trans>Could not load what is linked to this.</Trans>
           </p>
         )}
-        {items.length > 0 && !loading ? (
+        {items.length > 0 && !loading && compact ? (
+          items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={item.open}
+              className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-start text-xs hover:bg-muted"
+              title={`${item.type}: ${item.title ?? item.name}`}
+              data-testid="related-row"
+              data-group={item.group}
+            >
+              <span className="flex shrink-0">{item.icon}</span>
+              <span className="min-w-0 flex-1 truncate">{item.name}</span>
+              <span className="shrink-0 text-muted-foreground">{formatTimeAgo(item.updated)}</span>
+            </button>
+          ))
+        ) : items.length > 0 && !loading ? (
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -182,7 +231,12 @@ export function RelatedItems({ typeId, place, startsHidden = [], extra = [], pin
             </TableBody>
           </Table>
         ) : failed ? null : (
-          <div className="flex min-h-24 flex-col items-center justify-center gap-1 text-sm text-muted-foreground">
+          <div
+            className={cn(
+              'flex flex-col items-center justify-center gap-1 text-muted-foreground',
+              compact ? 'p-2 text-center text-xs' : 'min-h-24 text-sm',
+            )}
+          >
             {loading ? (
               <Trans>Loading…</Trans>
             ) : filter.changed ? (

@@ -32,6 +32,9 @@ def test_when_reads_each_kind(tmp_path):
     assert message.text == "When a message arrives" and message.event.pattern == "stream_inbox.*.message.projected"
     event = describe_when(rule(TriggerType.TAG, tag_pattern="app.ready"))
     assert event.kind == "event" and event.event.title and event.text == f"When {event.event.title} happens"
+    tagged = describe_when(rule(TriggerType.TAG, tag_pattern="stream_inbox.*.message.projected", message_tags=["billing"],
+                                gate={"sentence": "it asks for a refund"}, tag_scope=["data_source:ds-1"])).event
+    assert (tagged.message_tags, tagged.condition, tagged.channels) == (["billing"], "it asks for a refund", ["data_source:ds-1"])
     file = describe_when(rule(TriggerType.FSOP, watch_path=str(tmp_path), watch_glob="*.md"))
     assert file.kind == "file" and file.text == f"When *.md in {tmp_path} changes"
     hook = describe_when(rule(TriggerType.HOOK, hook_events=["Stop"]))

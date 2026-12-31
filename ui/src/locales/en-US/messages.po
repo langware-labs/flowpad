@@ -5892,6 +5892,10 @@ msgstr "Already launched in this project"
 msgid "Already not installed: {0}"
 msgstr "Already not installed: {0}"
 
+#: src/components/automations/TagAutomations.tsx
+msgid "Already on"
+msgstr "Already on"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #~ msgid "Already on — open it to change who can open it."
 #~ msgstr "Already on — open it to change who can open it."
@@ -7457,6 +7461,7 @@ msgstr "Automating…"
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "Automation"
@@ -7494,6 +7499,7 @@ msgstr "Automation ready"
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
@@ -9077,6 +9083,11 @@ msgstr "Chat"
 msgid "Chat about this message with {0}"
 msgstr "Chat about this message with {0}"
 
+#. placeholder {0}: workerLabel(worker)
+#: src/components/workers/ContextWorkerToolbar.tsx
+msgid "Chat about this recording with {0}"
+msgstr "Chat about this recording with {0}"
+
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "Chat API"
 msgstr "Chat API"
@@ -9979,6 +9990,8 @@ msgstr "Cloning…"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
+#: src/components/related-items/RelatedItems.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/search-index/SweepOrphansDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/tabs/TabStrip.tsx
@@ -18150,6 +18163,14 @@ msgstr "Find or type an organization…"
 msgid "Find statements"
 msgstr "Find statements"
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Find the pull request"
+msgstr "Find the pull request"
+
+#: src/components/automations/automation-words.ts
+msgid "find the pull request it links to"
+msgstr "find the pull request it links to"
+
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "Fingerprint confirmed. Go back to Flowpad to finish."
@@ -18835,6 +18856,10 @@ msgstr "Forward"
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 msgid "Forward session"
 msgstr "Forward session"
+
+#: src/components/top-nav-bar/RecordingReadyDialog.tsx
+msgid "Forward the recording to a worker, share it or save it to the project."
+msgstr "Forward the recording to a worker, share it or save it to the project."
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Forward this session to a new session on another project"
@@ -21725,6 +21750,10 @@ msgstr "It shows up in Runs as a test."
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "It stays beside {0}, so everyone on the project knows what to change."
 msgstr "It stays beside {0}, so everyone on the project knows what to change."
+
+#: src/components/automations/RunDetail.tsx
+msgid "It stopped early: {stopped}"
+msgstr "It stopped early: {stopped}"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
@@ -24694,6 +24723,8 @@ msgstr "more"
 #: src/components/connections-manager/credential-rows-view.tsx
 #: src/components/helpdesk/HelpdeskGuides.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/needs-you/NeedsYouList.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -25276,6 +25307,7 @@ msgstr "New asset"
 
 #: src/components/automations/AutomationsList.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "New automation"
 msgstr "New automation"
@@ -27948,6 +27980,7 @@ msgstr "Not running"
 #~ msgstr "Not running on this computer"
 
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
+#: src/components/automations/TagAutomations.tsx
 msgid "Not saved"
 msgstr "Not saved"
 
@@ -28541,6 +28574,7 @@ msgstr "off"
 
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/run-words.ts
@@ -28902,6 +28936,10 @@ msgstr "Only files like"
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "Only harness entries here — enable “Show all” to view them."
 msgstr "Only harness entries here — enable “Show all” to view them."
+
+#: src/components/automations/TagAutomations.tsx
+msgid "Only if {condition}"
+msgstr "Only if {condition}"
 
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "Only its owner can share it"
@@ -33618,6 +33656,7 @@ msgstr "Reject"
 msgid "Rejected"
 msgstr "Rejected"
 
+#: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/related-items/RelatedItems.tsx
 msgid "Related"
 msgstr "Related"
@@ -38099,10 +38138,6 @@ msgstr "Share secrets"
 msgid "Share the project with people first, then try again."
 msgstr "Share the project with people first, then try again."
 
-#: src/components/top-nav-bar/RecordingReadyDialog.tsx
-msgid "Share the recording or save it to the project."
-msgstr "Share the recording or save it to the project."
-
 #~ msgid "Share this agent with specific people"
 #~ msgstr "Share this agent with specific people"
 
@@ -42118,6 +42153,10 @@ msgstr "The new version is going to {0}. New messages wait until it ends."
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The number before the colon in the bot token."
 msgstr "The number before the colon in the bot token."
+
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the one the message links to"
+msgstr "the one the message links to"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
@@ -47346,6 +47385,10 @@ msgstr "Would it run, and what would it do? Nothing runs."
 #: src/components/automations/MessageRulePage.tsx
 msgid "Would not"
 msgstr "Would not"
+
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Write {answer} in a later step to use its link. With no pull request, the rule stops here."
+msgstr "Write {answer} in a later step to use its link. With no pull request, the rule stops here."
 
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx

@@ -5892,6 +5892,10 @@ msgstr "تم إطلاقه في هذا المشروع من قبل"
 msgid "Already not installed: {0}"
 msgstr "غير مثبّتة أصلاً: {0}"
 
+#: src/components/automations/TagAutomations.tsx
+msgid "Already on"
+msgstr "موجود على"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #~ msgid "Already on — open it to change who can open it."
 #~ msgstr "مفعّل بالفعل — يمكن فتحه لتغيير من يمكنه فتحه."
@@ -7457,6 +7461,7 @@ msgstr ""
 #: src/components/conversation/ConversationAutomationChip.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 msgid "Automation"
 msgstr "الأتمتة"
@@ -7494,6 +7499,7 @@ msgstr ""
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
@@ -9077,6 +9083,11 @@ msgstr "المحادثة"
 msgid "Chat about this message with {0}"
 msgstr "الدردشة حول هذه الرسالة مع {0}"
 
+#. placeholder {0}: workerLabel(worker)
+#: src/components/workers/ContextWorkerToolbar.tsx
+msgid "Chat about this recording with {0}"
+msgstr "الدردشة حول هذا التسجيل مع {0}"
+
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "Chat API"
 msgstr "Chat API"
@@ -9979,6 +9990,8 @@ msgstr "جارِ الاستنساخ…"
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/ProjectGitChecksDialog.tsx
 #: src/components/project-setup/ProjectLoadDialog.tsx
+#: src/components/related-items/RelatedItems.tsx
+#: src/components/related-items/RelatedItems.tsx
 #: src/components/search-index/SweepOrphansDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/tabs/TabStrip.tsx
@@ -18150,6 +18163,14 @@ msgstr "ابحثوا عن منظمة أو اكتبوا اسمها…"
 msgid "Find statements"
 msgstr ""
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Find the pull request"
+msgstr "العثور على طلب السحب"
+
+#: src/components/automations/automation-words.ts
+msgid "find the pull request it links to"
+msgstr "العثور على طلب السحب الذي ترتبط به الرسالة"
+
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "تم تأكيد بصمة الإصبع. يمكن العودة إلى Flowpad للإنهاء."
@@ -18835,6 +18856,10 @@ msgstr "إرسال"
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 msgid "Forward session"
 msgstr "تحويل الجلسة"
+
+#: src/components/top-nav-bar/RecordingReadyDialog.tsx
+msgid "Forward the recording to a worker, share it or save it to the project."
+msgstr "يمكن إعادة توجيه التسجيل إلى بيئة التنفيذ أو مشاركته أو حفظه في المشروع."
 
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Forward this session to a new session on another project"
@@ -21725,6 +21750,10 @@ msgstr "تظهر في «التشغيلات» كاختبار."
 #: src/components/project-plugins/PluginReleases.tsx
 msgid "It stays beside {0}, so everyone on the project knows what to change."
 msgstr "يبقى بجانب {0}، ليعرف الجميع في المشروع ما يجب تغييره."
+
+#: src/components/automations/RunDetail.tsx
+msgid "It stopped early: {stopped}"
+msgstr "توقف مبكرًا: {stopped}"
 
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
@@ -24694,6 +24723,8 @@ msgstr "المزيد"
 #: src/components/connections-manager/credential-rows-view.tsx
 #: src/components/helpdesk/HelpdeskGuides.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
+#: src/components/needs-you/NeedsYouList.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 #: src/components/organization/tabs/MembersTab.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
@@ -25276,6 +25307,7 @@ msgstr "أصل جديد"
 
 #: src/components/automations/AutomationsList.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "New automation"
 msgstr "أتمتة جديدة"
@@ -27948,6 +27980,7 @@ msgstr "لا يعمل"
 #~ msgstr "لا يعمل على هذا الجهاز"
 
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
+#: src/components/automations/TagAutomations.tsx
 msgid "Not saved"
 msgstr "غير محفوظ"
 
@@ -28541,6 +28574,7 @@ msgstr "إيقاف"
 
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
+#: src/components/automations/TagAutomations.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/run-words.ts
@@ -28902,6 +28936,10 @@ msgstr "الملفات المشابهة فقط لـ"
 #: src/components/terminal/interactive-terminal/side-windows/PromptIndexPanel.tsx
 msgid "Only harness entries here — enable “Show all” to view them."
 msgstr "توجد هنا إدخالات Harness فقط — يمكن تفعيل \"عرض الكل\" لعرضها."
+
+#: src/components/automations/TagAutomations.tsx
+msgid "Only if {condition}"
+msgstr "فقط إذا {condition}"
 
 #: src/components/assets/editor/agent-profile/use-share-people.ts
 msgid "Only its owner can share it"
@@ -33618,6 +33656,7 @@ msgstr "رفض"
 msgid "Rejected"
 msgstr "مرفوض"
 
+#: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/related-items/RelatedItems.tsx
 msgid "Related"
 msgstr "ذات صلة"
@@ -38099,10 +38138,6 @@ msgstr "مشاركة الأسرار"
 msgid "Share the project with people first, then try again."
 msgstr "شارك المشروع مع الناس أولًا، ثم حاول مرة أخرى."
 
-#: src/components/top-nav-bar/RecordingReadyDialog.tsx
-msgid "Share the recording or save it to the project."
-msgstr "يمكن مشاركة التسجيل أو حفظه في المشروع."
-
 #~ msgid "Share this agent with specific people"
 #~ msgstr "مشاركة هذا الوكيل مع أشخاص محددين"
 
@@ -42118,6 +42153,10 @@ msgstr "الإصدار الجديد في طريقه إلى {0}. تنتظر ال�
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The number before the colon in the bot token."
 msgstr "الرقم قبل النقطتين في رمز البوت."
+
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the one the message links to"
+msgstr "الطلب الذي ترتبط به الرسالة"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "The one you already took"
@@ -47346,6 +47385,10 @@ msgstr "هل ستعمل، وماذا ستفعل؟ لن يُشغَّل شيء ف�
 #: src/components/automations/MessageRulePage.tsx
 msgid "Would not"
 msgstr "لن يلتقط"
+
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "Write {answer} in a later step to use its link. With no pull request, the rule stops here."
+msgstr "اكتب {answer} في خطوة لاحقة لاستخدام رابطه. إذا لم يوجد طلب سحب، تتوقف القاعدة هنا."
 
 #: src/components/assets/NewAssetMenu.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx

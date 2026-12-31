@@ -20,8 +20,7 @@ from typing import Any, NoReturn, Optional
 import typer
 from typing_extensions import Annotated
 
-from flow_sdk.cli.commands._common import fail, ok, post_graph_json, rows_of
-from flow_sdk.cli.commands.record_cmd import _parse_time_window
+from flow_sdk.cli.commands._common import WINDOW_HELP, fail, ok, parse_time_window, post_graph_json, rows_of
 from flow_sdk.cli.commands.source_cmd import _get, _source_action, _url
 
 channels_app = typer.Typer(name="channels", help="Find and send messages on a channel by its name (linkedin, whatsapp, gmail …).", add_completion=False, no_args_is_help=True)
@@ -60,13 +59,13 @@ def list_channels() -> None:
 def find(
     channel: str,
     text: Annotated[str, typer.Argument(help="What to look for: a name, a word. Leave out for the newest messages.")] = "",
-    since: Annotated[str, typer.Option("--since", help="How far back: 1h, 12h, 1d, 7d, 1w, 1m, or all.")] = "7d",
+    since: Annotated[str, typer.Option("--since", help=WINDOW_HELP)] = "7d",
     limit: Annotated[int, typer.Option("--limit")] = 20,
     source: SourceOpt = "",
     no_sync: Annotated[bool, typer.Option("--no-sync", help="Search what is already pulled; skip the sync.")] = False,
 ) -> None:
     try:
-        window = _parse_time_window(since)
+        window = parse_time_window(since)
     except ValueError as e:
         fail(2, "INVALID_ARG", str(e))
     floor = "" if window is None else (datetime.now(timezone.utc) - timedelta(seconds=window)).isoformat()

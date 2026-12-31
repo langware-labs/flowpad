@@ -871,26 +871,16 @@ class SQLiteDBDriver(DBDriver):
         if not query:
             return []
         # Not open yet is not empty: ``_session_ctx`` opens the database, like every other read.
-        # Append * to each term for prefix matching (so "poin" matches "pointer").
-        # Terms with FTS5 special chars (. + ^ : etc.) must be double-quoted so the
-        # tokenizer sees them as phrase searches rather than syntax errors.
-        _FTS5_SPECIAL = frozenset(".+^(){}[]~?\\/:!-")
-
+        # Every term is quoted, so no punctuation in it is syntax (what's, v1.2, a,b), and the * after it
+        # matches by prefix ("poin" finds "pointer"). A "phrase" the caller quoted is one term.
         _FTS5_OPS = ("AND", "OR", "NOT")
 
         def _fts_term(t: str) -> str:
             if t in _FTS5_OPS:
                 return t  # an FTS5 operator the caller wrote, not a word to prefix-match
-            already_prefix = t.endswith("*")
-            bare = t.rstrip("*")
-            if any(c in bare for c in _FTS5_SPECIAL):
-                # Escape any embedded double-quotes in the term, then quote it.
-                # Don't add * — prefix search on a dotted version string is not useful.
-                escaped = bare.replace('"', '""')
-                return f'"{escaped}"'
-            return t if already_prefix else t + "*"
+            return '"' + t.strip('"*').replace('"', '""') + '"*'
 
-        words = [t for t in query.split() if match == "all" or t not in _FTS5_OPS]
+        words = [t for t in re.findall(r'"[^"]*"|\S+', query) if match == "all" or t not in _FTS5_OPS]
         fts_query = (" OR " if match == "any" else " ").join(map(_fts_term, words))
         async with self._session_ctx(write=False) as session:
             # Build the SQL — snippet() on title (col 3) and content (col 5)

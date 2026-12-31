@@ -11,7 +11,6 @@ replaced, and a conversation is filed once.
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, NamedTuple, Optional
@@ -92,17 +91,27 @@ async def _checkouts() -> list[tuple[str, str]]:
     return await asyncio.to_thread(read)
 
 
+async def _links_here(text: str) -> list[tuple[str, str, str]]:
+    """The web pages a text links to in a repository that is a project here, as compared (``_page``) and in its
+    order: each with that repository and that project."""
+    pages = (_page(link.rstrip(".,;:!?")) for link in _LINK.findall(text))
+    pages = list(dict.fromkeys(page for page in pages if page.count("/") > 1))   # a repository is at least host/owner/name
+    here = await _reading.get("checkouts", _checkouts) if pages else []
+    return [(page, repository, project) for page in pages for repository, project in here
+            if f"{page}/".startswith(f"{repository}/")]
+
+
+async def linked_here(text: str) -> list[str]:
+    """The pages a text links to that belong to a repository that is a project here: host and path, once each."""
+    return list(dict.fromkeys(page for page, _, _ in await _links_here(text)))
+
+
 async def linked_project(message: "FlowMessage") -> str:
     """The one project here whose repository the message links to, by its own address or in its text; "" when
     it links to none, or to several. Of two checkouts of one repository, the one used last."""
-    links = {_page(link.rstrip(".,;:!?")) for link in _LINK.findall(f"{message.origin_url} {message.text or ''}")}
-    links = {link for link in links if link.count("/") > 1}   # a repository is at least host/owner/name
-    if not links:
-        return ""
     found: dict[str, str] = {}
-    for page, project in await _reading.get("checkouts", _checkouts):
-        if any(f"{link}/".startswith(f"{page}/") for link in links):
-            found.setdefault(page, project)
+    for _, repository, project in await _links_here(f"{message.origin_url} {message.text or ''}"):
+        found.setdefault(repository, project)
     return next(iter(found.values())) if len(found) == 1 else ""
 
 
@@ -150,7 +159,7 @@ def _listed(value: object) -> list:
 
 async def _earlier_conversations(owner: str, conversation: "Conversation", now: datetime) -> list[dict]:
     """The personal Stream Inbox's conversations of the last week that began before ``conversation``,
-    newest first: the ones the Stream Inbox itself lists, and never a child (a group has one level)."""
+    newest first: the ones that Stream Inbox itself lists, and never a child (a group has one level)."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.stream_inbox._rows import ConversationRow  # noqa: PLC0415
@@ -191,8 +200,8 @@ def _conversation_line(short: str, row: dict) -> str:
             f"{_line(row.get('title'), 70)} | {tags} | {_line(row.get('text'), _SNIPPET)}")
 
 
-def _approved(members: Optional[list]) -> list[dict]:
-    return [m for m in members or [] if isinstance(m, dict) and m.get("status") in (None, "approved")]
+def _approved(members: list) -> list[dict]:
+    return [m for m in members if isinstance(m, dict) and m.get("status") in (None, "approved")]
 
 
 async def _current_projects(used: set[str], now: datetime) -> list:
@@ -204,18 +213,20 @@ async def _current_projects(used: set[str], now: datetime) -> list:
     since = (now - PROJECT_ACTIVE).timestamp() * 1000
     ids = [
         str(row["id"]) for row in await Project.get_all_rows(["last_active_at", "members", "scratch"])
-        if ((row["last_active_at"] or 0) >= since or len(_approved(json.loads(row["members"] or "[]"))) > 1 or str(row["id"]) in used)
-        and not row["scratch"]
+        if not row["scratch"]
+        and ((row["last_active_at"] or 0) >= since or len(_approved(_listed(row["members"]))) > 1 or str(row["id"]) in used)
     ]
-    found = await Project.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids]))) if ids else []
-    # Whether a project is hidden asks the disk.
-    return sorted((p for p in found if not p.hidden), key=lambda p: p.last_active_at or 0, reverse=True)
+    if not ids:
+        return []
+    projects = await Project.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids])))
+    # Last: whether a project is hidden asks the disk.
+    return sorted((p for p in projects if not p.hidden), key=lambda p: p.last_active_at or 0, reverse=True)
 
 
 def _project_line(short: str, project, git: str) -> str:
     names = ", ".join(
         f"{m.get('name') or ''} <{m['email']}>".strip() if m.get("email") else str(m.get("name") or "")
-        for m in _approved(project.members)
+        for m in _approved(project.members or [])
     )
     return f"{short} | {project.name or ''} | git: {git or '-'} | members: {names or '-'}"
 

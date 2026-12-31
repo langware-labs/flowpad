@@ -31,11 +31,11 @@ export interface SetupTabOptions {
 
 const setupInFlight = new Map<string, Promise<TabSetupResult>>();
 
-/** Tab hashes opened with `NavigationCommitOptions.last`, until the loader mints them. */
-const openingLast = new Set<string>();
+/** Tab hash → the id of the tab it goes right after (null: last), until the loader mints it. */
+const openingAfter = new Map<string, string | null>();
 
-export function openAsLastTab(dock: DockPointer): void {
-  if (dock.tabHash && !tabManager.findByDockKey(dock.tabHash)) openingLast.add(dock.tabHash);
+export function placeNewTab(dock: DockPointer, afterTabId: string | null): void {
+  if (dock.tabHash && !tabManager.findByDockKey(dock.tabHash)) openingAfter.set(dock.tabHash, afterTabId);
 }
 
 const defaultAdapter: TabContentAdapter = {
@@ -82,7 +82,8 @@ async function materializeTab(
   // `refresh()`, so this function is the one place the snapshot is adopted.
   const existing = await perfTime('materializeTab.snapshot(reuse-check)', () => tabManager.snapshotOrRefresh());
   const existingTab = tabForDockKey(existing, dock.tabHash);
-  const last = openingLast.delete(dock.tabHash ?? '');
+  const after = openingAfter.get(dock.tabHash ?? '');
+  openingAfter.delete(dock.tabHash ?? '');
   // The URL says which workspace, if any, is hosting this dock. Only workspace
   // CONTENT may be adopted — content assets/files and a plain terminal (a shell
   // opened from inside the workspace belongs in its display, like a file). A
@@ -206,7 +207,7 @@ async function materializeTab(
     tabManager.ensureDock(takesHome ? dock.presentedInProject(existingTab.target_project_id) : dock, {
       parentTabId,
       // Unset, the backend places a new tab right after the one last on screen.
-      afterTabId: last ? existing.at(-1)?.id : null,
+      afterTabId: after === null ? existing.at(-1)?.id : after,
       viewMode: dock.viewMode,
       pingCaller: false,
     }),
@@ -456,7 +457,7 @@ export async function setupTabAndAdopt(
 
 export function resetTabContentLifecycleForTests(): void {
   setupInFlight.clear();
-  openingLast.clear();
+  openingAfter.clear();
   adapters.clear();
   tabManager.lifecycle.resetForTests();
 }

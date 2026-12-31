@@ -88,6 +88,13 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   runs as a step in the compiled wizard after every cheap check and **before acceptance**: a "no" writes a
   `tag_declined` row (`reason_code` `decision_no` / `decision_unavailable`) and spends nothing —
   no counter, no `fire_once`, no `trigger.fired`. Every ask emits `trigger.decided`.
+- **A step's text in a later prompt.** `{{NAME}}` in a rule's own prompt is the text a step before it answered
+  (`with_answers`): a ready-made step that answers (`READY_ANSWERS`), or an inline op with `output: "string"` and a
+  `bind`. Any other name is refused before the rule runs (`_check_names`), the message's own words included. "Find the
+  pull request" (`find-pull-requests`) answers `{{PULL_REQUESTS}}`, the links of the pull requests the message is about,
+  read by code and only in repositories that are projects here; with none the run ends there and starts no agent. A
+  prompt that opens with a command (`/pr review {{PULL_REQUESTS}}`) is sent with it as its first line, ahead of what a
+  run adds: anywhere else a command is words the model may skip.
 - **`then`** is a wizard (`trigger.then`: a `ref`, inline `steps` + `ops`, or the `run_agent` /
   `run_script` sugar) composed by `automations/then.py` and called from the compiled wizard with the
   fire's scope: the subject's state under its key (`MESSAGE`), the `LaunchContext` the agent step
@@ -178,6 +185,16 @@ sessions cannot run (the hub).
   `run-existing`, `delete`) are the page's own actions. They refuse when no automation page is beside the chat.
 - **An automation nothing can read still opens.** Steps that cannot be read are one THEN part of kind `nothing` with
   its `problem`, in the list and on the page, so the person and the chat can put them right.
+
+### The tag's other automations, beside the form
+
+`TagAutomations` lists what the form's tags already start, a parent tag's automations included, so one is changed instead
+of a second one made. It is the Automations list's own rows (`when.event.condition` and `when.event.channels` are the
+"Only if … · Telegram"). An automation that is alone on its tag shows no list, unless it was opened from a new one.
+
+A click only changes `trigger` in the address: `creating=message`, the tag and the message stay, so the way back to the
+new one does too. Every form stays as it was left (`MessageRuleDrafts`) while the person goes from one to another, and one
+with changes says "Not saved". Leaving the automation pages drops them, as it always did; a reload does too.
 
 ## On, off and recommended
 
@@ -300,7 +317,9 @@ session id is one machine's, so no `trigger.json` can say it.
   script's output, its value as `card.value.json` — where the rule reports (`report_to`): `conversation`,
   the conversation of the message that fired it, as a **private message** the person shares or dismisses
   (the default whenever the run has a conversation), or `automations`, the rule's own conversation. A test
-  run posts nothing.
+  run posts nothing. The answer is linked to its run, its rule and the message it is about, and replies to that message
+  when posted beside it. Those links are private context: sharing the answer sends none of them. The person sees them
+  in the Related panel beside the private message (`PrivateMessageFrame`).
 - **Gone with the session.** Deleting a session deletes its waiting callbacks (`drop_callbacks`); a
   fired one stays, as every spent one-shot does.
 

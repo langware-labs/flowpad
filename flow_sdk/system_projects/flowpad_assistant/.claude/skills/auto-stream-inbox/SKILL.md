@@ -62,6 +62,7 @@ Take the **first** row that does the job:
 | Quick action | a ready-made step already does it: mark as read, or archive (the conversation leaves the Stream Inbox) | `{"steps": [{"id": "read", "ref": "mark-message-read"}]}`, `{"steps": [{"id": "archive", "ref": "archive-conversation"}]}` |
 | Code | the same commands every time, nothing to judge | `{"run_script": "<shell command>"}` |
 | Prompt | needs reading or judgement, and fits in a few sentences | `{"run_agent": {"agent": "prompt-runner", "prompt": "…"}}` |
+| Pull request | the work is about the pull request the message links to | `{"steps": [{"id": "find", "ref": "find-pull-requests"}, {"id": "do", "ref": "do"}], "ops": {"do": {"subkind": "agent", "exe_data": {"agent": "prompt-runner", "prompt": "/pr review {{PULL_REQUESTS}}\nReport only."}}}}`: the links are found by code, and with none the rule stops |
 | Skill | several steps with their own rules, or the user will want to reuse or edit it | write the skill, then a Prompt that says "Use the <name> skill on this message." |
 
 - An agent step is handed the message. Its prompt stands on its own: the person who reads the result was not here.

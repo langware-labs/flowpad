@@ -1,25 +1,31 @@
 import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { AlarmClock, ArrowLeft, Check, Maximize2, Pencil, Plus, type LucideIcon } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Check, Ellipsis, type LucideIcon, Maximize2, Pencil, Plus } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { IconButton } from '@src/components/agent-resources/parts';
-import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import type { NeedsYouAnswer, NeedsYouItem, NeedsYouKind } from './item';
 import { LaterChoices } from './LaterChoices';
-import { COMPACT } from './NeedsYouRemind';
+import { ToneButton } from './ToneButton';
 
-/** What stands under an item: its answers, or what one of them asked for. */
-type Mode = 'answers' | 'reply' | 'later';
-/** The item under the pointer, or with the keyboard's focus. While something is written under it, it stays. */
+/** What an item shows: only that it is pointed at, then its answers, or what one of them asked for. */
+type Mode = 'pointed' | 'answers' | 'more' | 'reply' | 'later';
+/** The item under the pointer, or with the keyboard's focus. */
 type Active = { key: string; mode: Mode } | null;
+/** Something is being picked or written in it: it stays, wherever the pointer goes. */
+const isHeld = (active: Active) => !!active && active.mode !== 'pointed' && active.mode !== 'answers';
+
+/** How long the pointer rests on an item before its answers show: a press on the way past always opens the thing. */
+const REST_MS = 300;
+/** The answers that fit beside an item's name; the rest are under "More". */
+const MAX_ANSWERS = 3;
 
 /**
  * THE "needs you" list, one for sessions, messages, events and tasks: what it lists and how many, then one line
- * per item. Pressing an item opens the thing itself; the one under the pointer has its answers below it. It draws
+ * per item. Pressing an item opens the thing itself; the one under the pointer has its answers at its end. It draws
  * `NeedsYouItem`s and knows nothing about what they are.
  */
 export function NeedsYouList({
@@ -69,7 +75,12 @@ export function NeedsYouList({
   }, [clicked]);
 
   const [active, setActive] = useState<Active>(null);
-  const writing = !!active && active.mode !== 'answers';
+  const held = isHeld(active);
+  useEffect(() => {
+    if (active?.mode !== 'pointed') return;
+    const timer = setTimeout(() => setActive({ key: active.key, mode: 'answers' }), REST_MS);
+    return () => clearTimeout(timer);
+  }, [active]);
   // Where it was: once it is answered and gone, the one now in its place is under the pointer.
   const place = useRef(0);
   const at = items.findIndex((item) => item.key === active?.key);
@@ -83,11 +94,11 @@ export function NeedsYouList({
     <div
       ref={list}
       tabIndex={-1}
-      className="flex min-h-0 w-[640px] max-w-full flex-col outline-none"
+      className="flex min-h-0 w-[760px] max-w-full flex-col outline-none"
       data-testid="needs-you-menu"
       data-kind={kind}
       // What shows the list keeps it open meanwhile.
-      data-writing={writing || undefined}
+      data-writing={held || undefined}
     >
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <span className="flex w-8 shrink-0 items-center justify-center text-primary">{icon}</span>
@@ -99,7 +110,7 @@ export function NeedsYouList({
       </div>
       <div
         className="min-h-0 flex-1 overflow-y-auto [&>:last-child]:border-b-0"
-        onMouseLeave={() => !writing && setActive(null)}
+        onMouseLeave={() => !held && setActive(null)}
       >
         {items.length === 0 && (
           <div
@@ -123,8 +134,8 @@ export function NeedsYouList({
 
 /**
  * One line: its mark, its project, its name, what it is about, and when. Pressing it opens the thing. Pointed at
- * (`mode`), it has its answers and Later / Dismiss below: one line of one height, so moving down the list never
- * moves the item out from under the pointer. Kept (`memo`): a list may have hundreds, and a move changes two.
+ * (`mode`), its answers and Later / Dismiss take the end of that same line, so pointing never moves a line. Kept
+ * (`memo`): a list may have hundreds, and a move changes two.
  */
 const Item = memo(function Item({
   item,
@@ -140,9 +151,9 @@ const Item = memo(function Item({
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { key } = item;
-  const onPoint = () =>
-    setActive((now) => (now && (now.mode !== 'answers' || now.key === key) ? now : { key, mode: 'answers' }));
+  const { key, reply, later, dismiss } = item;
+  const show = (next: 'pointed' | 'answers') =>
+    setActive((now) => (isHeld(now) || (now?.key === key && now.mode !== 'pointed') ? now : { key, mode: next }));
   const onMode = (next: Mode) => setActive((now) => (now?.key === key ? { key, mode: next } : now));
   const back = () => onMode('answers');
   const onOpen = () => {
@@ -163,109 +174,132 @@ const Item = memo(function Item({
       setBusy(false);
     }
   };
-  const { reply, later, dismiss } = item;
-  const write = { label: t`Reply`, title: t`Write a reply` };
-  // With nothing else to answer, writing is the answer.
-  const answers: NeedsYouAnswer[] = reply && item.answers.length === 0 ? [write] : item.answers;
+  const answerButton = (answer: NeedsYouAnswer) => (
+    <ToneButton
+      key={answer.label}
+      tone="action"
+      className="min-w-12 max-w-28"
+      title={answer.title ?? answer.label}
+      disabled={busy}
+      onClick={() => (answer.run ? void run(answer.run) : onMode('reply'))}
+      data-testid="needs-you-answer"
+    >
+      <span className="truncate">{answer.label}</span>
+    </ToneButton>
+  );
+  const iconButton = (
+    testId: string,
+    Icon: LucideIcon,
+    label: string,
+    title: string,
+    onClick: () => void,
+    tone: 'plain' | 'dismiss' = 'plain',
+  ) => (
+    <ToneButton
+      tone={tone}
+      className="w-6 px-0"
+      title={title}
+      aria-label={label}
+      disabled={busy}
+      onClick={onClick}
+      data-testid={testId}
+    >
+      <Icon />
+    </ToneButton>
+  );
 
   return (
     <div
       className={cn('border-b border-border/40 px-3 text-sm', mode && 'bg-muted/40')}
-      onMouseEnter={onPoint}
-      onFocus={onPoint}
+      onMouseEnter={() => show('pointed')}
+      // The keyboard passes over nothing by accident: no wait.
+      onFocus={() => show('answers')}
       data-testid="needs-you-item"
-      data-key={item.key}
+      data-key={key}
     >
-      <div
-        role="button"
-        tabIndex={0}
-        className="flex h-9 cursor-pointer items-center gap-2"
-        onClick={onOpen}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return;
-          e.preventDefault();
-          onOpen();
-        }}
-        data-testid="needs-you-open"
-      >
-        <span className="flex w-8 shrink-0 items-center justify-center">{item.mark}</span>
-        {item.projectId && <ProjectIconChip projectId={item.projectId} className="h-5 shrink-0" />}
-        <span className="min-w-0 flex-1 truncate" title={item.line}>
-          <span dir="auto" className="font-medium text-foreground">
-            {item.name}
+      {/* The press is the whole line's: one that began before the answers showed still opens the thing. */}
+      <div className="flex h-9 cursor-pointer items-center gap-2" onClick={onOpen}>
+        <div
+          role="button"
+          tabIndex={0}
+          className="flex h-full min-w-0 flex-1 items-center gap-2 overflow-hidden"
+          // A press is not the keyboard's focus: it does not bring the answers.
+          onMouseDown={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            onOpen();
+          }}
+          data-testid="needs-you-open"
+        >
+          <span className="flex w-8 shrink-0 items-center justify-center">{item.mark}</span>
+          {item.projectId && <ProjectIconChip projectId={item.projectId} className="h-5 shrink-0" />}
+          <span className="min-w-0 flex-1 truncate" title={item.line}>
+            <span dir="auto" className="font-medium text-foreground">
+              {item.name}
+            </span>
+            {item.line && (
+              <>
+                <span className="mx-1 text-muted-foreground">—</span>
+                <span dir="auto" className="text-muted-foreground" data-testid="needs-you-line">
+                  {item.line}
+                </span>
+              </>
+            )}
           </span>
-          {item.line && (
-            <>
-              <span className="mx-1 text-muted-foreground">—</span>
-              <span dir="auto" className="text-muted-foreground" data-testid="needs-you-line">
-                {item.line}
-              </span>
-            </>
-          )}
-        </span>
-        <span className="shrink-0 text-xs text-muted-foreground">{item.when}</span>
-      </div>
-      {mode && (
-        <div className="flex h-8 items-center gap-2 pb-2 ps-10" data-testid="needs-you-toolbar">
-          {mode === 'answers' ? (
-            <>
-              {answers.map((answer) => (
-                <AnswerButton
-                  key={answer.label}
-                  answer={answer}
-                  busy={busy}
-                  onPress={() => (answer.run ? void run(answer.run) : onMode('reply'))}
-                />
-              ))}
-              {reply && item.answers.length > 0 && (
-                <Quiet
-                  icon={Pencil}
-                  {...write}
-                  disabled={busy}
-                  onClick={() => onMode('reply')}
-                  testId="needs-you-reply"
-                />
-              )}
-              <span className="ms-auto" />
-              {later && (
-                <Quiet
-                  icon={AlarmClock}
-                  label={t`Later`}
-                  title={t`Remind me: off the list now, back at the time you pick`}
-                  disabled={busy}
-                  onClick={() => onMode('later')}
-                  testId="needs-you-later"
-                />
-              )}
-              {dismiss && (
-                <Quiet
-                  icon={Check}
-                  label={t`Dismiss`}
-                  title={t`Dismiss: take this off the list`}
-                  disabled={busy}
-                  onClick={() => void run(dismiss)}
-                  testId="needs-you-dismiss"
-                />
-              )}
-            </>
-          ) : (
-            <>
-              {mode === 'reply' && reply && <ReplyBox busy={busy} onSend={(text) => void run(() => reply(text))} />}
-              {mode === 'later' && later && <LaterChoices busy={busy} onPick={(at) => void run(() => later(at))} />}
-              <button
-                type="button"
-                className="ms-auto shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-                title={t`Back`}
-                aria-label={t`Back`}
-                onClick={back}
-                data-testid="needs-you-back"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
-              </button>
-            </>
-          )}
         </div>
-      )}
+        {!mode || mode === 'pointed' ? (
+          <span className="shrink-0 text-xs text-muted-foreground">{item.when}</span>
+        ) : (
+          <div
+            className="flex h-full shrink-0 cursor-default items-center gap-1.5"
+            onClick={(e) => e.stopPropagation()}
+            data-testid="needs-you-toolbar"
+          >
+            {mode === 'answers' ? (
+              <>
+                {item.answers.slice(0, MAX_ANSWERS).map(answerButton)}
+                {item.answers.length > MAX_ANSWERS &&
+                  iconButton('needs-you-more', Ellipsis, t`More`, t`More`, () => onMode('more'))}
+                {reply && iconButton('needs-you-reply', Pencil, t`Reply`, t`Write a reply`, () => onMode('reply'))}
+                {later &&
+                  iconButton(
+                    'needs-you-later',
+                    AlarmClock,
+                    t`Later`,
+                    t`Remind me: off the list now, back at the time you pick`,
+                    () => onMode('later'),
+                  )}
+                {dismiss &&
+                  iconButton(
+                    'needs-you-dismiss',
+                    Check,
+                    t`Dismiss`,
+                    t`Dismiss: take this off the list`,
+                    () => void run(dismiss),
+                    'dismiss',
+                  )}
+              </>
+            ) : (
+              <>
+                {mode === 'more' && item.answers.slice(MAX_ANSWERS).map(answerButton)}
+                {mode === 'reply' && reply && <ReplyBox busy={busy} onSend={(text) => void run(() => reply(text))} />}
+                {mode === 'later' && later && <LaterChoices busy={busy} onPick={(at) => void run(() => later(at))} />}
+                <button
+                  type="button"
+                  className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+                  title={t`Back`}
+                  aria-label={t`Back`}
+                  onClick={back}
+                  data-testid="needs-you-back"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
       {error && (
         <div
           className="mb-2 ms-10 rounded-md border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground"
@@ -278,62 +312,12 @@ const Item = memo(function Item({
   );
 });
 
-function AnswerButton({ answer, busy, onPress }: { answer: NeedsYouAnswer; busy: boolean; onPress: () => void }) {
-  return (
-    <Button
-      variant={answer.main ? 'default' : 'outline'}
-      size="sm"
-      className={cn(COMPACT, 'min-w-12 shrink')}
-      title={answer.title ?? answer.label}
-      disabled={busy}
-      onClick={onPress}
-      data-testid="needs-you-answer"
-    >
-      <span className="truncate">{answer.label}</span>
-    </Button>
-  );
-}
-
-/** Later, Dismiss, and Reply beside other answers: there, and not in the way. */
-function Quiet({
-  icon: Icon,
-  label,
-  title,
-  disabled,
-  onClick,
-  testId,
-}: {
-  icon: LucideIcon;
-  label: string;
-  title: string;
-  disabled: boolean;
-  onClick: () => void;
-  testId: string;
-}) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        'flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground',
-        disabled && 'opacity-50',
-      )}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      data-testid={testId}
-    >
-      <Icon className="h-3.5 w-3.5" />
-      {label}
-    </button>
-  );
-}
-
 function ReplyBox({ busy, onSend }: { busy: boolean; onSend: (text: string) => void }) {
   const { t } = useLingui();
   const [text, setText] = useState('');
   return (
     <form
-      className="flex min-w-0 flex-1 items-center gap-2"
+      className="flex w-96 items-center gap-1.5"
       onSubmit={(e) => {
         e.preventDefault();
         if (text.trim()) onSend(text.trim());
@@ -348,15 +332,9 @@ function ReplyBox({ busy, onSend }: { busy: boolean; onSend: (text: string) => v
         onChange={(e) => setText(e.target.value)}
         data-testid="needs-you-reply-input"
       />
-      <Button
-        type="submit"
-        size="sm"
-        className={COMPACT}
-        disabled={busy || !text.trim()}
-        data-testid="needs-you-reply-send"
-      >
+      <ToneButton tone="action" type="submit" disabled={busy || !text.trim()} data-testid="needs-you-reply-send">
         {t`Send`}
-      </Button>
+      </ToneButton>
     </form>
   );
 }

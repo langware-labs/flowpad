@@ -274,6 +274,7 @@ async def test_the_folders_yes_is_one_row_moves_to_an_app_made_there_and_goes_wi
 
     page_access.reset_for_tests()
     app = await WebApp(name="desk", title="Sales Desk", asset_ref=str(desk)).save()
+    assert await page_access.open_page(_file(desk / "more.html", "More"), None), "one yes for the app's port and its files"
     assert (await page_access.ask(origins[0], "/", again=False)).status == "approved"
     assert await _yes(app) and not await _kept_for(desk) and await _yes(row) is None
 

@@ -4,7 +4,6 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import {
   dataManager,
   FlowMessage,
-  PROMPT_WORKER,
   QueryRequest,
   Tag,
   tagIsWithin,
@@ -16,7 +15,7 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useAutomations } from '@src/hooks/automations/useAutomations';
-import { useAutomationWords } from '@src/components/automations/automation-words';
+import { stepText, useAutomationWords } from '@src/components/automations/automation-words';
 import { IconButton } from '@src/components/agent-resources/parts';
 import { EntityChip, iconForEntity } from '@src/components/conversation/EntityChip';
 import { badgeVariants } from '@src/components/ui/badge';
@@ -65,7 +64,7 @@ export function useTagDefinitions() {
 }
 
 /** Each tag's colour by name, for the chips and icons that draw it. */
-function useTagColors(): Map<string, string | null | undefined> {
+export function useTagColors(): Map<string, string | null | undefined> {
   const definitions = useTagDefinitions();
   return useMemo(() => new Map(definitions.map((tag) => [tag.name ?? '', tag.color])), [definitions]);
 }
@@ -565,8 +564,7 @@ export function AutomationRunList({
         const ago = entry.queued_at ? formatTimeAgo(entry.queued_at) : '';
         const name = entry.automation_name || t`Automation`;
         const last = rules.find((rule) => rule.id === entry.trigger_id)?.then?.at(-1);
-        // A bare prompt says what it does better than the worker it runs on.
-        const does = last?.target === PROMPT_WORKER && last.prompt ? last.prompt : last && words.then(last);
+        const does = last && stepText(words, last);
         const session = hasRun(entry) ? sessions?.get(entry.run_id ?? '') : undefined;
         return (
           <li

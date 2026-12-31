@@ -8,8 +8,6 @@ export interface NeedsYouAnswer {
   label: string;
   /** What pressing it does, on hover. */
   title?: string;
-  /** The main one, filled. */
-  main?: boolean;
   /** What it does; none opens the reply box instead ("Rephrase"). */
   run?: () => Promise<unknown>;
 }

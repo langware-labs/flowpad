@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { statusFamily, toplog, type AgenticProcess } from '@sdk';
-import { Button } from '@src/components/ui/button';
-import { COMPACT, RemindButton, RemindForm } from './NeedsYouRemind';
+import { RemindButton, RemindForm } from './NeedsYouRemind';
+import { ToneButton } from './ToneButton';
 
 /** toplog `needs_you`: every click on a session that needs its person, and its outcome when it fails. */
 export async function traceNeedsYou(process: AgenticProcess, what: string, run: () => Promise<unknown>): Promise<void> {
@@ -38,16 +38,15 @@ function DismissButton({ process }: { process: AgenticProcess }) {
   const { t } = useLingui();
   const what = needsYouLine(process);
   return (
-    <Button
-      size="sm"
-      className={`${COMPACT} shrink-0 gap-1.5 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
+    <ToneButton
+      tone="dismiss"
       title={what ? t`Dismiss: ${what}` : t`Dismiss: take this off the list`}
       onClick={() => void traceNeedsYou(process, 'dismiss', () => process.dismiss()).catch(() => undefined)}
       data-testid="needs-you-dismiss"
     >
       <span aria-hidden className="h-2 w-2 rounded-full bg-blue-600 ring-1 ring-white" />
       {t`Dismiss`}
-    </Button>
+    </ToneButton>
   );
 }
 
