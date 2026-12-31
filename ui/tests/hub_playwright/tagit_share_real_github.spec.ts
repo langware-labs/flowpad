@@ -55,8 +55,19 @@ const CONFIGURED = Boolean(REPO && TOKEN && BACKEND && UI && HUB_UI && HUB_EMAIL
 const RUN_ID = `e2e-${Date.now()}`;
 const BRANCH = `tagit-e2e/${RUN_ID}`;
 
+// As `flow_sdk/utils/git_folder.py`: git reads the token from the environment, so it is never in argv, a URL or
+// `.git/config`. The empty helper first drops the machine's own ones.
+const GIT_AUTH_ARGS = [
+  '-c', 'credential.helper=',
+  '-c', 'credential.helper=!f() { echo username=x-access-token; echo "password=$TAGIT_E2E_GITHUB_TOKEN"; }; f',
+];
+
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  return execFileSync('git', [...GIT_AUTH_ARGS, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  }).trim();
 }
 
 test.describe('tagit share → a reviewer opens the rules doc on the hub', () => {
