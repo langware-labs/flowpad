@@ -17,7 +17,7 @@ import pytest
 import flow_sdk.fs_store.indexer.registrations  # noqa: F401
 from flow_sdk.assets.identity_carrier import JsonRoot
 from flow_sdk.assets.layout import LayoutKind
-from flow_sdk.assets.scanning import scan_repo_tree
+from flow_sdk.assets.scanning import LEAF_DIR_LINK_COUNT, scan_repo_tree
 from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer import IndexerOptions, get_shared_indexer, reset_shared_indexer
@@ -138,6 +138,43 @@ def test_scan_finds_a_symlinked_agentic_assets_in_a_leaf_asset(tmp_path: Path):
     (family / "outer" / "agentic-assets").symlink_to(tmp_path / "shared", target_is_directory=True)
 
     assert "inner" in _only_candidate(project)
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.narrowed_scan_skips_leaf_folders.rules: FAILING? read this tag's rules before editing -
+#       a scan narrowed by types looks up no name in a leaf folder of another family
+# flowpad:endcapsule tag
+@pytest.mark.skipif(os.name != "posix", reason="the link-count shortcut is POSIX-only")
+def test_narrowed_scan_reads_nothing_in_a_leaf_folder_of_an_excluded_family(tmp_path: Path, monkeypatch):
+    project = (tmp_path / "proj").resolve()
+    family = project / "agentic-assets" / "qa_test_execution"
+    for name in ("leaf", "outer"):
+        _seed_qa_execution(family, name)
+    agent = family / "outer" / "agentic-assets" / "agent" / "inner"
+    agent.mkdir(parents=True)
+    (agent / "agent.json").write_text(json.dumps({"type": "agent", "id": str(uuid.uuid4()), "name": "inner"}))
+    leaf = family / "leaf"
+    if leaf.stat().st_nlink != LEAF_DIR_LINK_COUNT:
+        pytest.skip("this filesystem does not count subfolders in a folder's link count")
+    looked_up: list[Path] = []
+
+    def recorded(ask):
+        def wrapper(path, *args, **kwargs):
+            looked_up.append(Path(path))
+            return ask(path, *args, **kwargs)
+        return wrapper
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "stat", recorded(os.stat))
+        patched.setattr(os, "lstat", recorded(os.lstat))
+        narrowed = scan_repo_tree(project, SchemaRegistry.repo_family_to_info(), types={"agent"})
+
+    assert [c.path.name for c in narrowed.candidates if c.included] == ["inner"]
+    assert family / "outer" / "qa_test_execution.json" in looked_up
+    assert [path for path in looked_up if leaf in path.parents] == []
 
 
 def test_json_root_reads_what_stdlib_json_accepts(tmp_path: Path):
