@@ -24,7 +24,6 @@ import { selectVisibleCrumbs } from './crumb-overflow';
 import type { Crumb } from './use-entity-breadcrumbs';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { ProjectLocationButton } from '@src/components/terminal/project-list-menu';
-import { useProjectLocation } from '@src/hooks/use-project-location';
 
 /**
  * The address bar: `Project / …ancestors… / current`.
@@ -40,10 +39,17 @@ import { useProjectLocation } from '@src/hooks/use-project-location';
  */
 export function AddressField({
   crumbs,
+  projectId = null,
+  projectPath = null,
+  projectInCloud = false,
   onSearch,
   onAsk,
 }: {
   crumbs: Crumb[];
+  /** The active project behind the project crumb's location button. Values, not the project: it changes in place. */
+  projectId?: string | null;
+  projectPath?: string | null;
+  projectInCloud?: boolean;
   onSearch: () => void;
   /** A click on the pill's dead space — not on a crumb or a control — asks the assistant. */
   onAsk?: () => void;
@@ -51,7 +57,6 @@ export function AddressField({
   const navigation = useNavigationActions();
   const { t } = useLingui();
   const [projectModalOpen, setProjectModalOpen] = useState(false);
-  const { project, projectPath } = useProjectLocation();
   // "switch project" (smart navigation): the same picker the project crumb opens.
   useUiActionRequest(['project-list'], () => setProjectModalOpen(true));
 
@@ -150,12 +155,8 @@ export function AddressField({
         {crumb.kind === 'project' ? (
           <span className="flex items-center gap-0.5">
             {/* Cloud project → open it in the hub; local one → reveal its folder. */}
-            {project && (
-              <ProjectLocationButton
-                projectId={project.id}
-                projectPath={projectPath}
-                cloudLinked={project.remote === true}
-              />
+            {projectId && (
+              <ProjectLocationButton projectId={projectId} projectPath={projectPath} cloudLinked={projectInCloud} />
             )}
             <ProjectCrumbHoverCard>
               <BreadcrumbLink

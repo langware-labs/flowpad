@@ -30,8 +30,12 @@ import { EntityBatchHydrator } from '@src/components/entity-batch/EntityBatchHyd
 import { useSyncContentTabNames } from '@src/tabs/use-tab-manager';
 import { useTabStripActions } from '@src/tabs/use-tab-strip-actions';
 import { useTerminalStripController } from '@src/tabs/useTerminalStripController';
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigation } from 'react-router';
+
+/** Its props keep their identity until a tab, the active one or a handler's input changes; the strip around it also
+ *  re-renders for the rest of the data context. */
+const MemoTabStrip = memo(TabStrip);
 
 export interface UnifiedTabStripProps {
   /** `'project'` (default) shows the active project's tabs; `'all'` shows every
@@ -227,7 +231,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
       <EntityBatchHydrator type={Conversation.type} ids={conversationIds} />
       {/* One shape on every tab: pin the desk radius (the Vibe skin's is larger). */}
       <div className="contents" style={STRIP_RADIUS}>
-        <TabStrip
+        <MemoTabStrip
           {...actions}
           items={items}
           activeKey={activeKey}

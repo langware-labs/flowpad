@@ -396,9 +396,8 @@ export function useViewMode(): ViewMode {
   return pinned ?? live;
 }
 
-/** The mode on screen. `paint`: also reflect it on the document root (never for
- *  a pinned, off-screen reader — its mode is not the one on screen). */
-function useLiveViewMode(paint = true): ViewMode {
+/** Resolves the mode on screen from the address. Its caller re-renders on every navigation. */
+function useAddressViewMode(): ViewMode {
   const currentDock = useCurrentDock();
   const override = useSyncExternalStore(
     subscribeViewModeOverride,
@@ -408,7 +407,27 @@ function useLiveViewMode(paint = true): ViewMode {
   // URL-first: a committed dock URL is authoritative immediately; the transient
   // override is a projection adopted by a later effect. An address that states
   // no mode shows the app's one mode — never the stored preference.
-  const mode = currentDock?.viewMode ?? override ?? UNSTATED_VIEW_MODE;
+  return currentDock?.viewMode ?? override ?? UNSTATED_VIEW_MODE;
+}
+
+/** The mode on screen, resolved once for everything under `LiveViewModeProvider`. */
+const LiveViewModeContext = createContext<ViewMode | null>(null);
+
+/**
+ * Follows the address for every `useViewMode()` below it: they re-render when the mode changes, in the same commit
+ * as the address, and not on a navigation that keeps it. Mounted once, around the app.
+ */
+export function LiveViewModeProvider({ children }: { children: ReactNode }) {
+  return <LiveViewModeContext.Provider value={useAddressViewMode()}>{children}</LiveViewModeContext.Provider>;
+}
+
+/** The mode on screen. `paint`: also reflect it on the document root (never for
+ *  a pinned, off-screen reader — its mode is not the one on screen). */
+function useLiveViewMode(paint = true): ViewMode {
+  const provided = useContext(LiveViewModeContext);
+  // A tree without the provider (an error screen, a component on its own) reads the address itself.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a mounted component has the provider above it always or never
+  const mode = provided ?? useAddressViewMode();
   useEffect(() => {
     if (paint) applyAttribute(mode);
   }, [mode, paint]);

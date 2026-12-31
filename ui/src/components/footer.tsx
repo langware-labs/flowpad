@@ -21,15 +21,16 @@ import { memo, useMemo, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useColorPalette } from '../hooks/useColorPalette';
-import { useContext } from '../hooks/useContext';
 
-const subscribeVersion = (cb: () => void) => {
+const subscribeContext = (cb: () => void) => {
   dataContext.on(ContextEventType.CONTEXT_CHANGED, cb);
   return () => {
     dataContext.off(ContextEventType.CONTEXT_CHANGED, cb);
   };
 };
 const getVersion = () => dataContext.version;
+const getProjectId = () => dataContext.project?.id ?? null;
+const getRuntimeKind = () => dataContext.runtimeKind;
 
 interface FooterProps {
   className?: string;
@@ -56,8 +57,11 @@ const FooterAgentPalette = memo(function FooterAgentPalette() {
 });
 
 export const Footer = memo(function Footer({ className = '' }: FooterProps) {
-  const version = useSyncExternalStore(subscribeVersion, getVersion, getVersion);
-  const { project } = useContext();
+  // One value each, not `useContext()`: the context also changes with what is on screen, which the footer does not show.
+  const version = useSyncExternalStore(subscribeContext, getVersion, getVersion);
+  const projectId = useSyncExternalStore(subscribeContext, getProjectId, getProjectId);
+  // Read for the repaint: `isHubOnly()` and `caps` below follow it.
+  useSyncExternalStore(subscribeContext, getRuntimeKind, getRuntimeKind);
 
   return (
     <footer
@@ -90,7 +94,7 @@ export const Footer = memo(function Footer({ className = '' }: FooterProps) {
         {/* Version + Powered by on the right */}
         <div className="flex w-full min-w-0 items-center justify-end gap-1 overflow-hidden sm:ms-auto sm:w-auto sm:flex-none sm:gap-2">
           <FooterChip name="ask for help">
-            <ScreenAskForHelp projectId={project?.id ?? null} origin="footer" />
+            <ScreenAskForHelp projectId={projectId} origin="footer" />
           </FooterChip>
           <FooterChip name="live sessions" when={!isHubOnly()}>
             <LiveSessionsChip />
