@@ -83,13 +83,15 @@ class WorkerTurns:
         self._turn = 0
         #: True while a turn is open — ``busy``'s own flag, ahead of the CLI's report.
         self.open = False
+        #: The worker is gone and how its last turn ended is saved: only the broadcast of it is left.
+        self.over = False
         #: The listener of the open turn, or None (a turn nobody sent, or no turn).
         self.sink: TurnSink | None = None
 
     @property
     def between_turns(self) -> bool:
         """The last turn ended and none has begun: the worker is parked, exiting, or already gone."""
-        return not self.open and getattr(self.worker, "session_state", None) == "idle"
+        return self.over or (not self.open and getattr(self.worker, "session_state", None) == "idle")
 
     # ── registry ──────────────────────────────────────────────────────────────
 
