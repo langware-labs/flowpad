@@ -43,9 +43,7 @@
         document.querySelector('.app').replaceChildren(
           ...(newest ? [latest(newest)] : []),
           ...(rest.length ? [h('h2', {}, t('Earlier')), h('div', { class: 'card list' }, ...rest.map(earlier))] : []));
-        const rule = now.conversation.source_id.startsWith('trigger-');
         app.show({
-          toolbar: rule ? [{ id: 'rule', label: t('Open the automation'), icon_name: 'Zap', act: { name: 'automation.open' } }] : [],
           actions: Object.fromEntries(results.filter((m) => m.entities.length).map((m) => [m.id, [{
             id: 'ask', icon_name: 'MessageSquareText', act: { name: 'automation.ask', args: { report: m.entities[0] } },
             label: asked.has(m.id) ? t('Back to the session') : t('Ask about this'),

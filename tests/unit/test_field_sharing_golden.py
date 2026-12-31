@@ -344,6 +344,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 # `ticket_event`: an act on a help-desk ticket, re-derived from the hub's metadata like `steer`.
                 "ticket_event",
                 "desk_reply",
+                # `automation`: the mark of the automation that wrote it on this machine.
+                "automation",
                 # `app`: an app message's status and header line, written by this machine when it posts one.
                 "app",
                 # `message_processing`: this machine's classification, tag provenance and automation queue.
@@ -375,10 +377,12 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
             # `guest_message` / `steer` are a nested GuestMessageRef / SteerRef, None but on those two kinds.
             # `draft_options` is a nested MessageDraftOptions, None on every message but a draft.
             # `app` is a nested MessageAppSpec, None on every message but an app message.
+            # `automation` is a nested AutomationMark, None on every message but an automation's.
             # `value` is a value of any registered kind, None on every message this machine wrote about nothing.
             [
                 "app",
                 "attachment",
+                "automation",
                 "body_status",
                 "delivery_failure",
                 "draft_options",

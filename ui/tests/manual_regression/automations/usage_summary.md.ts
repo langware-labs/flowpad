@@ -4,9 +4,9 @@
  *
  *   1. Automations → "Daily usage summary" is Flowpad's own, off, and its switch is enabled;
  *   2. Run once now → the run succeeds;
- *   3. Stream inbox → its conversation (Automations chip) holds the headline, Ask about this / Open automation,
+ *   3. Stream inbox → its conversation (Automations chip) holds the headline, Ask about this / Open the automation,
  *      the report chip and `usage.summary.value.json`; the file opens in the usage viewer;
- *   4. Open automation lands back on the rule; a second run lands in the SAME conversation;
+ *   4. Open the automation shows it beside the message, and Edit automation lands back on the rule; a second run lands in the SAME conversation;
  *   5. the switch turns on and off and the backend agrees.
  *
  *   scripts/instance_ctl.sh launch usage-7
@@ -63,7 +63,11 @@ test('the Daily usage summary answers in its conversation', async ({ page }) => 
   await expect(page.getByTestId('usage-report-viewer')).toBeVisible({ timeout: 30_000 });
   await page.goBack();
 
-  await page.getByRole('button', { name: 'Open the automation' }).click();
+  await page.getByRole('button', { name: 'Open the automation' }).first().click();
+  const beside = page.getByTestId('conversation-automation');
+  await expect(beside, 'beside the message, not in place of it').toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`conversation/${conv.id}`));
+  await beside.getByTestId('calendar-run-open').click();
   await expect(page).toHaveURL(new RegExp(`trigger=${r.id}`));
 
   await page.getByTestId('test-run-once').click();

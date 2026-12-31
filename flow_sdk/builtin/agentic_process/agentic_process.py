@@ -162,7 +162,7 @@ _DETACHED_TASKS: set["asyncio.Task"] = set()
 _TRANSCRIPT_READS = SharedReads()
 
 #: Why a trigger's prompt did not reach its session: a worker runs it with no terminal attached.
-DETACHED_REASON = "Detached process"
+DETACHED_REASON = "The session was still running in the background"
 
 # Grace period before a detached self-restart tears down the worker, giving the
 # HTTP response time to flush back to the (about-to-die) caller.

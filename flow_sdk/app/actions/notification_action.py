@@ -35,6 +35,7 @@ from flow_sdk.builtin.user import User
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.schema.data_spec.automation_spec import AutomationMark
     from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec
     from flow_sdk.schema.data_spec.open_link_spec import OpenLinkSpec
 from flow_sdk.cli.auth.hub_login import is_logged_in
@@ -151,6 +152,7 @@ def _promote_draft(
     draft.outbound = True
     draft.is_read = True
     draft.draft_options = None
+    draft.automation = None  # shared, an automation's private answer is the person's own message
     draft.created_date = datetime.now(timezone.utc)
     draft.add_shared_context_entities(*_typeids(shared_context_entities))
     return draft
@@ -1083,6 +1085,7 @@ async def handle_add_message(
     draft: Optional["FlowMessage"] = None,
     app: Optional["MessageAppSpec"] = None,
     made_by: Sequence[TypeId] = (),
+    automation: Optional["AutomationMark"] = None,
 ) -> ApiResponse:
     """Append a message to a Conversation — the single message-send handler.
 
@@ -1100,7 +1103,7 @@ async def handle_add_message(
     ``flow_sdk.stream_inbox.catchup`` (see that module's docstring).
 
     ``app``: the message is an app message (``post_app_message``): the row is written with its ``app``. A
-    server-side argument, never read from the body.
+    server-side argument, never read from the body. ``automation``, the mark of a message an automation wrote, too.
 
     ``made_by``: what a message Flowpad writes for a run came from (``_link_made_by``). Server-side too.
 
@@ -1353,6 +1356,8 @@ async def handle_add_message(
         )
     if app is not None:
         reply_fm.app = app
+    if automation is not None:
+        reply_fm.automation = automation
     if private:
         from flow_sdk.schema.data_spec.message_draft_spec import MessageDraftOptions  # noqa: PLC0415
 

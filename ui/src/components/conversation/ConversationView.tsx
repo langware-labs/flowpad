@@ -193,6 +193,8 @@ interface ConversationViewProps {
   /** Open an executed message's run in the drawer's Runs tab, focused on it.
    *  Fired by the per-message run-status one-liner (not by executing). */
   onOpenRun?: (processId: string) => void;
+  /** Shows the automation that wrote a message beside the conversation. */
+  onOpenAutomation?: (messageId: string) => void;
   /** URL-carried thread filter: show only this thread's messages, unpacked.
    *  Null = every thread, each packed into one row. */
   threadId?: string | null;
@@ -255,6 +257,7 @@ export function ConversationView({
   onSelectMessage,
   onMostRecentMessageChange,
   onOpenRun,
+  onOpenAutomation,
   threadId,
   onThreadNavigate,
   agentId,
@@ -916,7 +919,12 @@ export function ConversationView({
       }
       // IT replies are all written by the agent; each machine is its own sender. In a Remote control
       // conversation the assistant's lines may carry the owner's id, so the side is part of who speaks.
-      const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
+      // What an automation wrote carries the id of the person it ran for.
+      const speaker = fm.writtenByAutomation
+        ? 'automation'
+        : isRemoteControl && isRemoteControlAssistant(fm)
+          ? 'remote-control-assistant'
+          : fm.sender_id;
       const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
       prev = linesAt.has(item.messageId) ? null : cur;
@@ -1105,6 +1113,7 @@ export function ConversationView({
           run={convRun}
           runStatus={convRunStatus}
           onOpenRun={onOpenRun}
+          onOpenAutomation={onOpenAutomation}
           onImplementPlan={task && !openPlanSession ? runImplementPlan : undefined}
           onOpenPlanSession={openPlanSession}
           onViewPlan={runViewPlan}
@@ -1168,6 +1177,7 @@ export function ConversationView({
       participants,
       rosterReady,
       attachmentProjectId,
+      onOpenAutomation,
     };
     if (item.draft.is_private) {
       return (

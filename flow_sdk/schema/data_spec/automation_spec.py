@@ -18,6 +18,8 @@ from flow_sdk.schema.data_spec.trigger_spec import ThenSpec
 #: The shipped blocks a rule's ready-made steps name.
 MARK_READ_OP = "mark-message-read"
 ARCHIVE_OP = "archive-conversation"
+#: The shipped block behind the Daily usage summary.
+USAGE_SUMMARY_OP = "usage-summary"
 FIND_PULL_REQUESTS_OP = "find-pull-requests"
 #: Every ready-made step: the block it names → its kind and its words (`READY_STEPS` in `trigger.ts`).
 READY_STEPS = {MARK_READ_OP: ("mark_read", "Mark as read"), ARCHIVE_OP: ("archive", "Archive"),
@@ -46,10 +48,54 @@ class AutomationRef(DataSpec):
 
     trigger_id: str
     name: str = ""
+    #: The run it is asked for, when there is one: a message about it leads there.
+    run_id: Optional[str] = None
 
 
 #: Where the run a message reports stands — the Status chip of the message's card.
 AutomationResultStatus = Literal["done", "expired", "cancelled", "needs_review", "failed", "missed"]
+AutomationActionKind = Literal["wait_reply", "continue_session", "run_agent", "run_script", "start_workflow",
+                               "tag_messages", "report_usage", "run_setup", "notify", "mark_read", "archive",
+                               "find_pull_requests", "builtin_step"]
+#: What an automation does, in the two words its messages start with, for a notice that is only text. A screen
+#: says them in the person's language (``useActionWords``, ``automation-words.ts``).
+ACTION_WORDS: dict[AutomationActionKind, str] = {
+    "wait_reply": "Wait for reply",
+    "continue_session": "Continue session",
+    "run_agent": "Run agent",
+    "run_script": "Run script",
+    "start_workflow": "Start workflow",
+    "tag_messages": "Tag messages",
+    "report_usage": "Report usage",
+    "run_setup": "Run setup",
+    "notify": "Notify",
+    "mark_read": "Mark as read",
+    "archive": "Archive",
+    "find_pull_requests": "Find pull request",
+    "builtin_step": "Built-in step",
+}
+
+
+class AutomationMark(DataSpec):
+    """What a message an automation wrote says before it is opened (``FlowMessage.automation``): which automation,
+    what it does, how it ended and why the person got it. Every surface starts such a message with it."""
+
+    spec_kind: ClassVar[str] = "automation.mark"
+
+    trigger_id: str
+    name: str = ""
+    #: None when the automation is gone, or does nothing yet.
+    action: Optional[AutomationActionKind] = None
+    status: Optional[AutomationResultStatus] = None
+    #: One sentence: "This automation runs every day at 9:00 AM."
+    why: str = ""
+    run_id: Optional[str] = None
+
+    @property
+    def line(self) -> str:
+        """The same, where only text fits: "Automations · Wait for reply: Dana Levi · Leftovers study"."""
+        does = f"Automations · {ACTION_WORDS[self.action]}" if self.action else "Automations"
+        return f"{does}: {self.name}" if self.name else does
 
 
 class AutomationResultDetail(DataSpec):

@@ -22,6 +22,12 @@ export interface NotificationWidgetProps {
   onState: (state: WidgetState) => void;
 }
 
+export interface NotificationTitleProps {
+  about: NotificationAbout;
+  /** The notification's own title: what is drawn until there is something better to say. */
+  title: string;
+}
+
 const registry = new Map<string, ComponentType<NotificationWidgetProps>>();
 
 export function registerWidget(kind: string, widget: ComponentType<NotificationWidgetProps>): void {
@@ -30,4 +36,14 @@ export function registerWidget(kind: string, widget: ComponentType<NotificationW
 
 export function widgetFor(kind: string | undefined): ComponentType<NotificationWidgetProps> | undefined {
   return kind === undefined ? undefined : registry.get(kind);
+}
+
+const titles = new Map<string, ComponentType<NotificationTitleProps>>();
+
+export function registerTitle(kind: string, title: ComponentType<NotificationTitleProps>): void {
+  titles.set(kind, title);
+}
+
+export function titleFor(kind: string | undefined): ComponentType<NotificationTitleProps> | undefined {
+  return kind === undefined ? undefined : titles.get(kind);
 }

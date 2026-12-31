@@ -18,6 +18,7 @@ while persisting none of it. Add the key here first.
 """
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -54,7 +55,18 @@ def _trigger_log_dir() -> Path:
 
 
 def _log_file(rule_name: str) -> Path:
-    return _trigger_log_dir() / rule_name / "calls.jsonl"
+    # A name is words, some of them not this person's (a conversation's title): never a path.
+    return _trigger_log_dir() / re.sub(r"[/\\]|^\.+", "_", rule_name) / "calls.jsonl"
+
+
+def rename_rule(old: str, new: str) -> None:
+    """A rule was renamed: its history follows. Two rules may share a name, so a history already there is kept."""
+    source, target = _log_file(old), _log_file(new)
+    if source.exists() and source != target:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("a", encoding="utf-8") as f:
+            f.write(source.read_text(encoding="utf-8"))
+        source.unlink()
 
 
 def append_entry(rule_name: str, entry_dict: dict[str, Any]) -> None:

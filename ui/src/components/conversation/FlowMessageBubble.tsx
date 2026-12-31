@@ -13,7 +13,6 @@ import { isViewer } from './conversation-category';
 import {
   Agent,
   Artifact,
-  Conversation,
   createConversationForShare,
   dataContext,
   dataManager,
@@ -39,7 +38,7 @@ import {
   personOf,
   type AddressKind,
 } from '@sdk';
-import { canOpenContact, type PersonLookup } from '@src/components/contacts/person';
+import { canOpenContact, FLOWPAD, type PersonLookup } from '@src/components/contacts/person';
 import { FromFile } from '@src/components/contacts/FromFile';
 import { PersonCard } from '@src/components/contacts/ContactName';
 import { isValidIdentifier } from '@sdk/models/TypeId';
@@ -48,6 +47,7 @@ import { SenderKind, senderOf, ticketSenderId } from '@sdk/models/MessageSender'
 import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { AutomationNote } from '@src/components/automations/AutomationPrefix';
 import { useStagedMessageReview } from '@src/components/conversation/StagedMessageReview';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { type ITask, TaskKind } from '@sdk/entities/task';
@@ -65,7 +65,7 @@ import {
   forwardMessage,
   isAttachmentMissing,
 } from '@sdk/entities/flow-message';
-import { Braces, Download, File, Forward, Loader2, Play, X, Zap } from 'lucide-react';
+import { Braces, Download, File, Forward, Loader2, Play, X } from 'lucide-react';
 import { useValueKind } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { MessageRunStatus } from './MessageRunStatus';
@@ -223,6 +223,8 @@ interface FlowMessageBubbleProps {
   runStatus?: WorkerStatus | null;
   /** Open this message's executed run in the conversation drawer's Runs tab. */
   onOpenRun?: (processId: string) => void;
+  /** Shows the automation that wrote this message beside it; without it, on the Automations page. */
+  onOpenAutomation?: (messageId: string) => void;
   /** Per-message Implement Plan handler. The bubble itself decides whether to
    *  render the chip (spec present + recipient role) — pass the raw messageId
    *  callback and the bubble binds it. */
@@ -346,17 +348,6 @@ interface FlowMessageBubbleProps {
   remoteControlQuestion?: { options: string[]; picked: string | null; onPick?: (option: string) => void } | null;
 }
 
-/** The rule an automation's conversation belongs to (its `channel_source_id`); nothing for no conversation. */
-function useAutomationRule(conversationId: string | null | undefined): TypeId | null {
-  const typeId = useMemo(
-    () => (conversationId ? new TypeId(Conversation.type, conversationId) : null),
-    [conversationId],
-  );
-  const { data: conversation } = useEntity<Conversation>(typeId);
-  const rule = conversation?.automationId;
-  return rule ? new TypeId(Trigger.type, rule) : null;
-}
-
 export function FlowMessageBubble({
   messageId,
   fm: fmProp,
@@ -365,6 +356,7 @@ export function FlowMessageBubble({
   run,
   runStatus,
   onOpenRun,
+  onOpenAutomation,
   onImplementPlan,
   onOpenPlanSession,
   onViewPlan,
@@ -455,8 +447,6 @@ export function FlowMessageBubble({
     [agentSenderId],
   );
   const { data: agentSender } = useEntity<Agent>(agentSenderTypeId);
-  // An app message names the rule that posted it through its conversation (read only for such a message).
-  const appRule = useAutomationRule(fm?.app ? fm.conversation_id : null);
   const { localUser, updateName } = useLocalUser();
   const { t } = useLingui();
   // `created_by` on receiver-materialized rows is whoever ran the local sync
@@ -629,6 +619,13 @@ export function FlowMessageBubble({
         : wireSenderName || deskName
       : null;
   const diagnosisName = diagnosisSenderName(fm);
+  // An automation wrote it: Flowpad is who says it, not the person it ran for.
+  const automationMark = fm.writtenByAutomation;
+  const openAutomation = () => {
+    if (!automationMark) return;
+    if (onOpenAutomation && fm.id) onOpenAutomation(fm.id);
+    else navigation.openDock(DockPointer.forAutomations({ trigger: automationMark.trigger_id }));
+  };
   // The person who wrote it: nobody for an agent, the assistant, or a brand that stands for nobody in particular.
   // For a diagnosis, whose computer ran it.
   const fromFile = fileSenderName(fm);
@@ -640,6 +637,8 @@ export function FlowMessageBubble({
     displayName = fromFile;
   } else if (diagnosisName) {
     displayName = diagnosisName;
+  } else if (automationMark) {
+    displayName = FLOWPAD;
   } else if (overrideName) {
     displayName = overrideName;
   } else if (honourSenderName && wireSenderName) {
@@ -954,6 +953,10 @@ export function FlowMessageBubble({
   const lostChannelFiles = fm?.origin
     ? (fm.attachment ?? []).filter((a) => a.attachment_type === AttachmentType.FILE && !a.local_path)
     : [];
+  // Under a plain answer and an app; a run's card says it in its own lines (MessageValueCard).
+  const automationNote = automationMark && (
+    <AutomationNote why={fm.is_private ? '' : automationMark.why} onOpen={openAutomation} />
+  );
   const footer = (
     <>
       {requestText !== null && fm.conversation_id && <RequestDiagnosisStatus conversationId={fm.conversation_id} />}
@@ -984,7 +987,16 @@ export function FlowMessageBubble({
           canChange={isCurrentUser && formAnswers.latest}
         />
       )}
-      {cardPath && <MessageValueCard localPath={cardPath} fallback={fm.text ?? ''} foreign={!postedHere} />}
+      {cardPath && (
+        <MessageValueCard
+          localPath={cardPath}
+          fallback={fm.text ?? ''}
+          foreign={!postedHere}
+          automation={automationMark}
+          automationNote={automationNote}
+          onOpenAutomation={openAutomation}
+        />
+      )}
       {messageApp && fm.id && fm.conversation_id && (
         <MessageWidget
           path={messageApp}
@@ -996,6 +1008,7 @@ export function FlowMessageBubble({
         />
       )}
       {appWidget?.view && <div className="mt-1.5">{appWidget.view}</div>}
+      {!cardPath && automationNote}
       {!!appWidget?.buttons.length && (
         <ActionButtons actions={appWidget.buttons} run={appWidget.press} testId="message-action" className="mt-1.5" />
       )}
@@ -1032,16 +1045,6 @@ export function FlowMessageBubble({
               },
             ]
           : []),
-        ...(appRule
-          ? [
-              {
-                key: 'automation',
-                label: t`Open the automation`,
-                icon: Zap,
-                onSelect: () => navigation.openDock(DockPointer.forAutomations({ trigger: appRule.id })),
-              },
-            ]
-          : []),
       ]
     : undefined;
 
@@ -1053,7 +1056,7 @@ export function FlowMessageBubble({
     .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
 
   // A person's name opens their contact card, the user's own included (an agent's opens the agent).
-  const personSender = !diagnosisName && canOpenContact(writer) ? { ...writer, name: displayName } : null;
+  const personSender = !diagnosisName && !automationMark && canOpenContact(writer) ? { ...writer, name: displayName } : null;
   // A mail's address line, each by the name the user knows them by.
   const mailbox = (p: IUserProfile | null | undefined) =>
     profileLabel(
@@ -1107,7 +1110,9 @@ export function FlowMessageBubble({
                 // Whose computer ran it: only a person this screen can name, never "You" or a stand-in for an unknown id.
                 from: writer ? (knownAs ?? rosterLabel ?? wireSenderName) : null,
               }
-            : null
+            : automationMark
+              ? { Icon: iconForType(Trigger.type), flowpad: true }
+              : null
         }
         onSenderClick={
           agentSender
@@ -1118,7 +1123,7 @@ export function FlowMessageBubble({
         }
         onEditName={
           // A channel's sender is who they are on the channel — not a Flowpad name to edit.
-          isCurrentUser && !diagnosisName && channelTraits?.native !== false
+          isCurrentUser && !diagnosisName && !automationMark && channelTraits?.native !== false
             ? (newName) => {
                 setOverrideName(newName);
                 void updateName(newName);

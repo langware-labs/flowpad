@@ -111,7 +111,8 @@ async def notify_message_arrival(
     if message is None or not await should_notify(message):
         return
     flat = " ".join((text or "").split())
-    sender_name = await shown_name(message.sender, sender_name)
+    # What an automation wrote carries the id of the person it ran for: it is announced as the automation.
+    sender_name = message.automation.line if message.automation else await shown_name(message.sender, sender_name)
     preview = (flat if len(flat) <= 80 else flat[:77] + "...") or fallback
     conversation = await Conversation.get_by_id(conversation_id)
     on_app = conversation is not None and conversation.channel_spec.opens_on_app

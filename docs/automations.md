@@ -298,11 +298,24 @@ session id is one machine's, so no `trigger.json` can say it.
   cancelled · needs\_review · failed), a one-line `summary` (also the message's text) and `details` rows. The
   conversation draws that file in place with the kind's viewer (`MessageValueCard` → the
   `automation-result-viewer` asset) — any message carrying a `card.value.json` is drawn by its kind the same
-  way, and its text is the fallback where the file is not on the machine. *Ask about this* and *Open the automation*
-  are the Automations conversation app's (`docs/snippets/conversation-apps.md`), with the latest result beside the
+  way, and its text is the fallback where the file is not on the machine. *Ask about this*
+  is the Automations conversation app's (`docs/snippets/conversation-apps.md`), with the latest result beside the
   chat. `post_automation_result`
   (`app/automation_message.py`) is the one poster: a reply wait's end (answered, expired, cancelled), the
   Daily usage summary, and a real run that failed (`post_failure`, once per streak of the same error).
+- **What an automation posts says which automation it is.** Every message an automation writes carries an
+  `AutomationMark` (`FlowMessage.automation`, `automation_spec.py`): the rule and its name, `action` (what it does, one of
+  `ACTION_WORDS`, from `describe.action_of`), `status` (how it ended), `why` (one sentence, from `describe.why_of` or the
+  wait) and the run. It is private to this machine and written by the poster, never read from a request. Every place that
+  lists or opens the message starts with it through one component (`AutomationPrefix`):
+  `[⚡ Automations] : [Run script] : [Failed] : Back up the notes folder`. That is the Stream Inbox row, the conversation's title, the
+  arrival notice, the private message's header, and a person's row with a private answer (`usePrivateAnswers`). A run
+  that went well shows no outcome. The sender reads "Flowpad"; what the person writes there keeps their name.
+- **Open the automation shows it beside the message.** The message's main button, under its *Why*, opens the
+  conversation's **Automation** tab (`MessageAutomationPanel`, the calendar's own run card): how this one ended, when it
+  runs, on or off, *Edit automation* and *View run*. Only *Edit automation* leaves the conversation.
+- **A wait is called after who was asked and where**, "Dana Levi · Leftovers study" (`reply_callbacks.wait_name`): the people
+  the question tagged, else everyone else in the conversation (two names, then `+N`); with nobody known, `Reply to “…”`.
 - **A result a person acts on is an app message.** `post_app_message` posts a nano-app (`app.html`, see
   `docs/glossary.md`) and the value it opens on. The conversation draws the app's `block` slot in the bubble
   (`MessageWidget`), so the work is reviewed and done there (the app is handed the message's state

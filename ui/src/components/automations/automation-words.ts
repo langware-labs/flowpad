@@ -9,7 +9,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { localZone, onceParts, zoneLabel } from './time-zone';
-import { PROMPT_WORKER, isMessagePattern, type AutomationKind, type AutomationRun, type AutomationSummary, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
+import { PROMPT_WORKER, isMessagePattern, type AutomationActionKind, type AutomationKind, type AutomationRun, type AutomationSummary, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
 
 export interface AutomationWords {
   kind: (kind: AutomationKind) => string;
@@ -43,6 +43,26 @@ export function shortPath(path: string): string {
 /** When it runs next, or null: a spent one-shot keeps its old `next_run`, so only a future one counts. */
 export const nextRunOf = (a: Pick<AutomationSummary, 'enabled' | 'next_run'>): string | null =>
   a.enabled && a.next_run && new Date(a.next_run).getTime() > Date.now() ? a.next_run : null;
+
+/** What an automation does, in the two words its messages start with ("Run script"). */
+export function useActionWords(): Record<AutomationActionKind, string> {
+  const { t } = useLingui();
+  return {
+    wait_reply: t`Wait for reply`,
+    continue_session: t`Continue session`,
+    run_agent: t`Run agent`,
+    run_script: t`Run script`,
+    start_workflow: t`Start workflow`,
+    tag_messages: t`Tag messages`,
+    report_usage: t`Report usage`,
+    run_setup: t`Run setup`,
+    notify: t`Notify`,
+    mark_read: t`Mark as read`,
+    archive: t`Archive`,
+    find_pull_requests: t`Find pull request`,
+    builtin_step: t`Built-in step`,
+  };
+}
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();

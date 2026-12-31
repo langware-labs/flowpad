@@ -59,7 +59,7 @@ async def create(process_id: str, conversation_id: str, message_id: str, prompt:
     until = datetime.now(timezone.utc) + (wait or REPLY_WAIT)
     asked = await FlowMessage.get_by_id(message_id)
     rule = Trigger(
-        name=f"Reply to {_quote(asked, 50)}",
+        name=await wait_name(asked),
         trigger_type=TriggerType.TAG,
         tag_pattern=REPLY_TAG,
         tag_target=f"conversation:{conversation_id}",
@@ -248,14 +248,46 @@ def _waited(asked: Any, until: Any) -> str:
             return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-async def _asked_whom(asked: Any) -> str:
-    """Who the question went to: the conversation's other members, by name."""
+async def _where_asked(asked: Any) -> Any:
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
 
-    conv = await Conversation.get_by_id(asked.conversation_id) if asked is not None else None
-    names = [m["name"] for m in getattr(conv, "members", None) or []
-             if m.get("name") and str(m.get("user_id") or m.get("id") or "") != str(getattr(asked, "sender_id", "") or "")]
-    return ", ".join(names)
+    return await Conversation.get_by_id(asked.conversation_id) if asked is not None else None
+
+
+def _asked_people(asked: Any, conv: Any) -> list[str]:
+    """Who the question went to, by name: the people it tagged, else everyone else in the conversation."""
+    if conv is None:
+        return []
+    names = {str(m.get("user_id") or m.get("id") or ""): m["name"] for m in conv.members or [] if m.get("name")}
+    names.pop(str(getattr(asked, "sender_id", "") or ""), None)
+    tagged = [names[who] for who in getattr(asked, "mentions", None) or [] if who in names]
+    return tagged or list(names.values()) or [p.name for p in conv.participants or [] if p.name]
+
+
+async def wait_name(asked: Any) -> str:
+    """What a wait is called: who was asked and where, "Dana Levi · Leftovers study"."""
+    conv = await _where_asked(asked)
+    people = _asked_people(asked, conv)
+    who = ", ".join(people[:2]) + (f" +{len(people) - 2}" if len(people) > 2 else "")
+    known = dict.fromkeys(part for part in (who, getattr(conv, "title", None)) if part)
+    return " · ".join(known) or f"Reply to {_quote(asked, 50)}"
+
+
+def _first_name(people: list[str]) -> str:
+    """The one person asked, as a sentence calls them; "" when it was nobody known, or several."""
+    return people[0].split()[0] if len(people) == 1 and people[0].strip() else ""
+
+
+async def why_waited(rule: Any) -> str:
+    """Why the person gets this wait's message: which session waited, for whose reply, to what."""
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+
+    asked = await FlowMessage.get_by_id(_message_id(rule.awaits_reply))
+    name = _first_name(_asked_people(asked, await _where_asked(asked)))
+    process = await rule.target_process()
+    session = f"Your session “{process.name}”" if process is not None and process.name else "Your session"
+    whose = f"{name}'s" if name else "a"
+    return f"{session} waited for {whose} reply to {_quote(asked, 60)}."
 
 
 @on_end
@@ -274,18 +306,19 @@ async def post_ended(rule: Any, reason: str) -> None:
     session = getattr(process, "name", None) or "the session"
     session_id = str(process.typeid) if process is not None else None
     prompt = next((a.prompt for a in rule.actions if getattr(a, "prompt", None)), "")
-    whom = await _asked_whom(asked)
-    whose, Whose = (f"{whom}'s",) * 2 if whom else ("a", "A")
+    people = _asked_people(asked, await _where_asked(asked))
+    whom, name = ", ".join(people), _first_name(people)
+    whose = f"{whom}'s" if whom else "A"
     until = iso_to_utc(rule.expires_at)
     details = {
-        "Waited for": f"{Whose} reply to {head}",
+        "Waited for": f"{whose} reply to {head}",
         "Waited until": until.strftime("%d %b %Y, %H:%M UTC").lstrip("0") if until else "",
     }
-    if reason == "max_runs":
+    if reason == "max_runs" or (reason == "expired" and rule.counter):  # a followed one ends answered too
         reply = await _first_reply(asked) if asked is not None else None
-        who = getattr(reply, "author_label", "") or whom or "Someone"
+        who = _first_name([getattr(reply, "author_label", "") or ""]) or name or "Someone"
         result = AutomationResult.of(
-            "done", f"{who} replied to {head}. The session was started to send the follow-up.",
+            "done", f"{who} replied, and your session went on with the follow-up.",
             {**details, "Done": f"Started the session and asked it: “{prompt}”", "Session": session}, session_id)
     else:
         waited = _waited(asked, rule.expires_at)
@@ -293,13 +326,13 @@ async def post_ended(rule: Any, reason: str) -> None:
         ended = {**details, "Not done": f"Start the session and ask it: “{prompt}”", "Session": f"{session} · not started",
                  "What now": "Nothing else will run. To try again, send the message again from the session."}
         if reason == "expired":
-            result = AutomationResult.of("expired", f"{gone}, so the follow-up was not sent.", ended, session_id)
-            if not rule.counter:  # a followed conversation that was answered has nothing to report
-                await rule.tell_session(f"the wait for a reply to {head} expired: {gone}. Tell the user; "
-                                        "do not keep waiting.", process)
+            result = AutomationResult.of("expired", f"{f'{name} did not reply' if name else 'Nobody replied'} within "
+                                         f"{waited}. The follow-up was not sent.", ended, session_id)
+            await rule.tell_session(f"the wait for a reply to {head} expired: {gone}. Tell the user; "
+                                    "do not keep waiting.", process)
         else:
             result = AutomationResult.of(
-                "cancelled", f"The wait for {whose} reply to {head} was cancelled before a reply came. "
+                "cancelled", f"The wait was cancelled before {f'{name} replied' if name else 'a reply came'}. "
                 "The follow-up was not sent.", ended, session_id)
     await post_automation_result(AutomationRef(trigger_id=str(rule.id), name=rule.name or ""), result)
 

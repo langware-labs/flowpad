@@ -7,6 +7,7 @@ import { ICloudOrigin, ICloudOriginLocal } from '../models/CloudOrigin';
 import { IMessageEnvelope } from '../models/MessageEnvelope';
 import { IMessageSender } from '../models/MessageSender';
 import type { ItReplyMeta, ItRequestMeta } from './agent';
+import type { AutomationMark } from './automation-types';
 import type { ComputeCall } from './compute-op';
 import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } from './issue';
 import { Callable } from '../types';
@@ -576,6 +577,8 @@ export interface IFlowMessage extends IEntity {
   ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
+  /** A message an automation wrote: which one, what it does, how it ended. Local only; read it as `writtenByAutomation`. */
+  automation?: AutomationMark | null;
   /** What this machine wrote the message about: a value with its `spec_kind`. Local only; read it as `carried`. */
   value?: Record<string, unknown> | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
@@ -745,6 +748,8 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
+  /** A message an automation wrote: which one, what it does, how it ended. Local only; read it as `writtenByAutomation`. */
+  automation?: AutomationMark | null;
   /** What this machine wrote the message about: a value with its `spec_kind`. Local only; read it as `carried`. */
   value?: Record<string, unknown> | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -912,6 +917,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
     this.ticket_event = entity.ticket_event ?? ticketEventOf(entity.metadata);
     this.app = entity.app ?? null;
+    this.automation = entity.automation ?? null;
     this.value = entity.value ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;
@@ -965,6 +971,13 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   /** Written here and not sent yet — the first state of `delivery_status`. */
   get is_draft(): boolean {
     return this.delivery_status === 'draft';
+  }
+
+  /** The mark of the automation this message is from, as it stands now: an app message's status moves with its work.
+   *  Null for a person's message. */
+  get writtenByAutomation(): AutomationMark | null {
+    if (!this.automation) return null;
+    return { ...this.automation, status: this.app?.status ?? this.automation.status };
   }
 
   /** A private message: a draft the conversation shows to this machine's user only. */

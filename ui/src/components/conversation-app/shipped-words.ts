@@ -17,7 +17,6 @@ export function shippedWords(): Record<string, string> {
     Failed: t`Failed`,
     Cancelled: t`Cancelled`,
     Earlier: t`Earlier`,
-    'Open the automation': t`Open the automation`,
     'Ask about this': t`Ask about this`,
     'Back to the session': t`Back to the session`,
     'Latest result': t`Latest result`,

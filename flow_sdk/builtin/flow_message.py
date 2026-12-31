@@ -26,6 +26,7 @@ from flow_sdk.core import Entity
 from flow_sdk.core.webapp.nano import APP_FILE
 from flow_sdk.fs_store.origin.cloud_origin import CloudOrigin, CloudOriginLocal
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.automation_spec import AutomationMark
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef, TicketEventRef
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure
 from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec
@@ -1093,6 +1094,9 @@ class FlowMessage(Entity):
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)
+    # A message an automation wrote: which one, what it does, how it ended and why it came
+    # (``automation_message``). PRIVATE, like ``app``.
+    automation: Optional[AutomationMark] = APIField(None, sharing=Sharing.PRIVATE)
     # What this machine wrote the message about, as a value of any registered kind: its conversation's app reads it
     # (``AppMessage.value``), so a new app needs no field of its own here. PRIVATE: it never leaves this machine.
     value: Optional[Tagged[DataSpec]] = APIField(None, sharing=Sharing.PRIVATE)

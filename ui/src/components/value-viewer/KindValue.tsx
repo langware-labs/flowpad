@@ -13,6 +13,7 @@ export function KindValue({
   value,
   within,
   foreign = false,
+  onNavigate,
   testId,
 }: {
   kind: string;
@@ -20,19 +21,23 @@ export function KindValue({
   within?: string;
   /** Somebody else wrote it: it is only looked at, so none of its buttons can call this computer. */
   foreign?: boolean;
+  /** Opens what the viewer links to in this place's own way; false leaves it to the app's navigation. */
+  onNavigate?: (typeId: string) => boolean;
   testId?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const { navigation } = useDockNavigation();
   const nav = useRef(navigation);
   nav.current = navigation;   // the latest, without redrawing the viewer on every navigation
+  const own = useRef(onNavigate);
+  own.current = onNavigate;
   const ctx = useMemo(
     () =>
       createViewerContext({
         within,
         ...(foreign ? { act: null } : {}),
         navigate: (typeid) => {
-          if (!isTypeId(typeid)) return;
+          if (!isTypeId(typeid) || own.current?.(typeid)) return;
           const tid = new TypeId(typeid);
           const pointer = buildDockPointer({ type: tid.type, id: tid.id }, undefined);
           if (pointer) nav.current.openDock(pointer);

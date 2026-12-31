@@ -14,7 +14,7 @@ vi.mock('@sdk/react/hooks', async (orig) => {
 });
 
 import { isOffered, ME, message, offers, openConversation, OTHER, press, shows, timesShown, uuid, withItsApp } from '../support/conversation-screen';
-import { AUTOMATION_CARD, AUTOMATIONS, CONVERSATION_TYPES, DIAGNOSIS, DIAGNOSIS_STATE, IT, machine, MONITORING, PULL_REQUEST } from '../support/conversation-types';
+import { AUTOMATION_CARD, AUTOMATIONS, CONVERSATION_TYPES, DAILY_USAGE, DIAGNOSIS, DIAGNOSIS_STATE, IT, machine, MONITORING, PULL_REQUEST } from '../support/conversation-types';
 import type { Responder } from '../utils/dock-loader-harness';
 
 afterEach(() => vi.restoreAllMocks());
@@ -26,11 +26,21 @@ async function open(type: (typeof CONVERSATION_TYPES)[keyof typeof CONVERSATION_
   return opened;
 }
 
-it('Automations: the result, and "Ask about this" and the rule it came from', async () => {
+it('Automations: which one it is, the result and why, and "Ask about this"', async () => {
   vi.spyOn(FSRef.prototype, 'read').mockResolvedValue(JSON.stringify(AUTOMATION_CARD));
   await open(AUTOMATIONS);
-  await shows('You used 1.2M tokens', 'Sessions', '14 today');
-  await offers('Ask about this', 'Open the automation');
+  await shows('You used 1.2M tokens', 'Sessions', '14 today', DAILY_USAGE.why);
+  await shows('Automations:Report usage:Daily usage');
+  await offers('Ask about this');
+});
+
+it('Automations: an answer with no card says why too, and opens the automation beside the message', async () => {
+  const answer = message(uuid(103), 'Two pull requests wait for you', { kind: 'automation_result', automation: DAILY_USAGE });
+  openConversation({ ...AUTOMATIONS.conversation, id: uuid(9) }, [answer]);
+  await shows('Two pull requests wait for you', DAILY_USAGE.why);
+  await press('Open the automation');
+  await waitFor(() => expect(screen.getByTestId('conversation-automation').textContent).toContain('Daily usage'));
+  expect(screen.getByText('Two pull requests wait for you'), 'the message stays on the screen').toBeTruthy();
 });
 
 it('Pull request: its actions; Merge asks first, Approve runs at once', async () => {

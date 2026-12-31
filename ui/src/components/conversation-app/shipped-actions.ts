@@ -25,7 +25,6 @@ import { pageAccess } from '@sdk/apps/page-access';
 import { resolveFixPointer } from '@src/components/asset-counters/issue-counters';
 import { openWikiModal } from '@src/components/wiki-tip';
 import { entityDock } from '@src/lib/hub-page-url';
-import { DockPointer } from '@src/navigation/DockPointer';
 import { useDiagnosisLinks } from '@src/notifications/alerts-store';
 import { mostRecentProcess } from '@src/utils/process-recency';
 import type { Action, ActionContext } from './actions';
@@ -91,8 +90,6 @@ async function openMachine(message: FlowMessage) {
 
 /** What a shipped app may do: each runs the SDK function its screen always ran. */
 export const SHIPPED_APP: Record<string, Action> = {
-  'automation.open': ({ conversation, navigation }) =>
-    navigation.openDock(DockPointer.forAutomations({ trigger: conversation.automationId ?? '' })),
   'automation.state': async (_, args) => ({
     asked: (await sessionsAbout((args.reports as unknown[]).map(String))).map((session) => session.target_typeid_str),
   }),

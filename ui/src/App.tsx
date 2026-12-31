@@ -10,7 +10,7 @@ import { HarnessCapabilitiesProvider } from '@src/contexts/HarnessCapabilitiesCo
 import { TooltipProvider } from '@src/components/ui/tooltip';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { NotificationOutlet, NotificationCommandBridge, initNotificationIngest } from '@src/notifications';
-import { registerWidget } from '@src/notifications/widget-registry';
+import { registerTitle, registerWidget } from '@src/notifications/widget-registry';
 import { flushAgentAutoLaunchWarning } from '@src/agents/agent-auto-launch-warning';
 import { ActivityProgressModalRoot } from '@src/components/search-index/ActivityProgressModalRoot';
 import { ActivityDetailsModalRoot } from '@src/components/footer/ActivityDetailsModal';
@@ -82,6 +82,10 @@ const LazyProjectLoadDialogRoot = lazy(() =>
 registerWidget(
   'conversation.message',
   lazy(() => import('@src/components/conversation/NotificationWidget').then((m) => ({ default: m.NotificationWidget }))),
+);
+registerTitle(
+  'conversation.message',
+  lazy(() => import('@src/components/conversation/NotificationWidget').then((m) => ({ default: m.NotificationTitle }))),
 );
 
 const SpotlightGate = () => {

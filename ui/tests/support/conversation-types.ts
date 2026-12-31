@@ -28,6 +28,11 @@ export const AUTOMATION_CARD = {
   summary: 'You used 1.2M tokens',
   details: [{ label: 'Sessions', value: '14 today' }],
 };
+/** What the automation's message says about it (`AutomationMark`). */
+export const DAILY_USAGE = {
+  trigger_id: uuid(91), name: 'Daily usage', action: 'report_usage', status: 'done', run_id: null,
+  why: 'This automation runs every day at 7:30 AM.',
+};
 export const AUTOMATIONS: ConversationType = {
   app: 'conversation-automations',
   conversation: {
@@ -38,6 +43,7 @@ export const AUTOMATIONS: ConversationType = {
     message(uuid(101), 'You used 1.2M tokens', {
       kind: 'automation_result',
       sender_name: 'Daily usage',
+      automation: DAILY_USAGE,
       attachment: [file('card.value.json'), { attachment_type: 'type_id', data: `spec-${uuid(92)}` }],
     }),
   ],

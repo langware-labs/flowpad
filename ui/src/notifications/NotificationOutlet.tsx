@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { toast as sonnerToast, Toaster as Sonner } from 'sonner';
 import { useTheme } from 'next-themes';
@@ -23,7 +23,7 @@ import { DiagnoseIconButton } from './diagnose/DiagnoseIconButton';
 import { ErrorDetailsButton } from './ErrorDetailsDialog';
 import { NotificationProcessLine } from './NotificationProcessLine';
 import { ToastWidget } from './ToastWidget';
-import { widgetFor } from './widget-registry';
+import { titleFor, widgetFor } from './widget-registry';
 
 const LEVEL_ICON: Record<NotificationLevel, LucideIcon> = {
   info: Info,
@@ -125,6 +125,7 @@ function NotificationContent({ data, centered = false }: { data: NotificationDat
   const Title = centered ? AlertDialogTitle : 'div';
   const Description = centered ? AlertDialogDescription : 'div';
   const Widget = centered ? undefined : widgetFor(data.about?.kind);
+  const AboutTitle = centered ? undefined : titleFor(data.about?.kind);
   const actions = !!data.actions?.length && <ToastActions data={data} centered={centered} />;
   return (
     <>
@@ -132,7 +133,15 @@ function NotificationContent({ data, centered = false }: { data: NotificationDat
         <NotificationGlyph data={data} size={centered ? 18 : 16} />
       </div>
       <div className="min-w-0 flex-1">
-        <Title className={centered ? 'text-base' : 'text-sm font-medium text-foreground'}>{data.title}</Title>
+        <Title className={centered ? 'text-base' : 'text-sm font-medium text-foreground'}>
+          {AboutTitle && data.about ? (
+            <Suspense fallback={data.title}>
+              <AboutTitle about={data.about} title={data.title} />
+            </Suspense>
+          ) : (
+            data.title
+          )}
+        </Title>
         {data.message && (
           <Description
             className={cn('whitespace-pre-line', centered ? 'mt-1' : 'mt-0.5 text-xs text-muted-foreground')}

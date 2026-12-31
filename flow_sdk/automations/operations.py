@@ -287,7 +287,8 @@ async def _say_failure(trigger, error: str, context) -> None:
     from flow_sdk.schema.data_spec.automation_spec import AutomationRef
 
     try:
-        await post_failure(AutomationRef(trigger_id=str(trigger.id), name=trigger.name or ""), error)
+        await post_failure(AutomationRef(trigger_id=str(trigger.id), name=trigger.name or "",
+                                         run_id=context.invocation_id), error)
     except Exception:  # a message never undoes the run's own answer
         logger.exception("could not post the failure of %s", trigger.id)
 

@@ -2404,11 +2404,43 @@ async def _conversations_matching(needle: str, *fields: str) -> set[str]:
 async def _conversations_from(needle: str) -> set[str]:
     """Conversations a matching person wrote in — by name, or by the address ``sender_id`` carries
     (``email:a@b.c``) — or is in without having written: a member, or whom it is addressed to."""
+    from flow_sdk.builtin.conversation_channel import AUTOMATIONS  # noqa: PLC0415
+
     messages, with_them = await asyncio.gather(
         _find(FlowMessage, any_like(("sender_name", needle), ("sender_id", needle)), hydrate=False),
         _conversations_matching(needle, "members", "address"),
     )
-    return _conversation_ids(messages) | with_them
+    # What an automation wrote is from Flowpad, whoever it ran for.
+    ours = await _conversations_matching(AUTOMATIONS.name, "channel") if needle.lower() in "flowpad" else set()
+    return _conversation_ids(messages) | with_them | ours
+
+
+async def _conversations_automated(name: str, kinds: list[str]) -> set[str]:
+    """Conversations whose row says this about an automation (``AutomationMark``): its name, or one of ``kinds`` -- what
+    it does, or how the newest message ended."""
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+    marked = ExpressionNode(op=QueryOp.OR, operands=[any_like(("automation.name", name)), *(
+        ExpressionNode(op=QueryOp.IN, operands=[field, kinds])
+        for field in ("automation.action", "automation.status", "app.status") if kinds
+    )])
+    said = [m for m in await _find(FlowMessage, marked, hydrate=False) if m.automation and m.conversation_id]
+    of_them = ExpressionNode(op=QueryOp.IN, operands=["id", list({str(m.conversation_id) for m in said})])
+    refs = [conv.latest_message_ref() for conv in (await _find(Conversation, of_them) if said else [])]
+    newest = {ref.id for ref in refs if ref}
+
+    def on_the_row(m: FlowMessage) -> bool:
+        ended = m.app.status if m.app else m.automation.status
+        return (name.lower() in m.automation.name.lower() or m.automation.action in kinds
+                or (ended in kinds and str(m.id) in newest))
+
+    return {str(m.conversation_id) for m in said if on_the_row(m)}
+
+
+async def _conversations_about(subject: str, kinds: list[str]) -> set[str]:
+    titled, automated = await asyncio.gather(_conversations_matching(subject, "title"),
+                                             _conversations_automated(subject, kinds))
+    return titled | automated
 
 
 async def _messages_saying(needle: str, tagged=None) -> list:
@@ -2449,7 +2481,8 @@ async def stream_inbox_search() -> ApiResponse:
     """Full-stream-inbox search → conversation ids.
 
     One optional text per column of the list — ``from`` (who wrote or is in it, by name or address),
-    ``subject`` (the title), ``q`` (a message body) — and any-of ``tags``. A conversation is a hit when
+    ``subject`` (the title, and what the row says of an automation: its name, and ``automation``, the kinds the
+    screen's words for them hold), ``q`` (a message body) — and any-of ``tags``. A conversation is a hit when
     it matches every one given; none given matches nothing. Substring (`$LIKE`) throughout.
     """
     try:
@@ -2464,7 +2497,7 @@ async def stream_inbox_search() -> ApiResponse:
         selected_tags = wanted_tags(body.get("tags"))
         lanes = [
             *([_conversations_from(sender)] if sender else []),
-            *([_conversations_matching(subject, "title")] if subject else []),
+            *([_conversations_about(subject, [str(kind) for kind in body.get("automation") or []])] if subject else []),
             *([_conversations_saying(needle, selected_tags)] if needle or selected_tags else []),
         ]
         if not lanes:
