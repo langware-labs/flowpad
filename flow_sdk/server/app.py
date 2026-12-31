@@ -6,6 +6,7 @@ This module initializes the FastAPI app using the FlowServer builder
 and includes all app-specific route modules.
 """
 
+import asyncio
 import os
 import sys
 import threading
@@ -276,15 +277,38 @@ async def _on_server_startup():
     await _start_fsop_watcher()
     await _start_transcript_streamer()
 
-    # Spawn detached background warmers and watchers at the very end of
-    # pre-bind lifespan so they do not contend with synchronous startup steps
-    # on the event loop before Uvicorn opens the listening socket.
+    await _start_pty_parked_reaper()
+
+    # Uvicorn opens the port when this function returns. Everything above is what a request or an event
+    # may rely on from the first one: rows seeded, triggers and subscriptions armed. The rest follows.
+    global _AFTER_BIND_TASK
+    await _stop_after_bind()
+    _AFTER_BIND_TASK = asyncio.create_task(_start_after_bind(), name="startup-after-bind")
+
+
+#: The part of the startup that runs once the port is open. Held so a shutdown can end it first.
+_AFTER_BIND_TASK: asyncio.Task[None] | None = None
+
+
+async def _stop_after_bind() -> None:
+    """End a startup still in progress, so it starts nothing behind the shutdown that follows."""
+    global _AFTER_BIND_TASK
+    task, _AFTER_BIND_TASK = _AFTER_BIND_TASK, None
+    if task is None or task.done():
+        return
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+async def _start_after_bind() -> None:
+    """The startup steps no request waits for, in order: the local person's own channels, then the warmers."""
+    await _ensure_own_channels()
+
     from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
 
     threading.Thread(target=run_old_record_cleanup, daemon=True, name="old-record-cleanup").start()
 
     await _start_notification_scanner()
-    await _start_pty_parked_reaper()
 
     # Discover capability values in the background (every restart). The env
     # probe runs in a separate subprocess with a hard cap — nothing blocks
@@ -648,13 +672,6 @@ async def _start_agent_server() -> None:
     except Exception:
         logging.getLogger(__name__).exception("Task runtime: start failed")
     try:
-        # The local person's Tasks channel: their tasks as threads in their stream inbox.
-        from flow_sdk.tasks.cos import ensure_user_tasks_channel
-
-        await ensure_user_tasks_channel()
-    except Exception:
-        logging.getLogger(__name__).exception("Tasks channel: ensure failed")
-    try:
         # The app a conversation needs, on its row, and which one that is here.
         from flow_sdk.builtin import required_app
 
@@ -662,11 +679,26 @@ async def _start_agent_server() -> None:
     except Exception:
         logging.getLogger(__name__).exception("Required app: start failed")
     try:
-        # The local person's own calendar, and the invitations that reach it as conversation messages.
+        # Invitations reach the local person's calendar as conversation messages.
         from flow_sdk.stream_inbox import event_invites
 
         event_invites.start()
-        await event_invites.ensure_user_calendar()
+    except Exception:
+        logging.getLogger(__name__).exception("Event invitations: start failed")
+
+
+async def _ensure_own_channels() -> None:
+    """The local person's Tasks channel (their tasks as threads in their stream inbox) and own calendar."""
+    try:
+        from flow_sdk.tasks.cos import ensure_user_tasks_channel
+
+        await ensure_user_tasks_channel()
+    except Exception:
+        logging.getLogger(__name__).exception("Tasks channel: ensure failed")
+    try:
+        from flow_sdk.stream_inbox.event_invites import ensure_user_calendar
+
+        await ensure_user_calendar()
     except Exception:
         logging.getLogger(__name__).exception("Own calendar: ensure failed")
 
@@ -899,6 +931,7 @@ async def _shutdown_extras():
     from flow_sdk.config import clear_server_info
     from flow_sdk.server import audience_listener, webhook_listener
 
+    await _stop_after_bind()
     await _asyncio.gather(webhook_listener.stop(), audience_listener.stop())
 
     try:
