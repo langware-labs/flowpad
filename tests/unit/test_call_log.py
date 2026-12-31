@@ -117,6 +117,21 @@ async def test_an_output_too_big_is_dropped_and_the_trace_kept(tmp_path):
     assert row["data"]["truncated"] == ["output"] and row["data"]["call_id"]
 
 
+async def test_a_blocks_own_row_is_measured_as_it_is_written(tmp_path):
+    """Indented, a list takes several times its compact size: the row must fit as the file holds it."""
+    limit = 5000
+    spec, folder = block(tmp_path, "indented", log={"row": "log_row", "max_row_bytes": limit}, body=(
+        "return ReturnedValue.satisfied(value=input)\n\n"
+        "def log_row(given, answer):\n"
+        "    return {'kind': 'train', 'input': {'value': given}, 'data': {'why': 'short', 'big': [0] * 1000}}"))
+    assert len(json.dumps([0] * 1000)) < limit
+    await call(spec, folder, 1)
+    [row] = rows(spec)
+    assert (row["input"], row["data"]["why"], row["data"]["truncated"]) == ({"value": 1}, "short", ["big"])
+    [ex_dir] = log_dataset.rows(call_log.log_of(spec).folder())
+    assert sum(f.stat().st_size for f in ex_dir.rglob("*") if f.is_file()) <= limit
+
+
 async def test_an_input_too_big_is_not_logged(tmp_path):
     spec, folder = block(tmp_path, "wide", log={"max_row_bytes": 1})
     await call(spec, folder, 123456)

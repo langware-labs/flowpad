@@ -171,8 +171,13 @@ def load_doc(path: Path) -> _Doc:
     return (meta if isinstance(meta, dict) else {}, data if isinstance(data, dict) else {})
 
 
+def json_text(value: object) -> str:
+    """A JSON value as this layout writes it to a file."""
+    return json.dumps(value, indent=2, default=str, ensure_ascii=False) + "\n"
+
+
 def write_doc(path: Path, metadata: dict[str, Any], data: dict[str, Any]) -> None:
-    _write(path, json.dumps({"metadata": metadata, "data": data}, indent=2, default=str, ensure_ascii=False) + "\n")
+    _write(path, json_text({"metadata": metadata, "data": data}))
 
 
 def _write(path: Path, text: str) -> None:
@@ -789,7 +794,7 @@ class FolderLayout(DatasetLayout):
 
         def build(scratch: Path) -> str:
             (scratch / "input").mkdir(parents=True)
-            _write(scratch / "input" / main_document, json.dumps(input, indent=2, default=str, ensure_ascii=False) + "\n")
+            _write(scratch / "input" / main_document, json_text(input))
             self.write_row_meta(scratch, {**meta, ROW_ID: rid, "kind": meta.get("kind") or kind}, {})
             return rid
 
@@ -916,7 +921,7 @@ class FolderLayout(DatasetLayout):
                 elif isinstance(payload, str):
                     _write(target, payload)
                 else:
-                    _write(target, json.dumps(payload, indent=2, default=str, ensure_ascii=False) + "\n")
+                    _write(target, json_text(payload))
             elif source is not None and (source / node.path).is_file():
                 shutil.copyfile(source / node.path, target)
             elif not target.exists():

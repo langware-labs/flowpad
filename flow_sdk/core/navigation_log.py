@@ -53,6 +53,11 @@ def folder() -> Path:
     return _LOG.folder()
 
 
+#: Left out of a logged run: the body sent is ``decision.request`` again in the vendor's words
+#: (``jev.to_wire``). What came back, and the call's endpoint, path and status, are kept.
+_REPEATED = {"decision": {"wire": {"request"}}}
+
+
 def row_of(request: dict, outcome: Any, answer: Any) -> dict:
     """One decision as a ``navigator.dataset`` row."""
     did = {"address": outcome.address} if outcome.address else {}
@@ -67,8 +72,8 @@ def row_of(request: dict, outcome: Any, answer: Any) -> dict:
             **did,
             "reason": answer.reason,
             "latency_ms": round(answer.latency_ms, 1),
-            # How the model decided (``navigator.run``): its full request and response.
-            **({"run": answer.run.model_dump(mode="json", exclude_none=True)} if answer.run else {}),
+            # How the model decided (``navigator.run``): its full request, once, and its response.
+            **({"run": answer.run.model_dump(mode="json", exclude_none=True, exclude=_REPEATED)} if answer.run else {}),
             "logged_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         },
     }

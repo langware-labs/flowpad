@@ -117,3 +117,39 @@ async def test_the_block_log_keeps_a_live_decision_but_not_a_replay(answers, tmp
     assert row["input"]["utterance"] == "live one", "an eval replay is no decision -- it must not land in the log"
     assert row["output"]["route"] == "agentic"
     assert row["data"]["block"] == "smart-navigator" and row["data"]["invocation_id"], "the run's trace rides along"
+
+
+@pytest.mark.asyncio
+async def test_a_logged_decision_holds_its_request_once(answers, tmp_path, monkeypatch):
+    """The body sent repeats the request; with both, a row is too big to be kept parsed between reads."""
+    from flow_sdk import config
+    from flow_sdk.builtin.dataset import Dataset
+    from flow_sdk.core import navigation_log
+    from flow_sdk.core.log_dataset import rows
+    from flow_sdk.datasets.kept_rows import ROW_BYTES
+    from flow_sdk.external_apis.decision import jev
+    from flow_sdk.preferences import PREF_SMART_NAVIGATION_LOG, write_instance_pref
+    from flow_sdk.schema.data_spec.decision_spec import DecisionWire
+
+    async def _decide(spec, *, endpoint=None):
+        result = DecisionResult(answers={"target": ChoiceAnswer(choice="agentic", confidence=0.99)})
+        result._wire = DecisionWire(
+            endpoint=JEV.typeid, path=jev.PATH, request=jev.to_wire(spec), status=200, response={"answers": {}}
+        )
+        return result
+
+    monkeypatch.setattr(config, "FLOWPAD_TEMP_DIR", str(tmp_path / "temp"))
+    monkeypatch.setattr(decision, "decide", _decide)
+    write_instance_pref(PREF_SMART_NAVIGATION_LOG, True)
+    try:
+        answer = await navigation_decision.call({"utterance": "summarize the README"})
+        await navigation_log.drain()
+    finally:
+        write_instance_pref(PREF_SMART_NAVIGATION_LOG, False)
+    assert answer.run.decision.wire.request["state"]["utterance"] == "summarize the README", "the live run is whole"
+    [ex_dir] = rows(navigation_log.folder())
+    data = Dataset.at(navigation_log.folder()).row(ex_dir.name)["data"]
+    logged = data["run"]["decision"]
+    assert logged["request"]["state"]["utterance"] == "summarize the README" and "truncated" not in data
+    assert logged["wire"] == {"endpoint": JEV.typeid, "path": jev.PATH, "status": 200, "response": {"answers": {}}}
+    assert sum(f.stat().st_size for f in ex_dir.rglob("*") if f.is_file()) <= ROW_BYTES

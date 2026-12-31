@@ -74,6 +74,14 @@ def _fits(value: Any, limit: int) -> bool:
     return len(json.dumps(value, default=str).encode()) <= limit
 
 
+def _fits_on_disk(row: dict, limit: int) -> bool:
+    """Whether a whole row stays within ``limit`` as the layout writes it: a row over
+    ``KeptRows.ROW_BYTES`` is parsed again on every read of the log."""
+    from flow_sdk.schema.data_spec.layout import json_text  # noqa: PLC0415
+
+    return len(json_text(row).encode()) <= limit
+
+
 def row_of(spec: Any, input: Any, answer: Any, context: Any, latency_ms: float) -> Optional[dict]:
     """One call as a log row -- None when its input is too big to keep (``max_row_bytes``)."""
     limit = spec.log.max_row_bytes
@@ -93,16 +101,20 @@ def row_of(spec: Any, input: Any, answer: Any, context: Any, latency_ms: float) 
             return None
         extra = dict(row.get("data") or {})
         dropped: list[str] = []
+
+        def whole() -> dict:
+            return {**row, "data": {**data, **extra, **({"truncated": dropped} if dropped else {})}}
+
         # Too big to keep whole: leave out its largest extras (a model's full transcript) before the decision itself.
-        if not _fits({**row, "data": extra}, limit):
+        if not _fits_on_disk(whole(), limit):
             for key in sorted(extra, key=lambda k: len(json.dumps(extra[k], default=str)), reverse=True):
                 extra.pop(key)
                 dropped.append(key)
-                if _fits({**row, "data": extra}, limit):
+                if _fits_on_disk(whole(), limit):
                     break
         if not _fits({**row, "data": extra}, limit):
             return None
-        return {**row, "data": {**data, **extra, **({"truncated": dropped} if dropped else {})}}
+        return whole()
     row = {"kind": "train", "input": held(given), "data": data}
     if spec.output_shape is not None and answer.has_value:
         output = dump(answer.value)
