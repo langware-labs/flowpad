@@ -82,15 +82,17 @@ describe('OAuthService terminal completion', () => {
   it.each([true, false])(
     'says the sign-in’s notice first and opens the provider’s page only on a yes (%s)',
     async (yes) => {
-      const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue({
-        auth_url: 'https://provider.example/authorize',
-        oauth_request_id: 'asked',
+      const answer = (id: string) => ({
+        auth_url: `https://provider.example/authorize?pass=${id}`,
+        oauth_request_id: id,
         kind: 'code',
         group: 'gmail',
         title: 'Gmail',
         provider_title: 'Google',
         notice: 'Shows your mail.',
       });
+      const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue(answer('later'));
+      call.mockResolvedValueOnce(answer('asked'));
       const popup = vi.spyOn(service, 'createOAuthPopupWindow').mockResolvedValue(new TestWindow());
       const said = vi.fn((ask: OAuthConsentNoticePayload) => {
         expect(popup).not.toHaveBeenCalled();
@@ -106,7 +108,8 @@ describe('OAuthService terminal completion', () => {
         );
         expect(!!flow).toBe(yes);
         expect(popup).toHaveBeenCalledTimes(yes ? 1 : 0);
-        if (yes) return;
+        // The first address may be stale once the notice is read (its pass lives a minute): a new one opens.
+        if (yes) return expect(popup).toHaveBeenCalledWith(answer('later').auth_url, 'google');
         expect(call.mock.calls.at(-1)![0]).toMatchObject({ subpath: 'google/cancel' });
         expect(ended).toHaveBeenCalledWith(
           expect.objectContaining({ status: OAuthStatus.CANCELLED, group: 'gmail', requester: 'screen-1' }),

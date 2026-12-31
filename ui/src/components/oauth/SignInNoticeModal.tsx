@@ -35,7 +35,8 @@ export function SignInNoticeModal() {
   const Mark = providerIcon({ name: ask.provider });
   return (
     <Dialog open onOpenChange={(next) => !next && show(null)}>
-      <DialogContent className="max-w-md" data-testid="sign-in-notice">
+      {/* Above the question window (AskModal, z-60) a sign-in can start from: under it, its button cannot be pressed. */}
+      <DialogContent className="z-[70] max-w-md" overlayClassName="z-[70]" data-testid="sign-in-notice">
         <DialogHeader>
           <DialogTitle>
             <Trans>Connect {ask.title}</Trans>

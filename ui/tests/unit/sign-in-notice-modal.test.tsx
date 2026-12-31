@@ -5,7 +5,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dataManager, OAuthEventType } from '@sdk';
+import apiClient from '@sdk/client';
+import { openAskModal } from '@src/components/ask/ask-modal-store';
+import { AskModalRoot } from '@src/components/ask/AskModal';
 import { SignInNoticeModal } from '@src/components/oauth/SignInNoticeModal';
+
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
+}));
 
 const NOTICE = 'Flowpad shows your mail as conversations.';
 const said = () => {
@@ -43,5 +50,15 @@ describe('SignInNoticeModal', () => {
     const answer = said();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(answer).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('opens above the question the sign-in was started from', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ id: 'q-1', op: 'gmail', prompt: 'How?', fields: 'confirm' });
+    render(<AskModalRoot />);
+    act(() => openAskModal('q-1'));
+    const layer = (el: HTMLElement) => Number(/z-\[(\d+)\]/.exec(el.className)?.[1] ?? 50);
+    const question = layer(await screen.findByTestId('ask-modal'));
+    said();
+    expect(layer(screen.getByTestId('sign-in-notice'))).toBeGreaterThan(question);
   });
 });

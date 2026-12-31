@@ -554,26 +554,33 @@ export class OAuthService {
       }
 
       // Loopback flow (Anthropic et al.): adapt to OAuthClientRequestInfo + popup.
-      const authUrl = String(raw.auth_url ?? raw.url ?? '');
-      if (!authUrl) {
-        throw new Error(`Invalid OAuth response for ${provider}: missing auth_url`);
-      }
-      const oauthRequestInfo: OAuthClientRequestInfo = {
-        provider,
-        auth_url: authUrl,
-        oauth_request_id: String(raw.oauth_request_id ?? raw.state ?? ''),
-      };
-      if (raw.notice && !(await this.saidFirst(provider, raw))) {
-        await this.cancelFlow(provider, oauthRequestInfo.oauth_request_id, targetEntity);
-        this.emitFlowComplete({
-          ...ask,
+      const toOpen = (answer: Record<string, unknown> | null): OAuthClientRequestInfo => {
+        const authUrl = String(answer?.auth_url ?? answer?.url ?? '');
+        if (!authUrl) {
+          throw new Error(`Invalid OAuth response for ${provider}: missing auth_url`);
+        }
+        return {
           provider,
-          status: OAuthStatus.CANCELLED,
-          oauth_request_id: oauthRequestInfo.oauth_request_id,
-          targetEntity,
-          attachSuccess: null,
-        });
-        return null;
+          auth_url: authUrl,
+          oauth_request_id: String(answer?.oauth_request_id ?? answer?.state ?? ''),
+        };
+      };
+      let oauthRequestInfo = toOpen(raw);
+      if (raw.notice) {
+        if (!(await this.saidFirst(provider, raw))) {
+          await this.cancelFlow(provider, oauthRequestInfo.oauth_request_id, targetEntity);
+          this.emitFlowComplete({
+            ...ask,
+            provider,
+            status: OAuthStatus.CANCELLED,
+            oauth_request_id: oauthRequestInfo.oauth_request_id,
+            targetEntity,
+            attachSuccess: null,
+          });
+          return null;
+        }
+        // The address passes this machine's gate for one minute only, and reading takes what it takes: open one made now.
+        oauthRequestInfo = toOpen(await dataManager.callAction<unknown, Record<string, unknown>>(actionInfo));
       }
       const popupWindow = await this.createOAuthPopupWindow(oauthRequestInfo.auth_url, provider);
       if (!popupWindow) {
