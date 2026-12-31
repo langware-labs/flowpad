@@ -101,8 +101,11 @@ the JWT by hand; the OAuth path above is the sanctioned one.
   app.flowpad.ai, restart Vite or it keeps the old one. Never copy cookies or tokens to switch.
 - **One server, one owner.** The 4121 server may be in use by another session or by the person (an open-pc link, a
   tab). Do not restart someone else's server to change its flags — run your own on another port (4131, …).
-- **Shared dependency cache.** Every Vite in `ui/` shares `ui/node_modules/.vite`. A `--force` restart (or a second
+- **Shared dependency cache.** Every Vite started by hand in `ui/` shares `ui/node_modules/.vite`, also with other
+  checkouts when `ui/node_modules` is a link to one folder. A `--force` restart (or a second
   server optimizing at once) rewrites it under the others, which then load a blank page
   (`The file does not exist at …/.vite/deps/chunk-….js … optimize deps directory`). Avoid `--force` while other
   servers run; if one goes blank, restart that one server once. `VITE_CACHE_DIR=<dir>` gives a server its own
-  optimized-deps cache (Vite `cacheDir`), so no other server's `--force` can touch it.
+  optimized-deps cache (Vite `cacheDir`), so no other server's `--force` can touch it. Keep `<dir>` under `ui/`: a
+  pre-bundled file finds the packages left out of it by walking up to `ui/node_modules`. `scripts/instance_ctl.sh launch`
+  gives each instance its own, `ui/.cache/node_modules/vite-<name>`, unless the caller sets `VITE_CACHE_DIR`.

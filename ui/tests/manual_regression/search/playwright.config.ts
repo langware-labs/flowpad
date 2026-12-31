@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 import { apiOrigin } from '../_shared/api';
 
 // Propagate the shared instance-aware backend origin to Playwright workers.
@@ -16,6 +17,7 @@ process.env.API_URL ||= apiOrigin();
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.md.ts',
   timeout: adjusted(60_000),
   expect: { timeout: adjusted(15_000) },

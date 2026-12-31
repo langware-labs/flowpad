@@ -141,6 +141,8 @@ _standalone_session_var: "ContextVar[Optional[AsyncSession]]" = ContextVar(
     "_sqlite_driver_standalone_session", default=None
 )
 _AFTER_COMMIT_KEY = "flow_after_commit"
+#: A row that clearing the whole index deletes: not a named one (``@local``), nor an SDK-shipped ``system`` one.
+_CLEARABLE_ROW_SQL = "uname IS NULL AND COALESCE(json_extract(data, '$.system'), 0) = 0"
 
 #: How long a list read builds entities before the event loop serves everybody else once.
 TURN_S = 0.01
@@ -1147,15 +1149,20 @@ class SQLiteDBDriver(DBDriver):
         async with self._session_ctx() as session:
             await self._fts_delete_batch(session, [entity_id], 1)
 
-    async def fts_clear(self) -> int:
-        """Delete all rows from ``entities_fts``. Returns the number of rows deleted."""
+    async def fts_clear(self, *, keep_builtin: bool = False) -> int:
+        """Delete all rows from ``entities_fts``. Returns the number of rows deleted.
+
+        ``keep_builtin`` leaves the entries of the rows ``delete_entities_by_type(None)`` keeps:
+        no index run writes those again."""
         if not self.session_factory:
             return 0
+        kept = f"SELECT id FROM entities WHERE NOT ({_CLEARABLE_ROW_SQL})"
+        where = f" WHERE entity_id NOT IN ({kept})" if keep_builtin else ""
         try:
             async with self._session_ctx() as session:
-                result = await session.execute(text("SELECT COUNT(*) FROM entities_fts"))
+                result = await session.execute(text(f"SELECT COUNT(*) FROM entities_fts{where}"))
                 count = result.scalar() or 0
-                await session.execute(text("DELETE FROM entities_fts"))
+                await session.execute(text(f"DELETE FROM entities_fts{where}"))
                 return int(count)
         except Exception as e:
             logger.warning("fts_clear() failed: %s", e)
@@ -1390,7 +1397,8 @@ class SQLiteDBDriver(DBDriver):
         scope: "object | None" = None,
     ) -> int:
         """Delete entities (and their FTS rows) by type, optionally narrowed
-        by ScopeFilter. None for both = all anonymous entities."""
+        by ScopeFilter. None for both = all anonymous entities: a named row (``@local``)
+        and an SDK-shipped ``system`` row stay, since no re-index brings them back."""
         if not self.session_factory:
             return 0
         bindings: dict = {}
@@ -1398,8 +1406,7 @@ class SQLiteDBDriver(DBDriver):
             bindings["type"] = type_name
             base_where = "type = :type"
         else:
-            # Preserve named (builtin) entities like @local — only clear anonymous indexed records
-            base_where = "uname IS NULL"
+            base_where = _CLEARABLE_ROW_SQL
         scope_clause = self._scope_sql_clause(scope, bindings, type_name)
         where_clause = base_where + scope_clause
         async with self._session_ctx() as session:
@@ -1417,7 +1424,15 @@ class SQLiteDBDriver(DBDriver):
                 {**bindings, "context_type": CONTEXT_TYPE},
             )
             result = await session.execute(text(f"DELETE FROM entities WHERE {where_clause}"), bindings)
-            return result.rowcount or 0
+            deleted = result.rowcount or 0
+        if type_name:
+            from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+            info = SchemaRegistry.get(type_name)
+            if info is not None and info.entity_cls is not None:
+                # Told before the commit, a class could still find its rows and remember them.
+                await self.after_commit(functools.partial(info.entity_cls.on_rows_cleared, self))
+        return deleted
 
     async def entity_metas_for_project(self, project_id: str) -> list[dict]:
         """Every row whose ``project_id`` is ``project_id``, any type and scope, as a

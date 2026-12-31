@@ -1,7 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.md.ts',
   timeout: 60_000,
   expect: { timeout: 15_000 },

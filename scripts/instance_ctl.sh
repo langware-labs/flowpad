@@ -46,6 +46,10 @@ die()  { printf '\033[31m[instance_ctl] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 instance_dir() { echo "$FLOW_HOME/instances/$1"; }
 registry()     { echo "$(instance_dir "$1")/launcher.json"; }
 env_file()     { echo "$REPO_ROOT/.env.$1.local"; }   # vite reads this via --mode <name>
+# Vite's pre-bundled dependencies, one folder per checkout and instance: ui/node_modules may be a link that several
+# checkouts share. Under ui/, because a pre-bundled file finds the packages left out of it by walking up to
+# ui/node_modules; in a folder named node_modules, so that tools skip it as they skip Vite's default one.
+vite_cache_dir() { echo "$REPO_ROOT/ui/.cache/node_modules/vite-$1"; }
 
 port_in_use() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
@@ -110,12 +114,13 @@ require_npm() { command -v npm >/dev/null 2>&1 || die "npm not found on PATH"; }
 # that ends its command's whole process group (Codex does; `nohup` does not help) then leaves the
 # instance alone. With MINIHUB_RELOAD=False the backend is a single process (no uvicorn reloader fork), so
 # PID + port-based kill is enough. Echoes the child PID.
-# What it starts is no worker of the session that launches it, nor is anyone in a terminal there.
+# What it starts is no worker of the session that launches it, nor is anyone in a terminal there. A caller's
+# VITE_CACHE_DIR is for the frontend launched now (cmd_launch passes it), not for what the backend's agents launch.
 spawn_detached() {
   local logfile="$1"; shift
   local own_session=(setsid)
   command -v setsid >/dev/null 2>&1 || own_session=(perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV')
-  "${own_session[@]}" env -u FLOWPAD_WORKER -u FLOWPAD_WORKER_OF "$@" >"$logfile" 2>&1 < /dev/null &
+  "${own_session[@]}" env -u FLOWPAD_WORKER -u FLOWPAD_WORKER_OF -u VITE_CACHE_DIR "$@" >"$logfile" 2>&1 < /dev/null &
   echo $!
 }
 
@@ -229,13 +234,14 @@ has_dirty_repo() {
   return 1
 }
 
-# Everything one instance owns on disk: its dir (DB, records, workspace, home) and env file,
+# Everything one instance owns on disk: its dir (DB, records, workspace, home), env file and Vite cache,
 # plus its pre-move folders under ~/Flowpad workspaces.
 purge_instance_files() {
   local n="$1"
   in_list "$n" "$PROTECTED_INSTANCES" && { warn "refusing to purge protected instance '$n'"; return 1; }
   rm -rf "$(instance_dir "$n")"
   rm -f "$(env_file "$n")"
+  rm -rf "$(vite_cache_dir "$n")"
   rm -rf "$(legacy_workspace "$n")" "$LEGACY_WORKSPACES/.home/$n" "$LEGACY_WORKSPACES/.workspaces/$n"
 }
 
@@ -418,9 +424,10 @@ EOF
   # Its live heap is about 400 MB. With no limit node lets the garbage of days pile up to 3 GB before it collects.
   # Not through npm, which would stay above it.
   log "starting frontend -> $fe_log"
-  local fe_pid
+  local fe_pid vite_cache="${VITE_CACHE_DIR:-$(vite_cache_dir "$name")}"
   fe_pid=$(spawn_detached "$fe_log" bash -c "
     set -a; source '$ef'; set +a
+    export VITE_CACHE_DIR='$vite_cache'
     cd '$REPO_ROOT/ui'
     exec node --max-old-space-size=768 ./node_modules/vite/bin/vite.js --mode '$name' --port $fe_port
   ")

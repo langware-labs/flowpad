@@ -23,6 +23,7 @@ vi.mock('../../../ts_sdk/src/websocket', () => ({
 
 import { dataContext } from '../../../ts_sdk/src/FlowSync/context';
 import { PtyConnection } from '../../../ts_sdk/src/services/shell/ptyConnection';
+import { ptyOrphanBuffer } from '../../../ts_sdk/src/services/shell/ptyOrphanBuffer';
 
 function inputs(): string[] {
   return calls.filter((c) => c.subpath === 'input').map((c) => String(c.body.data));
@@ -47,6 +48,23 @@ describe('PtyConnection typeahead', () => {
 
     await pc.attach('shell-1');
     await vi.waitFor(() => expect(inputs()).toEqual(['echo marker\r']));
+  });
+
+  // tag[breadcrumb.test.pty_typeahead_order.rules]
+  it('a key typed while the PTY is live but not yet attached stays behind the held ones', async () => {
+    const pc = new PtyConnection('shell-3', 'node-1');
+    await pc.sendInput('echo marke');
+    // The orphan flush runs inside attach(), after the PTY is live and before it is attached.
+    const flush = vi.spyOn(ptyOrphanBuffer, 'flush').mockImplementationOnce(() => {
+      expect([pc.isLive, pc.attached]).toEqual([true, false]);
+      void pc.sendInput('r');
+    });
+
+    await pc.attach('shell-3');
+    expect(flush).toHaveBeenCalledTimes(1);
+    flush.mockRestore();
+    await pc.sendInput('\r'); // typed while the held keys are being sent
+    await vi.waitFor(() => expect(inputs()).toEqual(['echo marker', '\r']));
   });
 
   it('a pane that was live and then dropped still refuses input', async () => {

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * The top bar's Record screen in a real browser, headless. The OS picker is the one thing
@@ -9,6 +10,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.md.ts',
   timeout: 60_000,
   expect: { timeout: 15_000 },

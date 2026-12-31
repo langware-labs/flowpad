@@ -3,7 +3,7 @@ import { Check, LayoutGrid, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { WebApp, type Project } from '@sdk';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
-import { useListedAgents, useProjectAgents } from '@src/hooks/use-project-agents';
+import { useListedAgents, useProjectAgents, withListedAgents } from '@src/hooks/use-project-agents';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
@@ -43,7 +43,7 @@ export function AppButton({ project }: { project?: Project | null }) {
   const apps = useProjectApps(project);
   const { agents: own } = useProjectAgents(project, { enabled: started });
   const listed = useListedAgents({ enabled: started });
-  const agents = [...own, ...listed];
+  const agents = withListedAgents(own, listed);
   const { launch } = useAgentLauncher();
   const [menuOpen, setMenuOpen] = useState(false);
   const openApp = useOpenProjectApp(project ? String(project.id) : '');

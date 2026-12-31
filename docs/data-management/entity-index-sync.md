@@ -178,7 +178,7 @@ Scan/index *orchestration* lives in `FSIndexer` (`flow_sdk/fs_store/indexer/inde
 | `get()` | `(type_name) -> TypeInfo \| None` | Look up the registered `TypeInfo` for a type |
 | `register()` | `(info: TypeInfo)` | Register a type (called by `register_all()`) |
 | `get_entity_cls()` | `(type_name) -> type \| None` | Resolve the `Entity` subclass for a type |
-| `index_log.clear_index()` | `async (types)` | Delete Entity rows + FTS entries, the per-type `index_log.jsonl`, and persisted `RecordError`s. It does **not** touch the on-disk `.hash` sentinels — the `DELETE /fs-records/index` handler and `?rebuild=true` call `FSRecord.clear_hashes_for_type()` themselves (`fs_records_actions.py:1188`, `:1656`) |
+| `index_log.clear_index()` | `async (types)` | Delete Entity rows + FTS entries (with no types, a named row such as `@local` and a `system` row stay), the per-type `index_log.jsonl`, and persisted `RecordError`s. It does **not** touch the on-disk `.hash` sentinels — the `DELETE /fs-records/index` handler and `?rebuild=true` call `FSRecord.clear_hashes_for_type()` themselves (`fs_records_actions.py:1188`, `:1656`) |
 | `index_log.get_index_status()` | `async (types, scope)` | Per-type status: `last_indexed_at` (JSONL run history), `entity_count`, `stale` (= `FSRecord.type_has_pending_changes`). Single-project scope answers from the project record's own sentinel |
 | `index_log.get_errors()` | `(type_name)` | List `RecordError`s from failed indexing, plus logged `ScanIssue`s |
 | `index_log.append_scan()` / `append_index()` | `(...)` | Append a scan/index log entry |
@@ -222,7 +222,7 @@ Rows are written via the `FtsEntry` dataclass (`entity_id`, `entity_type`, `name
 |--------|-----------|-------|
 | `fts_upsert` | `(entry: FtsEntry \| list[FtsEntry], batch_size=500)` | Delete + insert (full replace). Called by `sync_to_db()`; accepts a batch. |
 | `fts_delete` | `(entity_id)` | Remove a row from FTS table. Called on record deletion. |
-| `fts_clear` | `()` | Delete every FTS row; returns the count. Used by `index_log.clear_index()`. |
+| `fts_clear` | `(keep_builtin=False)` | Delete every FTS row, or with `keep_builtin` all but those of named and `system` rows; returns the count. Used by `index_log.clear_index()`. |
 | `fts_search` | `(query, limit, record_type, status, calibration)` | FTS5 MATCH, joins `entities_fts` to `entities`. Returns hydrated Entity objects. |
 | `browse_by_type` | `(entity_type, limit, status)` | Filter-only browsing (no query) with FTS metadata, ordered by recency. |
 

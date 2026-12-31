@@ -834,26 +834,40 @@ export class DataManager<T extends Manageable> extends EventEmitter {
   /**
    * While its answer is on its way a live list has no rows to change, and the answer may be older than what
    * changed meanwhile. Once it is in, a row that left goes, a created one joins, and for one that joined the list
-   * is asked for again. A scoped or paged list, or one with an edge only the server knows, is the server's to judge.
+   * is asked for again. Whether a row joins a scoped or paged list, or one with an edge only the server knows, is the
+   * server's to judge: that list is asked for again for a created row too. A change that leaves the list as it is
+   * asks nothing.
    */
   private applyMissed(watchedQuery: WatchedQuery<T>): void {
     const { query, scope } = watchedQuery.request;
     const missed = [...watchedQuery.missed.values()];
     watchedQuery.missed.clear();
-    if (!missed.length || scope.length || query?.limit != null || query?.asksServer) return;
+    if (missed.length === 0) return;
+    const serverJudges = scope.length > 0 || query?.limit != null;
     const rows = watchedQuery.results!;
     let askAgain = false;
     for (const { typeId, op, data } of missed) {
       // By id: a change names its row by it, while a row with a uname has `@uname` in its typeId.
       const index = rows.findIndex((row: any) => row.id === typeId.id);
       const belongs = op !== 'delete' && (!query || query.validate(data));
-      if (belongs === (index !== -1)) continue;
-      if (!belongs) rows.splice(index, 1);
-      else if (op === 'create') rows.push(this.getByTypeIdFromCache<T>(typeId) ?? this.castAndDeepAssign<T>(data));
-      else askAgain = true;
+      const inRows = index !== -1;
+      if (belongs && (query?.asksServer === true || (!inRows && (op === 'update' || serverJudges)))) {
+        askAgain = true;
+      } else if (belongs && !inRows) {
+        rows.push(this.getByTypeIdFromCache<T>(typeId) ?? this.castAndDeepAssign<T>(data));
+      } else if (!belongs && inRows) {
+        rows.splice(index, 1);
+        if (watchedQuery.hasMore === true) askAgain = true; // the page is one row short now
+      }
     }
     WatchQueryMap.reorder(watchedQuery);
-    if (askAgain) void this._query(watchedQuery.request).then((answer) => watchedQuery.updateResults(answer));
+    if (!askAgain) return;
+    // A task of its own: whoever waited for this answer has taken it by then, so it cannot land on top of the newer
+    // one, and a first watcher has subscribed. A list nobody watches is not asked for again.
+    setTimeout(() => {
+      const live = this.watchedQueries.getWatchedQuery(watchedQuery.request);
+      if (live?.hasCallbacks() === true) this.refillPage(live);
+    }, 0);
   }
 
   private bufferPendingUpdate(ref: EntityRef<T>, data: IEntity): void {
@@ -2017,11 +2031,12 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     return this.callAction<_Req, Res>(actionInfo);
   }
 
-  /** Ask a live paged query's page again (a row of it went away and it has more behind it). */
+  /** Ask the server for a live query's rows again: a page that lost a row and has more behind it, or a list whose
+   *  answer was overtaken by a change. */
   private refillPage = (watchedQuery: WatchedQuery<T>): void => {
     void this._query(watchedQuery.request)
       .then((rows) => watchedQuery.updateResults(rows))
-      .catch((error) => console.warn(`[FlowSync] ${watchedQuery.request.type}: page refill failed`, error));
+      .catch((error) => console.warn(`[FlowSync] ${watchedQuery.request.type}: list refresh failed`, error));
   };
 
   /** The `has_more` / `next_offset` / `next_cursor` of a live paged query, or undefined for an unpaged one. */
@@ -2222,6 +2237,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       return page ? withPage(queryResult, page) : queryResult;
     })().finally(() => this.settleIdBatch(idBatch));
 
+    const heldRows = existingWatchedQuery?.results;
     // Register the pending promise BEFORE awaiting it
     this.watchedQueries.registerWatchResults(request, undefined as any, queryPromise);
 
@@ -2245,6 +2261,8 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       if (epoch === this.queryEpoch && watchedQuery?.pendingPromise === queryPromise) {
         watchedQuery.pendingPromise = undefined;
         watchedQuery.missed.clear();
+        // The list keeps the rows it had: one without rows takes no later change.
+        watchedQuery.results ??= heldRows;
       }
       this.watchedQueries.releaseIfUnwatched(request);
       throw error;

@@ -210,6 +210,6 @@ VITE_PORT=5007 FLOW_INSTANCE=dlm-7 FLOWPAD_PERF_GATE=1 npx playwright test \
   --config tests/manual_regression/navigation/playwright.config.ts
 ```
 
-Run it against a production preview, not the Vite dev server: dev servers of
-several instances share `ui/node_modules/.vite` and clobber each other's
+Run it against a production preview, not the Vite dev server: dev servers without
+a `VITE_CACHE_DIR` of their own share `ui/node_modules/.vite` and clobber each other's
 optimized chunks. CI does the same in `.github/actions/e2e-tests`.

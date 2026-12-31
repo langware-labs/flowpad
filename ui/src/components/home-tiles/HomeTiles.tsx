@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { useOpenProjectApp, useProjectApps } from '@src/components/top-nav-bar/use-project-apps';
 import { WebAppAvatar } from '@src/components/webapp-display/WebAppIcon';
-import { MAX_HOME_AGENTS, useListedAgents, useProjectAgents } from '@src/hooks/use-project-agents';
+import { MAX_HOME_AGENTS, useListedAgents, useProjectAgents, withListedAgents } from '@src/hooks/use-project-agents';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -110,7 +110,14 @@ export function useHomeTiles(project: Project | null | undefined): HomeTilesStat
   };
 
   const agents = useMemo(
-    () => buildAgentTiles([...projectAgents.slice(0, MAX_HOME_AGENTS), ...listedAgents], knownAgents, deployments, issues, scope),
+    () =>
+      buildAgentTiles(
+        withListedAgents(projectAgents.slice(0, MAX_HOME_AGENTS), listedAgents),
+        knownAgents,
+        deployments,
+        issues,
+        scope,
+      ),
     [projectAgents, listedAgents, knownAgents, deployments, issues, scope],
   );
   const apps = useMemo(() => buildAppTiles(projectApps, deployments, issues), [projectApps, deployments, issues]);

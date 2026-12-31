@@ -5,7 +5,7 @@ import { AgentIntroCard } from '@src/components/agents/AgentIntroCard';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreateTiles';
-import { MAX_HOME_AGENTS, useListedAgents, useProjectAgents } from '@src/hooks/use-project-agents';
+import { MAX_HOME_AGENTS, useListedAgents, useProjectAgents, withListedAgents } from '@src/hooks/use-project-agents';
 import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useLingui } from '@lingui/react/macro';
@@ -40,7 +40,10 @@ export function ProjectAgentsStrip({
   const { project } = useProject(projectId ? new TypeId(Project.type, projectId) : null);
   const allAgents = useProjectAgents(project).agents;
   const listed = useListedAgents();
-  const agents = [...(presentation === 'browse' ? allAgents : allAgents.slice(0, MAX_HOME_AGENTS)), ...listed];
+  const agents = withListedAgents(
+    presentation === 'browse' ? allAgents : allAgents.slice(0, MAX_HOME_AGENTS),
+    listed,
+  );
   const { launch, busyId } = useAgentLauncher();
 
   if (agents.length === 0) return <>{fallback}</>;

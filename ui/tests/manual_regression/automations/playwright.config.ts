@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Automations screen — browser stress validation. Assumes the backend + frontend
@@ -9,6 +10,7 @@ import { adjusted } from '../../adjustableTimeout';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.md.ts',
   timeout: adjusted(60_000),
   expect: { timeout: adjusted(15_000) },

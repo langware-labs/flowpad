@@ -54,7 +54,7 @@ npx playwright test --config=tests/manual_regression/chat/playwright.config.ts -
 
 ### Debug a failing test with trace viewer
 ```bash
-npx playwright show-trace test-results/<test-folder>/trace.zip
+npx playwright show-trace test-results-runs/<run-id>/<test-folder>/trace.zip
 ```
 
 ---
@@ -270,13 +270,13 @@ This avoids the stale DONE race entirely.
 ### View error context snapshots
 When a test fails, Playwright captures an accessibility snapshot of the page. Find it at:
 ```
-test-results/<test-name>-chromium/error-context.md
+test-results-runs/<run-id>/<test-name>-chromium/error-context.md
 ```
 This YAML snapshot shows exactly what elements were on the page when the assertion failed - invaluable for understanding UI state mismatches.
 
 ### View failure traces
 ```bash
-npx playwright show-trace test-results/<test-name>-chromium/trace.zip
+npx playwright show-trace test-results-runs/<run-id>/<test-name>-chromium/trace.zip
 ```
 Opens an interactive trace viewer showing every action, network request, and DOM snapshot.
 

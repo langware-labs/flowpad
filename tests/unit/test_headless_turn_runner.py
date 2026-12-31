@@ -30,7 +30,9 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     get_driver,
 )
 from flow_sdk.builtin.agentic_process import session_status as ss
+from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import status_frame
 from flow_sdk.builtin.agentic_process.launch_health import LaunchError
+from flow_sdk.builtin.agentic_process.worker_turns import SESSION_STATE_SUBTYPE
 from tests.utils.session_status import FakeStatusMixin, set_status
 
 _VENDORS = ("claude", "codex", "copilot", "opencode", "deepagents")
@@ -342,6 +344,64 @@ async def test_teardown_failure_cannot_strand_the_turn():
         _cleanup(process.id)
 
     assert "end_headless_turn" in calls
+
+
+class _ParkingWorker(_FakeWorker):
+    """Answers two turns, parked after each, then exits."""
+
+    session_state = "running"
+    parked = False
+
+    def __init__(self, calls: list[str]) -> None:
+        super().__init__()
+        self.calls = calls
+
+    async def execute(self, *, prompt, context):  # noqa: ARG002
+        for _ in range(2):
+            self.session_state, self.parked = "running", False
+            yield status_frame(SESSION_STATE_SUBTYPE, "{}")
+            self.session_state, self.parked = "idle", True
+            yield status_frame(SESSION_STATE_SUBTYPE, "{}")
+        self.parked = False
+        self.calls.append("exit")
+
+
+class _StoredProcess(_FakeProcess):
+    @classmethod
+    async def get_by_id(cls, _process_id):
+        return None  # the end of the worker then falls back to the process it holds
+
+    async def end_headless_turn(self, log_prefix: str) -> None:
+        self._turn_in_flight = False
+        await super().end_headless_turn(log_prefix)
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.parked_turn_teardown_before_idle.rules: FAILING? read this tag's rules before
+#       editing - a parked turn is torn down before it reads idle, and once more at the exit
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_a_parked_turn_is_torn_down_before_it_reads_idle():
+    calls: list[str] = []
+    process = _StoredProcess(calls)
+
+    async def _teardown():
+        calls.append(f"teardown(busy={process._turn_in_flight})")
+        raise RuntimeError("teardown boom")  # must not keep the turn open
+
+    try:
+        await _run(process, _ParkingWorker(calls), on_turn_finally=_teardown)
+        await ap_mod._PROMPT_TASKS[process.id]
+    finally:
+        _cleanup(process.id)
+
+    turn = ["teardown(busy=True)", "end_headless_turn"]
+    assert [c for c in calls if c not in ("notify", "save")] == [
+        *turn, *turn, "exit", "teardown(busy=False)", "end_headless_turn",
+    ]
 
 
 @pytest.mark.asyncio

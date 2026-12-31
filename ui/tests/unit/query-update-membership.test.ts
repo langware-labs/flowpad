@@ -208,4 +208,61 @@ describe('DataManager: UPDATE reconciles match-filtered live-query membership', 
     expect(watchedFor(request).results.map((row: any) => row.id)).toEqual([made.id]);
     unsub();
   });
+
+  // flowpad:capsule tag
+  // version: 1
+  // data:
+  //   tags:
+  //     breadcrumb.test.live_list_overtaken_answer.rules: FAILING? read this tag's rules before editing -
+  //       a change that overtakes the answer of a paged or scoped list must make the list ask again
+  // flowpad:endcapsule tag
+  it.each([
+    { list: 'paged', op: 'update', query: new QueryFilter({ match: { lane: 'overtaken' }, limit: 100 }), scope: [] },
+    {
+      list: 'scoped',
+      op: 'create',
+      query: new QueryFilter({ match: { lane: 'overtaken' } }),
+      scope: [new TypeId('project', OTHER_ID)],
+    },
+    {
+      list: 'incoming-edge',
+      op: 'create',
+      query: new QueryFilter({
+        match: {
+          op: '$AND',
+          operands: [
+            QueryFilter.edge('context', 'shared', 'in', `conversation-${OTHER_ID}`),
+            { op: '$EQ', operands: ['lane', 'overtaken'] },
+          ],
+        },
+      }),
+      scope: [],
+    },
+  ])('asks again for a $list list when a row joined it before its answer was in', async ({ op, query, scope }) => {
+    const change = (id: string, lane: string) =>
+      (dataManager as any).onDataOp(new TypeId('tab', id).toString(), op, { ...tabJson(true), id, lane });
+    let arrive = (_rows: unknown) => {};
+    const answerLater = () => new Promise((done) => (arrive = done)) as any;
+    const get = vi.spyOn(apiClient, 'get').mockReturnValueOnce(answerLater());
+    const request = new QueryRequest({ type: Tab.type, query, scope, callback: () => {} });
+
+    // The answer was made before the row was: the list is asked for once more, and has it.
+    const watching = dataManager.watchQuery(request);
+    change(ID, 'overtaken');
+    get.mockResolvedValue([tabJson(true, { lane: 'overtaken' })] as any);
+    arrive([]);
+    const unsub = await watching;
+    await vi.waitFor(() => expect(watchedFor(request).results?.map((row: any) => row.id)).toEqual([ID]));
+    expect(get).toHaveBeenCalledTimes(2);
+
+    // A change to a row that is not the list's asks nothing.
+    get.mockReturnValueOnce(answerLater());
+    const again = dataManager.query(request, true);
+    change(OTHER_ID, 'elsewhere');
+    arrive([tabJson(true, { lane: 'overtaken' })]);
+    await again;
+    await new Promise((done) => setTimeout(done, 5));
+    expect(get).toHaveBeenCalledTimes(3);
+    unsub();
+  });
 });

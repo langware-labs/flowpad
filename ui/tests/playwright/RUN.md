@@ -37,7 +37,7 @@ It copies the fixtures of `tests/fixtures/xlsx/` into a temp folder and opens th
 - Run from `ui/`. Browser: `npx playwright install chromium` (a cached Chromium is enough). `npx playwright install --with-deps chromium` additionally needs apt/network and passwordless sudo, so it fails in plain sandboxes: skip `--with-deps` if system libs are already present.
 - No config here, so Playwright's defaults apply: the two spec files can run in parallel (workers default to half the CPU cores) and `retries` is 0, so a failure is not retried away.
 - Never raise committed timeouts. ADJUSTABLE_TIMEOUT / `ui/tests/adjustableTimeout.ts` (`adjusted()`), if present on your branch, ADDS seconds on slow hosts; a pass under a scaled budget is not a default-budget pass.
-- Failure traces: `npx playwright show-trace test-results/<dir>/trace.zip`.
+- Failure traces: `npx playwright show-trace test-results/<dir>/trace.zip`. With no config every run shares `ui/test-results` and empties it when it starts: give a run beside another one its own folder with `--output <dir>`.
 
 ## Time
 Under 1 minute.

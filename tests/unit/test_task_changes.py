@@ -150,3 +150,39 @@ async def test_two_deliveries_of_one_new_task_take_turns_instead_of_colliding():
 
     assert [r for r in results if isinstance(r, BaseException)] == []
     assert (await Task.get_one({"id": task_id})) is not None
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.task_receive_stamp_keeps_hand_over.rules: FAILING? read this tag's rules before editing -
+#       the receipt is written with save_fields, never with a whole save of the task
+# flowpad:endcapsule tag
+async def test_marking_a_task_received_keeps_a_hand_over_saved_meanwhile(monkeypatch):
+    from flow_sdk.app.actions import task_receive  # noqa: PLC0415
+
+    task = await _task(assignee=ME, reporter=BOB, remote=True)
+    handed_back = await Task.get_one({"id": task.id})
+    handed_back.assignee = BOB
+    read_task = Task.get_one
+
+    async def no_history(task: Task, someone_typeid: None) -> None:
+        return None
+
+    with monkeypatch.context() as patched:
+
+        async def read_then_hand_over(query: dict[str, str]) -> Task | None:
+            patched.undo()  # only the receipt's own read is raced
+            before_hand_over = await read_task(query)
+            await handed_back.save()
+            return before_hand_over
+
+        patched.setattr(task_receive, "_pull_history", no_history)
+        patched.setattr(Task, "get_one", staticmethod(read_then_hand_over))
+        received = await task_receive._receive_thread(task, ME, None)
+
+    stored = await Task.get_one({"id": task.id})
+    assert (stored.assignee, stored.received_by) == (BOB, ME)
+    assert stored.received_at is not None
+    assert received.assignee == BOB, "the caller goes on with the row as it is"

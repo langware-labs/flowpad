@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Playwright config for the **llm-global-default-funding** scenario — a box with NO
@@ -12,6 +13,7 @@ import { adjusted } from '../../adjustableTimeout';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: 'global_default.spec.ts',
   timeout: adjusted(120_000),
   expect: { timeout: adjusted(20_000) },
