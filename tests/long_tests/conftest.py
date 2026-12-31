@@ -229,20 +229,18 @@ _REAL_HOME_TEST_MODULES = frozenset(
 
 
 @pytest.fixture(autouse=True)
-async def _real_home_for_cli_subprocess_tests(request, _rebind_session_db_driver):  # noqa: F811 — the fixture is imported below
+async def _real_home_for_cli_subprocess_tests(request, monkeypatch, _rebind_session_db_driver):  # noqa: F811 — the fixture is imported below
     """Restore real ``$HOME`` for tests that spawn real worker CLI subprocesses.
 
-    Scope of this fixture is **subprocess auth only**: the CLI inherits the
-    swapped ``$HOME`` via ``os.environ`` propagation and reads its credentials
-    from the user's real ``~/.claude/.credentials.json``. **In-process**
-    flow_sdk state stays anchored to the sandbox — ``InstanceSettings`` was
-    built under sandbox HOME at flow_sdk import time and its cached
-    ``claude_projects_dir`` / ``codex_sessions_dir`` do NOT track this swap.
-    Code that calls ``Path.home()`` at request time (e.g. ``resolver.py`` after
-    its lazy refactor) DOES see the swap.
-
-    If a test in the allowlist needs to assert on in-process Claude project
-    enumeration, expect zero results: the indexer still walks the sandbox.
+    The CLI inherits the swapped ``$HOME`` via ``os.environ`` propagation, reads
+    its credentials from the user's real ``~/.claude/.credentials.json`` and
+    writes its transcripts under the real ``~/.claude/projects``. In-process
+    flow_sdk finds those transcripts through ``InstanceSettings.claude_home``,
+    which in tests ignores ``$HOME`` and defaults to the sandbox, so
+    ``FLOWPAD_CLAUDE_HOME`` names the same directory (a Claude home the caller
+    set wins) and the cached settings are dropped here; ``isolated_records_root``
+    drops them again after the test. The rest of ``InstanceSettings``
+    (``user_home``, ``codex_sessions_dir``, the DB) stays in the sandbox.
 
     Tests in ``_REAL_HOME_TEST_MODULES`` need the user's real ``.claude/`` so
     the CLI subprocess inherits working auth. All other long tests keep the
@@ -262,10 +260,18 @@ async def _real_home_for_cli_subprocess_tests(request, _rebind_session_db_driver
     reset written before the rebind reopens it never reaches the database. The stale
     "signed out" then survives into this module (2026-10-03).
     """
+    from flow_sdk.instance_settings import reset_instance_settings
+    from flow_sdk.instance_settings.base_settings import ENV_CLAUDE_CONFIG_DIR, ENV_FLOWPAD_CLAUDE_HOME
+
     module_stem = request.path.stem
     if module_stem in _REAL_HOME_TEST_MODULES:
         os.environ["HOME"] = _REAL_HOME
         os.environ["USERPROFILE"] = _REAL_HOME
+        claude_home = os.environ.get(ENV_FLOWPAD_CLAUDE_HOME) or os.environ.get(ENV_CLAUDE_CONFIG_DIR)
+        # Through ``monkeypatch``: tests here set this variable with it too, and the last undo must
+        # leave the caller's value.
+        monkeypatch.setenv(ENV_FLOWPAD_CLAUDE_HOME, claude_home or str(Path(_REAL_HOME) / ".claude"))
+        reset_instance_settings()
         await _forget_login_verdicts()
         try:
             yield
