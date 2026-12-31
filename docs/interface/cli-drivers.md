@@ -274,7 +274,9 @@ funded by something the picker never counted), folds the provider env into the
 spawn through `apply_worker_secret_env`, and resolves the slug from the endpoint's
 model declarations. API and Hub sources use their endpoint default when the
 request is omitted or `na`, falling back to `sm`. A missing key raises
-`WorkerSpawnError` rather than silently falling back to the device-login picker.
+`WorkerSpawnError`; a spawn never moves to another source by itself. When the source differs from the
+session's previous launch, the model is named for the new source, so a resumed session does not restore a
+slug only the old one knows.
 
 #### Native model selection
 

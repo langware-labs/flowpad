@@ -103,7 +103,7 @@ async def test_a_prompt_answer_names_the_endpoint_that_answered(monkeypatch):
         async def create_completion(self, system, user, timeout=None):
             return "hi"
 
-    async def box():
+    async def box(_subject=""):
         return Endpoint()
 
     monkeypatch.setattr(runner, "_box_llm", box)

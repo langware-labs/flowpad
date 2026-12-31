@@ -196,3 +196,24 @@ def test_rejection_pattern_ignores_benign_output():
         "Store token in plaintext config file? (y/N)",
     ):
         assert not _CODE_REJECTED_RE.search(line), f"false positive on: {line!r}"
+
+
+async def test_a_refused_login_is_signed_in_again_not_reported_as_done():
+    """An expired login still answers "logged in" from its file, so only the refusal can start the sign-in."""
+
+    async def logged_in() -> WorkerAuthResult:
+        return WorkerAuthResult(status=WorkerAuthStatus.LOGGED_IN, message="signed in")
+
+    spec = DeviceLoginSpec(
+        login_argv=("no-such-login-cli",),
+        url_re=re.compile("x"),
+        code_re=None,
+        accepts_code_paste=True,
+    )
+    trusted = DeviceLoginSession("x", spec=spec, probe_fn=logged_in)
+    refused = DeviceLoginSession("x", spec=spec, probe_fn=logged_in, refused=True)
+    await trusted.start()
+    await refused.start()
+
+    assert trusted.state is DeviceLoginState.AUTHENTICATED
+    assert refused.state is DeviceLoginState.ERROR, "it went on to run the login, which this box does not have"

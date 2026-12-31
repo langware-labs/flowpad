@@ -20,6 +20,8 @@ export interface LmApiKeySummary {
 export interface LmApiKeyValidation {
   valid: boolean;
   message?: string;
+  /** What the provider answered: 401 / 403 = it refused the key. */
+  status?: number;
   validation_stage?: 'configuration' | 'authentication' | 'invocation';
 }
 
@@ -75,7 +77,7 @@ export class LmKeysService {
   }
 
   /** Store a key. The backend auto-validates it and returns the result. */
-  setLmApi(key: string, provider: LMApiProvider): Promise<{ ok: true } & LmApiKeyValidation> {
+  setLmApi(key: string, provider: LMApiProvider): Promise<{ ok: true; endpoint_id: string } & LmApiKeyValidation> {
     return apiClient.post(this.base, { provider, key });
   }
 
@@ -88,10 +90,10 @@ export class LmKeysService {
     return apiClient.post(this.base, { provider, ...body });
   }
 
-  /** Validate the stored key for a provider against the provider (a real network
-   *  check). */
-  testLmApi(provider: LMApiProvider): Promise<LmApiKeyValidation> {
-    return apiClient.post(`${this.base}/test`, { provider });
+  /** Validate a key against the provider (a real network check): `key` when given, which is NOT stored,
+   *  else the stored one. */
+  testLmApi(provider: LMApiProvider, key?: string): Promise<LmApiKeyValidation> {
+    return apiClient.post(`${this.base}/test`, { provider, ...(key ? { key } : {}) });
   }
 
   /** The provider's model catalog, for the mapping picker. */

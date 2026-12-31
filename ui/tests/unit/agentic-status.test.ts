@@ -57,7 +57,7 @@ describe('sessionStatusLabel', () => {
     ['ready.done', 'Done'],
     ['ready.interrupted', 'Interrupted'],
     ['ready.interrupted.user', 'Stopped'],
-    ['error.turn.limit', 'Limit reached'],
+    ['error.turn.limit', 'Paused'],
     ['error.turn.something_new', 'Turn failed'],
     ['error.some_launch_code', 'Error'],
     ['closed', 'Closed'],
@@ -67,7 +67,7 @@ describe('sessionStatusLabel', () => {
 
   it('a dismissed result reads Reviewed; a dismissed error keeps its words', () => {
     expect(sessionStatusLabel('ready.done', { dismissed: true })).toBe('Reviewed');
-    expect(sessionStatusLabel('error.turn.limit', { dismissed: true })).toBe('Limit reached');
+    expect(sessionStatusLabel('error.turn.limit', { dismissed: true })).toBe('Paused');
   });
 });
 

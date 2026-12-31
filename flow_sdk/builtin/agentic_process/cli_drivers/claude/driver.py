@@ -56,6 +56,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headl
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
 )
+from flow_sdk.builtin.agentic_process.model_tiers import CLAUDE_CLI_ALIASES
 from flow_sdk.builtin.agentic_process.process_hooks import (
     build_canonical_hook_data,
     build_process_hook_snapshot,
@@ -313,6 +314,15 @@ class ClaudeDriver:
             lambda: latest_model(self.transcript_path(process), _assistant_model, process=process),
             lambda: _configured_model(process),
         )
+
+    def model_after_endpoint(self, process: "AgenticProcess", model: str | None) -> str | None:
+        """A resumed Claude session restores its own last model, and after a budget that is the endpoint's
+        name (``anthropic/claude-opus-5.5``), which the login refuses. Named by its family instead."""
+        path = self.transcript_path(process) if process.session_id else None
+        last = model or latest_model(path, _assistant_model, full=True)
+        if not last or not set("/.@") & set(last):  # Anthropic's own names have none of these
+            return None
+        return next((alias for alias in CLAUDE_CLI_ALIASES if alias in last), "default")
 
     def cli_options(self, process: "AgenticProcess") -> ClaudeAgentOptions:
         """Build a Claude CLI command for ``process``.

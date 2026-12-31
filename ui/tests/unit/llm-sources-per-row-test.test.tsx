@@ -49,7 +49,7 @@ vi.mock('@sdk', async (importOriginal) => {
   return {
     ...actual,
     capabilityManager: { getSnapshot: () => ({ capability: null }), subscribe: h.subscribe },
-    llmSourcesService: { testSource: h.testSource, select: h.select },
+    llmSourcesService: { testSource: h.testSource, choose: h.select },
     statusService: { refresh: h.refresh },
   };
 });
@@ -81,7 +81,8 @@ function funding({ deviceEligible = true }: { deviceEligible?: boolean } = {}) {
     },
     resolved: { [CLAUDE]: { endpoint_typeid: HUB_ID, name: 'Bob +20' } },
     blocked: {},
-    notes: {},
+    blocked_codes: {},
+    chosen: {},
     endpoints: {
       [DEVICE_ID]: { id: DEVICE_ID, kind: 'device', provider: 'claude' },
       [KEY_ID]: { id: KEY_ID, kind: 'api_key', provider: 'openrouter' },
@@ -196,10 +197,6 @@ describe('choosing a device login proves it first', () => {
   });
 
   it('does not write the pick when the login turns out to be signed out', async () => {
-    // The reported dead end. An UNPROBED login is `rank=30, auto=false` while a wallet is
-    // available, so the hub keeps winning — and writing `auth_mode='device'` says nothing,
-    // because that value reads as "no preference". The pick would evaporate silently and the
-    // next terminal would still spend the budget, which is exactly what happened.
     h.testSource.mockResolvedValue({
       ok: false,
       status: 401,
@@ -219,8 +216,6 @@ describe('choosing a device login proves it first', () => {
   });
 
   it('writes the pick once the login answers for itself', async () => {
-    // A probed login is `_RANK_DEVICE` (0) and wins the ladder on merit — which is what
-    // "use my OAuth" has to mean, since the preference field cannot express it.
     h.testSource.mockResolvedValue({ ok: true, status: 200, model: '', latency_ms: 5, message: '' });
 
     renderPage();

@@ -144,7 +144,7 @@ def parse_worker_unavailable_event(
     raw: dict,
     base: dict[str, Any],
 ) -> WorkerUnavailableEntry | None:
-    """Normalize a Claude API rate-limit assistant event.
+    """Normalize a Claude API rate-limit or refused-login assistant event.
 
     Claude emits quota exhaustion as an ``assistant`` row and may keep the CLI
     process alive, so neither a terminal result nor a non-zero exit is a
@@ -158,7 +158,8 @@ def parse_worker_unavailable_event(
     except (TypeError, ValueError):
         status_code = None
     is_rate_limit = provider_error == "rate_limit" or (bool(raw.get("isApiErrorMessage")) and status_code == 429)
-    if not is_rate_limit:
+    signed_out = provider_error == "authentication_failed"
+    if not is_rate_limit and not signed_out:
         return None
 
     message_data = raw.get("message")
@@ -168,7 +169,7 @@ def parse_worker_unavailable_event(
         message = message_data
     # The provider already said this is a limit, so an unclassified message is
     # a plain rate limit rather than "not a limit at all".
-    reason = classify_limit_reason(message) or "rate_limited"
+    reason = "signed_out" if signed_out else classify_limit_reason(message) or "rate_limited"
     return WorkerUnavailableEntry(
         reason=reason,
         worker_type="claude_code",

@@ -15,20 +15,19 @@
  * the modal — rendering from the duplicate — kept showing "Not signed in" over
  * a harness that had just signed in.
  *
- * Entry is the real path throughout: the real `useHarnessLoginOnAuthError` opens
- * the modal off the worker's own status detail, and every change arrives as a
+ * Entry is the real path throughout: the modal is opened by its own opener, and every change arrives as a
  * real `status_changed_msg` through `ConnectionManager.onMessage`, which makes
  * the real Status asset re-read the record. The ONE stand-in is the HTTP
  * transport (`apiClient`), serving backend-shaped answers: jsdom has no server.
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { MemoryRouter } from 'react-router';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { capabilityManager, CapabilityKinds, ConnectionManager } from '@sdk';
 import apiClient from '@sdk/client';
-import { useHarnessLoginStore } from '@src/components/harness-login/harness-login-store';
-import { useHarnessLoginOnAuthError } from '@src/components/harness-login/use-harness-login-on-auth-error';
+import { openHarnessLoginModal, useHarnessLoginStore } from '@src/components/harness-login/harness-login-store';
 import { HarnessLoginModalRoot } from '@src/components/harness-login/HarnessLoginModal';
 import { HarnessSignInDialogRoot } from '@src/components/harness-login/HarnessSignInDialog';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -77,10 +76,11 @@ const record = (login: string, message = '') => ({
 /** What the backend currently answers for the status record. */
 let current = record('signed_in');
 
-/** Mounts the real auth-error hook, so the modal opens the way it does in the
- *  product: off the worker's own "Not logged in" status detail. */
+/** Opens the modal while a refusal stands. */
 function ProcessStatus({ detail }: { detail: string | null }) {
-  useHarnessLoginOnAuthError(detail, 'claude');
+  useEffect(() => {
+    if (detail) openHarnessLoginModal();
+  }, [detail]);
   return null;
 }
 

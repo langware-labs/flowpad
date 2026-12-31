@@ -85,3 +85,14 @@ def test_an_error_before_the_newest_prompt_is_not_this_turn_s(tmp_path, read, pr
 
 def test_nothing_said_is_no_reason():
     assert turn_error_reason(None) == "" and turn_error_reason(StatusDetail("", None)) == ""
+
+
+@pytest.mark.parametrize("text", [
+    "Login expired · Please run /login",
+    "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again",
+])
+def test_an_expired_claude_login_reads_signed_out_on_both_paths(text):
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.launch_screen import classify_auth
+
+    assert turn_error_reason(StatusDetail(text, "u1")) == "signed_out"
+    assert classify_auth({"type": "result", "is_error": True, "result": text})[0] == "signed_out"

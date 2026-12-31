@@ -14,7 +14,7 @@ _PROMPT = re.compile(
 )
 _CODES = ("folder_not_trusted", "bypass_warning", "first_run_setup", "auto_mode_suggestions", "ready")
 # Headless only: a stderr line or an error result's text. Never TUI screen text — that is the transcript.
-_AUTH = re.compile(r'(?:API error \(attempt \d+/\d+\): |API Error: )(40[13])\b(?:.*?"message":"([^"]*)"|([^·\n{]*))|(Not logged in)')
+_AUTH = re.compile(r'(?:API error \(attempt \d+/\d+\): |API Error: )(40[13])\b(?:.*?"message":"([^"]*)"|([^·\n{]*))|(Not logged in|Login expired|login reached its time limit)')
 
 
 def classify(text: str) -> str | None:  # the latest prompt on screen, ``ready`` for the composer

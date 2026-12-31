@@ -15,7 +15,8 @@ import React, { useCallback, useLayoutEffect, useRef, useState, type ReactNode }
 
 interface SessionInputProps {
   placeholder?: string;
-  onSubmit: (message: string, files?: File[]) => void;
+  /** Resolves to `false` when nothing started: what was written goes back into the box. */
+  onSubmit: (message: string, files?: File[]) => void | Promise<boolean>;
   disabled?: boolean;
   /** Optional controlled value. When provided, onChange becomes authoritative. */
   value?: string;
@@ -61,6 +62,9 @@ export function SessionInput({
     el.style.height = `${el.scrollHeight}px`;
   }, [message]);
 
+  const messageRef = useRef(message);
+  messageRef.current = message;
+
   const picker = usePickedFiles();
   const files = picker.files;
 
@@ -71,9 +75,14 @@ export function SessionInput({
     (e?: React.FormEvent) => {
       e?.preventDefault();
       if (!canSubmit || disabled) return;
-      onSubmit(message, files.length ? files : undefined);
+      const started = onSubmit(message, files.length ? files : undefined);
       setMessage('');
       picker.clear();
+      void started?.then((ok) => {
+        if (ok || (messageRef.current && messageRef.current !== message)) return; // written since
+        setMessage(message);
+        picker.addFiles(files);
+      });
     },
     [message, files, canSubmit, disabled, onSubmit, setMessage, picker],
   );

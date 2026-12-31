@@ -283,7 +283,8 @@ def test_funding_verdicts(monkeypatch):
         ("cli_crashed", True, "cli_crashed"),
     ):
         monkeypatch.setattr(llm_source, "_hub_budget_pending", lambda: pending)
-        assert llm_source._blocked_code(src(top), [], "claude") == code
+        refused = NS(source=NS(reason_code=top, reason="why", rank=0, origin=None))
+        assert llm_source._blocked([refused], "claude")[0] == code
 
 
 def recorder(seen, value=None):
@@ -392,10 +393,18 @@ async def test_blocking_prompt_then_exit_latches_without_respawn_and_trust_fix_r
 
 @pytest.mark.parametrize("kind, code", [("api_key", "key_rejected"), ("device", "signed_out")])
 async def test_refused_credential_marks_only_a_stored_key(monkeypatch, kind, code):
-    monkeypatch.setattr(
-        llm_source, "resolve_llm_endpoint", recorder([], (NS(kind=kind, provider="x"), NS(detail="****")))
-    )
-    await (proc := AgenticProcess(id=str(uuid.uuid4()), status="running")).save()
+    source = NS(detail="****", endpoint_typeid="paid", eligible=False)
+    paid = llm_source.Candidate(NS(kind=kind, provider="x"), source)
+    monkeypatch.setattr(llm_source, "list_llm_candidates", recorder([], [paid]))
+    proc = AgenticProcess(id=str(uuid.uuid4()), status="running", resolved_llm_endpoint_typeid="paid")
+    await proc.save()
     await base.latch_credential_failure(proc, LaunchError.of(LaunchErrorCode.KEY_REJECTED, "401"), "401")
     assert (proc.launch_failure["code"], "x" in lm_api_keys.KEY_REJECTIONS) == (code, kind == "api_key")
     lm_api_keys.mark_key_rejected("x", None)
+    # The refused login is recorded on the shared row; later tests sign in on it.
+    from flow_sdk.builtin.capability import Capability
+
+    cap = await Capability.get_by_kind("harness.claude.cli")
+    assert bool(cap.login_denied) == (kind == "device")
+    cap.login_denied, cap.login_state = False, None
+    await cap.save(notify=False)

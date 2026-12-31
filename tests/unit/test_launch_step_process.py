@@ -313,7 +313,7 @@ def _spawn_path(monkeypatch, *, deployment, refusals, settled):
 
     verdicts = iter(refusals)
 
-    async def unfunded(_worker):
+    async def unfunded(_worker, _project_id):
         return next(verdicts)
 
     asked = []

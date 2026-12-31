@@ -113,6 +113,7 @@ class DeviceLoginSession:
         argv: list[str] | None = None,
         probe_fn: Callable[[], Awaitable[WorkerAuthResult]] | None = None,
         spec: DeviceLoginSpec | None = None,
+        refused: bool = False,
     ) -> None:
         """``spec`` serves non-worker CLIs (e.g. gh): the login flow is spec-
         driven with no worker driver behind it, so the spec comes from the
@@ -132,6 +133,9 @@ class DeviceLoginSession:
         self._answered: set[int] = set()
         self._cancelled = False
         self._code_submitted = False
+        # The vendor refused the login on disk. Its own status still says "logged in" (it reads the
+        # file, it does not ask the server), so that answer must not skip the sign-in.
+        self._refused = refused
 
         self.state = DeviceLoginState.IDLE
         self.url: str | None = None
@@ -152,7 +156,7 @@ class DeviceLoginSession:
         # Device may already be approved / creds still on disk — never mint a
         # fresh code when the CLI is already logged in.
         pre = await self._probe()
-        if pre.status == WorkerAuthStatus.LOGGED_IN:
+        if pre.status == WorkerAuthStatus.LOGGED_IN and not self._refused:
             self._set(DeviceLoginState.AUTHENTICATED, message=f"already authenticated — {pre.message}", notify=False)
             return
         if pre.status == WorkerAuthStatus.NOT_INSTALLED:
@@ -347,12 +351,13 @@ async def start_device_login(
     on_change: Callable[[DeviceLoginSession], Awaitable[None]] | None = None,
     spec: DeviceLoginSpec | None = None,
     probe_fn: Callable[[], Awaitable[WorkerAuthResult]] | None = None,
+    refused: bool = False,
 ) -> DeviceLoginSession:
     """Start (or replace) the login session for a worker type (or, with
     ``spec``+``probe_fn``, any spec-driven CLI keyed by that name)."""
     async with _SESSIONS_LOCK:
         old = _SESSIONS.get(worker_type)
-        session = DeviceLoginSession(worker_type, on_change=on_change, spec=spec, probe_fn=probe_fn)
+        session = DeviceLoginSession(worker_type, on_change=on_change, spec=spec, probe_fn=probe_fn, refused=refused)
         _SESSIONS[worker_type] = session
     # Outside the lock: the old login's teardown must not hold up other workers' starts.
     if old is not None:

@@ -599,6 +599,7 @@ _LAUNCH_OUTPUT_FIELDS: tuple[str, ...] = (
     # What the launch resolved to spend: the endpoint and the model slug it stamped.
     "resolved_llm_endpoint_typeid",
     "resolved_model_slug",
+    "source_notice",
 )
 
 # Per-process serialization for prompt-queue drains so two ready edges can't
@@ -1297,9 +1298,12 @@ class AgenticProcess(Entity):
                 return False
             return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason="timeout")
         if raw is WorkerStatus.ERROR:
-            return await self.transition(
-                StatusEvent.TURN_FAILED, notify=False, reason=turn_error_reason(self._worker_status_detail(raw))
-            )
+            detail = self._worker_status_detail(raw)
+            reason = turn_error_reason(detail)
+            failed = await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=reason)
+            if failed:
+                await self._note_unpaid_turn(reason, detail.text if detail else "")
+            return failed
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
@@ -1308,6 +1312,35 @@ class AgenticProcess(Entity):
             cause = turn_cut.cause(self, silent=raw is not WorkerStatus.INTERRUPTED)
             return await self.transition(StatusEvent.TURN_INTERRUPTED, notify=False, cause=cause)
         return False
+
+    async def _note_unpaid_turn(self, reason: str, text: str) -> None:
+        """A turn its token source would not pay for: record it and ask, in any window or none."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (  # noqa: PLC0415
+            note_plan_limit,
+            note_signed_out,
+        )
+        from flow_sdk.transcript_analyzer.entries.worker_unavailable import classify_limit_reason  # noqa: PLC0415
+
+        try:
+            if reason == "signed_out":
+                await note_signed_out(self, text)
+            elif reason == "limit" and classify_limit_reason(text) == "quota_exhausted":
+                await note_plan_limit(self)
+        except Exception:  # noqa: BLE001 -- reporting a refusal must not become one
+            logger.warning("AgenticProcess %s: could not note the unpaid turn", self.id, exc_info=True)
+
+    async def _leave_changed_source(self) -> None:
+        """A live terminal worker keeps the source it started on. When a person has picked another one
+        since, end it, so the message about to be sent starts it again (resumed) on the new source. Not
+        while it has background work running: that would be lost."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import source_changed  # noqa: PLC0415
+
+        if not self.pty_mode or not await self.is_running() or not await source_changed(self):
+            return
+        path = self.transcript_path
+        if path and await asyncio.to_thread(running_background_tasks, path, self._worker_started_at()):
+            return
+        await self.exit()
 
     def _turn_ran_unseen(self) -> bool:
         """A terminal turn started and ended between two flushes: the status still reads ``ready`` but
@@ -1743,6 +1776,10 @@ class AgenticProcess(Entity):
     worker_type: WorkerType | None = APIField(default=None)
     resolved_llm_endpoint_typeid: str | None = APIField(
         default=None, description="Actual token source chosen by the final worker binding; null before binding."
+    )
+    source_notice: dict[str, Any] | None = APIField(
+        default=None,
+        description="The source this session runs on since it last changed (``SourceNoticeSpec``); a refused launch keeps it.",
     )
     resolved_model_slug: str | None = APIField(
         default=None,
@@ -4613,7 +4650,11 @@ class AgenticProcess(Entity):
         with. One that only waits for the title is not worth that: a message with other options ends
         it and starts its own worker.
         """
-        if prompt_worker_finishing(self.id) and await self._launch_options_changed(permission_mode):
+        from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import source_changed  # noqa: PLC0415
+
+        if prompt_worker_finishing(self.id) and (
+            await source_changed(self) or await self._launch_options_changed(permission_mode)
+        ):
             await self._end_finishing_worker()
         turns = worker_turns_for(self.id)
         delivered = False
@@ -4700,6 +4741,7 @@ class AgenticProcess(Entity):
         # text, so its prompt is typed once the composer is ready instead.
         typed = getattr(self.driver, "pty_launch_drops_prompt", False)
         self._note_transcript_size_at_prompt()
+        await self._leave_changed_source()
         if await self.is_running():
             if typed:
                 self._schedule_gated_pty_delivery(instruction)
@@ -5337,6 +5379,7 @@ class AgenticProcess(Entity):
         # turns, so the only contention is the per-process lock above.
         if self.pty_mode:
             await self.reconcile_name(first_prompt=message)
+            await self._leave_changed_source()
             return self._run_pty_prompt(message)
 
         # A parked worker takes the message itself: the same process answers in about a

@@ -19,14 +19,6 @@ import type { LLMSource } from '../entities/llm-source';
 
 const ACTION = 'llm-endpoint';
 
-/** What a caller names when picking a source. The identity tuple, nothing else — status is
- *  the backend's to compute, so sending a whole `LLMSource` back would invite it to be stale. */
-export interface LLMSourceRef {
-  kind: string;
-  provider?: string;
-  endpoint_typeid?: string;
-}
-
 /** One endpoint as the box mirrors it (`LLMEndpoint.to_wire`). */
 export interface LLMEndpointOffer {
   id: string;
@@ -103,12 +95,10 @@ export interface LLMFundingStatus {
   /** Per capability kind, why nothing funds it — `''` when something does. `sources` no longer
    *  carries the resolver's overlay, so this is the only place a stuck harness explains itself. */
   blocked: Record<string, string>;
-  /** Per capability kind, a stated preference that is NOT in force, and why — `''` when the
-   *  preference (if any) is being honoured. Distinct from `blocked`: something IS funding the
-   *  harness. A Flowpad preference on a box signed out of Flowpad is the case this exists for;
-   *  without it the screen shows "use Flowpad" selected while something else does the spending,
-   *  and nothing connects the two. */
-  notes: Record<string, string>;
+  /** The same refusal as an `LLMSourceRefusal` code, `''` when something pays. Branch on this. */
+  blocked_codes: Record<string, string>;
+  /** Per capability kind: a person picked this source for the project, until Flowpad restarts. */
+  chosen: Record<string, boolean>;
   /** The endpoints those verdicts name, by typeid, deduplicated across harnesses. A verdict
    *  mirrors none of the row's fields, so anything renderable (kind, provider, tiers) is
    *  looked up here. */
@@ -236,14 +226,19 @@ export class LlmSourcesService {
   }
 
   /**
-   * Choose which source funds `harness`.
+   * What a person picked for `harness` in ONE project (none: work outside any project). Held until
+   * Flowpad restarts; no other project and no stored preference changes. Rejects with the source's own
+   * reason when it cannot pay.
    *
-   * A distinct sub-action, NOT the bare POST: that one means "the hub is binding this box" and
-   * answers 409 without a hub login key, so putting a local UI action on it would fail with
-   * "box is not logged in to the hub" for a user picking their own OpenRouter key.
+   * A distinct sub-action, NOT the bare POST: that one means "the hub is binding this box".
    */
-  select(harness: string, source: LLMSourceRef): Promise<LLMFundingStatus> {
-    return apiClient.post(`${this.base}/select`, { harness, ...source });
+  choose(harness: string, endpointTypeId: string, projectId?: string): Promise<LLMFundingStatus> {
+    return apiClient.post(`${this.base}/select`, {
+      scope: 'session_choice',
+      harness,
+      endpoint_typeid: endpointTypeId,
+      project_id: projectId ?? '',
+    });
   }
 
   /** Decline to choose now — the chooser's Skip. Releases a `flow llm set auto` that is waiting

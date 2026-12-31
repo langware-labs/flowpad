@@ -156,7 +156,7 @@ export function HomeLanding() {
                     value={draftPrompt}
                     onChange={setDraftPrompt}
                     allowAttachments
-                    onSubmit={(msg, files) => void handleVibeSubmit(msg, files)}
+                    onSubmit={(msg, files) => handleVibeSubmit(msg, files)}
                   />
                 </div>
                 <ProjectAgentsStrip />
@@ -236,7 +236,7 @@ export function HomeLanding() {
                         placeholder={t`What would you like to work on?`}
                         value={draftPrompt}
                         onChange={setDraftPrompt}
-                        onSubmit={(msg) => void handleVibeSubmit(msg)}
+                        onSubmit={(msg) => handleVibeSubmit(msg)}
                       />
                       {/* Same four project starting points as the Vibe hero —
                           one shared row, so the modes can't drift apart. */}

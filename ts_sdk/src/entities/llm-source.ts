@@ -30,21 +30,6 @@ export enum LLMFundingKind {
   Hub = 'hub',
 }
 
-/** The vocabulary the *pick* endpoint still speaks (`select_llm_source`). Deliberately
- *  separate from `LLMEndpointKind`: the payload predates endpoints being rows and spells the
- *  hub kind `endpoint`. Collapsing the two is Phase 3, when the picker starts posting a bare
- *  endpoint typeid. */
-export enum LLMSourceKind {
-  Device = 'device',
-  ApiKey = 'api_key',
-  Endpoint = 'endpoint',
-}
-
-/** `LLMFundingKind` → the spelling `select_llm_source` expects. */
-export function selectKindFor(kind: LLMFundingKind | string): LLMSourceKind {
-  return kind === LLMFundingKind.Hub ? LLMSourceKind.Endpoint : (kind as unknown as LLMSourceKind);
-}
-
 /** How good the eligibility answer is. Never flatten this into `eligible`. */
 export enum LLMSourceAuthority {
   /** Something authoritative was asked and answered. */
@@ -87,6 +72,10 @@ export enum LLMSourceRefusal {
   BudgetNotReady = 'budget_not_ready',
   /** The hub refused a turn: this budget is spent. Cleared when the hub reports money left. */
   BudgetUsed = 'budget_used',
+  /** It works, but nobody picked it: a source is never switched to without consent. */
+  NotChosen = 'not_chosen',
+  /** The vendor plan behind the login is used up until it resets. */
+  PlanLimit = 'plan_limit',
 }
 
 /** What a person can DO about a refusal — one table, so every surface offers the same fix. */
@@ -129,6 +118,21 @@ export interface LLMSource {
   /** Position in the preference order; lower is preferred. */
   rank: number;
   origin: LLMSourceOrigin;
+}
+
+/** What a session's worker runs on since its source last changed — mirrors `SourceNoticeSpec`. */
+export interface SourceNotice {
+  /** When that worker started. */
+  at: string;
+  endpoint_typeid: string;
+  name: string;
+  /** `LLMFundingKind`. */
+  kind: string;
+  provider: string;
+  /** The source the session ran on before; `''` for its first. */
+  previous: string;
+  /** A person picked it, so it lasts until Flowpad restarts. */
+  until_restart: boolean;
 }
 
 /** Identity is the endpoint it names. Compare sources with this rather than by whole value:

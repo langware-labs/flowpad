@@ -27,6 +27,7 @@ import { GitHubDeviceFlowModal } from '@src/components/oauth/GitHubDeviceFlowMod
 import { HarnessLoginModalRoot } from '@src/components/harness-login/HarnessLoginModal';
 import { LaunchFailureRoot } from '@src/components/launch-failure/LaunchFailureCard';
 import { UpgradeScreenRoot } from '@src/components/upgrade/UpgradeScreen';
+import { TokenSourceRoot } from '@src/components/token-source/SignedOutDialog';
 import { HarnessSignInDialogRoot } from '@src/components/harness-login/HarnessSignInDialog';
 import { openProjectLoad, useProjectLoadStore } from '@src/components/project-setup/project-load-store';
 import { useProjectSetupStore } from '@src/components/project-setup/project-setup-store';
@@ -297,6 +298,8 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
         {desk && <LaunchFailureRoot />}
         {/* Out of tokens: opened by the bus (`agent.no_token_source`) or by the chat's own card. */}
         <UpgradeScreenRoot />
+        {/* An assistant whose login, key or plan stopped paying asks here; nothing is switched silently. */}
+        {desk && <TokenSourceRoot />}
         {desk && <HarnessSignInDialogRoot />}
         {desk && (
           <>

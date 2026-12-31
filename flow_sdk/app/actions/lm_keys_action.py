@@ -5,7 +5,7 @@ Endpoints:
   GET    /lm_keys            → [{provider, configured, created_at}]
   POST   /lm_keys            → body {provider, key?, config?} → {ok: True, endpoint_id, valid?, message?}
                                (key: stored + auto-validated; config: the row's name/base_url/tiers/limits/filters)
-  POST   /lm_keys/test       → body {provider}      → {valid, message}
+  POST   /lm_keys/test       → body {provider, key?} → {valid, message}  (key: tried, never stored)
   GET    /lm_keys/models/{provider} → [{id, name}]  (model catalog for the mapping picker)
   GET    /lm_keys/device     → [endpoint wire]      (one device-login endpoint row per harness)
   POST   /lm_keys/device     → body {harness, config: {tiers, name?}} → {ok: True, endpoint_id}
@@ -84,7 +84,7 @@ async def lm_keys_action() -> ApiResponse:
                 return ApiFailResponse(message=f"Unknown provider: {raw}")
 
             if sub_path == "test":
-                return ApiSuccessResponse(data=await validate_lm_api(provider))
+                return ApiSuccessResponse(data=await validate_lm_api(provider, key=payload.get("key") or None))
             if sub_path == "":
                 key = payload.get("key")
                 raw_config = payload.get("config")

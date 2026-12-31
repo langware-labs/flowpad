@@ -270,7 +270,7 @@ async def _harness_states() -> dict[str, tuple[str, str | None]]:
 
 
 async def test_bind_offers_the_endpoint_without_rewriting_the_users_choice(env, monkeypatch) -> None:
-    """Binding makes the endpoint available and the resolver takes it -- WITHOUT touching
+    """Binding makes the endpoint available, and on a machine the hub runs the resolver takes it -- WITHOUT touching
     ``auth_mode``/``api_provider``.
 
     Binding used to force every hub-capable harness to ``(api, flowpad)`` on every workspace
@@ -287,6 +287,7 @@ async def test_bind_offers_the_endpoint_without_rewriting_the_users_choice(env, 
         hub_llm_endpoint_status,
     )
 
+    monkeypatch.setattr("flow_sdk.instance_settings.runtime.get_assigned_runtime", lambda: "sandbox")
     _login()
     status = await bind_hub_llm_endpoint(
         {

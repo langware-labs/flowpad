@@ -8,6 +8,7 @@
  * - stackFrame: Access to execution variables
  */
 
+import type { SourceNotice } from '../entities/llm-source';
 import { launchSurfaceField } from './launch-surface';
 import { isNetworkErrorMessage } from '../client';
 import type { ComputeNode } from '../entities/compute-node/compute-node';
@@ -453,6 +454,8 @@ export interface IAgenticProcess extends IEntity {
   resolved_model_slug?: string | null;
   /** Actual token source selected at launch, not merely the requested pin. */
   readonly resolved_llm_endpoint_typeid?: string | null;
+  /** Since when, and on what, this session runs. The chat says it when it changed. */
+  readonly source_notice?: SourceNotice | null;
   /** Discriminates how this process is being used (chat vs execution). */
   process_type?: ProcessKind | null;
   /** Shell entity ID linked to this process */
@@ -1288,6 +1291,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    *  source or before anything has spawned. */
   resolved_model_slug?: string | null;
   readonly resolved_llm_endpoint_typeid?: string | null;
+  /** Since when, and on what, this session runs. The chat says it when it changed. */
+  readonly source_notice?: SourceNotice | null;
 
   /** Discriminates how this process is being used (chat vs execution). */
   process_type?: ProcessKind | null;
@@ -1925,6 +1930,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     this.llm_endpoint_tiers = entity.llm_endpoint_tiers;
     this.resolved_model_slug = entity.resolved_model_slug ?? null;
     this.resolved_llm_endpoint_typeid = entity.resolved_llm_endpoint_typeid ?? null;
+    this.source_notice = entity.source_notice ?? null;
     this.process_type = entity.process_type ?? null;
     this.shell_id = entity.shell_id;
     this.browser_tab = entity.browser_tab ?? null;

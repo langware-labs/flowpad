@@ -27,6 +27,8 @@ import logging
 
 from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import _SPECS
 from flow_sdk.instance_settings.llm_endpoint import (
+    BUDGETS_USED,
+    SOURCE_CHOICES,
     HubLLMEndpoint,
     clear_hub_llm_endpoint,
     fetch_hub_llm_endpoints,
@@ -61,7 +63,7 @@ class HubEndpointBindError(Exception):
 
 
 async def _sources_by_kind(scope: LLMScope = LLMScope()) -> tuple[dict, dict, dict, dict, dict]:
-    """``(sources, resolved, blocked, endpoints)`` for every hub-capable harness.
+    """``(sources, resolved, blocked, blocked_codes, endpoints)`` for every hub-capable harness.
 
     ``sources``, ``resolved`` and ``blocked`` are keyed by capability kind; ``endpoints`` is
     keyed by endpoint typeid and is the union across harnesses. A verdict names an endpoint and
@@ -90,8 +92,7 @@ async def _sources_by_kind(scope: LLMScope = LLMScope()) -> tuple[dict, dict, di
     sources: dict[str, list[LLMSource]] = {}
     resolved: dict[str, LLMSource | None] = {}
     blocked: dict[str, str] = {}
-    # A stated preference that is not in force, and why — see PickerView.note.
-    notes: dict[str, str] = {}
+    blocked_codes: dict[str, str] = {}
     endpoints: dict[str, dict] = {}
     # ONCE, not per harness: the constraint is a project lookup and the project is the same
     # for all four, so resolving it inside the loop was the same ``Project.get_by_id`` four
@@ -103,12 +104,12 @@ async def _sources_by_kind(scope: LLMScope = LLMScope()) -> tuple[dict, dict, di
         sources[kind] = [c.source for c in view.offers]
         resolved[kind] = view.chosen.source if view.chosen else None
         blocked[kind] = view.blocked
-        notes[kind] = view.note
+        blocked_codes[kind] = view.blocked_code
         for candidate in view.offers:
             # Rendered once, not once per harness: every hub budget is offered to all of them.
             if candidate.source.endpoint_typeid not in endpoints:
                 endpoints[candidate.source.endpoint_typeid] = candidate.endpoint.to_wire()
-    return sources, resolved, blocked, notes, endpoints
+    return sources, resolved, blocked, blocked_codes, endpoints
 
 
 async def _default_funding(resolved: dict[str, LLMSource | None], blocked: dict[str, str]) -> DefaultFundingSpec:
@@ -151,6 +152,7 @@ async def funding_status(*, refresh: bool = False, scope: LLMScope = LLMScope())
     from flow_sdk.builtin.agentic_process.cli_drivers.device_endpoints import (  # noqa: PLC0415
         migrate_capability_model_maps,
     )
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import is_choice  # noqa: PLC0415
     from flow_sdk.builtin.llm_endpoint import LLMEndpoint  # noqa: PLC0415
     from flow_sdk.core.status.build import stored_keys  # noqa: PLC0415
     from flow_sdk.db import session  # noqa: PLC0415
@@ -170,7 +172,7 @@ async def funding_status(*, refresh: bool = False, scope: LLMScope = LLMScope())
     # One connection for the local reads. Each of the ~17 opened and closed its own, and every such step
     # waits for a turn of the event loop -- on a busy loop that was most of the answer's time.
     async with session(write=False):
-        sources, resolved, blocked, notes, endpoints = await _sources_by_kind(scope)
+        sources, resolved, blocked, blocked_codes, endpoints = await _sources_by_kind(scope)
         default = await _default_funding(resolved, blocked)
         key_roots = await LLMEndpoint.stored_key_roots(keys)
     bound_typeid = bound.endpoint_typeid if bound else ""
@@ -180,7 +182,11 @@ async def funding_status(*, refresh: bool = False, scope: LLMScope = LLMScope())
         blocked=blocked,
         default=default,
         decision=decision,
-        notes=notes,
+        blocked_codes=blocked_codes,
+        chosen={
+            kind: is_choice(kind.split(".")[1], scope.project_id, pick.endpoint_typeid if pick else "")
+            for kind, pick in resolved.items()
+        },
         endpoints=endpoints,
         # One list for the endpoint tables: the hub's budgets AND this machine's key roots -- every
         # stored key, not only those a harness offers (a key no harness speaks to is still a root,
@@ -235,8 +241,8 @@ async def bind_hub_llm_endpoint(payload: dict) -> dict:
     with no memory of what it replaced -- silently discarding a user's device or
     OpenRouter choice while ``Capability`` itself documents that seeding must never
     clobber that field. That write was a workaround for a resolver gate that no longer
-    exists: ``resolve_llm_endpoint`` reaches the endpoint on its own, and on a bound box an
-    unproven device login yields to it. A binding is now an OFFER, and the box picks.
+    exists. A binding is an OFFER: a machine the hub runs spends it by itself, a person's own machine
+    only once they pick it (``llm_source``).
     """
     from flow_sdk.cli.auth.hub_login import resolve_hub_api_key
 
@@ -345,7 +351,8 @@ async def select_llm_source(payload: dict) -> dict:
 
     ``payload["scope"]`` picks WHERE the choice lands: ``"user"`` (default) is this box and is
     what the picker's Use button has always written; ``"project"`` writes the project's rung-2
-    pin instead and leaves every ``Capability`` alone. Same one entry point either way, so a
+    pin instead and leaves every ``Capability`` alone; ``"session_choice"`` is what a person picks in the
+    app for the project they are in, held in memory until Flowpad restarts (:func:`_choose_for_project`). Same one entry point either way, so a
     surface never has to know which row a scope corresponds to.
 
     This is the ONE write behind the picker, and it writes a PREFERENCE -- the same
@@ -372,6 +379,8 @@ async def select_llm_source(payload: dict) -> dict:
     scope = str(payload.get("scope") or "user")
     if scope == "project":
         return await _pin_project_endpoint(payload)
+    if scope == "session_choice":
+        return await _choose_for_project(payload)
     if scope != "user":
         raise HubEndpointBindError(f"unknown scope {scope!r}", 400)
 
@@ -437,6 +446,8 @@ async def select_llm_source(payload: dict) -> dict:
         cap.auth_mode, cap.api_provider = "api", LMApiProvider.FLOWPAD.value
 
     await cap.save(notify=True)
+    for key in [k for k in SOURCE_CHOICES if k[1] == kind_key]:  # setting the machine up is the newer word
+        del SOURCE_CHOICES[key]
     logger.info(f"[llm-endpoint] {kind_key}: user chose {source_kind.value}")
     # Announce the change on the channel that means "this box's LLM config changed". The
     # Capability row's own notify reaches entity WATCHERS, which is the UI and nobody else;
@@ -458,6 +469,37 @@ async def select_llm_source(payload: dict) -> dict:
         },
     )
     return await _status()
+
+
+async def _choose_for_project(payload: dict) -> dict:
+    """What a person picked for one harness in one project (``""``: work outside any project), until Flowpad
+    restarts. Writes no row: neither the ``Capability`` nor the box's binding changes, so no other project
+    and no later run spends it. Refused when the source cannot pay, with the source's own reason."""
+    from flow_sdk.app.actions.desktop_oauth import broadcast_llm_config_msg  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (  # noqa: PLC0415
+        worker_capability_kind,
+    )
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import llm_picker_view  # noqa: PLC0415
+
+    project_id = str(payload.get("project_id") or "")
+    harness = str(payload.get("harness") or "").strip()
+    workers = {worker_capability_kind(w): w for w in HUB_ENDPOINT_HARNESSES}
+    kind = harness if harness.startswith("harness.") else worker_capability_kind(harness)
+    if kind not in workers:
+        raise HubEndpointBindError(f"unknown harness {harness!r}", 404)
+    typeid = str(payload.get("endpoint_typeid") or "")
+    if typeid in BUDGETS_USED:  # topped up since it was refused?
+        await recheck_budgets_used()
+    offers = (await llm_picker_view(workers[kind])).offers
+    offer = next((c.source for c in offers if c.source.endpoint_typeid == typeid), None)
+    if offer is None:
+        raise HubEndpointBindError(f"{harness} has no source {typeid!r}", 404)
+    if not offer.eligible:
+        raise HubEndpointBindError(offer.reason or f"{offer.name} cannot be used", 409)
+    SOURCE_CHOICES[(project_id, kind)] = typeid
+    logger.info(f"[llm-endpoint] {kind}: {typeid} picked for project {project_id or '-'}")
+    await broadcast_llm_config_msg(True, "llm_source", auth_data={"harness": kind, "project_id": project_id})
+    return await _status(scope=LLMScope.of_project(project_id))
 
 
 def _endpoint_id(raw: str) -> str:
@@ -588,8 +630,6 @@ async def recheck_budgets_used() -> None:
     """Ask the hub about each budget a turn was refused on, and forget the ones with money left again
     (a raised cap, an upgrade, a new day). One chain read per spent budget; one the hub cannot answer
     for stays spent."""
-    from flow_sdk.instance_settings.llm_endpoint import BUDGETS_USED  # noqa: PLC0415
-
     typeids = list(BUDGETS_USED)
     chains = await asyncio.gather(*(chain_hub_llm_endpoint(t) for t in typeids), return_exceptions=True)
     for typeid, chain in zip(typeids, chains):

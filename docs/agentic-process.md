@@ -142,10 +142,15 @@ login funds a turn only once a probe has confirmed it — never presumed. A spaw
 action) probes a never-checked login first (`check_unchecked_login`); a GET never does.
 
 The ladder, most specific first: `AgenticProcess.llm_endpoint_typeid`, then
-`Project.llm_endpoint_typeid`, then the user's explicit `Capability.auth_mode` /
-`api_provider`, then the default order `device → api key → hub endpoint`. Everything
-explicit is a constraint that fails loudly when it cannot be honoured; only the default
-order yields. Resolution makes no network call.
+`Project.llm_endpoint_typeid`, then what a person picked for this harness in this project
+(`SOURCE_CHOICES`, in memory until Flowpad restarts), then the stored `Capability.auth_mode` /
+`api_provider`, then the budget the hub gave a machine it runs, then the first source the
+harness has — its login. One rung answers and **no rung yields to the next**: a refused source
+stays the answer, the spawn fails with its reason, and the session waits for a person. Every
+other source is listed as `not_chosen`. Resolution makes no network call.
+
+`AgenticProcess.source_notice` (`SourceNoticeSpec`) is stamped when a launch runs on a different
+source than the one before it; the chat draws it as "Now using …" above that turn's answer.
 
 The three sources, of which the first two are selected by the per-harness `Capability`
 row's `auth_mode` field:

@@ -15,7 +15,6 @@ import {
   llmSourceRef,
   llmSourcesService,
   sameLlmSource,
-  selectKindFor,
   type DecisionApi,
   type LLMEndpointOffer,
   type LLMSource,
@@ -170,11 +169,13 @@ function SourceRow({
             >
               <Trans>Rejected</Trans>
             </Badge>
-          ) : inUse && (
-            <Badge variant="outline" className={TONE.emerald}>
-              <Check className="mr-1 h-3 w-3" />
-              <Trans>in use</Trans>
-            </Badge>
+          ) : (
+            inUse && (
+              <Badge variant="outline" className={TONE.emerald}>
+                <Check className="mr-1 h-3 w-3" />
+                <Trans>in use</Trans>
+              </Badge>
+            )
           )}
         </div>
         {/* The last test's answer, ON THE ROW. Reported: Test showed a spinner, the button
@@ -342,22 +343,8 @@ export function LlmSourcesView({ pointer }: { pointer?: string }) {
   const onSelect = useCallback(
     async (harness: string, source: LLMSource) => {
       try {
-        // A device row must be PROVEN before it is chosen, and this is not belt-and-braces —
-        // without it, Use on a device login is a no-op on exactly the box that needs it.
-        //
-        // An unprobed login is `rank=_RANK_DEVICE_UNPROVEN (30), auto=False` whenever a wallet
-        // is available, and the hub endpoint is `rank=20, auto=True`; `pick_llm_candidate`
-        // takes the first eligible AND auto, so the hub wins. Choosing the device row then
-        // writes `auth_mode='device'` — which `_preferred` reads as "NO preference stated",
-        // because `device` is the field's default and there is no way to say "device,
-        // explicitly". So the pick evaporates and the ladder runs again, hub first. Reported
-        // exactly that way: clicked Use, opened a new terminal, still on the hub budget.
-        //
-        // Probing is the honest fix rather than inventing a third preference state: a login
-        // that answers `logged_in` becomes `_RANK_DEVICE (0)` and wins the ladder on its own
-        // merits, which is what "use my OAuth" should mean. And a login that answers
-        // `logged_out` — the case where the user had signed out of the CLI outside Flowpad,
-        // while this page still offered Use — opens the sign-in the row could not.
+        // A login nobody asked about yet cannot be picked: ask it first. One that is signed out opens
+        // the sign-in the row could not.
         if (endpointFor(source)?.kind === LLMFundingKind.Device) {
           const proof = await llmSourcesService.testSource({ kind: 'device', harness });
           if (!proof.ok) {
@@ -370,21 +357,8 @@ export function LlmSourcesView({ pointer }: { pointer?: string }) {
             return;
           }
         }
-        const next = await select.mutateAsync({
-          harness,
-          // The pick endpoint still speaks the pre-endpoint vocabulary, so the row's kind is
-          // translated back into it here. Phase 3 replaces the whole payload with the typeid.
-          source: {
-            kind: selectKindFor(endpointFor(source)?.kind ?? ''),
-            provider: endpointFor(source)?.provider,
-            endpoint_typeid: source.endpoint_typeid,
-          },
-        });
-        // Report what the resolver LANDED on, not what was asked for. A preference the ladder
-        // cannot honour (picking an unproven device login on a box the hub has bound, say) is a
-        // legitimate outcome, and saying "now using X" when X did not win is a plain lie.
-        const landed = next.resolved[harness];
-        notify.success({ title: t`Now using ${landed?.name ?? source.name}`, durationMs: 2500 });
+        await select.mutateAsync({ harness, endpointTypeId: source.endpoint_typeid });
+        notify.success({ title: t`Now using ${source.name} until you restart Flowpad`, durationMs: 2500 });
       } catch (e) {
         notify.error({ title: t`Could not switch source`, message: errorMessage(e, '') });
       }
@@ -435,22 +409,36 @@ export function LlmSourcesView({ pointer }: { pointer?: string }) {
       <p className="text-sm text-muted-foreground">{tabDescriptions[tab]}</p>
 
       {tab === 'logins' && !focused && (
-        <LoginsTable status={status} record={record} onOpen={(worker) => openLlmSources(navigation, `logins/${worker}`)} />
+        <LoginsTable
+          status={status}
+          record={record}
+          onOpen={(worker) => openLlmSources(navigation, `logins/${worker}`)}
+        />
       )}
-      {tab !== 'logins' && <LlmEndpointsView key={tab} pointer={rest} embed={embed} source={tab === 'keys' ? 'local' : 'hub'} />}
+      {tab !== 'logins' && (
+        <LlmEndpointsView key={tab} pointer={rest} embed={embed} source={tab === 'keys' ? 'local' : 'hub'} />
+      )}
 
       {focused && (
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => openLlmSources(navigation, 'logins')} data-testid="llm-sources-back">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => openLlmSources(navigation, 'logins')}
+            data-testid="llm-sources-back"
+          >
             <ArrowLeft className="me-1 h-4 w-4" />
             <Trans>All assistants</Trans>
           </Button>
           <h2 className="text-base font-semibold">{labelForWorker(workerOf(focused))}</h2>
-          <span className="text-sm text-muted-foreground">
-            {resolvedLabel(status, focused, t`nothing eligible`)}
-          </span>
+          <span className="text-sm text-muted-foreground">{resolvedLabel(status, focused, t`nothing eligible`)}</span>
           {device && (
-            <Button variant="outline" size="sm" onClick={() => setEditingDevice(true)} data-testid="device-model-settings">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingDevice(true)}
+              data-testid="device-model-settings"
+            >
               <Trans>Login model settings</Trans>
             </Button>
           )}
@@ -458,21 +446,6 @@ export function LlmSourcesView({ pointer }: { pointer?: string }) {
       )}
 
       {focused && status.decision && <DecisionApiRow decision={status.decision} />}
-
-      {/* A stated preference that is NOT in force — the box is signed out of Flowpad while
-          Claude is set to use it. Sits above the list because it explains the whole page:
-          without it the reader sees "use Flowpad" selected and something else plainly doing
-          the spending, with nothing joining the two. Not an error — the harness IS funded,
-          which is why it is a note and not the `blocked` sentence. */}
-      {focused && status.notes?.[focused] && (
-        <div
-          className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-600 dark:text-amber-500"
-          data-testid="llm-sources-note"
-        >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>{status.notes[focused]}</span>
-        </div>
-      )}
 
       {focused && (
         <section className="flex flex-col gap-3" data-testid="llm-sources-list">

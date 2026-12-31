@@ -1,4 +1,12 @@
-import { AgenticProcess, FlowData, FlowElementTypes, PrefKey, type Agent } from '@sdk';
+import {
+  AgenticProcess,
+  FlowData,
+  FlowElementTypes,
+  LLMFundingKind,
+  PrefKey,
+  type Agent,
+  type SourceNotice,
+} from '@sdk';
 import { Fragment, memo, useMemo } from 'react';
 import { ThinkingSummary } from '@src/components/floating-chat/ThinkingSummary';
 import { SubagentLaunchRow } from '@src/components/floating-chat/SubagentLaunchRow';
@@ -12,6 +20,7 @@ import { TurnFilesChips } from './TurnFilesChips';
 import { WorkerUnavailableNotice } from './WorkerUnavailableNotice';
 import { useRecentWindow } from './use-recent-window';
 import { ProcessLaunchFailureCard, readLaunchFailure } from '@src/components/launch-failure/LaunchFailureCard';
+import { NowUsingLine, PickedSourceLine } from '@src/components/token-source/NowUsingLine';
 import type { WorkerType } from '@src/components/workers/worker-types';
 
 /**
@@ -127,7 +136,10 @@ export function TurnGroupsList({
   turnActive?: boolean;
 }) {
   const [showTools] = usePreference<boolean>(PrefKey.CHAT_SHOW_TOOLS);
-  const rendered = useMemo(() => groups.map((g) => isRenderedGroup(g, showTools)), [groups, showTools]);
+  const rendered = useMemo(() => {
+    const sentAgain = sentAgainAfterPause(groups);
+    return groups.map((g, i) => !sentAgain.has(i) && isRenderedGroup(g, showTools));
+  }, [groups, showTools]);
   const lastPrompt = lastUserPrompt(groups);
   const visibleGroups = useMemo(() => groups.filter((_, i) => rendered[i]), [groups, rendered]);
   const anchored = anchorIndex === null ? -1 : visibleGroups.indexOf(groups[anchorIndex]);
@@ -141,6 +153,16 @@ export function TurnGroupsList({
     () => planTurnFiles(groups, rendered, { lastTurnEnded: !turnActive }),
     [groups, rendered, turnActive],
   );
+
+  // What pays for this chat changed: said once, right above the first answer that ran on it.
+  const notice = process?.source_notice;
+  const noticeRow = useMemo(() => noticeIndex(visibleGroups, notice), [visibleGroups, notice]);
+  const last = visibleGroups[visibleGroups.length - 1];
+  // A refused login or key is in the transcript AND on the process: one card. The transcript's row says it,
+  // unless the process knows more (which key was refused).
+  const failure = process ? readLaunchFailure(process) : null;
+  const refusedRow = last?.kind === 'worker-unavailable' && last.flowData.attributes['reason'] === 'signed_out';
+  const failureCard = !!failure && (!refusedRow || failure.code !== 'signed_out');
 
   // The file chips are opt-in. A built agent gets no card here: its page opens beside the chat.
   const chipsForRow = (row: number) => {
@@ -156,6 +178,7 @@ export function TurnGroupsList({
       {start > 0 && <div ref={sentinel} aria-hidden data-testid="chat-older-sentinel" />}
       {visibleGroups.slice(start).map((g, j) => {
         const i = start + j;
+        if (g === last && refusedRow && failureCard) return null;
         // Partition index `i` is the tiebreaker: two messages can share a
         // timestamp (and lack an id), which collided on `id ?? timestamp` and
         // tripped React's duplicate-key warning (children duplicated/omitted)
@@ -174,6 +197,7 @@ export function TurnGroupsList({
             {anchorIndex !== null && groups[anchorIndex] === g && (
               <span data-chat-anchor className="flowpad-chat-anchor block scroll-mt-16" />
             )}
+            {i === noticeRow && process && notice && <NowUsingLine process={process} notice={notice} />}
             {/* TurnGroupRow stays memoized — that memo is what keeps a live
                 frame from re-rendering the whole history (QA D10). The chip row
                 is a sibling, and it sits BEFORE the next divider so it reads as
@@ -188,15 +212,21 @@ export function TurnGroupsList({
               agentVersion={agent?.updated_date ?? null}
               onWorkerChange={onWorkerChange}
               process={process}
-              lastPrompt={g.kind === 'launch-failure' ? lastPrompt : null}
+              lastPrompt={
+                g.kind === 'launch-failure' || (g.kind === 'worker-unavailable' && g === last) ? lastPrompt : null
+              }
             />
             {chipsForRow(i)}
           </Fragment>
         );
       })}
       {/* A process failure with no exit frame in the stream (blocked prompt, rejected key). */}
-      {process && readLaunchFailure(process) && groups[groups.length - 1]?.kind !== 'launch-failure' && (
-        <ProcessLaunchFailureCard process={process} resendPrompt={lastPrompt} />
+      {process && failureCard && groups[groups.length - 1]?.kind !== 'launch-failure' && (
+        <ProcessLaunchFailureCard process={process} waitingPrompt={lastPrompt} />
+      )}
+      {process && notice && noticeRow === visibleGroups.length && <NowUsingLine process={process} notice={notice} />}
+      {process && notice && !turnActive && last?.kind !== 'worker-unavailable' && (
+        <PickedSourceLine process={process} />
       )}
     </>
   );
@@ -220,7 +250,7 @@ const TurnGroupRow = memo(function TurnGroupRow({
   lastPrompt?: string | null;
   worker?: string;
   agent?: Agent | null;
-  /** For the launch-failure row: its process, and the prompt its retry re-sends. */
+  /** For a row that holds a message back: its process, and the prompt its retry re-sends. */
   process?: AgenticProcess | null;
   /** Memo key only — see the call site. */
   agentVersion?: unknown;
@@ -231,9 +261,15 @@ const TurnGroupRow = memo(function TurnGroupRow({
     (group.flowData.elementType === FlowElementTypes.USER_MESSAGE || group.flowData.attributes?.role === 'user');
   const node =
     group.kind === 'launch-failure' ? (
-      <ProcessLaunchFailureCard process={process} frame={group.flowData} resendPrompt={lastPrompt} />
+      <ProcessLaunchFailureCard process={process} frame={group.flowData} waitingPrompt={lastPrompt} />
     ) : group.kind === 'worker-unavailable' ? (
-      <WorkerUnavailableNotice flowData={group.flowData} worker={worker} onWorkerChange={onWorkerChange} />
+      <WorkerUnavailableNotice
+        flowData={group.flowData}
+        worker={worker}
+        onWorkerChange={onWorkerChange}
+        process={process}
+        waitingPrompt={lastPrompt}
+      />
     ) : group.kind === 'message' ? (
       group.flowData.attributes?.['is-meta'] === 'true' ? (
         <MetaMessageChip flowData={group.flowData} skillName={group.skillName} />
@@ -288,6 +324,46 @@ function paintsThinking(events: FlowData[]): boolean {
 function isFlowpadPromptEnvelope(content: string): boolean {
   if (!content.includes('\n# User message\n')) return false;
   return content.startsWith("# You are the '") || content.startsWith('# Embedded agent specs');
+}
+
+const promptOf = (g: TurnGroup | undefined): string | null =>
+  g?.kind === 'message' && g.flowData.attributes?.role === 'user' && g.flowData.attributes['is-meta'] !== 'true'
+    ? String(g.flowData.content ?? '')
+    : null;
+
+/**
+ * The rows a pause leaves behind once its message ran: the refusal, and the second copy of the message that
+ * was sent again. The chat then reads as it happened for the person: one message, one answer.
+ */
+export function sentAgainAfterPause(groups: readonly TurnGroup[]): Set<number> {
+  const out = new Set<number>();
+  let prompt: string | null = null;
+  let refused = -1;
+  groups.forEach((g, i) => {
+    if (g.kind === 'worker-unavailable') refused = i;
+    const next = promptOf(g);
+    if (next === null) return;
+    if (refused >= 0 && next === prompt) out.add(refused).add(i);
+    prompt = next;
+    refused = -1;
+  });
+  return out;
+}
+
+/**
+ * Where "Now using …" goes: above the first row the new source answered, or at the end (the length) while it
+ * has not answered yet. -1 when there is nothing to say: a session's first source is news only when picked.
+ */
+export function noticeIndex(groups: readonly TurnGroup[], notice: SourceNotice | null | undefined): number {
+  if (!notice) return -1;
+  const chosen = notice.until_restart && notice.kind !== (LLMFundingKind.Device as string);
+  if (!notice.previous && !chosen) return -1;
+  const since = Date.parse(notice.at);
+  const at = groups.findIndex((g) => {
+    const time = 'flowData' in g ? g.flowData.timestamp : g.events[0]?.timestamp;
+    return promptOf(g) === null && !!time && Date.parse(time) >= since;
+  });
+  return at < 0 ? groups.length : at;
 }
 
 function lastUserPrompt(groups: TurnGroup[]): string | null {

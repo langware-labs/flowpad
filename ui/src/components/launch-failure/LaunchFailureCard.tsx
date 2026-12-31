@@ -1,8 +1,10 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
-import type { AgenticProcess, FlowData, LaunchFailureValue } from '@sdk';
+import { type AgenticProcess, type FlowData, harnessKindForWorkerType, type LaunchFailureValue } from '@sdk';
 import { openLlmSources } from '@src/components/llm-sources/llm-sources-pointer';
 import { AskInstallOneOfDialog } from '@src/components/terminal/openers/AskInstallOneOfDialog';
+import { PausedCard } from '@src/components/token-source/PausedCard';
+import { askForSource } from '@src/components/token-source/token-source-store';
 import { openUpgradeScreen } from '@src/components/upgrade/upgrade-store';
 import { Button } from '@src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
@@ -79,7 +81,12 @@ export function LaunchFailureCard({ failure: f0, retry, process }: Props) {
   const run = async () => {
     if (fix === 'retry' || (f.phase === 'blocked' && !process)) return retry();
     if (f.phase === 'blocked') return (await process!.resolveLaunchFailure(fix))?.relaunched === false && retry();
-    if (fix === 'upgrade') openUpgradeScreen();
+    if (fix === 'upgrade')
+      openUpgradeScreen({
+        kind: HARNESS_CAPABILITY_BY_WORKER[worker],
+        processId: process?.id,
+        retry: process ? undefined : retry,
+      });
     else if (fix.endsWith('install')) setInstall([HARNESS_CAPABILITY_BY_WORKER[worker]]);
     else openLlmSources(navigation, worker);
     setHandedOff(true);
@@ -94,7 +101,8 @@ export function LaunchFailureCard({ failure: f0, retry, process }: Props) {
   const folder = f.facts?.folder ?? '';
   const name = folder.split(/[\\/]/).filter(Boolean).pop();
   const values = { code: f.code, fix, h: workerLabel(worker), folder, name, provider: 'API', ...f.facts };
-  const line2 = i18n._(LINE2.id, values, { message: LINE2.message }) || (f.evidence || f.detail || '').trim().split('\n')[0];
+  const line2 =
+    i18n._(LINE2.id, values, { message: LINE2.message }) || (f.evidence || f.detail || '').trim().split('\n')[0];
   const tip = [f.detail, f.evidence].filter(Boolean).join('\n\n');
   return (
     <div
@@ -130,22 +138,33 @@ export function LaunchFailureCard({ failure: f0, retry, process }: Props) {
 }
 export const BUDGET_WAIT_MS = 30_000;
 
+/** Send a refused message again: a failed start is started over first. */
+export async function resendPrompt(process: AgenticProcess, prompt: string): Promise<unknown> {
+  if (process.start_failure || process.launch_failure) await process.start({ retry: true }).catch(() => undefined);
+  return process.prompt(prompt);
+}
+
 /** The card for an existing process (its failure, else an exit-error frame); headless retry re-sends the prompt. */
 type ProcessProps = {
   process?: AgenticProcess | null;
   frame?: FlowData;
   retry?: () => Promise<unknown>;
-  resendPrompt?: string | null;
+  waitingPrompt?: string | null;
 };
-export function ProcessLaunchFailureCard({ process, frame, retry, resendPrompt }: ProcessProps) {
+export function ProcessLaunchFailureCard({ process, frame, retry, waitingPrompt }: ProcessProps) {
   const latched = frame ? { start_failure: String(frame.content || 'exit-error') } : null;
   const failure = process && (readLaunchFailure(process) ?? readLaunchFailure(latched));
   if (!process || !failure) return null;
   const again = async () => {
-    if (process.pty_mode || !resendPrompt) return process.start({ visible: !!process.pty_mode, retry: true });
-    if (process.start_failure || process.launch_failure) await process.start({ retry: true }).catch(() => undefined);
-    return process.prompt(resendPrompt);
+    if (process.pty_mode || !waitingPrompt) return process.start({ visible: !!process.pty_mode, retry: true });
+    return resendPrompt(process, waitingPrompt);
   };
+  // Nothing may pay for it: the way on is a token source, and the message runs by itself once one is picked.
+  if (failure.code === 'signed_out' && failure.phase !== 'blocked') {
+    return (
+      <PausedCard process={process} code={failure.code} turn={failure.detail || failure.code} send={retry ?? again} />
+    );
+  }
   return <LaunchFailureCard failure={failure} retry={retry ?? again} process={process} />;
 }
 
@@ -155,7 +174,9 @@ export const useLaunchFailureStore = store.useStore;
 /** THE catch target of every launch entry point; false when `error` is no launch failure. */
 export function handleLaunchFailure(error: unknown, retry: () => Promise<unknown>, worker?: string | null): boolean {
   const failure = readLaunchFailure(error);
-  if (failure) store.open({ failure: { worker_type: worker, ...failure }, retry });
+  const kind = harnessKindForWorkerType(failure?.worker_type ?? worker);
+  if (failure?.code === 'signed_out' && kind) askForSource({ kind, code: 'signed_out', retry });
+  else if (failure) store.open({ failure: { worker_type: worker, ...failure }, retry });
   return !!failure;
 }
 
