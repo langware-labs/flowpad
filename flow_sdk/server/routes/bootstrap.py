@@ -2495,7 +2495,9 @@ async def initialize_bootstrap() -> BootstrapInfo:
         await icon_registry.sync_indexed()  # icon pack ASSETS of every scope, not just the shipped ones
         _bootstrap_cache = BootstrapInfo(
             info_available=True,
-            types=build_all_type_payloads(),
+            # Off the loop: generating JSON schemas across every entity model is
+            # ~3–4s of pure Python/Pydantic CPU and would stall loop heartbeats.
+            types=await asyncio.to_thread(build_all_type_payloads),
             user=entity_to_dict(user),
             domain=None,
             visitor=None,

@@ -1209,13 +1209,16 @@ def _build_default_registry() -> CapabilityRegistry:
     return registry
 
 
-_DEFAULT_REGISTRY = _build_default_registry()
+_DEFAULT_REGISTRY: CapabilityRegistry | None = None
 
 
 def get_capability_registry() -> CapabilityRegistry:
+    global _DEFAULT_REGISTRY
+    if _DEFAULT_REGISTRY is None:
+        _DEFAULT_REGISTRY = _build_default_registry()
     return _DEFAULT_REGISTRY
 
 
 def worker_type_for_kind(kind: str) -> str | None:
     """Module-level convenience over the default registry."""
-    return _DEFAULT_REGISTRY.worker_type_for_kind(kind)
+    return get_capability_registry().worker_type_for_kind(kind)
