@@ -162,10 +162,16 @@ export function openNewChatOrExplain(
   onFailureCard?: () => void,
 ): Promise<AgenticProcess | null> {
   return openNewChat(navigation, options).catch((err: unknown) => {
-    console.error('[openNewChat] new chat failed', err);
     const retry = () => openNewChatOrExplain(navigation, options);
-    if (handleLaunchFailure(err, retry, options.workerType)) onFailureCard?.();
-    else notify.error({ title: i18n._(msg`Could not start`), message: errorMessage(err, '') });
+    if (explainChatFailure(err, retry, options.workerType)) onFailureCard?.();
     return null;
   });
+}
+
+/** Tell the person why a chat did not open: a launch failure's card (true), else a toast. */
+export function explainChatFailure(err: unknown, retry: () => Promise<unknown>, workerType?: string | null): boolean {
+  console.error('[openNewChat] new chat failed', err);
+  const carded = handleLaunchFailure(err, retry, workerType);
+  if (!carded) notify.error({ title: i18n._(msg`Could not start`), message: errorMessage(err, '') });
+  return carded;
 }

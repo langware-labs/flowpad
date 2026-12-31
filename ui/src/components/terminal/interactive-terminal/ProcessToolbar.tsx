@@ -1,6 +1,6 @@
 /**
  * ProcessToolbar — the top bar of a running AgenticProcess, the same on every
- * surface, Vibe open or closed: [+ New] [Dismiss] — title [Restart] — [chips] [Fork] | [Vibe] [session actions].
+ * surface, Vibe open or closed: [+ New] — title [Restart] — [chips] [Fork] | [Vibe] [session actions].
  *
  * Every session action other than Fork lives in the session actions menu
  * (`SessionActionsMenu`). On the terminal surface Restart also shows as a
@@ -20,12 +20,11 @@ import { InteractiveTabHeader } from './InteractiveTabHeader';
 import { CompactIconAction } from '@src/components/entity-actions/CompactIconAction';
 import { NewSessionPill } from '@src/components/entity-execution-panel/NewSessionPill';
 import { TooltipProvider } from '@src/components/ui/tooltip';
-import { normalizeWorkerType } from '@src/components/workers/worker-types';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { useSessionSurface } from '@src/contexts/view-mode-context';
-import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
+import { openNewChatLike } from '@src/navigation/open-new-chat-like';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import type { DebugControls } from './DebugMenu';
 import { ProcessSourceChips } from './ProcessSourceChips';
@@ -39,7 +38,7 @@ import { resolveProcessDisplayName } from '@src/components/terminal/process-disp
 export interface WorkspaceBar {
   /** The pane shows the session's terminal (else its chat). */
   terminal: boolean;
-  /** New there starts a new build — what Vibe's New always did. */
+  /** New there: a new session of the same agent, else a new build (`useNewBuild`). */
   onNew: () => void;
   /** A new build is being created; New waits for it. */
   newPending: boolean;
@@ -118,16 +117,13 @@ export function ProcessToolbar({
     [onTerminalSurface, traceFilters, onTraceFiltersChange, colVis, onColVisChange, shell],
   );
 
-  // + New: in Vibe a new build (the workspace's own New); on the session's tab a new
-  // chat with the same harness, in the Chat | Terminal last picked (`openNewChat`).
+  // + New: a new session of the same agent. Without one: in Vibe a new build (the workspace's
+  // own New), on the session's tab a new chat with the same harness (`openNewChatLike`).
   const [startingChat, setStartingChat] = useState(false);
   const startNewChat = () => {
     if (startingChat) return;
     setStartingChat(true);
-    void openNewChatOrExplain(navigation, {
-      workerType: normalizeWorkerType(process.worker_type),
-      projectId: process.project_id ?? undefined,
-    }).finally(() => setStartingChat(false));
+    void openNewChatLike(navigation, process).finally(() => setStartingChat(false));
   };
   const newButton = (
     <span className="me-1 flex items-center gap-1.5">

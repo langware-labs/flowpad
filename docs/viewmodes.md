@@ -289,7 +289,7 @@ the slot pattern without the swap: it no longer differs by tier, so there is no
 
 | Slot | Content | When |
 | --- | --- | --- |
-| `leading` | + New (`NewSessionPill`): a new chat, or in a Vibe workspace a new build | always (an embedded terminal puts its Restart here instead) |
+| `leading` | + New (`NewSessionPill`): a new session of the same agent; without an agent a new chat, or in a Vibe workspace a new build | always (an embedded terminal puts its Restart here instead) |
 | `title` | entity title, centered, with `RestartButton` beside it on the terminal **surface** | not embedded |
 | `right` | source chips, then Close, then `SessionAnchor`: Fork \| Vibe switch (`SessionSurfaceSwitch`), then `SessionActionsMenu` (session info, transcript, assets, restart, Debug, open terminal, worktree, commit & merge, export) | Fork, Vibe and the nav-out menu items: not embedded; Close: embedded only |
 
