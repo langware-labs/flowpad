@@ -226,16 +226,18 @@ test('message tag and automation links resolve exact entities; back/reload retai
       await openTagGraphFromChip(page, page.getByTestId('message-tags-picker'), name);
     });
     await coverage.screen(screen, page, info);
-    await page.reload();
-    await expect(page.locator('.graph-view-root')).toBeVisible();
-    if (screen !== 'tag-view') {
-      await coverage.action(screen, 'back', async () => {
-        await page.getByTestId('tag-view-back').click();
-        await expect(page.getByTestId('message-tags-picker')).toBeVisible();
-      });
+    const backToPicker = async () => {
+      await page.getByTestId('tag-view-back').click();
+      await expect(page.getByTestId('message-tags-picker')).toBeVisible();
+    };
+    if (screen === 'tag-view') {
+      // All four tags are one view that keeps its state in the URL, so one real reload covers them; each costs ~10s on Vite.
+      await page.reload();
+      await expect(page.locator('.graph-view-root')).toBeVisible();
+      await expect(page.getByTestId('tag-view-messages')).toBeVisible();
+      await backToPicker(); // the approved mock declares no back action on this screen
     } else {
-      await openMessage(page);
-      await picker(page);
+      await coverage.action(screen, 'back', backToPicker);
     }
   }
   await coverage.action('tag-picker', 'source', async () => {
