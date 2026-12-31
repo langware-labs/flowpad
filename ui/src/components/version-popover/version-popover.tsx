@@ -367,10 +367,12 @@ export function VersionPopover({ currentVersion: pageVersion }: VersionPopoverPr
 
   // Desktop: the release to offer is the newest one THIS desktop runs — PyPI's newest may need a newer desktop.
   // undefined until asked; null when the desktop could not tell (PyPI's newest is offered, and checked on click).
+  // Asked again after every PyPI check (`data`): "Check again" can bring a release that came out after the popover
+  // opened, and an earlier "nothing newer" would leave its "Update available" without a button.
   const [desktopTarget, setDesktopTarget] = useState<string | false | null | undefined>(undefined);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
   useEffect(() => {
-    if (!open || !electronApi?.getEngineUpgradeTarget) return;
+    if (!open || !data || !electronApi?.getEngineUpgradeTarget) return;
     let cancelled = false;
     setUpgradeError(null);
     electronApi
@@ -384,7 +386,7 @@ export function VersionPopover({ currentVersion: pageVersion }: VersionPopoverPr
     return () => {
       cancelled = true;
     };
-  }, [open, electronApi]);
+  }, [open, electronApi, data]);
   // Desktop: the updater's own state, refreshed on every open and pushed while a download runs.
   const [desktopUpdate, setDesktopUpdate] = useState<DesktopUpdateInfo | null>(null);
   const [desktopUpdateError, setDesktopUpdateError] = useState<string | null>(null);
