@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Conversation, ExpressionNode, FlowMessage, QueryFilter, QueryRequest, TypeId } from '@sdk';
+import type { ConversationMessagePointer } from '@sdk/entities/conversation';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 
 // Cap the initial messages window so long conversations don't fetch + watch
@@ -59,6 +60,34 @@ export function oldestCreatedDate(messages: { created_date?: string | Date | nul
     if (!Number.isNaN(at) && (oldest === null || at < oldest)) oldest = at;
   }
   return oldest === null ? null : new Date(oldest).toISOString();
+}
+
+/** Every message a feed may draw, in order: the conversation's own log (`stored`), then the messages that arrived
+ *  after it was read — a message lands before the conversation that lists it is read again. `logged` is every id the
+ *  log names, also those `stored` leaves out. A draft is never one of them. */
+export function feedPointers(
+  stored: ConversationMessagePointer[],
+  logged: ReadonlySet<string>,
+  messages: FlowMessage[],
+): ConversationMessagePointer[] {
+  const sentAt = (message: FlowMessage) => new Date(message.created_date ?? NaN).getTime();
+  let newestLogged = -Infinity;
+  for (const message of messages) {
+    if (logged.has(message.id)) newestLogged = Math.max(newestLogged, sentAt(message) || -Infinity);
+  }
+  const arrived = messages
+    // Only newer ones: an older message the log does not list is not a new arrival.
+    .filter((m) => !m.is_draft && !logged.has(m.id) && (!logged.size || sentAt(m) > newestLogged))
+    .map((m) => ({ id: m.id, type: FlowMessage.type, ts: String(m.created_date ?? '') }))
+    .sort((a, b) => {
+      // An undated message sorts last; equal times keep a stable order by id.
+      const ta = Date.parse(a.ts);
+      const tb = Date.parse(b.ts);
+      const ka = Number.isNaN(ta) ? Infinity : ta;
+      const kb = Number.isNaN(tb) ? Infinity : tb;
+      return ka === kb ? a.id.localeCompare(b.id) : ka - kb;
+    });
+  return arrived.length ? [...stored, ...arrived] : stored;
 }
 
 /** The pointers a feed draws: from the oldest LOADED message on. A pointer older than every loaded

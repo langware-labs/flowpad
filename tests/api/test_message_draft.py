@@ -2,6 +2,7 @@
 row into the conversation."""
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -170,3 +171,72 @@ async def test_a_private_message_is_read_here_only_until_it_is_shared(bootstrapp
     assert [m.id for m in await conv.messages()][-1] == note_id  # the same row, appended last
     await stream_inbox.recompute_unread("test")
     assert (await Conversation.get_one({"id": conv_id})).unread_count == 0
+
+
+@pytest.fixture
+def hub_sends(monkeypatch):
+    """Signed in with the hub's socket open: every message sent over it, answered as the hub answers."""
+    from flow_sdk.app.actions import share_action
+    from flow_sdk.cloud_client.hub_bridge import hub_ws_bridge
+    from flow_sdk.cloud_client.ws_client import hub_ws_manager
+
+    sent: list[str] = []
+
+    async def add_message(*, conversation_id, text, flow_message_id, sender_name=None):
+        sent.append(flow_message_id)
+        # The hub announces the message as sent before it answers the send.
+        row = await FlowMessage.get_one({"id": flow_message_id})
+        row.delivery_status = DeliveryStatus.SENT.value
+        await row.save(notify=False)
+        # An hour behind this machine's clock: whose is newer must not decide whether the draft was sent.
+        at = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+        return {
+            "data": {
+                "id": flow_message_id,
+                "text": text,
+                "conversation_id": conversation_id,
+                "delivery_status": DeliveryStatus.SENT.value,
+                "created_date": at,
+                "updated_date": at,
+            }
+        }
+
+    monkeypatch.setattr(share_action, "add_message_gate", lambda _body: (None, False))
+    monkeypatch.setattr(type(hub_ws_manager), "is_connected", property(lambda _self: True))
+    monkeypatch.setattr(hub_ws_bridge, "is_hub_conversation", lambda _conv_id: True)
+    monkeypatch.setattr(hub_ws_bridge, "add_message", add_message)
+    return sent
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_text_draft_goes_over_the_socket_at_send_and_not_before(bootstrapped_client, user, hub_sends):
+    client = bootstrapped_client
+    conv_id = await _make_conversation(client)
+    draft = await _put(client, conv_id, {"text": "ship"})
+    await _put(client, conv_id, {"text": "ship it"})
+    assert hub_sends == [] and await (await Conversation.get_one({"id": conv_id})).messages() == []
+
+    resp = await client.post(f"/api/v1/graph/flow_message/{draft['id']}/send-draft", json={})
+    assert resp.json().get("status") == "SUCCESS", resp.text
+
+    assert hub_sends == [draft["id"]]
+    fm = await FlowMessage.get_one({"id": draft["id"]})
+    assert (fm.text, fm.delivery_status, fm.draft_options) == ("ship it", DeliveryStatus.SENT.value, None)
+    assert fm.remote and fm.is_read and not fm.owes_delivery
+    conv = await Conversation.get_one({"id": conv_id})
+    assert [m.id for m in await conv.messages()] == [draft["id"]] and conv.message_count == 1
+    assert await FlowMessage.find_composer_draft(conv_id) is None
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_draft_with_a_file_or_behind_an_unsent_message_goes_the_full_way(bootstrapped_client, user, hub_sends):
+    """The socket carries text alone, and would put a message ahead of an earlier one the hub does not have yet."""
+    client = bootstrapped_client
+    conv_id = await _make_conversation(client)
+    for data, files in (({"text": "see this"}, [("files", ("a.txt", b"A", "text/plain"))]), ({"text": "and this"}, None)):
+        draft = await _put(client, conv_id, data, files=files)
+        resp = await client.post(f"/api/v1/graph/flow_message/{draft['id']}/send-draft", json={})
+        assert resp.json().get("status") == "SUCCESS", resp.text
+        assert (await FlowMessage.get_one({"id": draft["id"]})).owes_delivery
+
+    assert hub_sends == []

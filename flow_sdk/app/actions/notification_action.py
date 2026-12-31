@@ -865,6 +865,19 @@ async def _finalize_message_dispatch(
     return conv
 
 
+async def _draft_is_text_alone(draft: "FlowMessage", conv: "Conversation") -> bool:
+    """Whether a draft being sent may take the text-only fast path: it carries nothing but its text, and no
+    earlier message of this conversation still waits for the hub (``Conversation.deliver`` sends those in order)."""
+    from flow_sdk.builtin.flow_message import DeliveryStatus, FlowMessageKind, delivery_rank  # noqa: PLC0415
+
+    if draft.app is not None or draft.kind != FlowMessageKind.USER:
+        return False
+    if draft._user_attachments():
+        return False
+    owed = await conv._owed_messages()
+    return all(delivery_rank(fm.delivery_status) >= delivery_rank(DeliveryStatus.SENT) for fm in owed)
+
+
 async def _hub_knows_conversation(conv_id: str) -> bool:
     """Quick HTTP probe to decide whether the hub knows this conversation."""
     try:
@@ -897,6 +910,7 @@ async def _try_send_reply_via_hub(
     sender_name: str,
     sender_id: Optional[str],
     someone_typeid: str,
+    sent_draft: bool = False,
 ) -> Optional[ApiResponse]:
     """If ``conv_id`` is a hub-mirrored conversation, push the reply through
     the hub bridge so the other party gets it via their own bridge. Returns
@@ -971,6 +985,7 @@ async def _try_send_reply_via_hub(
             # Hub confirmed this send (add_message returned its id); the local
             # row mirrors a hub counterpart.
             remote=True,
+            sent_draft=sent_draft,
         )
         stream_inbox.touch("message-sent")
     except Exception as e:
@@ -1453,8 +1468,6 @@ async def handle_add_message(
     # for a pending_send (no cloud login → never touch the hub; save local).
     if (
         not is_draft
-        # A draft's row is already here: the fast path would write a second copy of it from the hub's.
-        and draft is None
         and not pending_send
         and not uploaded_files
         and not prompt_text
@@ -1470,6 +1483,7 @@ async def handle_add_message(
         and not thread_root_id
         # So do tags: the WS body is text-only, and the hub must read who was tagged.
         and not mentions
+        and (draft is None or await _draft_is_text_alone(draft, conv))
     ):
         hub_response = await _try_send_reply_via_hub(
             conv_id=conv.id,
@@ -1478,6 +1492,7 @@ async def handle_add_message(
             sender_name=sender_name,
             sender_id=sender_id,
             someone_typeid=someone_typeid,
+            sent_draft=draft is not None,
         )
         if hub_response is not None:
             if isinstance(hub_response.data, dict):
