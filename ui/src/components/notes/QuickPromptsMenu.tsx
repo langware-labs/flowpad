@@ -24,6 +24,7 @@ import {
   touchQuickPrompt,
   useQuickPrompts,
 } from '@src/hooks/use-entity-notes';
+import { animateGlow } from '@src/lib/animate-glow';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { IconColorPicker } from './IconColorPicker';
 import { DEFAULT_NOTE_COLOR, noteColor, type NoteColorToken } from './note-palette';
@@ -65,8 +66,11 @@ export function QuickPromptsMenu({
     setOpen(false);
     void touchQuickPrompt(note);
   };
+  // Prompts added here whose row is not drawn yet: it glows once when it appears.
+  const added = useRef(new Set<string>());
   const saveMine = (text: string) => {
-    if (user?.id) void addQuickPrompt(text, { type: 'user', id: user.id, name: user.name ?? '' }, prompts);
+    if (!user?.id) return;
+    added.current.add(addQuickPrompt(text, { type: 'user', id: user.id, name: user.name ?? '' }, prompts).id);
   };
 
   const { requestName, confirm, dialogs, open: asking } = useMenuDialogs();
@@ -90,7 +94,14 @@ export function QuickPromptsMenu({
           return {
             label: noteTitle(note),
             pointer: null,
-            content: <QuickPromptRow note={note} onRun={() => runRef.current(note)} onLeave={() => setOpen(false)} />,
+            content: (
+              <QuickPromptRow
+                note={note}
+                added={added.current}
+                onRun={() => runRef.current(note)}
+                onLeave={() => setOpen(false)}
+              />
+            ),
           };
         },
         requestName,
@@ -146,7 +157,7 @@ export function QuickPromptsMenu({
           </button>
         </div>
         {/* One text size for the whole list: a tree row sets its own, smaller one. */}
-        <div className="space-y-0.5 overflow-y-auto p-1.5 text-sm [&_[role=treeitem]]:text-sm">
+        <div className="scroll-p-2 space-y-0.5 overflow-y-auto p-1.5 text-sm [&_[role=treeitem]]:text-sm">
           {prompts.length === 0 && (
             <p className="px-1.5 py-2 text-muted-foreground">
               <Trans>No quick prompts yet. Type one below and press Enter.</Trans>
@@ -218,10 +229,12 @@ const ROW_BUTTON = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted 
  *  and delete takes two clicks. */
 function QuickPromptRow({
   note,
+  added,
   onRun,
   onLeave,
 }: {
   note: Annotation;
+  added: Set<string>;
   onRun: () => void;
   /** Another chat is about to take this one's place: close the menu. */
   onLeave: () => void;
@@ -234,9 +247,16 @@ function QuickPromptRow({
   const setIcon = (nextIcon: string | null, nextColor: NoteColorToken | null) =>
     void saveNote(note, { data: { icon: nextIcon, color: nextColor } });
   const deleteLabel = armed ? t`Confirm: Delete` : t`Delete`;
+  const glowIfAdded = (row: HTMLDivElement | null) => {
+    const line = row?.closest<HTMLElement>('[role="treeitem"]');
+    if (!line || !added.delete(note.id)) return;
+    // The new row is at the top, the box it was typed in at the bottom: a long list has to scroll to it.
+    line.scrollIntoView({ block: 'nearest' });
+    animateGlow(line);
+  };
 
   return (
-    <div data-testid="quick-prompt-row" className="flex w-full items-center gap-2">
+    <div ref={glowIfAdded} data-testid="quick-prompt-row" className="flex w-full items-center gap-2">
       <ScopeIcon project={note.target_type === 'project'} projectId={note.target_id} />
       <Popover>
         <PopoverTrigger asChild>

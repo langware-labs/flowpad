@@ -2,7 +2,7 @@
  * The terminal bar's quick prompts: a click sends the prompt (and stamps it last-used), Enter in the
  * inline box saves a "Mine" prompt, the session's last prompt is saved — never sent — and delete removes.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Annotation, Group } from '@sdk';
 import { MemoryRouter } from 'react-router';
@@ -16,6 +16,7 @@ const notes = vi.hoisted(() => ({
   touch: vi.fn(),
   del: vi.fn(),
   save: vi.fn(),
+  glow: vi.fn(),
 }));
 
 vi.mock('@src/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: USER, name: 'me' } }) }));
@@ -28,12 +29,14 @@ vi.mock('@src/hooks/use-entity-notes', async (orig) => ({
   saveNote: notes.save,
 }));
 
+vi.mock('@src/lib/animate-glow', () => ({ animateGlow: notes.glow }));
 vi.mock('@src/hooks/useGroupTreeRefresh', () => ({ useGroupTreeRefresh: () => undefined }));
 vi.mock('@src/components/vibe-button/open-vibe-task', () => ({
   openVibeTask: async (task: { onReady?: () => Promise<void> }) => task.onReady?.(),
 }));
 
-import { QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
+import { refreshNode } from '@src/components/browseable-tree/refresh-store';
+import { QUICK_PROMPTS_NAMESPACE, QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
 
 const prompt = (content: string) =>
   new Annotation({
@@ -48,6 +51,7 @@ const prompt = (content: string) =>
 beforeEach(() => {
   notes.prompts = [prompt('Run the tests')];
   vi.clearAllMocks();
+  notes.add.mockImplementation((text: string) => prompt(text));
   // The list is the group tree: its root level is what the SDK lists.
   vi.spyOn(Group, 'listRoot').mockImplementation(async () => ({ groups: [], members: notes.prompts as Annotation[] }));
 });
@@ -76,6 +80,21 @@ describe('QuickPromptsMenu', () => {
     expect(notes.add).toHaveBeenCalledWith('Commit it', { type: 'user', id: USER, name: 'me' }, notes.prompts);
     expect(onSend).not.toHaveBeenCalled();
     expect((screen.getByTestId('quick-prompt-input') as HTMLInputElement).value).toBe('');
+  });
+
+  it('a prompt just added scrolls into view and glows once, and no other row does', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    await open();
+    expect(notes.glow).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByTestId('quick-prompt-input'), 'Commit it{Enter}');
+    const relist = () => act(() => Promise.resolve(refreshNode(`group-root:${QUICK_PROMPTS_NAMESPACE}`)));
+    notes.prompts = [notes.add.mock.results[0].value, ...notes.prompts];
+    await relist();
+    const row = (await screen.findByText('Commit it')).closest('[role="treeitem"]');
+    await relist();
+    expect(notes.glow.mock.calls).toEqual([[row]]);
+    expect(scrolled.mock.contexts).toEqual([row]);
   });
 
   it("the session's last prompt is saved, not sent — and is not offered once saved", async () => {
