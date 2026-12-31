@@ -53,6 +53,8 @@ export function TopBarActions({
       >
         {targetTypeId ? (
           <EntityActionsToolbar
+            // The bar outlives the page: a dialog opened for one target closes with it.
+            key={targetTypeId.toString()}
             typeId={targetTypeId}
             favoriteTitle={targetTitle}
             variant="compact"
@@ -65,7 +67,7 @@ export function TopBarActions({
             hideFavorite
           />
         ) : (
-          dock && <PageShareButton dock={dock} />
+          dock && <PageShareButton key={dock.vfsPath?.machinePath} dock={dock} />
         )}
         {favorite && <BookmarksStarButton favorite={favorite} />}
         <TopBarMoreMenu contextTypeId={targetTypeId ?? transcript} contextTitle={targetTitle} />
