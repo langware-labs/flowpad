@@ -267,7 +267,8 @@ gc_legacy_workspaces() {
 # production UI (launch --prod-ui)
 # ---------------------------------------------------------------------------
 # ui_build_key <name> -> a hash of all that goes into its UI build: source files by content, installed packages,
-# env files and build variables (the backend address is one). Prints nothing when a source file cannot be read.
+# env files and build variables (the backend address is one, where Vite keeps its cache is not).
+# Prints nothing when a source file cannot be read.
 ui_build_key() {
   local ef files hashes; ef="$(env_file "$1")"
   files="$(git -C "$REPO_ROOT" ls-files -co --exclude-standard -- ':(glob)ui/*' ui/src ui/public ts_sdk/src \
@@ -278,7 +279,7 @@ ui_build_key() {
     printf '%s\n' "$files" "$hashes"
     cat "$REPO_ROOT/.env" "$REPO_ROOT/.env.local" "$REPO_ROOT/.env.$1" \
       "$REPO_ROOT/ui/node_modules/.package-lock.json" 2>/dev/null || true
-    bash -c "set -a; source '$ef'; env" | grep -E '^(VITE_|AUTH_PROVIDER=|DEPLOY_ENV=|IS_PACKAGE=)' | sort
+    bash -c "set -a; source '$ef'; env" | grep -E '^(VITE_|AUTH_PROVIDER=|DEPLOY_ENV=|IS_PACKAGE=)' | grep -v '^VITE_CACHE_DIR=' | sort
   } | git hash-object --stdin
 }
 
