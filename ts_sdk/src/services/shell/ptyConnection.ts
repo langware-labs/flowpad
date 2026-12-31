@@ -515,7 +515,9 @@ export class PtyConnection {
 
   /** Send keystrokes to the backend PTY. */
   async sendInput(data: string): Promise<void> {
-    if (!this.isLive && !this._everReady) {
+    // isReady, not isLive: the PTY is live before attach() flushes the typeahead,
+    // and a key sent in between would reach it ahead of the ones held here.
+    if (!this.isReady && !this._everReady) {
       if (this._typeahead.length + data.length <= PtyConnection.TYPEAHEAD_MAX) {
         if (!this._typeahead) toplog.log('pty', `input_typeahead shell=${this.shellId} started=${this.started}`);
         this._typeahead += data;
