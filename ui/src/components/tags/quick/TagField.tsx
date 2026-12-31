@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { useMutation } from '@tanstack/react-query';
-import { X } from 'lucide-react';
 import { useTags } from '@sdk/react/hooks';
 import { QuickTag, type QuickTagProps } from './QuickTag';
 import { TagError } from './TagError';
-import { TagAdd, TagPill } from './TagPill';
+import { TagAdd, TagPill, TagRemove } from './TagPill';
 import { useTagKeys } from './use-tag-keys';
 
 /** The tags of one thing: each with its pencil and ×, and a + for one more. */
@@ -45,16 +44,7 @@ export function TagField({
                 : { ...place, others: tags.filter((tag) => tag !== name), onPick: (next) => onReplace(name, next) }
             }
           />
-          {!readOnly && (
-            <button
-              type="button"
-              aria-label={t`Remove tag ${name}`}
-              onClick={() => remove.mutate(name)}
-              className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:p-1.5"
-            >
-              <X className="size-3" />
-            </button>
-          )}
+          {!readOnly && <TagRemove name={name} onClick={() => remove.mutate(name)} />}
         </span>
       ))}
       {!readOnly && <TagAdd quick={{ ...place, others: tags, onPick: onAdd }} />}

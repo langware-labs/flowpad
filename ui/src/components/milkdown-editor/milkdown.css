@@ -209,6 +209,11 @@
   font-size: 0.8em;
 }
 
+/* The words a tag is being added to, while the focus is in the menu. */
+.milkdown-editor-wrapper .tag-place {
+  background: hsl(var(--primary) / 0.3);
+}
+
 .milkdown-editor-wrapper .ProseMirror hr {
   border: none;
   border-top: 1px solid hsl(var(--border));

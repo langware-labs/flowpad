@@ -281,7 +281,13 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   };
   const promptMode = hub || definitionError ? 'view' : 'editor';
   const promptEditor = (toolbarRight?: React.ReactNode) => (
-    <MilkdownEditor content={prompt} onChange={onPromptChange} editorMode={promptMode} toolbarRight={toolbarRight} />
+    <MilkdownEditor
+      content={prompt}
+      onChange={onPromptChange}
+      editorMode={promptMode}
+      projectId={agent.project_id}
+      toolbarRight={toolbarRight}
+    />
   );
 
   return (

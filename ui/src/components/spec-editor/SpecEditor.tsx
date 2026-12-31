@@ -414,6 +414,7 @@ const PlanFileEditor: React.FC = () => {
               content={displayContent}
               onChange={handleContentChange}
               editorMode="editor"
+              projectId={agenticProcess?.project_id}
               plugins={planNotePlugins}
             />
           ) : fetchState === 'error' ? (
@@ -448,6 +449,7 @@ const PlanFileEditor: React.FC = () => {
  */
 const SpecEntityEditor: React.FC = () => {
   const { t } = useLingui();
+  const { project } = useContext(); // a spec names none of its own
   const { navigation, currentDock } = useDockNavigation();
   const specId = useMemo(() => {
     const head = currentDock?.pointer?.split('/')[0];
@@ -561,7 +563,12 @@ const SpecEntityEditor: React.FC = () => {
       <div className="min-h-0 flex-1">
         <EditorWithSidePanel target={chatTarget}>
           <div className="plan-milkdown-editor h-full overflow-auto">
-            <MilkdownEditor content={localContent ?? ''} onChange={handleContentChange} editorMode="editor" />
+            <MilkdownEditor
+              content={localContent ?? ''}
+              onChange={handleContentChange}
+              editorMode="editor"
+              projectId={project?.id}
+            />
           </div>
         </EditorWithSidePanel>
       </div>

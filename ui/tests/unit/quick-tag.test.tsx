@@ -1,10 +1,11 @@
 /** The quick tag menu, on a pill: everything it can do to one tag, from the mouse and from the keyboard. */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dataManager } from '@sdk';
 import { Tag, type TagNode, type TagRename } from '@sdk/entities/tag';
+import { QuickTagAt, QuickTagMenu, type TypedTag } from '@src/components/tags/quick/QuickTag';
 import { TagField } from '@src/components/tags/quick/TagField';
 import { TagCard } from '@src/components/tags/TagCard';
 import { indexTags } from '@src/components/tags/tag-browser-model';
@@ -192,6 +193,98 @@ describe('another tag', () => {
     await user.click(await screen.findByTestId('quick-tag-tag-support'));
     expect(onAdd.mock.calls).toEqual([['support']]);
   });
+});
+
+describe('in the text of a document', () => {
+  /** The menu at a place in the text; `press` is a key in the document. */
+  function at(more: Partial<Parameters<typeof QuickTagAt>[0]>) {
+    const keys: TypedTag['keys'] = { current: null };
+    const onPick = vi.fn();
+    const anchor = { getBoundingClientRect: () => new DOMRect(), contextElement: document.body };
+    const menu = (typed?: string, now: typeof more = {}) => (
+      <QueryClientProvider client={client}>
+        <QuickTagAt
+          {...{ anchor, onPick, onClose: vi.fn(), project: 'p1', ...more, ...now }}
+          typed={typed ? { text: typed, keys } : undefined}
+        />
+      </QueryClientProvider>
+    );
+    const client = new QueryClient();
+    const { rerender } = render(menu());
+    const press = (key: string) => {
+      let taken = false;
+      act(() => void (taken = keys.current!(new KeyboardEvent('keydown', { key }))));
+      return taken;
+    };
+    const show = (now: typeof more) => rerender(menu(undefined, now));
+    return { onPick, press, show, type: (typed: string) => rerender(menu(typed)) };
+  }
+
+  it('takes the keys of what is typed there: Enter only for a tag that exists, a new one only by an arrow', async () => {
+    const { onPick, press, type } = at({});
+    type('pri');
+    await screen.findByTestId('quick-tag-tag-sales.pricing');
+    expect(screen.queryByTestId('quick-tag-field')).toBeNull();
+    expect(press('Enter')).toBe(true);
+    await waitFor(() => expect(onPick.mock.calls).toEqual([['sales.pricing']]));
+    type('policy');
+    expect(press('Enter')).toBe(false); // the document's: a new line
+    expect(api.define).not.toHaveBeenCalled();
+    press('ArrowDown');
+    expect(press('Enter')).toBe(true);
+    await waitFor(() => expect(onPick).toHaveBeenLastCalledWith('policy'));
+    expect(api.define.mock.calls).toEqual([['policy', undefined, 'p1']]);
+  });
+
+  it('makes a level nobody made when it is picked: until then it is only a name, which in a text is no tag', async () => {
+    const { onPick } = at({ usable: new Set(['sales.pricing']) });
+    await userEvent.setup().click(await screen.findByTestId('quick-tag-tag-sales'));
+    await waitFor(() => expect(onPick.mock.calls).toEqual([['sales']]));
+    expect(api.define.mock.calls).toEqual([['sales', undefined, 'p1']]);
+  });
+
+  it('starts with the words that were selected, and one key shows all the tags again', async () => {
+    const { show } = at({ startWith: 'Shipping', usable: null });
+    const user = userEvent.setup();
+    await act(async () => {});
+    expect(screen.queryByRole('option')).toBeNull(); // it is not known yet what a page has the name of
+    show({ usable: new Set(['support.shipping', REFUNDS]) });
+    await screen.findByTestId('quick-tag-tag-support.shipping');
+    await user.keyboard('{Backspace}');
+    expect(screen.getByTestId<HTMLInputElement>('quick-tag-field').value).toBe('');
+    expect(screen.getByTestId(`quick-tag-tag-${REFUNDS}`)).toBeTruthy();
+    expect(screen.queryByTestId('quick-tag-tag-sales.pricing')).toBeNull(); // a page has its name
+  });
+
+  it('leaves out the tags for messages; the same name can still be made', async () => {
+    api.tree.mockResolvedValue([...TREE, node('jira', { stream_inbox: true, count: 9 })]);
+    const { type } = at({ noMessageTags: true });
+    await screen.findByTestId('quick-tag-tag-support');
+    expect(screen.queryByTestId('quick-tag-tag-jira')).toBeNull();
+    type('jira');
+    expect(await screen.findByTestId('quick-tag-new-jira')).toBeTruthy();
+  });
+});
+
+it('finds things by the tags of all projects, and makes none', async () => {
+  const everywhere = vi.spyOn(Tag, 'everywhere').mockResolvedValue(TREE);
+  const onPick = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <QuickTagMenu everywhere others={['support']} onPick={onPick} trigger={<button>Filter</button>} />
+    </QueryClientProvider>,
+  );
+  expect(everywhere).not.toHaveBeenCalled(); // read when it opens
+  const user = userEvent.setup();
+  await user.click(screen.getByText('Filter'));
+  await screen.findByTestId('quick-tag-tag-sales.pricing');
+  await user.keyboard('policy{Enter}');
+  expect(screen.getByText('No matching tags')).toBeTruthy();
+  await user.keyboard('{Control>}a{/Control}pri{Enter}');
+  await closed();
+  expect(onPick.mock.calls).toEqual([['sales.pricing']]);
+  expect(api.define).not.toHaveBeenCalled();
+  expect(api.tree).not.toHaveBeenCalled();
 });
 
 describe('the tag itself', () => {

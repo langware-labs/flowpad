@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ComponentProps, type MutableRefObject, type ReactElement } from 'react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useMutation } from '@tanstack/react-query';
 import { Check, CornerDownLeft, Loader2, Pencil, Plus } from 'lucide-react';
@@ -8,7 +8,7 @@ import { useTags } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { cn } from '@src/lib/utils';
-import { PopoverAt } from './PopoverAt';
+import { PopoverAt, type PopoverPlace } from './PopoverAt';
 import { POPOVER_ROOM } from './popover-room';
 import { quickTagRows, type QuickTagList } from './quick-tag-rows';
 import { TagEditForm } from './TagEditForm';
@@ -21,6 +21,12 @@ export interface QuickTagProps {
   project?: string | null;
   /** The branch this place picks from; absent, all of them. */
   root?: string;
+  /** To find things by: the tags of all projects, and none is made. */
+  everywhere?: boolean;
+  /** The known tags that can be put here; null until they are read. Absent, all of them. */
+  usable?: ReadonlySet<string> | null;
+  /** Leave out the tags for messages: they are the person's own, and a project's document never means those. */
+  noMessageTags?: boolean;
   /** The tag being changed; absent, one is added. */
   value?: string | null;
   /** The other tags the thing has. */
@@ -31,6 +37,13 @@ export interface QuickTagProps {
   beforeRename?: () => Promise<unknown>;
   /** The tag has another name now, everywhere it was saved. */
   onRenamed?: (was: string, name: string) => void;
+}
+
+/** What is typed somewhere else (in a document), which keeps the focus and gives its keys to the menu. */
+export interface TypedTag {
+  text: string;
+  /** Set by the menu: whether it took the key. */
+  keys: MutableRefObject<((e: KeyboardEvent) => boolean) | null>;
 }
 
 const NOT_READ: QuickTagList = { rows: [], first: null, more: 0 };
@@ -113,6 +126,9 @@ function NewTag({
 export function QuickTag({
   project,
   root,
+  everywhere,
+  usable,
+  noMessageTags,
   value,
   others = [],
   onPick,
@@ -120,12 +136,25 @@ export function QuickTag({
   onRenamed,
   onClose,
   focus,
-}: QuickTagProps & { onClose?: () => void; focus?: boolean }) {
+  startWith = '',
+  typed,
+}: QuickTagProps & {
+  onClose?: () => void;
+  focus?: boolean;
+  /** What the field has in it at first, selected: the next key replaces it. */
+  startWith?: string;
+  /** Instead of the field. */
+  typed?: TypedTag;
+}) {
   const { t } = useLingui();
-  const { tags, error } = useTags(project);
-  const [text, setText] = useState('');
-  /** The row the arrows are on. Without it Enter takes the first match, and nothing when nothing is typed. */
-  const [active, setActive] = useState<string | null>(null);
+  const { tags: read, error } = useTags(project, everywhere);
+  const tags = usable === null ? undefined : read;
+  const [written, setText] = useState(startWith);
+  const text = typed?.text ?? written;
+  /** The row the arrows are on, for this text. Without it Enter takes the first match, and nothing when nothing is typed. */
+  const [arrow, setArrow] = useState({ on: '', text });
+  const active = arrow.text === text ? arrow.on : '';
+  const setActive = (on: string) => setArrow({ on, text });
   const [form, setForm] = useState<'closed' | 'open' | 'left'>('closed');
   const list = useRef<HTMLUListElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -133,12 +162,24 @@ export function QuickTag({
 
   const byName = useMemo(() => new Map(tags?.map((tag) => [tag.name, tag])), [tags]);
   // Nothing to pick or edit before they are read: a tag would look undefined, and its form would save as empty.
-  const { rows, first, more } = tags ? quickTagRows({ tags, root, value, others, text }) : NOT_READ;
+  const { rows, first, more } = tags
+    ? quickTagRows({
+        tags: noMessageTags ? tags.filter((tag) => !tag.stream_inbox) : tags,
+        root,
+        value,
+        others,
+        text,
+        usable: (name) => !usable || usable.has(name) || !byName.has(name),
+        pickOnly: everywhere,
+      })
+    : NOT_READ;
   const canPick = rows.flatMap((row) => {
     if (row.kind === 'add') return [placeKey(row.parent)];
     return (row.kind === 'tag' || row.kind === 'new') && !others.includes(row.name) ? [row.name] : [];
   });
-  const target = active && canPick.includes(active) ? active : first;
+  // Enter in a document is a new line: there it takes a tag that exists, never the first place for a new one.
+  const isNew = rows.some((row) => row.kind === 'new' && row.name === first);
+  const target = canPick.includes(active) ? active : typed && isNew ? null : first;
   const lit = target ?? (text ? null : value);
 
   const pick = useMutation({
@@ -146,7 +187,9 @@ export function QuickTag({
       if (name === value) return;
       // A name with no row was written at its place.
       const row = rows.find((row) => row.kind !== 'line' && row.kind !== 'add' && row.name === name);
-      if (row ? row.kind === 'new' : !byName.has(name)) await Tag.define(name, undefined, project);
+      const isNew = row ? row.kind === 'new' : !byName.has(name);
+      // Where only a known tag means one, a level nobody made is made too.
+      if (isNew || (usable && !usable.has(name))) await Tag.define(name, undefined, project);
       await onPick(name);
     },
     onSuccess: () => {
@@ -160,6 +203,19 @@ export function QuickTag({
     setActive(key);
     (isPlace(key) ? document.getElementById(`${id}-${key}`) : field.current)?.focus();
   };
+  /** Whether `key` was an arrow that went to another row. */
+  const moved = (key: string) => {
+    const step = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0;
+    if (!step || !canPick.length) return false;
+    const at = canPick.indexOf(lit ?? '');
+    goTo(canPick[at < 0 && step < 0 ? canPick.length - 1 : (at + step + canPick.length) % canPick.length]);
+    return true;
+  };
+  useImperativeHandle(typed?.keys, () => ({ key }: KeyboardEvent) => {
+    if (key !== 'Enter' || !target) return moved(key);
+    choose(target);
+    return true;
+  });
   // Enter pressed before the tags were read is taken once they are.
   const early = useRef(false);
   useEffect(() => {
@@ -168,6 +224,9 @@ export function QuickTag({
     if (target) choose(target);
   });
 
+  useEffect(() => {
+    if (startWith) field.current?.select();
+  }, [startWith]);
   useEffect(() => {
     if (lit) list.current?.querySelector('[data-lit]')?.scrollIntoView?.({ block: 'nearest' });
   }, [lit, tags]);
@@ -206,39 +265,36 @@ export function QuickTag({
       data-testid="quick-tag"
       className="flex min-h-0 flex-col"
       onKeyDown={(e) => {
-        if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.nativeEvent.isComposing || !canPick.length) return;
-        e.preventDefault();
-        const step = e.key === 'ArrowDown' ? 1 : -1;
-        const at = canPick.indexOf(lit ?? '');
-        goTo(canPick[at < 0 && step < 0 ? canPick.length - 1 : (at + step + canPick.length) % canPick.length]);
+        if (!e.nativeEvent.isComposing && moved(e.key)) e.preventDefault();
       }}
     >
-      <input
-        ref={field}
-        role="combobox"
-        aria-expanded
-        aria-controls={id}
-        aria-activedescendant={target ? `${id}-${target}` : undefined}
-        aria-label={t`Find or create a tag`}
-        autoFocus={focus || form === 'left'}
-        value={text}
-        placeholder={t`Find or create a tag…`}
-        data-testid="quick-tag-field"
-        className="h-6 w-full shrink-0 rounded border-none bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
-        onChange={(e) => {
-          setText(e.target.value);
-          setActive(null);
-          pick.reset();
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-          e.preventDefault();
-          if (!tags) early.current = true;
-          else if (target) (isPlace(target) ? goTo : choose)(target);
-        }}
-      />
+      {!typed && (
+        <input
+          ref={field}
+          role="combobox"
+          aria-expanded
+          aria-controls={id}
+          aria-activedescendant={target ? `${id}-${target}` : undefined}
+          aria-label={everywhere ? t`Filter by tag` : t`Find or create a tag`}
+          autoFocus={focus || form === 'left'}
+          value={text}
+          placeholder={everywhere ? t`Filter by tag` : t`Find or create a tag…`}
+          data-testid="quick-tag-field"
+          className="mb-2 h-6 w-full shrink-0 rounded border-none bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
+          onChange={(e) => {
+            setText(e.target.value);
+            pick.reset();
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (!tags) early.current = true;
+            else if (target) (isPlace(target) ? goTo : choose)(target);
+          }}
+        />
+      )}
       <TagError
-        className="mt-2"
+        className="mb-2"
         error={pick.error ?? error}
         fallback={pick.error ? t`Could not set the tag` : t`Could not read the tags`}
       />
@@ -246,7 +302,7 @@ export function QuickTag({
         id={id}
         role="listbox"
         ref={list}
-        className="mt-2 max-h-72 min-h-0 overflow-auto"
+        className="max-h-72 min-h-0 overflow-auto"
         data-testid="quick-tag-rows"
       >
         {rows.map((row, at) => {
@@ -344,8 +400,16 @@ export function QuickTag({
         </p>
       )}
       {!rows.length && tags && (
-        <p className="mt-2 px-1 text-xs text-muted-foreground">
-          {text.trim() ? <NameRule /> : <Trans>No tags yet. Type a name to make one.</Trans>}
+        <p className="px-1 text-xs text-muted-foreground">
+          {toTag(text) ? (
+            <Trans>No matching tags</Trans>
+          ) : text.trim() ? (
+            <NameRule />
+          ) : everywhere ? (
+            <Trans>No tags yet</Trans>
+          ) : (
+            <Trans>No tags yet. Type a name to make one.</Trans>
+          )}
         </p>
       )}
     </div>
@@ -374,10 +438,17 @@ export function QuickTagMenu({ trigger, ...quick }: QuickTagProps & { trigger: R
   );
 }
 
-/** The quick edit at an element that is not React's, open for as long as it is rendered. */
-export function QuickTagAt({ anchor, ...quick }: QuickTagProps & { onClose: () => void; anchor: HTMLElement }) {
+const stay = (e: Pick<Event, 'preventDefault'>) => e.preventDefault();
+/** The menu never takes the focus from where its text is typed. */
+const NO_FOCUS = { onOpenAutoFocus: stay, onCloseAutoFocus: stay, onFocusOutside: stay, onMouseDown: stay };
+
+/** The quick edit at a place that is not React's, open for as long as it is rendered. */
+export function QuickTagAt({
+  anchor,
+  ...quick
+}: ComponentProps<typeof QuickTag> & { onClose: () => void; anchor: PopoverPlace }) {
   return (
-    <PopoverAt anchor={anchor} onClose={quick.onClose} {...MENU}>
+    <PopoverAt anchor={anchor} onClose={quick.onClose} {...MENU} {...(quick.typed && NO_FOCUS)}>
       <QuickTag {...quick} focus />
     </PopoverAt>
   );

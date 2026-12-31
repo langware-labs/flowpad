@@ -25,7 +25,7 @@ import {
 import { gfm, insertTableCommand } from '@milkdown/preset-gfm';
 import { tableBlock } from '@milkdown/components/table-block';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { MarkdownFindBar, isFindShortcut } from './MarkdownFindBar';
 import { listener, listenerCtx } from '@milkdown/plugin-listener';
 import { prism, prismConfig } from '@milkdown/plugin-prism';
@@ -44,6 +44,7 @@ import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openFilePreview } from '@src/components/file-preview/file-preview';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import {
   Bold,
   Italic,
@@ -78,14 +79,21 @@ import { configureRefractor } from './plugins/prism-languages';
 import { fenceRenderPlugins, fenceHostServicesCtx, type BlockLinks, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
 import { BlockSelector } from '@src/components/tags/BlockSelector';
-import { QuickTagAt } from '@src/components/tags/quick/QuickTag';
+import { QuickTagAt, type TypedTag } from '@src/components/tags/quick/QuickTag';
 import type { BlockIndex } from '@src/components/tags/block-index';
 import { useBlocks } from '@src/components/tags/use-blocks';
 import { docScroller, onNextAction } from './plugins/fence-render/on-screen';
 import { useLandAtTag } from './use-land-at-tag';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
-import { createTagMentionsPlugin, type TagMentions, type TagOffer } from './plugins/tag-mentions';
-import { TagMentionList } from './TagMentionList';
+import {
+  canAddTag,
+  createTagMentionsPlugin,
+  openTagMenu,
+  tagMentionsKey,
+  type TagMentions,
+  type TagPlace,
+} from './plugins/tag-mentions';
+import { TagMentionMenu } from './TagMentionMenu';
 import {
   commentSlot,
   commentWidgetsKey,
@@ -230,7 +238,7 @@ interface MilkdownEditorProps {
   changeMarks?: readonly ChangeMark[];
   /** The doc's comment threads, each drawn as a card after the passage it quotes. */
   commentLayer?: CommentLayer;
-  /** The document's own project, which need not be the open one (what its absence means): its blocks link there. */
+  /** The document's own project, which need not be the open one: its tags are that project's, and its blocks link there. */
   projectId?: string | null;
   /** The file header's `tag` and `depends_on`, drawn as chips under the title. */
   docTags?: DocTags;
@@ -514,6 +522,7 @@ interface ActiveState {
   table: boolean; // selection is inside a table (cursor in a cell or a cell selection)
   link: boolean; // cursor is inside or selection contains a link
   canAddLink: boolean; // selection is non-empty, not already a link, not in code block
+  canAddTag: boolean; // in one paragraph, not in code nor in a link
   bidiDir: BidiActiveDir;
   bidiAlign: BidiActiveAlign;
 }
@@ -529,6 +538,7 @@ const EMPTY_ACTIVE: ActiveState = {
   table: false,
   link: false,
   canAddLink: false,
+  canAddTag: true, // the caret starts at the top
   bidiDir: null,
   bidiAlign: null,
 };
@@ -608,6 +618,7 @@ function getActiveState(state: EditorState): ActiveState {
     table,
     link,
     canAddLink,
+    canAddTag: canAddTag(state),
     bidiDir,
     bidiAlign,
   };
@@ -659,7 +670,7 @@ export function FormatButton({ title, icon, active, disabled, testId, onMouseDow
 }
 
 /**
- * Bold + Italic + Inline code + Link cluster — reused by both the static
+ * Bold + Italic + Inline code + Link + Tag cluster — reused by both the static
  * toolbar (along with headings/lists/code-block) and the SelectionToolbar
  * popup (which contains only this cluster).
  */
@@ -682,8 +693,9 @@ function TextFormatButtons({
     },
     [loading, get, onEditIntent],
   );
-  const { bold, italic, inlineCode, link, canAddLink } = activeState;
+  const { bold, italic, inlineCode, link, canAddLink, canAddTag } = activeState;
   const linkEnabled = link || canAddLink;
+  const TagIcon = iconForType('tag');
 
   return (
     <>
@@ -725,6 +737,18 @@ function TextFormatButtons({
           if (linkEnabled) onRequestLink();
         }}
       />
+      {dataContext.caps.localFiles && (
+        <FormatButton
+          title={canAddTag ? t`Add tag` : t`A tag cannot be in code, in a link or across paragraphs`}
+          icon={<TagIcon className="h-3.5 w-3.5" />}
+          disabled={!canAddTag}
+          testId="milkdown-toolbar-tag"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            if (!loading) get().action((ctx) => openTagMenu(ctx.get(editorViewCtx)));
+          }}
+        />
+      )}
     </>
   );
 }
@@ -970,7 +994,7 @@ function computeSelectionRect(view: EditorView): SelectionRect | null {
 
 /**
  * Floating toolbar that appears above the current text selection.
- * Reuses TextFormatButtons (Bold/Italic/Code/Link) — same buttons as the
+ * Reuses TextFormatButtons (Bold/Italic/Code/Link/Tag) — same buttons as the
  * static toolbar's first cluster, same active state, same commands.
  */
 function SelectionToolbar({
@@ -1162,8 +1186,11 @@ function MilkdownEditorInner({
   docTags,
   onPickTag,
   onPickBlock,
+  onTagMenu,
   onAskChat,
 }: MilkdownEditorProps & {
+  /** The menu that adds a tag to the text opened, or closed. */
+  onTagMenu?: (open: boolean) => void;
   onPickTag?: FenceHostServices['pickTag'];
   onPickBlock: BlockLinks['pick'];
   onActiveStateChange?: (s: ActiveState) => void;
@@ -1226,7 +1253,8 @@ function MilkdownEditorInner({
   }, []);
 
   // The tags in the text, once there is one or one is being typed.
-  const [tagged, setTagged] = useState<{ view: EditorView; offer: TagOffer | null } | null>(null);
+  const [tagged, setTagged] = useState<{ view: EditorView; place: TagPlace | null } | null>(null);
+  const tagKeys: TypedTag['keys'] = useRef(null);
 
   const localRef = useRef<Editor | null>(null);
   const setEditor = (e: Editor | null) => {
@@ -1299,10 +1327,18 @@ function MilkdownEditorInner({
   const { get } = useEditor(
     (root) => {
       const editor = Editor.make();
-      // On the hub a tag stays a link: it has no tag browser. First: Enter and the arrows are its list's while it is open.
+      // On the hub a tag stays a link: it has no tag browser. First: Enter and the arrows are its menu's while it is open.
       if (dataContext.caps.localFiles) {
-        const onTags = (view: EditorView, { wanted, offer }: TagMentions) => setTagged(wanted ? { view, offer } : null);
-        editor.use($prose(() => createTagMentionsPlugin(onTags)));
+        const onTags = (view: EditorView, { wanted, place }: TagMentions) => {
+          setTagged(wanted ? { view, place } : null);
+          onTagMenu?.(!!place);
+        };
+        const onKey = (view: EditorView, event: KeyboardEvent) => {
+          // A quick Enter can come before the menu is drawn for the last letter.
+          flushSync(() => onTags(view, tagMentionsKey.getState(view.state)!));
+          return !!tagKeys.current?.(event);
+        };
+        editor.use($prose(() => createTagMentionsPlugin(onTags, onKey)));
       }
       editor
         .config((ctx) => {
@@ -1622,7 +1658,7 @@ function MilkdownEditorInner({
     <div ref={wrapperRef} className="milkdown-editor-wrapper h-full" dir={direction}>
       <Milkdown />
       {showsLinks && <BlockFeed project={projectId} onRead={onBlocksRead} />}
-      {tagged && <TagMentionList {...tagged} onPick={() => onUserEdit?.()} />}
+      {tagged && <TagMentionMenu {...tagged} project={projectId} keys={tagKeys} onPick={() => onUserEdit?.()} />}
     </div>
   );
 }
@@ -1717,6 +1753,7 @@ export function MilkdownEditor({
   const [linkPopup, setLinkPopup] = useState<LinkPopupState | null>(null);
   const [changeBox, setChangeBox] = useState<ChangeBoxState | null>(null);
   const [tagPick, setTagPick] = useState<{ anchor: HTMLElement; tag: string; onPick: (tag: string) => void } | null>(null);
+  const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [blockPick, setBlockPick] = useState<Omit<ComponentProps<typeof BlockSelector>, 'onClose'> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalEditorRef = useRef<Editor | null>(null);
@@ -2037,6 +2074,7 @@ export function MilkdownEditor({
             projectId={projectId}
             docTags={docTags}
             onAskChat={onAskChat}
+            onTagMenu={setTagMenuOpen}
             onPickTag={
               onBlockTagChange &&
               ((anchor, tag, onPick) =>
@@ -2050,7 +2088,7 @@ export function MilkdownEditor({
       </div>
       {!isReadOnly && toolbarPortalTarget ? createPortal(formattingToolbar, toolbarPortalTarget) : null}
       {commentLayer?.marks.map((m) => createPortal(commentLayer.renderCard(m.id), commentSlot(m.id), m.id))}
-      {!isReadOnly && !linkPopup && !changeBox && (
+      {!isReadOnly && !linkPopup && !changeBox && !tagMenuOpen && (
         <SelectionToolbar
           rect={selectionRect}
           activeState={activeState}
@@ -2064,6 +2102,7 @@ export function MilkdownEditor({
         <QuickTagAt
           anchor={tagPick.anchor}
           project={projectId}
+          noMessageTags={!!projectId}
           value={tagPick.tag}
           onPick={(tag) => {
             tagPick.onPick(tag);

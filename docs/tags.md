@@ -187,16 +187,19 @@ One small menu changes a tag wherever it is shown: `ui/src/components/tags/quick
 (on hover, on keyboard focus, always on a touch screen), and a **+** opens it to add one.
 
 - **Pick** another tag: the ones around this one are listed (above it, beside each of those, right under it), this tag's
-  own branch first at every level, and any other is found by typing.
+  own branch first at every level, and any other is found by typing. To add one, every tag is listed, the most used
+  branch first.
 - **Make** a new one: **+ New tag under** this tag and **+ New tag beside** it and each tag above it are rows of the list
   that are written in: click one, type the name, and Enter makes it there. Or type in the field on top: the name is
   offered at each of these places, and Enter takes the first row.
 - **Edit** the tag itself: **Edit** on its row opens the form of the tag browser with the name in it. A changed name says
   "Renames it in N places" and Save renames it everywhere.
-- **The parts:** `TagPill` (a tag with its pencil), `TagField` (a thing's tags with × and **+**), `QuickTagAt` (at an
-  element that is not React's, like a card in a document). They take `project` (where the names are written), `root`
-  (the branch to pick from; a message's is the classifier's) and `onPick`. They know nothing about what the tag is on.
-- **Where it is:** a block's tag, a message's tags, a Stream Inbox row, an item's details, an automation's tags. The tag
+- **The parts:** `TagPill` (a tag with its pencil), `TagField` (a thing's tags with × and **+**), `QuickTagAt` (at a
+  place that is not React's, like a card or the caret in a document). They take `project` (where the names are
+  written), `root` (the branch to pick from; a message's is the classifier's) and `onPick`. They know nothing about
+  what the tag is on.
+- **Where it is:** a block's tag, the text of a doc, a message's tags, a Stream Inbox row, an item's details, an
+  automation's tags, and the tag filter of an asset list (the tags of all projects, and none is made there). The tag
   browser and the map edit a tag with the same form, but not its name: they show all projects at once.
 - **The layers**, each using only the ones below it (`ui/tests/unit/tag-layers.test.ts`): `Tag` in the TS SDK →
   `useTags(project)` → `tags/quick/` → the places above.
@@ -235,12 +238,17 @@ whole name on hover) when its name is a tag; a click opens the tag browser on it
 
 - **A page wins.** A name that is both a page of the project and a tag is a page: `GET /api/v1/tags/names?project=<id>`
   leaves it out, and that list decides both what is drawn as a tag and what is offered.
-- **Writing one**: `#` and a letter offers the tags (Enter or a click picks), or the toolbar's "Add tag". `# ` is still
-  a heading; nothing is offered in code, inside a link or for `#123`.
+- **Writing one** opens [the quick edit](#the-quick-edit) with the tags of the doc's project. The tags for messages
+  (`stream_inbox`) are not offered in a project's doc, on a block neither; the same name can be made there.
+  - **Add tag**, on the toolbar and over selected words. The words fill the field and stay as the tag's text:
+    `[[crm.lead|the new customer]]`. It is off in code, in a link and across paragraphs.
+  - **`#` and a letter**: the menu has no field, the typing stays in the doc. Enter takes only a tag that exists; a new
+    one needs an arrow key or a click, so `#word` and a new line never makes a tag. Escape closes it for that word.
+    `# ` is still a heading; nothing is offered in code, inside a link or for `#123`.
 - **It is one piece**: the caret steps over it, and removing a part removes it all.
 - **It is a mention.** The doc is not tagged by it, and the tag browser does not list the doc for it.
 
-Code: `ui/src/components/milkdown-editor/plugins/tag-mentions.ts`, `TagMentionList.tsx`, `tags/use-tag-names.ts`.
+Code: `ui/src/components/milkdown-editor/plugins/tag-mentions.ts`, `TagMentionMenu.tsx`, `tags/use-tag-names.ts`.
 Desktop only, like the tag browser.
 
 ### Statements: a document shown as its own type

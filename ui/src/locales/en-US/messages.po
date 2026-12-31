@@ -572,7 +572,7 @@ msgstr "{0, plural, one {# new message since} other {# new messages since}}"
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {# package is behind} other {# packages are behind}}"
 
-#. placeholder {0}: entries.length
+#. placeholder {0}: items.length
 #: src/components/calendar-view/PendingEventsMenu.tsx
 msgid "{0, plural, one {# pending event} other {# pending events}}"
 msgstr "{0, plural, one {# pending event} other {# pending events}}"
@@ -4226,6 +4226,10 @@ msgstr "A stack of cards"
 msgid "A subject such as task:* or data_source:<id>. Empty = any."
 msgstr "A subject such as task:* or data_source:<id>. Empty = any."
 
+#: src/components/milkdown-editor/MilkdownEditor.tsx
+msgid "A tag cannot be in code, in a link or across paragraphs"
+msgstr "A tag cannot be in code, in a link or across paragraphs"
+
 #: src/components/automations/KindGallery.tsx
 msgid "A task is assigned, the app opens, an agent finishes."
 msgstr "A task is assigned, the app opens, an agent finishes."
@@ -5011,15 +5015,15 @@ msgstr "Add step"
 msgid "Add tab"
 msgstr "Add tab"
 
+#: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/tags/quick/TagPill.tsx
 #: src/components/tags/quick/TagPill.tsx
-#: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add tag"
 msgstr "Add tag"
 
 #: src/components/tags/TagInput.tsx
-msgid "Add tag…"
-msgstr "Add tag…"
+#~ msgid "Add tag…"
+#~ msgstr "Add tag…"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Add the people you picked, or remove them"
@@ -5571,7 +5575,6 @@ msgstr "All data cleared. Redirecting..."
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/run-rows.tsx
 msgid "All day"
 msgstr "All day"
@@ -18045,7 +18048,10 @@ msgstr "Filter by status"
 msgid "Filter by subject"
 msgstr "Filter by subject"
 
+#: src/components/assets/TagFilterBar.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
+#: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "Filter by tag"
 msgstr "Filter by tag"
 
@@ -26639,6 +26645,7 @@ msgstr "No matching sessions"
 msgid "No matching statements"
 msgstr "No matching statements"
 
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagTree.tsx
 msgid "No matching tags"
@@ -27289,6 +27296,7 @@ msgid "No tags — add one"
 msgstr "No tags — add one"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "No tags yet"
 msgstr "No tags yet"
 
@@ -34086,13 +34094,13 @@ msgid "Remove step {number}"
 msgstr "Remove step {number}"
 
 #: src/components/tags/MessageTags.tsx
-#: src/components/tags/quick/TagField.tsx
+#: src/components/tags/quick/TagPill.tsx
 msgid "Remove tag {name}"
 msgstr "Remove tag {name}"
 
-#: src/components/tags/TagInput.tsx
-msgid "Remove tag {tag}"
-msgstr "Remove tag {tag}"
+#: src/components/assets/TagFilterBar.tsx
+#~ msgid "Remove tag {tag}"
+#~ msgstr "Remove tag {tag}"
 
 #: src/components/tabs/SessionTabLine.tsx
 msgid "Remove the browser from this session"
@@ -45101,7 +45109,6 @@ msgstr "Untitled automation"
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
 #: src/components/ics-viewer/IcsViewer.tsx
 #: src/components/needs-you/event-items.tsx

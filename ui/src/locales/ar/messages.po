@@ -572,7 +572,7 @@ msgstr ""
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, zero {لا حزم غير محدَّثة} one {حزمة واحدة غير محدَّثة} two {حزمتان غير محدَّثتين} few {# حزم غير محدَّثة} many {# حزمة غير محدَّثة} other {# حزمة غير محدَّثة}}"
 
-#. placeholder {0}: entries.length
+#. placeholder {0}: items.length
 #: src/components/calendar-view/PendingEventsMenu.tsx
 msgid "{0, plural, one {# pending event} other {# pending events}}"
 msgstr "{0, plural, zero {لا أحداث معلّقة} one {حدث واحد معلّق} two {حدثان معلّقان} few {# أحداث معلّقة} many {# حدثاً معلّقاً} other {# حدث معلّق}}"
@@ -4226,6 +4226,10 @@ msgstr "رزمة بطاقات"
 msgid "A subject such as task:* or data_source:<id>. Empty = any."
 msgstr "موضوع مثل task:* أو data_source:<id>. الحقل الفارغ = أي موضوع."
 
+#: src/components/milkdown-editor/MilkdownEditor.tsx
+msgid "A tag cannot be in code, in a link or across paragraphs"
+msgstr "لا يمكن إضافة وسم داخل الشيفرة أو داخل رابط أو عبر عدة فقرات"
+
 #: src/components/automations/KindGallery.tsx
 msgid "A task is assigned, the app opens, an agent finishes."
 msgstr "تُسنَد مهمة، أو يُفتح التطبيق، أو ينتهي وكيل من عمله."
@@ -5011,15 +5015,15 @@ msgstr "إضافة خطوة"
 msgid "Add tab"
 msgstr ""
 
+#: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/tags/quick/TagPill.tsx
 #: src/components/tags/quick/TagPill.tsx
-#: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add tag"
 msgstr "إضافة وسم"
 
 #: src/components/tags/TagInput.tsx
-msgid "Add tag…"
-msgstr "إضافة وسم…"
+#~ msgid "Add tag…"
+#~ msgstr "إضافة وسم…"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Add the people you picked, or remove them"
@@ -5571,7 +5575,6 @@ msgstr "تم مسح جميع البيانات. جارٍ إعادة التوجي�
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/run-rows.tsx
 msgid "All day"
 msgstr "طوال اليوم"
@@ -18045,7 +18048,10 @@ msgstr "تصفية حسب الحالة"
 msgid "Filter by subject"
 msgstr "تصفية حسب الموضوع"
 
+#: src/components/assets/TagFilterBar.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
+#: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "Filter by tag"
 msgstr "التصفية حسب الوسم"
 
@@ -26639,10 +26645,11 @@ msgstr "لا توجد جلسات مطابقة"
 msgid "No matching statements"
 msgstr ""
 
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagTree.tsx
 msgid "No matching tags"
-msgstr ""
+msgstr "لا توجد وسوم مطابقة"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "No MCP servers found"
@@ -27289,6 +27296,7 @@ msgid "No tags — add one"
 msgstr "لا وسوم — إضافة وسم"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "No tags yet"
 msgstr "لا وسوم بعد"
 
@@ -34086,13 +34094,13 @@ msgid "Remove step {number}"
 msgstr "إزالة الخطوة {number}"
 
 #: src/components/tags/MessageTags.tsx
-#: src/components/tags/quick/TagField.tsx
+#: src/components/tags/quick/TagPill.tsx
 msgid "Remove tag {name}"
 msgstr "إزالة الوسم {name}"
 
-#: src/components/tags/TagInput.tsx
-msgid "Remove tag {tag}"
-msgstr "إزالة الوسم {tag}"
+#: src/components/assets/TagFilterBar.tsx
+#~ msgid "Remove tag {tag}"
+#~ msgstr "إزالة الوسم {tag}"
 
 #: src/components/tabs/SessionTabLine.tsx
 msgid "Remove the browser from this session"
@@ -45101,7 +45109,6 @@ msgstr ""
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
 #: src/components/ics-viewer/IcsViewer.tsx
 #: src/components/needs-you/event-items.tsx

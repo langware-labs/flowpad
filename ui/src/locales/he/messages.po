@@ -572,7 +572,7 @@ msgstr ""
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {חבילה אחת לא מעודכנת} other {# חבילות לא מעודכנות}}"
 
-#. placeholder {0}: entries.length
+#. placeholder {0}: items.length
 #: src/components/calendar-view/PendingEventsMenu.tsx
 msgid "{0, plural, one {# pending event} other {# pending events}}"
 msgstr "{0, plural, one {אירוע אחד ממתין} other {# אירועים ממתינים}}"
@@ -4226,6 +4226,10 @@ msgstr "ערמת כרטיסים"
 msgid "A subject such as task:* or data_source:<id>. Empty = any."
 msgstr "נושא כגון task:* או data_source:<id>. ריק = כל נושא."
 
+#: src/components/milkdown-editor/MilkdownEditor.tsx
+msgid "A tag cannot be in code, in a link or across paragraphs"
+msgstr "אי אפשר להוסיף תג בתוך קוד, בתוך קישור או על פני כמה פסקאות"
+
 #: src/components/automations/KindGallery.tsx
 msgid "A task is assigned, the app opens, an agent finishes."
 msgstr "משימה מוקצית, האפליקציה נפתחת, סוכן מסיים."
@@ -5011,15 +5015,15 @@ msgstr "הוספת שלב"
 msgid "Add tab"
 msgstr ""
 
+#: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/tags/quick/TagPill.tsx
 #: src/components/tags/quick/TagPill.tsx
-#: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add tag"
 msgstr "הוסיפו תג"
 
 #: src/components/tags/TagInput.tsx
-msgid "Add tag…"
-msgstr "הוסיפו תג…"
+#~ msgid "Add tag…"
+#~ msgstr "הוסיפו תג…"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Add the people you picked, or remove them"
@@ -5571,7 +5575,6 @@ msgstr "כל הנתונים נוקו. מנתב..."
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/run-rows.tsx
 msgid "All day"
 msgstr "כל היום"
@@ -18045,7 +18048,10 @@ msgstr "סינון לפי סטטוס"
 msgid "Filter by subject"
 msgstr "סינון לפי נושא"
 
+#: src/components/assets/TagFilterBar.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
+#: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "Filter by tag"
 msgstr "סינון לפי תגית"
 
@@ -26639,10 +26645,11 @@ msgstr "אין סשנים תואמים"
 msgid "No matching statements"
 msgstr ""
 
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagTree.tsx
 msgid "No matching tags"
-msgstr ""
+msgstr "אין תגיות תואמות"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "No MCP servers found"
@@ -27289,6 +27296,7 @@ msgid "No tags — add one"
 msgstr "אין תגיות — הוסיפו אחת"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "No tags yet"
 msgstr "אין תגיות עדיין"
 
@@ -34086,13 +34094,13 @@ msgid "Remove step {number}"
 msgstr "הסרת שלב {number}"
 
 #: src/components/tags/MessageTags.tsx
-#: src/components/tags/quick/TagField.tsx
+#: src/components/tags/quick/TagPill.tsx
 msgid "Remove tag {name}"
 msgstr "הסרת התגית {name}"
 
-#: src/components/tags/TagInput.tsx
-msgid "Remove tag {tag}"
-msgstr "הסרת התגית {tag}"
+#: src/components/assets/TagFilterBar.tsx
+#~ msgid "Remove tag {tag}"
+#~ msgstr "הסרת התגית {tag}"
 
 #: src/components/tabs/SessionTabLine.tsx
 msgid "Remove the browser from this session"
@@ -45101,7 +45109,6 @@ msgstr ""
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
 #: src/components/ics-viewer/IcsViewer.tsx
 #: src/components/needs-you/event-items.tsx
