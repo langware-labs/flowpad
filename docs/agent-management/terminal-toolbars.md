@@ -154,9 +154,10 @@ Controls are laid out left to right:
 
 - **+ New** (`NewSessionPill`, `data-testid="entity-execution-new"`) is always
   first. On an agent's session it starts a new session of the same agent, the vibe persona
-  embedded under it, Vibe open or closed (`startSameAgentSession`). On any other session: a new
-  chat with the same harness; in Vibe (`workspace` set) a new build. Outside Vibe it opens in
-  the Chat | Terminal last picked.
+  embedded under it, on the same machine and harness, Vibe open or closed (`startSessionLike`).
+  On any other session: a new chat with the same harness; in Vibe (`workspace` set) a new build.
+  Outside Vibe (`openNewChatLike`) it opens in the Chat | Terminal last picked, except a vibe-only
+  agent (Vibe) and a session on a cloud machine (Chat).
 - **Dismiss** is not on the bar. While the session is on "Needs you", its tab card
   (`ProcessTabCard`) carries `NeedsYouCardActions`: Dismiss, marked with the tab's
   "Needs you" dot, and the "Remind me" clock of the "Needs you" list.

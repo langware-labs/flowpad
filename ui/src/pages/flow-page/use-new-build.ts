@@ -2,7 +2,7 @@ import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { useAgentContext } from '@src/contexts/agent-context';
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
-import { startSameAgentSession } from '@src/components/agents/use-agent-launcher';
+import { agentOfSession, startSessionLike } from '@src/components/agents/use-agent-launcher';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications/notify';
 import type { AgenticProcess } from '@sdk';
@@ -42,8 +42,9 @@ export function useNewBuild(
     try {
       // No project: the build runs in the instance's chat scratch folder (`createVibeProcessForProject`).
       // An agent's workspace: New is a new chat WITH that agent (its auto prompt, its auto_open).
-      const processId = await startSameAgentSession(process, projectId);
-      if (processId) {
+      const agent = await agentOfSession(process);
+      if (process && agent) {
+        const processId = await startSessionLike(process, agent, projectId);
         await navigation.enterVibe({ processId });
         return;
       }

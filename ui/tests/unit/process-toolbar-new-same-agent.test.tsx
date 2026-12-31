@@ -1,11 +1,6 @@
-/**
- * FLOWPAD-2467 — + New on an agent's session starts the SAME agent, Vibe open or closed.
- *
- * The bar's New has two handlers: a Vibe workspace passes its own (`useNewBuild`), a session's own
- * tab uses the bar's. Both are driven here by a click on the real toolbar; only the backend calls
- * (`Agent.use`, the process read, the plain-chat create) are stood in for.
- */
-import { Agent, AgenticProcess, SessionStatus } from '@sdk';
+/** FLOWPAD-2467: + New on an agent's session starts the SAME agent, Vibe open (`useNewBuild`) or closed
+ *  (`openNewChatLike`). Driven by a click on the real toolbar; only the backend calls are stood in for. */
+import { Agent, AgenticProcess, instancePreferences, PrefKey, SessionStatus, tabManager } from '@sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,15 +12,15 @@ const PROJECT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const NEW_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 const h = vi.hoisted(() => ({
-  openShellProcess: vi.fn(async () => null),
+  switchSessionSurface: vi.fn(async () => {}),
   enterVibe: vi.fn(async () => {}),
   embedVibe: vi.fn(async () => {}),
   createVibe: vi.fn(async () => {}),
-  openPlainChat: vi.fn(async () => null),
+  openPlainChat: vi.fn(() => Promise.resolve(null)),
 }));
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openShellProcess: h.openShellProcess, enterVibe: h.enterVibe } }),
+  useDockNavigation: () => ({ navigation: { switchSessionSurface: h.switchSessionSurface, enterVibe: h.enterVibe } }),
   useCurrentDock: () => null,
 }));
 vi.mock('@src/contexts/agent-context', () => ({ useAgentContext: () => ({ project: { id: PROJECT_ID } }) }));
@@ -34,16 +29,19 @@ vi.mock('@src/pages/flow-page/use-start-vibe-session', () => ({
   createVibeProcessForProject: h.createVibe,
 }));
 vi.mock('@src/navigation/open-new-chat', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@src/navigation/open-new-chat')>()),
+  ...(await importOriginal<typeof OpenNewChat>()),
   openNewChat: h.openPlainChat,
   openNewChatOrExplain: h.openPlainChat,
 }));
 vi.mock('@src/components/terminal/interactive-terminal/SessionAnchor', () => ({ SessionAnchor: () => null }));
 
+import type * as OpenNewChat from '@src/navigation/open-new-chat';
 import { ProcessToolbar } from '@src/components/terminal/interactive-terminal/ProcessToolbar';
 import { useNewBuild } from '@src/pages/flow-page/use-new-build';
 
-const session = (target: string) =>
+const DEPLOYMENT_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+const session = (target: string, more: Partial<AgenticProcess> = {}) =>
   new AgenticProcess({
     id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
     name: 'Session',
@@ -51,6 +49,7 @@ const session = (target: string) =>
     status: SessionStatus.READY,
     project_id: PROJECT_ID,
     target_typeid_str: target,
+    ...more,
   } as never);
 
 function Bar({ process, vibe }: { process: AgenticProcess; vibe: boolean }) {
@@ -75,15 +74,18 @@ const clickNew = async (process: AgenticProcess, vibe: boolean) => {
   await userEvent.click(screen.getByTestId('entity-execution-new'));
 };
 
+let agent: Agent;
 let use: ReturnType<typeof vi.spyOn>;
+let drainQueue: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  const agent = new Agent({ id: AGENT_ID, name: 'developer' } as never);
+  agent = new Agent({ id: AGENT_ID, name: 'developer' } as never);
   use = vi.spyOn(agent, 'use').mockResolvedValue({ process_id: NEW_ID } as never);
   vi.spyOn(Agent, 'getById').mockResolvedValue(agent as never);
   const created = new AgenticProcess({ id: NEW_ID } as never);
-  vi.spyOn(created, 'drainQueue').mockResolvedValue();
+  drainQueue = vi.spyOn(created, 'drainQueue').mockResolvedValue();
   vi.spyOn(created, 'watch').mockResolvedValue(undefined as never);
+  vi.spyOn(tabManager, 'refresh').mockResolvedValue([] as never);
   vi.spyOn(AgenticProcess, 'getById').mockResolvedValue(created as never);
 });
 
@@ -100,15 +102,55 @@ describe("+ New on an agent's session", () => {
   ])('Vibe %s: a new session of the same agent, the vibe persona under it', async (_name, vibe) => {
     await clickNew(session(`agent-${AGENT_ID}`), vibe);
 
-    await waitFor(() => expect(use).toHaveBeenCalledWith(PROJECT_ID, true, undefined));
+    await waitFor(() => expect(use).toHaveBeenCalledWith(PROJECT_ID, true, 'claude_code'));
     await waitFor(() =>
       expect(h.embedVibe).toHaveBeenCalledWith(expect.objectContaining({ id: NEW_ID }), { asPersona: false }),
     );
     // Each opens on the layout the click was made in.
     if (vibe) await waitFor(() => expect(h.enterVibe).toHaveBeenCalledWith({ processId: NEW_ID }));
-    else await waitFor(() => expect(h.openShellProcess).toHaveBeenCalledWith(NEW_ID, { viewMode: 'advanced' }));
+    else await waitFor(() => expect(h.switchSessionSurface).toHaveBeenCalledWith(NEW_ID, 'advanced'));
     expect(h.openPlainChat).not.toHaveBeenCalled();
     expect(h.createVibe).not.toHaveBeenCalled();
+    // A terminal boots with the queued auto prompt; everything else has its queue started here.
+    expect(drainQueue).toHaveBeenCalledTimes(vibe ? 1 : 0);
+  });
+
+  it('Chat last picked: opens as a chat, its auto prompt started', async () => {
+    vi.spyOn(instancePreferences, 'get').mockImplementation(((key: PrefKey) =>
+      key === PrefKey.NEW_SESSION_MODE ? 'standard' : undefined) as never);
+    await clickNew(session(`agent-${AGENT_ID}`), false);
+
+    await waitFor(() => expect(h.switchSessionSurface).toHaveBeenCalledWith(NEW_ID, 'standard'));
+    expect(drainQueue).toHaveBeenCalledTimes(1);
+  });
+
+});
+
+describe('+ New keeps where and how the session runs', () => {
+  it('keeps the harness the session runs on', async () => {
+    await clickNew(session(`agent-${AGENT_ID}`, { worker_type: 'codex' }), false);
+
+    await waitFor(() => expect(use).toHaveBeenCalledWith(PROJECT_ID, true, 'codex'));
+  });
+
+  it.each([
+    ['closed', false],
+    ['open', true],
+  ])('Vibe %s: a session on a cloud machine starts the next one there, never here', async (_name, vibe) => {
+    const useDeployment = vi.spyOn(agent, 'useDeployment').mockResolvedValue({ process_id: NEW_ID } as never);
+    await clickNew(session(`agent-${AGENT_ID}`, { hub_route: true, deployment_id: DEPLOYMENT_ID }), vibe);
+
+    await waitFor(() => expect(useDeployment).toHaveBeenCalledWith(DEPLOYMENT_ID, true));
+    if (vibe) await waitFor(() => expect(h.enterVibe).toHaveBeenCalledWith({ processId: NEW_ID }));
+    else await waitFor(() => expect(h.switchSessionSurface).toHaveBeenCalledWith(NEW_ID, 'standard'));
+    expect(use).not.toHaveBeenCalled();
+  });
+
+  it('a vibe-only agent opens in Vibe', async () => {
+    agent.vibe_only = true;
+    await clickNew(session(`agent-${AGENT_ID}`), false);
+
+    await waitFor(() => expect(h.switchSessionSurface).toHaveBeenCalledWith(NEW_ID, 'vibe'));
   });
 
   it('a session of no agent still opens a plain chat with its harness', async () => {

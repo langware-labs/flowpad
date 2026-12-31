@@ -3,11 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { Agent, AgenticProcess, lastChatQuery, mostRecentProcess, tabManager, TypeId } from '@sdk';
 
 import { notify } from '@src/notifications';
-import { normalizeWorkerType } from '@src/components/workers/worker-types';
-import { newSessionViewMode } from '@src/contexts/view-mode-context';
 import { DockPointer } from '@src/navigation/DockPointer';
-import type { NavigationActions } from '@src/navigation/NavigationActions';
-import { explainChatFailure, openNewChat } from '@src/navigation/open-new-chat';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { embedVibeSubagent } from '@src/pages/flow-page/use-start-vibe-session';
 import { holdLaunchWatch, releaseLaunchWatch } from './launch-watch';
@@ -42,15 +38,20 @@ import { holdLaunchWatch, releaseLaunchWatch } from './launch-watch';
  * Shared by every opener of an agent session (launcher hook, home page,
  * project auto-launch, deployed panel) so all open with the same stack.
  * Null when the process is not readable — the caller opens it anyway.
+ * `startQueue: false` leaves the queue alone: a session about to open as a terminal boots with
+ * its first queued prompt.
  */
-export async function prepareAgentSession(processId: string): Promise<AgenticProcess | null> {
+export async function prepareAgentSession(
+  processId: string,
+  { startQueue = true }: { startQueue?: boolean } = {},
+): Promise<AgenticProcess | null> {
   // The queue kick never throws: a refused kick must not read as a failed open.
   const errLog = (e: unknown) => console.warn('[agent-launcher] queue kick failed; auto prompt not started', e);
   const proc = await AgenticProcess.getById<AgenticProcess>(processId);
   if (!proc) {
     console.warn('[agent-launcher] process not readable after use(); vibe persona not embedded', processId);
     // Left queued, the auto prompt would run only after the human's first turn.
-    await new AgenticProcess({ id: processId }).drainQueue().catch(errLog);
+    if (startQueue) await new AgenticProcess({ id: processId }).drainQueue().catch(errLog);
     return null;
   }
   // A lease the session view (or the process's end) gives back — see launch-watch.ts.
@@ -63,7 +64,7 @@ export async function prepareAgentSession(processId: string): Promise<AgenticPro
     releaseLaunchWatch(proc.id);
     throw e;
   }
-  await proc.drainQueue().catch(errLog);
+  if (startQueue) await proc.drainQueue().catch(errLog);
   return proc;
 }
 
@@ -76,40 +77,35 @@ export async function prepareAgentSession(processId: string): Promise<AgenticPro
 export async function startAgentSession(
   agent: Agent,
   projectId: string | null,
-  { workerType, autoPrompt = true }: { workerType?: string; autoPrompt?: boolean } = {},
+  {
+    workerType,
+    autoPrompt = true,
+    startQueue = true,
+  }: { workerType?: string; autoPrompt?: boolean; startQueue?: boolean } = {},
 ): Promise<string> {
   const { process_id } = await agent.use(projectId, autoPrompt, workerType);
-  await prepareAgentSession(process_id);
+  await prepareAgentSession(process_id, { startQueue });
   return process_id;
 }
 
-/**
- * A NEW session of the agent `process` is a session of, or null when it is no agent's (or the
- * agent is gone) — what "+ New" starts from, Vibe open or closed. The caller opens it.
- */
-export async function startSameAgentSession(
-  process: AgenticProcess | null | undefined,
-  projectId: string | null,
-): Promise<string | null> {
+/** The agent `process` is a session of, or null when it is no agent's (or the agent is gone). */
+export async function agentOfSession(process: AgenticProcess | null | undefined): Promise<Agent | null> {
   const target = process?.target_typeid_str;
-  if (!target?.startsWith(`${Agent.type}${TypeId.DELIMITER}`)) return null;
-  const agent = await Agent.getById<Agent>(new TypeId(target).id);
-  return agent ? startAgentSession(agent, projectId) : null;
+  if (target?.startsWith(`${Agent.type}${TypeId.DELIMITER}`) !== true) return null;
+  return Agent.getById<Agent>(new TypeId(target).id);
 }
 
-/**
- * "+ New" on a session's own tab (Vibe closed): a new session of the same agent, else a plain chat
- * with the same harness — in the Chat | Terminal last picked. A failure is shown; never rejects.
- */
-export async function openNewChatLike(navigation: NavigationActions, process: AgenticProcess): Promise<void> {
-  const workerType = normalizeWorkerType(process.worker_type);
-  try {
-    const processId = await startSameAgentSession(process, process.project_id ?? null);
-    if (processId) await navigation.openShellProcess(processId, { viewMode: newSessionViewMode() });
-    else await openNewChat(navigation, { workerType, projectId: process.project_id ?? undefined });
-  } catch (err) {
-    explainChatFailure(err, () => openNewChatLike(navigation, process), workerType);
-  }
+/** A NEW session of `agent` on the machine and harness of `process`, one of its sessions: what
+ *  "+ New" starts, Vibe open or closed. The caller opens it. */
+export async function startSessionLike(
+  process: AgenticProcess,
+  agent: Agent,
+  projectId: string | null,
+  options: { startQueue?: boolean } = {},
+): Promise<string> {
+  // A session on a cloud machine: the next one belongs there too, never on this computer.
+  if (process.hub_route === true && process.deployment_id != null) return startDeploymentSession(agent, process.deployment_id);
+  return startAgentSession(agent, projectId, { workerType: process.worker_type ?? undefined, ...options });
 }
 
 /** `startAgentSession` on the machine of one deployment of `agent`. */
