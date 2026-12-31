@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import weakref
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from flow_sdk.api.api_types.api_field import APIField, Persist
 from flow_sdk.api.api_types.identifier import mint_uuid
@@ -24,6 +24,9 @@ from flow_sdk.core.capabilities import (
 from flow_sdk.core.capabilities.models import now_iso
 from flow_sdk.db.drivers.query import QueryFilter
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
+
+if TYPE_CHECKING:
+    from flow_sdk.db.drivers.db_driver import DBDriver
 
 
 def capability_id_for_kind(kind: str, scope_type: str | None = None, scope_id: str | None = None) -> str:
@@ -176,6 +179,11 @@ class Capability(Entity):
     # reset, instance override) constructs a fresh driver — the new DB starts
     # unseeded and must not inherit the old driver's "already seeded" state.
     _seeded_dbs: ClassVar[weakref.WeakSet] = weakref.WeakSet()
+
+    @classmethod
+    async def on_rows_cleared(cls, db: "DBDriver") -> None:
+        """The built-in rows went with the rest: the next accessor seeds them again."""
+        cls._seeded_dbs.discard(db)
 
     @classmethod
     async def ensure_seeded(cls) -> list["Capability"]:

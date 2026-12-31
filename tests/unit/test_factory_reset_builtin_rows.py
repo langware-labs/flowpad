@@ -7,9 +7,11 @@ from unittest.mock import AsyncMock
 import pytest
 
 from flow_sdk import system_tools
+from flow_sdk.builtin.capability import Capability
 from flow_sdk.builtin.data_source import DataSource, remove_source_folder
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.builtin.tag import SYSTEM_TAG_SEED, Tag
+from flow_sdk.core.capabilities import CapabilityKind
 from flow_sdk.core.capabilities import discovery as capability_discovery
 from flow_sdk.db.db_entity import DBEntity
 from flow_sdk.db.db_relationship import DBRelationship
@@ -77,3 +79,33 @@ async def test_factory_reset_restores_builtin_rows_and_not_the_persons_data(
     assert {name for name, _title, _description in SYSTEM_TAG_SEED} <= tags
     assert "mine" not in tags
     assert await SourceItem.get_all() == []
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.clear_index_keeps_system_rows.rules: FAILING? read this tag's rules before editing -
+#       without its Capability row no harness can be funded, and every prompt answers 400
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_clearing_the_index_keeps_the_builtin_capabilities(throwaway_db: Path) -> None:
+    claude = await Capability.get_by_kind(CapabilityKind.CLAUDE_CLI.value)
+    assert claude is not None
+    claude.auth_mode = "api"  # the person's choice, which a fresh seed would not know
+    await claude.save(notify=False)
+    await Tag(name="mine", title="Mine").save(notify=False)
+    driver = db_driver.get_db_driver()
+    assert claude.id in {row.id for row in await driver.fts_search(claude.name, record_type="capability")}
+
+    await system_tools.clear_index()
+
+    kept = await Capability.get_by_kind(CapabilityKind.CLAUDE_CLI.value)
+    assert kept is not None and kept.auth_mode == "api"
+    assert claude.id in {row.id for row in await driver.fts_search(claude.name, record_type="capability")}
+    assert "mine" not in {tag.name for tag in await Tag.get_all()}
+
+    # Asked for by type they do go, and the next lookup seeds them again.
+    cleared = await system_tools.clear_index([Capability.get_type()])
+    assert cleared.entities_cleared > 0
+    assert await Capability.get_by_kind(CapabilityKind.CLAUDE_CLI.value) is not None

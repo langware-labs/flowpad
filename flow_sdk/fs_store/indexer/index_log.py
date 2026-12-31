@@ -318,7 +318,7 @@ async def clear_index(types: list[str] | None = None) -> ClearResult:
 
     driver = get_db_driver()
     if types is None:
-        fts_cleared = await driver.fts_clear() if hasattr(driver, "fts_clear") else 0
+        fts_cleared = await driver.fts_clear(keep_builtin=True) if hasattr(driver, "fts_clear") else 0
         entities_cleared = (
             await driver.delete_entities_by_type(None) if hasattr(driver, "delete_entities_by_type") else 0
         )
