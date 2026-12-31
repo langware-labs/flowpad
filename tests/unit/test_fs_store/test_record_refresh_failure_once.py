@@ -12,10 +12,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sqlite3
 import uuid
 from pathlib import Path
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from flow_sdk.builtin.project import Project
 from flow_sdk.fs_store.fs_record import FSRecord
@@ -110,3 +112,22 @@ async def test_two_rows_on_one_folder_each_refresh_their_own_row(sync_db, tmp_re
     rows = [await _stored(p) for p in (first, second)]
     assert [(r.name, r.locale) for r in rows] == [("ai-course", "fr"), ("lesson-2", "he")]
     assert _failures(caplog) == 0
+
+
+async def test_a_refresh_that_met_a_locked_database_is_tried_again_at_the_next_read(
+    sync_db, tmp_records_root, tmp_path_factory, monkeypatch
+):
+    """Nothing is wrong with the source, so it does not have to change first."""
+    project = await _project(tmp_path_factory.mktemp("workspace"), "lesson-4")
+    _edit_record(project, locale="he")
+
+    async def _locked(*_args, **_kwargs):
+        raise OperationalError("BEGIN IMMEDIATE", None, sqlite3.OperationalError("database is locked"))
+
+    with monkeypatch.context() as locked:
+        locked.setattr(Project, "from_record", _locked)
+        assert await project.check_and_refresh_record() is True
+    assert (await _stored(project)).locale != "he", "precondition: that refresh failed"
+
+    assert await project.check_and_refresh_record() is True
+    assert (await _stored(project)).locale == "he"

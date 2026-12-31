@@ -1,7 +1,7 @@
 """SubprocessScanIndexer — an FSIndexer whose DISCOVERY phase runs off-process.
 
 Only ``scan()`` is displaced. ``index()`` is inherited verbatim, so the
-per-record loop (``from_disk_fn`` → ``sync_to_db`` → ``_commit_batch``) and every
+per-record loop (``from_disk_fn`` → ``sync_to_db`` → ``write_hash``) and every
 SQLite write stay in the server process.
 
 That split is deliberate and load-bearing. SQLite serializes writers regardless

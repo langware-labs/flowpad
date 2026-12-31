@@ -127,6 +127,18 @@ async def record_sync_guard(record_type: str, record_id: str):
             _HELD_RECORD_SYNC_KEYS.reset(token)
 
 
+async def set_field_of_stored_row(entity, name: str, value: object, *, notify: bool = True) -> None:
+    """Change one field of ``entity``'s row as it is NOW: a hook loaded its copy a while ago, and saving that
+    would undo an edit made since. The guard comes before the write lock, as in every save."""
+    from flow_sdk.db import session  # noqa: PLC0415
+
+    async with record_sync_guard(entity.get_type(), str(entity.id)), session():
+        row = await type(entity).get_by_id(str(entity.id))
+        if row is not None and getattr(row, name) != value:
+            setattr(row, name, value)
+            await row.save(notify=notify)
+
+
 # Single source of truth lives in record_paths; re-exported here for the callers
 # that import the stem / path helpers from this module.
 
@@ -886,7 +898,7 @@ class FSRecord(Generic[M]):
 
     # ── DB integration ────────────────────────────────────────────────────
 
-    async def sync_to_db(self, fts_batch: list | None = None, notify: bool = True) -> None:
+    async def sync_to_db(self, notify: bool = True) -> None:
         """Persist this FSRecord into the Entity DB + FTS + wiki.
 
         The whole opposite-direction transition shares the same per-record
@@ -894,23 +906,27 @@ class FSRecord(Generic[M]):
         the guard in this same task, which is deliberately supported.
         """
         async with record_sync_guard(self.type, str(self.id)):
-            await self._sync_to_db_unlocked(fts_batch=fts_batch, notify=notify)
+            await self._sync_to_db_unlocked(notify=notify)
 
-    async def _sync_to_db_unlocked(self, fts_batch: list | None = None, notify: bool = True) -> None:
+    async def _sync_to_db_unlocked(self, notify: bool = True) -> None:
         """Implementation of :meth:`sync_to_db`; caller owns its record guard.
 
-        Pipeline (single shared session for cache coherence):
-          1. Entity row via ``Entity.from_record(self)``
+        The write lock is held for one step at a time, never across disk work, link resolution or a hook:
+          1. Entity row via ``Entity.from_record(self)``, its read and its write in one transaction
           2. mirror DB state back to metadata.json via ``sync_from_entity``
-          3. FTS upsert (batched or immediate)
-          4. wiki edge re-extraction
-          5. type-specific ``post_sync_fn`` from ``TypeInfo``
+          3. resolve the body's wiki links
+          4. FTS upsert and wiki edges, unless the row was deleted meanwhile
+          5. type-specific ``post_sync_fn`` from ``TypeInfo``, which reads the committed row
         """
+        from sqlalchemy import select  # noqa: PLC0415
+        from sqlalchemy.exc import OperationalError  # noqa: PLC0415
+
         from flow_sdk import wiki  # noqa: PLC0415
         from flow_sdk.core.asset_type_bindings import register_asset_runtime_bindings
         from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
         from flow_sdk.db import get_db_driver
         from flow_sdk.db import session as _db_session  # noqa: PLC0415
+        from flow_sdk.db.drivers.sqlite.connection import EntitySchema  # noqa: PLC0415
         from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry  # noqa: PLC0415
         from flow_sdk.fs_store.operations.record_error import (
             from_exception as _record_error_from_exception,  # noqa: PLC0415
@@ -922,54 +938,58 @@ class FSRecord(Generic[M]):
         try:
             async with _db_session():
                 entity = await Entity.from_record(self, notify=notify)
-                if entity is None:  # the type declined it (a project record on a path no project may have)
+            if entity is None:  # the type declined it (a project record on a path no project may have)
+                return
+            wiki_run_scope.lookups().note(entity)
+
+            # Mirror entity state back to disk metadata.json (id, scope, project_id, etc.).
+            await asyncio.to_thread(self.sync_from_entity, entity)
+
+            links = None
+            try:
+                links = await wiki.resolve(self.type, self.id, self.wiki_body())
+            except OperationalError:
+                raise
+            except Exception as wiki_exc:
+                import logging  # noqa: PLC0415
+
+                logging.getLogger(__name__).warning(
+                    "wiki.resolve failed for %s:%s — %s",
+                    self.type,
+                    self.id,
+                    wiki_exc,
+                )
+
+            # FTS — read directly from instance attrs, no per-record parse.
+            entry = FtsEntry.from_record(entity.id, entity.type, self.__dict__.get("name"), self)
+            async with _db_session() as db:
+                # Deleted since its row was written: a search entry or an edge would outlive it.
+                if await db.scalar(select(EntitySchema.id).where(EntitySchema.id == str(entity.id))) is None:
                     return
-                wiki_run_scope.lookups().note(entity)
+                await get_db_driver().fts_upsert(entry)
+                if links is not None:
+                    await wiki.replace(self.type, self.id, links)
 
-                # Mirror entity state back to disk metadata.json (id, scope, project_id, etc.).
-                import asyncio  # noqa: PLC0415
-
-                await asyncio.to_thread(self.sync_from_entity, entity)
-
-                # FTS — read directly from instance attrs, no per-record parse.
-                entry = FtsEntry.from_record(entity.id, entity.type, self.__dict__.get("name"), self)
-                if fts_batch is not None:
-                    fts_batch.append(entry)
-                else:
-                    driver = get_db_driver()
-                    if hasattr(driver, "fts_upsert"):
-                        await driver.fts_upsert(entry)
-
-                # Wiki edges.
+            # Type-specific post-sync hook.
+            info = SchemaRegistry.get(self.type)
+            # Each callback is isolated: one observer raising must not stop the next from
+            # running, any more than it stops the sync that already committed. A database that
+            # stayed locked is not the observer's error: the sync fails, and is done again.
+            for callback in info.post_sync_callbacks if info is not None else ():
                 try:
-                    await wiki.index(self.type, self.id, self.wiki_body())
-                except Exception as wiki_exc:
+                    await callback(self)
+                except OperationalError:
+                    raise
+                except Exception as post_exc:
                     import logging  # noqa: PLC0415
 
                     logging.getLogger(__name__).warning(
-                        "wiki.index failed for %s:%s — %s",
+                        "post_sync_fn %s failed for %s:%s — %s",
+                        getattr(callback, "__name__", callback),
                         self.type,
                         self.id,
-                        wiki_exc,
+                        post_exc,
                     )
-
-                # Type-specific post-sync hook.
-                info = SchemaRegistry.get(self.type)
-                # Each callback is isolated: one observer raising must not stop the next from
-                # running, any more than it stops the sync that already committed.
-                for callback in info.post_sync_callbacks if info is not None else ():
-                    try:
-                        await callback(self)
-                    except Exception as post_exc:
-                        import logging  # noqa: PLC0415
-
-                        logging.getLogger(__name__).warning(
-                            "post_sync_fn %s failed for %s:%s — %s",
-                            getattr(callback, "__name__", callback),
-                            self.type,
-                            self.id,
-                            post_exc,
-                        )
         except Exception as exc:
             _record_error_from_exception(self, exc, trigger="sync_to_db").save()
             raise

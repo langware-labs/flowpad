@@ -35,6 +35,7 @@ async def reconcile_published_cache(rec) -> None:
     from flow_sdk.assets.project_manifest import ManifestError, publish, read_manifest, rel_path_for  # noqa: PLC0415
     from flow_sdk.builtin.project_manifest import rows_of_entries  # noqa: PLC0415
     from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+    from flow_sdk.fs_store.fs_record import set_field_of_stored_row  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
     from flow_sdk.schema.data_spec.project_manifest_spec import PUBLISHABLE_TYPES  # noqa: PLC0415
 
@@ -70,8 +71,7 @@ async def reconcile_published_cache(rec) -> None:
         if current_rel and current_rel != entry.rel_path:
             publish(mount, entry.model_copy(update={"rel_path": current_rel}))
         if not ent.published:
-            ent.published = True
-            await ent.save()
+            await set_field_of_stored_row(ent, "published", True)
 
     # 2. Rows that still carry the flag but the manifest no longer names.
     if not project_id:
@@ -85,5 +85,4 @@ async def reconcile_published_cache(rec) -> None:
         for ent in stale or []:
             if str(ent.typeid) in wanted:
                 continue
-            ent.published = False
-            await ent.save()
+            await set_field_of_stored_row(ent, "published", False)

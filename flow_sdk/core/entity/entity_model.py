@@ -57,7 +57,7 @@ from pydantic import (
     field_validator,
     model_serializer,
 )
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 import flow_sdk.service_log as service_log
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
@@ -1891,14 +1891,16 @@ class Entity(DBEntity):
                     await record.sync_to_db()
                 record.write_hash()
                 _FAILED_REFRESH.pop(key, None)
-            except Exception:
-                if token:
+            except Exception as exc:
+                locked = isinstance(exc, OperationalError)  # not the asset's fault: the next read tries again
+                if token and not locked:
                     _FAILED_REFRESH[key] = token
                 logging.getLogger(__name__).warning(
-                    "[record-sync] refresh of %s/%s failed; the DB row still reflects "
-                    "the previous index of the asset (not retried until the asset changes)",
+                    "[record-sync] refresh of %s/%s failed; the DB row may still reflect "
+                    "the previous index of the asset (%s)",
                     self.get_type(),
                     self.id,
+                    "retried at the next read" if locked else "not retried until the asset changes",
                     exc_info=True,
                 )
             return True

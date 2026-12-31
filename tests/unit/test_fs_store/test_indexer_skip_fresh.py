@@ -10,17 +10,22 @@ sentinel filename — there is no parallel hash primitive.
 from __future__ import annotations
 
 import os
+import sqlite3
 import time as _time
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
-from flow_sdk.db import get_db_driver
+from flow_sdk import wiki
+from flow_sdk.db import get_db_driver, session
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer import FSIndexer, IndexerOptions
 from flow_sdk.fs_store.indexer.walkers.generic import walker_for
 from flow_sdk.fs_store.record_types import RecordType
+from flow_sdk.fs_store.schema_registry import SchemaRegistry
 
 # ── FSRecord index-state block ───────────────────────────────────────────
 
@@ -344,3 +349,81 @@ def test_shipped_asset_stays_fresh_across_a_reinstall(tmp_path: Path, monkeypatc
     (skill / "SKILL.md").write_text("changed", encoding="utf-8")
     assert rec().restamp_if_reinstalled() is False
     assert rec().index_required is True
+
+
+async def _cut_off(*_args, **_kwargs) -> None:
+    raise OperationalError("BEGIN IMMEDIATE", None, sqlite3.OperationalError("database is locked"))
+
+
+def _one_doc_indexer(tmp_path: Path) -> FSIndexer:
+    docs = tmp_path / "proj" / "docs"
+    docs.mkdir(parents=True)
+    (docs / "a.md").write_text("# a\n\nzebrafish [[b]]\n", encoding="utf-8")
+    idx = FSIndexer()
+    idx.add_root(FSRef(tmp_path / "proj", record_type=RecordType.USER_HOME_FOLDER))
+    idx.add_function(RecordType.USER_HOME_FOLDER, walker_for("markdown"))
+    return idx
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("step", ["search text", "hook"])
+async def test_a_record_cut_off_after_its_row_is_indexed_again(tmp_path: Path, monkeypatch, step: str) -> None:
+    """The row commits before the rest. A sentinel, from this run or from before a database clear, would hide the gap."""
+    idx, driver = _one_doc_indexer(tmp_path), get_db_driver()
+    options = IndexerOptions(verbose=False, types=[RecordType.MARKDOWN])
+    await driver.delete_entities_by_type(str(RecordType.MARKDOWN))
+    assert (await idx.index(options)).per_type[RecordType.MARKDOWN].indexed == 1
+    await driver.delete_entities_by_type(str(RecordType.MARKDOWN))
+
+    with monkeypatch.context() as broken:
+        if step == "hook":
+            broken.setattr(SchemaRegistry.get("markdown"), "post_sync_fn", _cut_off)
+        else:
+            broken.setattr(type(driver), "fts_upsert", _cut_off)
+        assert (await idx.index(options)).per_type[RecordType.MARKDOWN].errors == 1
+
+    again = (await idx.index(options)).per_type[RecordType.MARKDOWN]
+    assert (again.indexed, again.skipped) == (1, 0)
+
+
+@pytest.mark.asyncio
+async def test_a_record_deleted_while_it_is_indexed_leaves_no_search_entry_or_links(tmp_path: Path, monkeypatch) -> None:
+    idx, driver = _one_doc_indexer(tmp_path), get_db_driver()
+    await driver.delete_entities_by_type(str(RecordType.MARKDOWN))
+    resolve, deleted = wiki.resolve, []
+
+    async def deleted_meanwhile(type: str, id: str, body: str | None):
+        links = await resolve(type, id, body)
+        assert links
+        await driver.delete_entities_by_type(str(RecordType.MARKDOWN))
+        deleted.append((type, id))
+        return links
+
+    monkeypatch.setattr(wiki, "resolve", deleted_meanwhile)
+    await idx.index(IndexerOptions(verbose=False, types=[RecordType.MARKDOWN]))
+
+    [(doc_type, doc_id)] = deleted
+    async with session(write=False) as db:
+        entries = await db.scalar(text("SELECT count(*) FROM entities_fts WHERE entity_id = :id"), {"id": doc_id})
+    assert entries == 0
+    assert await wiki.outgoing(doc_type, doc_id) == []
+
+
+@pytest.mark.asyncio
+async def test_a_file_edited_while_it_is_indexed_is_indexed_again(tmp_path: Path, monkeypatch) -> None:
+    """The row holds what was read before the edit: a sentinel for the edited file would keep it that way."""
+    idx, driver = _one_doc_indexer(tmp_path), get_db_driver()
+    options = IndexerOptions(verbose=False, types=[RecordType.MARKDOWN])
+    await driver.delete_entities_by_type(str(RecordType.MARKDOWN))
+    doc, resolve = tmp_path / "proj" / "docs" / "a.md", wiki.resolve
+
+    async def edited_meanwhile(type: str, id: str, body: str | None):
+        doc.write_text(doc.read_text(encoding="utf-8") + "\nadded while the index ran\n", encoding="utf-8")
+        return await resolve(type, id, body)
+
+    with monkeypatch.context() as editing:
+        editing.setattr(wiki, "resolve", edited_meanwhile)
+        await idx.index(options)
+
+    again = (await idx.index(options)).per_type[RecordType.MARKDOWN]
+    assert (again.indexed, again.skipped) == (1, 0)

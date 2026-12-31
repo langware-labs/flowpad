@@ -186,3 +186,24 @@ async def test_a_row_for_an_unindexed_asset_is_left_alone(home, project_id):
     await _index(home, project_id)
     assert len((await _manifest_row(project_id)).entries) == 1
     assert (home / MANIFEST_REL_PATH).exists()
+
+
+async def test_the_flag_keeps_an_edit_made_since_the_row_was_loaded(home, project_id, monkeypatch):
+    from flow_sdk.builtin import project_manifest
+
+    _write_skill(home, "rca")
+    await _index(home, project_id)
+    skill = await _skill(project_id, "rca")
+    publish(home, make_entry(typeid=f"skill-{skill.id}", rel_path=".claude/skills/rca", name="rca"))
+    load = project_manifest.rows_of_entries
+
+    async def edited_meanwhile(mount, entries):
+        rows = await load(mount, entries)
+        await skill.save_fields({"description": "edited meanwhile"})
+        return rows
+
+    monkeypatch.setattr(project_manifest, "rows_of_entries", edited_meanwhile)
+    await _index(home, project_id)
+
+    stored = await _skill(project_id, "rca")
+    assert (stored.description, stored.published) == ("edited meanwhile", True)

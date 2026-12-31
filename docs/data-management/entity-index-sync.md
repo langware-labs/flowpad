@@ -104,28 +104,28 @@ changing any user-owned asset.
 ## `Record.sync_to_db()` Implementation
 
 ```python
-async def sync_to_db(self, fts_batch: list | None = None, notify: bool = True) -> None:
+async def sync_to_db(self, notify: bool = True) -> None:
 ```
 
 Defined on `FSRecord` in `flow_sdk/fs_store/fs_record.py`. **The way to get a Record into the Entity DB with full FTS + wiki indexing.**
 
 ### Step-by-Step Algorithm
 
-The whole pipeline runs inside a single shared DB session (`async with _db_session()`) for cache coherence, and under `record_sync_guard(type, id)` (`fs_record.py:214`) — the per-record lock that `Entity.save()` also takes, so a disk→DB sync and a DB→disk save of the same record never interleave. The guard is reentrant within one asyncio task (step 1 re-enters `Entity.save`):
+Outside a caller's transaction each step commits by itself, so SQLite's writer lock is never held across disk work, link resolution or a hook; step 1 reads and writes the row in one transaction. The whole pipeline runs under `record_sync_guard(type, id)` (`fs_record.py:214`) — the per-record lock that `Entity.save()` also takes, so a disk→DB sync and a DB→disk save of the same record never interleave. The guard is reentrant within one asyncio task (step 1 re-enters `Entity.save`):
 
 1. **Entity row via `Entity.from_record(self, notify=notify)`.** Looks up the entity by deterministic id (or creates it), copies `meta_dict()` fields plus any missing domain fields and the FSRef-derived `scope`/`project_id`, then saves. The DataOp WebSocket emission happens here, via `entity.save(notify=notify)` (NOT in `sync_to_db` directly).
 
 2. **Mirror DB state back to disk.** `await asyncio.to_thread(self.sync_from_entity, entity)` pulls canonical `id`, `scope`, `project_id`, `asset_ref`, `updated_date` from the DB row back into the in-memory record (and onto `metadata.json`).
 
-3. **FTS5 upsert.** Builds an `FtsEntry` via `FtsEntry.from_record(entity.id, entity.type, name, record)` — populated from the record's `search_title` / `search_description` / `search_content` readers (no per-record re-parse); an entry with no text in any column is dropped by `fts_upsert`. If `fts_batch` is provided the entry is appended for a later bulk flush; otherwise `driver.fts_upsert(entry)` runs immediately.
+3. **FTS5 upsert.** Builds an `FtsEntry` via `FtsEntry.from_record(entity.id, entity.type, name, record)` — populated from the record's `search_title` / `search_description` / `search_content` readers (no per-record re-parse); an entry with no text in any column is dropped by `fts_upsert`.
 
-4. **Wiki edge re-extraction.** `await wiki.index(self.type, self.id, self.wiki_body())`. Failures here are logged as warnings, not fatal.
+4. **Wiki edge re-extraction.** `wiki.resolve(...)` finds the links of `self.wiki_body()` before step 3; `wiki.replace(...)` stores them in step 3's transaction. Neither is written when the row was deleted meanwhile. A failed resolution is logged as a warning, not fatal.
 
-5. **Type-specific `post_sync_fn` hook.** If the type's `TypeInfo.post_sync_fn` is set (declared on the per-type `TypeInfo`), it is awaited: `await info.post_sync_fn(self)`. Failures are logged as warnings, not fatal.
+5. **Type-specific `post_sync_fn` hook.** If the type's `TypeInfo.post_sync_fn` is set (declared on the per-type `TypeInfo`), it is awaited: `await info.post_sync_fn(self)`. Failures are logged as warnings, not fatal, except a database that stayed locked: that fails the sync, so it is done again.
 
 6. **Error handling.** On any exception in the pipeline, `from_exception(self, exc, trigger="sync_to_db")` (in `flow_sdk/fs_store/operations/record_error.py`) builds and `.save()`s a `RecordError` before re-raising.
 
-> Note: the index sentinel (`write_hash` / the `<epoch>_<contenthash>_<pathdigest>.hash` file) is **not** stamped by `sync_to_db` itself — it is written by the indexer (`FSIndexer`, only after the batch's DB commit — `_commit_batch` in `index_function.py`) and by `Entity.check_and_refresh_record()` after a GET-time re-sync. `sync_to_db` updates the Entity row, FTS, and wiki only.
+> Note: the index sentinel (`write_hash` / the `<epoch>_<contenthash>_<pathdigest>.hash` file) is **not** stamped by `sync_to_db` itself — it is written by the indexer (`FSIndexer`, only after all of the record's writes are committed) and by `Entity.check_and_refresh_record()` after a GET-time re-sync. `sync_to_db` updates the Entity row, FTS, and wiki only.
 
 ### Removing a Record from the Index
 

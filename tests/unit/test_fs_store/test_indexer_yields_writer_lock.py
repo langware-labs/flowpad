@@ -5,16 +5,16 @@ prompt: ``createProcess`` → ``AgenticProcess.save`` failed with ``database is
 locked [SQL: BEGIN IMMEDIATE]`` while the footer read "Indexing markdown
 490/947". Two things combined:
 
-* the indexer holds the writer lock for a whole commit batch — 50 records of
-  parse, wiki-link resolution reads, metadata.json writes and FTS — measured at
-  0.5–10s per batch on a booting instance; and
+* a session held across records keeps the writer lock through their parse,
+  wiki-link resolution reads, metadata.json writes, FTS and post-sync hooks —
+  measured at 0.5–10s per 50 records on a booting instance; and
 * SQLite's busy handler is not a queue. A waiter sleeps up to 100ms between
-  retries while the indexer re-takes the lock microseconds after each commit,
+  retries while the indexer re-takes the lock soon after each commit,
   so the waiter misses release after release until ``busy_timeout`` expires.
   Live: holds of ~1s, while a concurrent ``POST /graph/task`` waited 6.6s.
 
 The contract: a writer queued on BEGIN IMMEDIATE waits for at most the record
-the indexer is on — not the rest of its batch, and not a lottery on the gaps.
+the indexer is on, and not at all while that record's hook runs.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 from flow_sdk.builtin.task import Task
+from flow_sdk.core.asset_type_bindings import register_asset_runtime_bindings
 from flow_sdk.db import get_db_driver
 from flow_sdk.db.drivers.sqlite import connection as sqlite_connection
 from flow_sdk.fs_store import fs_record as fs_record_mod
@@ -31,10 +32,10 @@ from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer import FSIndexer, IndexerOptions
 from flow_sdk.fs_store.indexer.walkers.generic import walker_for
 from flow_sdk.fs_store.record_types import RecordType
+from flow_sdk.fs_store.schema_registry import SchemaRegistry
 
-# The writer arrives at record 2. Without the hand-over it sits behind every
-# record after that (the run's single trailing commit), so any count from 4 up
-# tells the two apart.
+# The writer arrives at record 2. With a session held across the run it sits behind
+# every record after that, so any count from 4 up tells the two apart.
 _DOCS = 10
 
 
@@ -73,8 +74,7 @@ async def test_waiting_writer_is_served_within_one_record(tmp_path: Path, monkey
         nonlocal synced
         await original_sync(self, *args, **kwargs)
         synced += 1
-        # Two records in: the indexer's batch transaction is open and holding
-        # the writer lock.
+        # Two records in: the run is under way, with more records to write.
         if synced == 2:
             in_transaction.set()
 
@@ -114,3 +114,34 @@ async def test_waiting_writer_is_served_within_one_record(tmp_path: Path, monkey
         "over at the next record"
     )
     assert sqlite_connection.writers_waiting() == 0
+
+
+@pytest.mark.asyncio
+async def test_a_write_lands_while_a_records_hook_runs(tmp_path: Path, monkeypatch, blob_storage) -> None:
+    """A hook takes 50-150 ms (placing a web app, arming a trigger): a message sent meanwhile waited for it."""
+    docs = tmp_path / "proj" / "docs"
+    docs.mkdir(parents=True)
+    (docs / "one.md").write_text("# one\n", encoding="utf-8")
+    await get_db_driver().delete_entities_by_type(str(RecordType.MARKDOWN))
+
+    in_hook, saved = asyncio.Event(), asyncio.Event()
+
+    async def slow_hook(_record) -> None:
+        in_hook.set()
+        await saved.wait()
+
+    register_asset_runtime_bindings()  # it adds markdown's own hooks, once
+    monkeypatch.setattr(SchemaRegistry.get("markdown"), "post_sync_fn", slow_hook)
+    indexer = FSIndexer()
+    indexer.add_root(FSRef(tmp_path / "proj", record_type=RecordType.USER_HOME_FOLDER))
+    indexer.add_function(RecordType.USER_HOME_FOLDER, walker_for("markdown"))
+    index_run = asyncio.create_task(indexer.index(IndexerOptions(verbose=False, types=[RecordType.MARKDOWN])))
+    await in_hook.wait()
+    try:
+        # With the lock held by the record, this fails with "database is locked".
+        await Task(title="written during a hook").save()
+    finally:
+        saved.set()
+    result = await index_run
+
+    assert result.per_type[RecordType.MARKDOWN].indexed == 1
