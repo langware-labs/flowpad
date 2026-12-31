@@ -8,6 +8,9 @@ A route stored with that command is upgraded when it is started, so an app set u
 from __future__ import annotations
 
 import socket
+import subprocess
+import sys
+import textwrap
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -129,6 +132,34 @@ def test_the_started_dev_runtime_serves_the_sdk(backend, app_dir, how):
         stop_group(proc.pid)
     assert sdk.status_code == 200 and sdk.content == SDK_BODY
     assert "__FLOWPAD_API_URL__" in page.text
+
+
+#: ``main`` up to the moment it binds the port, then the first page. Run in a child: this process has the backend loaded.
+_START = textwrap.dedent("""
+    import asyncio, sys
+    import httpx, uvicorn
+    from flow_sdk.server import dev_front
+
+    BACKEND = {"fastapi", "sqlalchemy", "flow_sdk.builtin", "flow_sdk.cloud_client", "flow_sdk.config", "flow_sdk.db"}
+
+    async def first_page(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8001") as client:
+            return await client.get(sys.argv[2])
+
+    def bind(app, **_):
+        print("at bind:", sorted((BACKEND | {"pydantic"}) & set(sys.modules)))
+        page = asyncio.run(first_page(app))
+        print("first page:", page.status_code, sorted(BACKEND & set(sys.modules)))
+
+    uvicorn.run = bind
+    dev_front.main(["--port", "8001", "--root", sys.argv[1]])
+""")
+
+
+def test_the_dev_runtime_starts_and_serves_without_loading_the_backend(app_dir):
+    """With the backend's modules it took 3 s to open its port, longer than ``flow app open`` waits."""
+    out = subprocess.run([sys.executable, "-c", _START, str(app_dir), SERVICE], capture_output=True, text=True)
+    assert out.stdout.splitlines() == ["at bind: []", "first page: 200 []"], out.stdout + out.stderr
 
 
 ENDPOINT = "4c46354c-c3d5-4fb5-9ed9-3ac6772cf6c2"

@@ -177,12 +177,13 @@ def _stage1_walk(
     in-process walk stays the lazy generator it always was. The Python backend reaches
     the descent through ``walk_entries``, never through here — there is no way back in.
     """
-    from flow_sdk.diskio.stage1 import stage1_items  # noqa: PLC0415 — diskio imports this module
-
     # Only where .gitignore matching is the cost. Without it a walk is bounded by directory
     # reads, and shipping every file name across a process boundary costs more than it saves.
     if not gitignore:
         return None
+
+    from flow_sdk.diskio.stage1 import stage1_items  # noqa: PLC0415 — diskio imports this module
+
     try:
         if not root.is_dir():
             return None

@@ -11,6 +11,7 @@ Its lifecycle (``docs/webapp-lifecycle.md``) — one record, one readiness rule,
 Its pages (``docs/webapp-pages.md``):
 
 * ``nano`` — an app that is one ``.html`` file: its manifest, what it opens on and what it keeps.
+* ``serving`` — the bytes of an app's folder, and what is written into its pages.
 * ``page_key`` — the key an open page presents on every call.
 * ``page_access`` — a page that has none asks, and the person answers.
 """

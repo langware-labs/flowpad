@@ -16,6 +16,8 @@ The backend is ``FLOWPAD_BACKEND`` (the same variable the Vite template's proxy 
 instance's ``server.json``, read per request so a backend restarted on another port is followed.
 
     python -m flow_sdk.server.dev_front --port 8001 [--root <folder>]
+
+It answers as soon as it is started: nothing it imports loads the backend (entities, database, FastAPI).
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket
 
 from flow_sdk.core.dev_server import LOOPBACK_HOST
+from flow_sdk.core.webapp.serving import serve_app_bytes
 from flow_sdk.server.service_proxy import (  # noqa: I001
     _HOP,
     _WEBSOCKET_DROP,
@@ -119,8 +122,6 @@ async def _forward_socket(websocket: WebSocket) -> None:
 
 
 def create_app(root: Path) -> Starlette:
-    from flow_sdk.builtin.faas.serve_static import serve_app_bytes  # noqa: PLC0415
-
     async def folder(request: Request) -> Response:
         return await serve_app_bytes(root, request.path_params.get("path", ""), request, cache_control="no-cache")
 

@@ -15,7 +15,7 @@ import asyncio
 import time
 from http.cookiejar import DefaultCookiePolicy
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import httpx
 import websockets
@@ -25,7 +25,6 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.websockets import WebSocket
 from websockets.exceptions import ConnectionClosed
 
-from flow_sdk.builtin.service_endpoint import ServiceEndpoint
 from flow_sdk.core.dev_server import LOOPBACK_HOST
 from flow_sdk.server.service_proxy import (
     CALLER_HEADER,
@@ -35,6 +34,9 @@ from flow_sdk.server.service_proxy import (
     upstream_path,
     verify_caller,
 )
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.service_endpoint import ServiceEndpoint
 
 WS_POLICY = 1008
 WS_UNAVAILABLE = 1013
