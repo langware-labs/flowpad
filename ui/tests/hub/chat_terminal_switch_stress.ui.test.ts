@@ -50,6 +50,7 @@ import { launchBrowser, openInstancePage, realConsoleErrors, resetConsoleErrors,
 import { HUB_INST_1 as INSTANCE, getInstance, instanceAvailable, type ResolvedInstance } from './_instances';
 import { hubAvailable } from './_hub';
 import { trackTypeId } from '../_cleanup';
+import { seedClaudeLaunchAnswers } from '../long_tests/_claude_launch_seed';
 
 const COUNT_TARGET = 10;
 // Per-step budgets are the real guards (NOT the it() envelope). A correlation-ID
@@ -69,6 +70,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
   let page: InstancePage | null = null;
   let proc: any = null;
   let unwatch: (() => Promise<void>) | null = null;
+  let restoreClaudeSetup: (() => void) | undefined;
   let available = false;
 
   beforeAll(async () => {
@@ -86,10 +88,18 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
 
     // Run the worker in an OUT-OF-REPO tmpdir: a worker writing under the checkout
     // trips the instance backend's file-watch and destabilises it mid-run.
-    const { mkdtempSync } = await import('node:fs');
+    const { mkdtempSync, realpathSync } = await import('node:fs');
     const os = await import('node:os');
     const nodePath = await import('node:path');
-    const workdir = mkdtempSync(nodePath.join(os.tmpdir(), 'flowpad-switch-'));
+    const workdir = realpathSync.native(mkdtempSync(nodePath.join(os.tmpdir(), 'flowpad-switch-')));
+    // Claude's launch prompts are the person's to answer: unanswered, a terminal session stops on the first one, and
+    // the next prompt is typed into its menu.
+    restoreClaudeSetup = seedClaudeLaunchAnswers({
+      trustFolders: [workdir],
+      onboarding: true,
+      bypass: true,
+      dismissAutoModeSuggestions: true,
+    });
 
     // Production START path: visible auto-start opens a live PTY and seeds the
     // launch prompt that mints the session_id. The process boots in TERMINAL
@@ -175,6 +185,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     // The process row + asset_ref are purged by the hub _setup.ts afterEach
     // (trackTypeId above); no hand-rolled DELETE needed here.
     await browser?.close().catch(() => undefined);
+    restoreClaudeSetup?.();
   });
 
   /** Poll a sync predicate against the live (watched) SDK proc. */
