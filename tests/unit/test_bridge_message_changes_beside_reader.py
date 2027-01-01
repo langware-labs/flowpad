@@ -48,9 +48,11 @@ class _Hub:
         }
         await asyncio.wait_for(self.manager._handle_message(json.dumps(frame)), 5)
 
-    async def settle(self) -> None:
-        while self.bridge._message_changes:
-            await asyncio.wait(list(self.bridge._message_changes.values()))
+    async def until(self, name: str) -> None:
+        """Returns once the frame ``name`` was handled."""
+        async with asyncio.timeout(5):
+            while name not in self.done:
+                await asyncio.sleep(0.005)
 
 
 async def _stored_message() -> str:
@@ -67,7 +69,7 @@ async def test_a_slow_change_to_an_older_message_does_not_hold_up_new_ones(monke
     await hub.read("create", str(uuid.uuid4()), "new 2")
     assert hub.done == ["new 1", "new 2"], "new messages are handled at once, in the order they were sent"
     release.set()
-    await hub.settle()
+    await hub.until("receipt")
     assert hub.done == ["new 1", "new 2", "receipt"]
 
 
@@ -76,10 +78,10 @@ async def test_changes_to_one_message_keep_their_order(monkeypatch):
     fm_id, release = await _stored_message(), hub.hold("delivered")
     for op, name in (("update", "delivered"), ("update", "received"), ("delete", "gone")):
         await hub.read(op, fm_id, name)
-    await asyncio.sleep(0)
+    await asyncio.sleep(0.05)
     assert hub.done == []
     release.set()
-    await hub.settle()
+    await hub.until("gone")
     assert hub.done == ["delivered", "received", "gone"]
 
 
@@ -95,10 +97,10 @@ async def test_changes_wait_for_the_message_to_be_stored_and_keep_their_order(mo
     await hub.read("update", fm_id, "delivered")
     await hub.read("update", fm_id, "received")
     await hub.read("update", await _stored_message(), "another message")
-    await asyncio.wait_for(hub.bridge._message_changes[next(reversed(hub.bridge._message_changes))], 5)
+    await hub.until("another message")
     assert hub.done == ["another message"], "a message still being stored holds up only its own changes"
     stored.set()
-    await hub.settle()
+    await hub.until("received")
     assert hub.done == ["another message", "stored", "delivered", "received"]
 
 
