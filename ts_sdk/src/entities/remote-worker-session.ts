@@ -2,7 +2,7 @@ import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
 import { IEntity } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
-import { TypeId } from '../models/TypeId';
+import type { NeedsProject, ProjectChoice } from '../process/start-worker';
 import { Conversation } from './conversation';
 
 /**
@@ -179,29 +179,21 @@ export class RemoteWorkerSession extends APIEntity<RemoteWorkerSession> implemen
     return this.lifecycleAction('disconnect', RemoteWorkerSessionStatus.ENDED);
   }
 
-  private async lifecycleAction(
-    verb: string,
-    optimistic: RemoteWorkerSessionStatus,
-    body?: Record<string, unknown>,
-  ): Promise<void> {
-    const info = new ActionInfo(verb, this.typeId.type, this.typeId.id, 'POST');
-    if (body) info.bodyParameters = body;
-    await dataManager.callAction(info);
+  private async lifecycleAction(verb: string, optimistic: RemoteWorkerSessionStatus): Promise<void> {
+    await dataManager.callAction(new ActionInfo(verb, this.typeId.type, this.typeId.id, 'POST'));
     this.status = optimistic;
   }
 
-  /** Host approves a PENDING session (this session only); queued prompts
-   *  re-drive server-side. `projectId` is the project the host picked to run
-   *  in; `scratch` is the host's "No project": the instance's one temp folder.
-   *  With neither, the backend runs it in the session's or the conversation's
-   *  project when that has a folder on this machine, else in the temp folder. */
-  public approve(projectId?: string, options: { scratch?: boolean; turnKinds?: string[] } = {}): Promise<void> {
-    const body: Record<string, unknown> = {};
-    if (options.scratch) body.scratch = true;
-    else if (projectId) body.project_id = projectId;
-    // What the host left ticked; absent = everything the guest asked for.
-    if (options.turnKinds) body.turn_kinds = options.turnKinds;
-    return this.lifecycleAction('approve', RemoteWorkerSessionStatus.IDLE, Object.keys(body).length ? body : undefined);
+  /** Host approves a PENDING session (this session only); queued prompts re-drive server-side. When it has no
+   *  project to run in nothing is approved, and this answers so: ask the host, then send their `choice`.
+   *  `turnKinds` is what they left ticked; absent = everything the guest asked for. */
+  public async approve(choice?: ProjectChoice, turnKinds?: string[]): Promise<NeedsProject | null> {
+    const info = new ActionInfo('approve', this.typeId.type, this.typeId.id, 'POST');
+    info.bodyParameters = { ...choice, ...(turnKinds ? { turn_kinds: turnKinds } : {}) };
+    const answer = await dataManager.callAction<unknown, NeedsProject | { status?: never }>(info);
+    if (answer?.status === 'needs_project') return answer;
+    this.status = RemoteWorkerSessionStatus.IDLE;
+    return null;
   }
 
   /** Open the conversation's live session before any prompt — or answer the one
@@ -210,17 +202,6 @@ export class RemoteWorkerSession extends APIEntity<RemoteWorkerSession> implemen
     const info = new ActionInfo('live-session', Conversation.type, conversationId, 'POST');
     const data = await dataManager.callAction<Record<string, unknown>, Partial<IRemoteWorkerSession>>(info);
     return new RemoteWorkerSession(data);
-  }
-
-  /** Host only: does approving need the host to pick where it runs first? True
-   *  when neither this session nor its conversation names a project or folder. */
-  public async needsProjectToApprove(): Promise<boolean> {
-    if (this.project_id || this.workdir) return false;
-    if (!this.conversation_id) return true;
-    const conversation = await dataManager.getByTypeId<Conversation>(
-      new TypeId(Conversation.type, this.conversation_id),
-    );
-    return !conversation?.project_id;
   }
 
   /** Edit the session's reply policy (host-authoritative `settings` action). */

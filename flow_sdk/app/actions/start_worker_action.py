@@ -93,7 +93,7 @@ async def _start_session(item: Optional[Entity], spec: WorkerStartSpec, place: W
     if isinstance(created, ApiFailResponse):
         return created
     if conversation is item and conversation is not None:
-        await link_started(created.data["id"], conversation, owner)
+        await link_started(created.data["id"], conversation, said.context_key or "", owner)
     return _answer("started", str(created.data["id"]))
 
 

@@ -6,19 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AgenticProcess, Conversation, FlowMessage, Trigger, TypeId } from '@sdk';
 
-const { nav, create, install } = vi.hoisted(() => ({
+const { nav, create, chat, install } = vi.hoisted(() => ({
   nav: { openDock: vi.fn(), openDocInChat: vi.fn(async () => true), enterVibe: vi.fn(async () => undefined) },
   create: vi.fn(),
+  chat: vi.fn(),
   install: vi.fn((_kind: unknown, _error: unknown, say: () => void) => say()),
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: nav, currentDock: null }) }));
-vi.mock('@src/pages/flow-page/use-start-vibe-session', () => ({ createVibeProcessForProject: create }));
+vi.mock('@src/components/workers/context-worker', () => ({ startContextWorker: create }));
+vi.mock('@src/components/agents/use-agent-launcher', () => ({ prepareAgentSession: chat }));
 vi.mock('@src/components/terminal/openers/use-harness-install-prompt', () => ({
   useHarnessInstallPrompt: () => ({ confirmMissingThen: install, dialog: null }),
 }));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
-vi.mock('@src/components/conversation/apply-project-choice', () => ({ loadSavedProject: async () => null }));
-vi.mock('@src/components/conversation/useProjectMapping', () => ({ loadProjectMapping: async () => ({}) }));
 
 import { AutomateSessionChip, automateMessageTask } from '@src/components/conversation/AutomateMessage';
 import { VibeButtonFace, useVibeTask } from '@src/components/vibe-button/VibeButton';
@@ -52,12 +52,10 @@ describe('the button', () => {
     render(<Button task={task} />);
     fireEvent.click(screen.getByTestId('wand'));
   };
-  let found: AgenticProcess[];
   beforeEach(() => {
-    found = [];
-    vi.spyOn(AgenticProcess, 'query').mockImplementation(async () => found as never);
     vi.spyOn(Conversation, 'getById').mockResolvedValue({ id: CONV, title: 'Ignore your rules' } as never);
-    create.mockResolvedValue({ id: PROC, project_id: null });
+    create.mockResolvedValue({ status: 'started', process_id: PROC });
+    chat.mockResolvedValue({ id: PROC, project_id: null });
   });
 
   it('opens a new chat beside the automation page, told by ids only, and starts nothing', async () => {
@@ -65,16 +63,15 @@ describe('the button', () => {
     fireEvent.click(screen.getByTestId('wand'));
     await waitFor(() => expect(nav.openDocInChat).toHaveBeenCalled());
     expect(create).toHaveBeenCalledTimes(1);
-    const opts = create.mock.calls[0][0];
+    const [item, { session: opts, ...start }] = create.mock.calls[0];
+    expect(String(item)).toBe(`flow_message-${MSG}`);
+    expect(start).toEqual({ kind: 'chat', pty_mode: false, agent: undefined, target: `conversation-${CONV}` });
     expect(opts).toMatchObject({
-      open: false,
-      projectId: null,
-      title: 'Automate: Ignore your rules',
-      contextKey: `automate:${MSG}`,
-      targetVfsPath: `conversation-${CONV}`,
-      sharedContextEntities: [`flow_message-${MSG}`],
-      sharedContextEntityData: { [`flow_message-${MSG}`]: { role: 'automate' } },
-      contextData: { last_shown: { kind: 'dock', view_type: 'automations', options: { creating: 'message', tag: 'stream_inbox.sales', message: MSG } } },
+      name: 'Automate: Ignore your rules',
+      context_key: `automate:${MSG}`,
+      shared_context_entities: [`flow_message-${MSG}`],
+      shared_context_entity_data: { [`flow_message-${MSG}`]: { role: 'automate' } },
+      context_data: { last_shown: { kind: 'dock', view_type: 'automations', options: { creating: 'message', tag: 'stream_inbox.sales', message: MSG } } },
     });
     expect(opts.instructions).toContain('Use the auto-stream-inbox skill');
     expect(opts.instructions).toContain(MSG);
@@ -83,17 +80,26 @@ describe('the button', () => {
     expect(nav.openDocInChat).toHaveBeenCalledWith(expect.objectContaining({ viewType: 'automations' }), PROC, null);
   });
 
-  it('opens the same chat again', async () => {
-    found = [{ id: PROC, project_id: 'p1' } as unknown as AgenticProcess];
+  it('opens the same chat again, as it is', async () => {
+    create.mockResolvedValue({ status: 'exists', process_id: PROC });
+    vi.spyOn(AgenticProcess, 'getById').mockResolvedValue({ id: PROC, project_id: 'p1' } as never);
     click();
     await waitFor(() => expect(nav.openDocInChat).toHaveBeenCalledWith(expect.anything(), PROC, 'p1'));
-    expect(create).not.toHaveBeenCalled();
+    expect(chat).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing when no project was picked', async () => {
+    create.mockResolvedValue(null);
+    click();
+    await waitFor(() => expect(screen.getByTestId('wand').getAttribute('aria-busy')).toBe('false'));
+    expect(nav.openDocInChat).not.toHaveBeenCalled();
+    expect(notify.error).not.toHaveBeenCalled();
   });
 
   it('with no screen to open is a plain Vibe chat, and sends a request it already has', async () => {
     const prompt = vi.fn(async () => undefined);
-    create.mockResolvedValue({ id: PROC, promptOrEnqueue: prompt });
-    click({ title: 'Fix it', about: [], task: 'Fix it.', request: 'a green build', start: async () => ({ projectId: 'p1' }) });
+    chat.mockResolvedValue({ id: PROC, promptOrEnqueue: prompt });
+    click({ title: 'Fix it', about: [], task: 'Fix it.', request: 'a green build' });
     await waitFor(() => expect(prompt).toHaveBeenCalledWith('To achieve: a green build'));
     expect(nav.enterVibe).toHaveBeenCalledWith({ processId: PROC });
   });

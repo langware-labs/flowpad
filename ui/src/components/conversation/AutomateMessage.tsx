@@ -14,7 +14,6 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { AUTOMATE_ROLE } from './conversation-session-role';
 import { CHIP_LAYOUT } from './EntityChip';
-import { savedOrScratch } from './useConversationProject';
 
 const VibeIcon = MODE_ICONS.vibe;
 
@@ -32,14 +31,10 @@ export function automateMessageTask(message: FlowMessage, from: DockPointer | nu
     beside: newMessageAutomation(message, from),
     ask: t`What should happen with messages like this?`,
     chatKey: `automate:${message.id}`,
-    start: async () => {
+    name: async () => {
       const conversation = conversationId ? await Conversation.getById<Conversation>(conversationId.id) : null;
-      const choice = conversation ? await savedOrScratch({ conversation }).resolveProject({ allowScratch: true }) : null;
       const title = conversation?.title?.trim();
-      return {
-        projectId: choice?.kind === 'project' ? choice.project.id : null,
-        name: title ? t`Automate: ${title}` : undefined,
-      };
+      return title ? t`Automate: ${title}` : undefined;
     },
   };
 }

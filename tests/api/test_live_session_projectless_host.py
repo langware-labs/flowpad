@@ -77,7 +77,7 @@ async def test_approving_with_no_project_asks_and_skip_runs_in_the_temp_folder(
     assert resp.json()["data"]["status"] == "needs_project", resp.text
     assert (await RemoteWorkerSession.get_one({"id": rws.id})).status == S.PENDING.value
 
-    await bootstrapped_client.post(approve, json={"scratch": True})
+    await bootstrapped_client.post(approve, json={"skip_project": True})
     await _redrives()
     assert len(fake_worker["prompts"]) == 1
     session = await RemoteWorkerSession.get_one({"id": rws.id})

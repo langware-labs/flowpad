@@ -16,10 +16,6 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => null,
   useIsHomeSurface: () => false,
 }));
-vi.mock('@src/components/conversation/asset-review/useRunReceivedSkill', () => ({
-  useRunSkillWithProjectPrompt: () => ({ start: vi.fn(), picker: null }),
-  useContinueOnHomeMachine: () => ({ start: vi.fn(), line: null }),
-}));
 
 const { AssetReviewDialog } = await import('@src/components/conversation/asset-review/AssetReviewDialog');
 

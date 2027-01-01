@@ -844,8 +844,8 @@ export function EntityExecutionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per focused moment
   }, [focusAt, anchorIndex !== null]);
 
-  // A chat a Vibe button opened asks its own question (`VibeTask.ask`) until somebody writes in it.
-  const ask = activeProcess && !activeProcess.session_id && !items.length ? (activeProcess.context_data?.ask as string | undefined) : undefined;
+  // A chat a Vibe button opened asks its own question (`VibeTask.ask`) until somebody writes in it; an agent asks its own.
+  const ask = activeProcess && !activeProcess.deployment_id && !activeProcess.session_id && !items.length ? (activeProcess.context_data?.ask as string | undefined) : undefined;
   const showEmptyState = !sending && (activeProcess ? !!ask : !listLoading);
 
   // ── Past-chats deletion ────────────────────────────────────────────────────

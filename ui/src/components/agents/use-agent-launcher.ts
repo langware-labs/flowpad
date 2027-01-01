@@ -52,8 +52,8 @@ export async function prepareAgentSession(processId: string): Promise<AgenticPro
   // A lease the session view (or the process's end) gives back — see launch-watch.ts.
   holdLaunchWatch(proc);
   try {
-    // A layer, not the persona: the agent's own system prompt is the identity.
-    await embedVibeSubagent(proc, { asPersona: false });
+    // For an agent a layer, not the persona: its own system prompt is the identity. A plain chat is `vibe` itself.
+    await embedVibeSubagent(proc, { asPersona: !proc.deployment_id });
   } catch (e) {
     // No view will open for a failed prepare: nothing else would give the lease back.
     releaseLaunchWatch(proc.id);

@@ -66,8 +66,8 @@ export function PromptCallCard({
     setReviewing(false);
     setBusy(true);
     try {
-      await decideProcessCall(conversationId, messageId, decision);
-      if (decision === 'approve') setStarted(true);
+      const answered = await decideProcessCall(conversationId, messageId, decision);
+      if (answered && decision === 'approve') setStarted(true);
     } catch (e) {
       notify.error({ title: e instanceof Error ? e.message : t`Could not answer the prompt` });
     } finally {

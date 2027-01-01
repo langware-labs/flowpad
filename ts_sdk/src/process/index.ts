@@ -87,4 +87,6 @@ export type {
 
 // Which surface launches processes from this runtime — the app sets 'app' at boot.
 export { setLaunchSurface, launchSurfaceField, type LaunchSurface } from './launch-surface';
+export { startWorker, startedWorker } from './start-worker';
+export type { NeedsProject, ProjectChoice, WorkerStart, WorkerStarted } from './start-worker';
 export { lastChatQuery, mostRecentProcess, recencyOf, toMs } from './last-chat';

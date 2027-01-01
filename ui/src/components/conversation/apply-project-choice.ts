@@ -1,7 +1,7 @@
 import { apiClient, Conversation, dataManager, GRAPH_API_PREFIX, Project, Task, TypeId } from '@sdk';
 import type { IConversation } from '@sdk/entities/conversation';
 import type { ITask } from '@sdk/entities/task';
-import { type ProjectMapping, writeProjectMapping } from './useProjectMapping';
+import { writeProjectMapping } from './useProjectMapping';
 
 export interface ApplyProjectResult {
   /** True when at least one entity was actually written. */
@@ -115,26 +115,9 @@ type ProjectSubject = {
   conversation?: Pick<IConversation, 'id' | 'project_id' | 'remote_project_id'> | null;
 };
 
-/**
- * The local project a conversation is already filed under, if any — the task's,
- * the conversation's, or the one this machine mapped its remote project to. The
- * same order the route loader uses. Pure: it reads, it never asks or saves.
- */
-export function savedProjectId({ task, conversation }: ProjectSubject, mapping: ProjectMapping): string | null {
-  const remote = conversation?.remote_project_id;
-  return task?.project_id ?? conversation?.project_id ?? (remote ? mapping[remote] : undefined) ?? null;
-}
-
 /** A project by id — null when it cannot be loaded. */
 export function loadProjectById(id: string): Promise<Project | null> {
   return dataManager.getByTypeId<Project>(new TypeId(Project.type, id)).catch(() => null);
-}
-
-/** The saved project, loaded — null when there is none or it has no folder on this machine. */
-export async function loadSavedProject(subject: ProjectSubject, mapping: ProjectMapping): Promise<Project | null> {
-  const id = savedProjectId(subject, mapping);
-  const project = id ? await loadProjectById(id) : null;
-  return project?.fs_storage_mount_path ? project : null;
 }
 
 /**
@@ -167,8 +150,7 @@ export async function stampProject({ task, conversation }: ProjectSubject, proje
  * under it, and map the sender's project to it for their next conversation.
  * Best-effort and independent of whatever the choice was made for — a caller
  * starts its work with the project in hand and never waits on this. Resolves to
- * whether the conversation is now under it (see `savedProjectId`): the task's
- * project wins, so a task that kept another one means it did not move.
+ * whether the conversation is now under it: the task's project wins, so a task that kept another one means it did not move.
  */
 export async function rememberProject(subject: ProjectSubject, project: Project): Promise<boolean> {
   const landed = await stampProject(subject, project);

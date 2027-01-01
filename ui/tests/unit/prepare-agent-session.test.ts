@@ -66,6 +66,7 @@ beforeEach(async () => {
   mocks.query.mockResolvedValue([]);
   mocks.getById.mockResolvedValue({
     id: PROCESS_ID,
+    deployment_id: 'dep-1',
     status: 'ready',
     watch: mocks.watch,
     drainQueue: mocks.drainQueue,
@@ -81,6 +82,12 @@ describe('prepareAgentSession', () => {
     expect(mocks.embed).toHaveBeenCalledWith(proc, { asPersona: false });
     expect(mocks.drainQueue).toHaveBeenCalledTimes(1);
     expect(mocks.embed.mock.invocationCallOrder[0]).toBeLessThan(mocks.drainQueue.mock.invocationCallOrder[0]);
+  });
+
+  it('makes vibe the persona of a chat that is no agent', async () => {
+    mocks.getById.mockResolvedValue({ ...(await mocks.getById()), deployment_id: null });
+    const proc = await prepareAgentSession(PROCESS_ID);
+    expect(mocks.embed).toHaveBeenCalledWith(proc, { asPersona: true });
   });
 
   it('swallows a refused drain: the session is still returned', async () => {

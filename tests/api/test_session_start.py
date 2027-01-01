@@ -167,7 +167,7 @@ async def test_no_project_runs_in_the_instance_temp_folder_always_the_same(
         conv_id = await make_conversation(bootstrapped_client)
         rws = await make_session(conv_id, S.PENDING.value)
         resp = await bootstrapped_client.post(
-            f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True}
+            f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"skip_project": True}
         )
         assert resp.json().get("status") == "SUCCESS", resp.text
         session = await RemoteWorkerSession.get_one({"id": rws.id})
@@ -200,7 +200,7 @@ async def test_an_approved_guest_still_waits_for_approval_next_time(bootstrapped
     conv_id = await make_conversation(bootstrapped_client)
     rws = await make_session(conv_id, S.PENDING.value, guest_user_id="guest-remote")
     resp = await bootstrapped_client.post(
-        f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True}
+        f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"skip_project": True}
     )
     assert resp.json().get("status") == "SUCCESS", resp.text
 

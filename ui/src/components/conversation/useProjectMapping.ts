@@ -18,8 +18,8 @@ async function fetchMapping(): Promise<ProjectMapping> {
   return res?.mapping ?? {};
 }
 
-/** The mapping table, loaded once and shared — for a caller outside React that needs it now. */
-export function loadProjectMapping(): Promise<ProjectMapping> {
+/** The mapping table, loaded once and shared. */
+function loadProjectMapping(): Promise<ProjectMapping> {
   if (_cache) return Promise.resolve(_cache);
   if (_loading) return _loading;
   _loading = fetchMapping().then((m) => {

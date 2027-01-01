@@ -715,12 +715,12 @@ class RemoteWorkerSession(Entity):
         immediately; ``prompt_auto_handled``-before-run keeps the re-drive
         idempotent against concurrently arriving prompts.
 
-        Body: ``{project_id?, scratch?, turn_kinds?}``. ``turn_kinds`` is what the host
+        Body: ``{project_id?, skip_project?, turn_kinds?}``. ``turn_kinds`` is what the host
         left ticked: a non-empty subset of what the guest asked for, else 400. Absent =
         everything asked for. It approves this session only —
         no approval is remembered for the guest's next one. ``project_id`` is the
-        project the host picked to run in; ``scratch: true`` is the host's "No
-        project", the instance's one temp folder (``scratch_workdir``). With
+        project the host picked to run in; ``skip_project: true`` is their "Run (Skip
+        project)", the instance's one temp folder (``scratch_workdir``). With
         neither: the conversation's project, else ``needs_project`` and nothing is
         approved. The place is kept on the row: every turn of the session runs in it."""
         from flow_sdk.builtin.work_place import chosen_place, needs_project  # noqa: PLC0415
@@ -751,7 +751,7 @@ class RemoteWorkerSession(Entity):
             return ApiFailResponse(message=f"illegal live-session transition: {self.status} → idle")
         picked = str(body.get("project_id") or "").strip()
         try:
-            place = await chosen_place(self, picked, body.get("scratch") in (True, "true", "1"), scratch_workdir())
+            place = await chosen_place(self, picked, body.get("skip_project") is True, scratch_workdir())
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         if place is None:

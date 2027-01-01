@@ -4,7 +4,7 @@ import type { ProcessCall } from '@sdk';
 
 vi.mock('@src/components/conversation/process-call', async (actual) => ({
   ...(await actual<typeof import('@src/components/conversation/process-call')>()),
-  decideProcessCall: vi.fn(() => Promise.resolve()),
+  decideProcessCall: vi.fn(async () => ({ status: 'running' })),
 }));
 
 import { PromptCallCard } from '@src/components/conversation/PromptCallCard';

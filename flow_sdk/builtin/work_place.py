@@ -16,7 +16,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Optional
 
-from flow_sdk.builtin.remote_worker_session import project_folder
+from flow_sdk.builtin.remote_worker_session import chat_scratch_workdir, project_folder, scratch_workdir
 from flow_sdk.builtin.share_target import project_for_sender, remember_project_for_sender
 from flow_sdk.flowpad_types.enums import ProcessKind
 from flow_sdk.fs_store.type_id import TypeId
@@ -69,7 +69,9 @@ async def work_place(item: "Entity") -> Optional[WorkPlace]:
     for entity in chain:
         if place := await own_place(entity):
             return place
-    last = [session.project_id for session in await sessions_from(item)]
+    # One that ran in the temp folder was filed under the default project by its first turn: nobody chose that.
+    temp = (str(chat_scratch_workdir()), str(scratch_workdir()))
+    last = [session.project_id for session in await sessions_from(item) if session.workdir not in temp]
     for project_id in (*(project_for_sender(getattr(entity, "remote_project_id", None)) for entity in chain), *last):
         if folder := await project_folder(project_id):
             return WorkPlace(project_id, folder)
@@ -140,17 +142,29 @@ async def sessions_from(item: "Entity") -> list["AgenticProcess"]:
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
     from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-    linked = {
-        str(tid.id) for tid in item.context_of_type(EntityType.AGENTIC_PROCESS.value, bucket="shared")
-        if (item.get_context_entry_data(tid) or {}).get("role") == "session"
-    } if item.get_type() == EntityType.CONVERSATION.value else set()
+    linked = _linked(item, "session")
     tests = [
         EdgeTest.match(item.typeid),
         ExpressionNode(op=QueryOp.IN, operands=["target_typeid_str", list(_old_targets(item))]),
         ExpressionNode(op=QueryOp.IN, operands=["id", sorted(linked)]),
     ]
     asked = QueryFilter(match=ExpressionNode(op=QueryOp.OR, operands=tests[: 3 if linked else 2]), order_by={"created_date": "desc"})
-    return [p for p in await AgenticProcess.local_rows(asked) if str(p.id) in linked or _started_from(p, item)]
+    return [p for p in await AgenticProcess.local_rows(asked) if _is_linked(p, linked) or _started_from(p, item)]
+
+
+def _linked(item: "Entity", role: str) -> dict[str, Optional[str]]:
+    """The sessions a conversation holds in this role, and those it holds in none, by id: a link from before roles."""
+    if item.get_type() != EntityType.CONVERSATION.value:
+        return {}
+    sessions = item.context_of_type(EntityType.AGENTIC_PROCESS.value, bucket="shared")
+    roles = {str(tid.id): (item.get_context_entry_data(tid) or {}).get("role") for tid in sessions}
+    return {id_: held for id_, held in roles.items() if held in (role, None)}
+
+
+def _is_linked(process: "AgenticProcess", linked: dict[str, Optional[str]]) -> bool:
+    """A link with no role is the conversation's own session only when it was started as one; else it was shared in it."""
+    role = linked.get(str(process.id), "")
+    return process.process_type == ProcessKind.CONVERSATION if role is None else bool(role)
 
 
 def _old_targets(item: "Entity") -> tuple[str, str]:
@@ -162,12 +176,18 @@ def _started_from(process: "AgenticProcess", item: "Entity") -> bool:
     entry = (process.shared_context_entity_data or {}).get(str(item.typeid))
     if (entry or {}).get(CONTEXT_STARTED_KEY):
         return True
-    # A session from before the mark: one about its target, or a worker started on a message.
-    if process.process_type == ProcessKind.ANALYSIS:
+    # A session from before the mark: one about its target, or a worker a person started on a message.
+    of_type = item.get_type()
+    if process.process_type == ProcessKind.ANALYSIS and of_type != EntityType.CONVERSATION.value:
         return process.target_typeid_str in _old_targets(item)
-    if item.get_type() != EntityType.FLOW_MESSAGE.value or process.process_type != ProcessKind.CONVERSATION:
+    if of_type != EntityType.FLOW_MESSAGE.value or process.process_type != ProcessKind.CONVERSATION:
         return False
-    return item.typeid in process.shared_context_entities and not (entry or {}).get("role")
+    by_rule = (process.context_data or {}).get("automation")
+    return item.typeid in process.shared_context_entities and not by_rule and not (entry or {}).get("role")
+
+
+#: The key of the session that implements a conversation's plan: ``plan:<conversation id>``.
+_PLAN = "plan:"
 
 
 async def session_of(item: "Entity", key: str = "") -> Optional["AgenticProcess"]:
@@ -177,17 +197,24 @@ async def session_of(item: "Entity", key: str = "") -> Optional["AgenticProcess"
     from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
 
     if key:
-        found = await AgenticProcess.local_rows({"match": {"context_key": key}, "order_by": {"created_date": "desc"}})
+        # A plan session from before the key is the one its conversation links.
+        older = [id_ for id_, role in _linked(item, "plan").items() if role] if key.startswith(_PLAN) else []
+        kept = {"op": "$OR", "operands": [
+            {"op": "$EQ", "operands": ["context_key", key]}, {"op": "$IN", "operands": ["id", older]},
+        ]} if older else {"context_key": key}
+        found = await AgenticProcess.local_rows({"match": kept, "order_by": {"created_date": "desc"}})
     else:
         found = [p for p in await sessions_from(item) if not p.context_key and p.process_type != ProcessKind.EXECUTION]
     return next((p for p in found if not is_session_error(str(p.status or ""))), None)
 
 
-async def link_started(process_id: str, conversation: "Conversation", owner=None) -> None:
-    """A conversation learns the session started from it, as it does one that writes in it (``link_origin_session``)."""
-    from flow_sdk.app.actions.notification_action import SESSION_ROLE  # noqa: PLC0415
+async def link_started(process_id: str, conversation: "Conversation", key: str = "", owner=None) -> None:
+    """A conversation learns the session started from it, as it does one that writes in it (``link_origin_session``):
+    its own, or the one that implements its plan."""
+    from flow_sdk.app.actions.notification_action import PLAN_ROLE, SESSION_ROLE  # noqa: PLC0415
 
     session = TypeId(type=EntityType.AGENTIC_PROCESS.value, id=process_id)
+    role = PLAN_ROLE if key.startswith(_PLAN) else SESSION_ROLE
     async with type(conversation).held(str(conversation.id)) as stored:
-        if stored is not None and stored.add_shared_context_entities(session, data=SESSION_ROLE, via="user"):
+        if stored is not None and stored.add_shared_context_entities(session, data=role, via="user"):
             await stored.save(owner)

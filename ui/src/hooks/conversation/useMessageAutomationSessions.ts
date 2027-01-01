@@ -23,10 +23,11 @@ import {
   type AutomationMark,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
-import { AUTOMATE_ROLE, SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
+import { AUTOMATE_ROLE, PLAN_ROLE, SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
 
 const NONE: AgenticProcess[] = [];
 const NO_ANSWERS: FlowMessage[] = [];
+const OWN_ROLES = new Set<unknown>([SESSION_ROLE.role, PLAN_ROLE.role]);
 
 /** What a session says about the rule that started it (`context_data["automation"]`, Python side). */
 export interface AutomationLineage {
@@ -113,6 +114,7 @@ function sessionConversationIds(process: AgenticProcess): string[] {
 
 const byRule = (p: AgenticProcess) => !!automationLineage(p);
 const byHand = (p: AgenticProcess) => !automationLineage(p);
+const openable = (p: AgenticProcess) => byHand(p) && !isSessionError(p.status);
 /** A chat automating a message like one of its own. One nobody wrote in yet says nothing on the message. */
 export const asksToAutomate = (p: AgenticProcess) => byHand(p) && automateMessageIds(p).length > 0 && !notBegun(p);
 
@@ -169,38 +171,9 @@ function useConversationProcesses(conversationId: string | null | undefined): re
   return processes;
 }
 
-/** The sessions the conversation links with this role in its context (`SESSION_ROLE`: its own sessions; `PLAN_ROLE`:
- *  its plan-implementation sessions) — live, fetched by id. A session that wrote into the conversation from
- *  elsewhere (a chat running `flow conversation send`) is keyed to its own target, so a target query misses it;
- *  the conversation's link is what finds it. */
-export function useLinkedSessions(
-  conversationId: string | null | undefined,
-  role: string = SESSION_ROLE.role,
-): readonly AgenticProcess[] {
-  const convTypeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
-  const { data: conversation } = useEntity<Conversation>(convTypeId);
-  const key = (conversation?.contextOfType(AgenticProcess.type, 'shared') ?? [])
-    .filter((tid) => conversation?.getContextEntryData(tid)?.role === role)
-    .map((tid) => String(tid.id))
-    .sort()
-    .join(',');
-  const request = useMemo(
-    () =>
-      new QueryRequest({
-        type: AgenticProcess.type,
-        scope: [],
-        name: `${role}Sessions:${conversationId ?? 'none'}:${key}`,
-        query: { match: { op: '$IN', operands: ['id', key ? key.split(',') : []] } },
-      }),
-    [conversationId, key, role],
-  );
-  const { data: processes = NONE } = useEntitiesQuery<AgenticProcess>(request, { enabled: !!key });
-  return key ? processes : NONE;
-}
-
-/** The newest session per message: started by a rule (`automation`) and started by hand from the message's
- *  ⋮ menu (`manual`). The conversation's own session (`SESSION_ROLE`) is its header worker, never a message's:
- *  messages it was once reused from or wrote carry no chip for it. */
+/** The newest session per message: started by a rule (`automation`) and started by hand from the message (`manual`; not
+ *  one that failed, a click starts again). The conversation's own session (`SESSION_ROLE`) and the one that implements
+ *  its plan (`PLAN_ROLE`) are never a message's: messages they link carry no chip for them. */
 export function useMessageSessions(conversationId: string | null | undefined): {
   automation: ReadonlyMap<string, AgenticProcess>;
   manual: ReadonlyMap<string, AgenticProcess>;
@@ -212,7 +185,7 @@ export function useMessageSessions(conversationId: string | null | undefined): {
   const convTypeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
   const { data: conversation } = useEntity<Conversation>(convTypeId);
   const ownKey = (conversation?.contextOfType(AgenticProcess.type, 'shared') ?? [])
-    .filter((tid) => conversation?.getContextEntryData(tid)?.role === SESSION_ROLE.role)
+    .filter((tid) => OWN_ROLES.has(conversation?.getContextEntryData(tid)?.role))
     .map((tid) => String(tid.id))
     .join(',');
   const processes = useMemo(() => {
@@ -220,7 +193,7 @@ export function useMessageSessions(conversationId: string | null | undefined): {
     return targeted.filter((p) => !own.has(p.id));
   }, [targeted, ownKey]);
   const automation = useNewestBy(processes, sessionMessageIds);
-  const manual = useNewestBy(processes, sessionMessageIds, byHand);
+  const manual = useNewestBy(processes, sessionMessageIds, openable);
   const automate = useNewestBy(processes, automateMessageIds, asksToAutomate);
   return { automation, manual, automate };
 }

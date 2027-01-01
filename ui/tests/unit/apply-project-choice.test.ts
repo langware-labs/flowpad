@@ -4,7 +4,6 @@ import {
   applyProjectToConversation,
   applyProjectToTask,
   rememberProject,
-  savedProjectId,
 } from '@src/components/conversation/apply-project-choice';
 
 const ID = {
@@ -201,15 +200,5 @@ describe('rememberProject', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(rememberProject({ task, conversation }, makeProject())).resolves.toBe(false);
-  });
-});
-
-describe('savedProjectId', () => {
-  it('reads the task, then the conversation, then the sender mapping', () => {
-    const remote = { id: ID.conv, project_id: null, remote_project_id: 'remote-1' };
-    expect(savedProjectId({ task: { id: 't', project_id: 'on-task' }, conversation: remote }, {})).toBe('on-task');
-    expect(savedProjectId({ conversation: { ...remote, project_id: 'on-conv' } }, { 'remote-1': 'mapped' })).toBe('on-conv');
-    expect(savedProjectId({ conversation: remote }, { 'remote-1': 'mapped' })).toBe('mapped');
-    expect(savedProjectId({ conversation: remote }, {})).toBeNull();
   });
 });

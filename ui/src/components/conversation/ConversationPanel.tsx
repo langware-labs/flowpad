@@ -17,7 +17,6 @@ import { conversationSenderId } from './conversation-category';
 import { useAuth, useCloudStatus, useEntity } from '@sdk/react/hooks';
 import { ChevronRight, History, PanelRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
-import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { TabbedSideDrawer } from '@src/components/ui/side-drawer';
 import { CollapsedSideRail, SideRailButton } from '@src/components/ui/collapsed-side-rail';
@@ -25,7 +24,7 @@ import { useProcessesForTarget } from '@src/components/entity-execution-panel/ho
 import { ProcessRunsPanel } from '@src/components/process-runs/ProcessRunsPanel';
 import type { ProcessEntry } from '@src/components/process-runs/process-run-store';
 import { ConversationView } from './ConversationView';
-import { useConversationProject } from './useConversationProject';
+import { useProjectMappingSync } from './useProjectMappingSync';
 import {
   ConversationBottomRibbon,
   type ConversationSideTab,
@@ -249,14 +248,9 @@ export function ConversationPanel({
           ),
     [hostThreadNavigate, dockNavigation, conversationId, agentId],
   );
-  // The conversation's project: which one a launch runs in (saved, or asked through
-  // the `OpenProjectComponent` below) and remembering a pick. Remote provenance
-  // always lives on the conversation.
   const { data: convEntity } = useEntity<Conversation>(new TypeId(Conversation.type, conversationId));
   // Mapping a conversation to a local project is the desktop's; the hub page has no local folder.
-  const { project, dialogProps: mappingDialogProps } = useConversationProject(task ?? undefined, convEntity ?? undefined, {
-    enabled: !isHubOnly(),
-  });
+  useProjectMappingSync(task, convEntity, { enabled: !isHubOnly() });
 
   // The message whose button asked for its automation. Of this conversation only: the panel outlives a switch to another.
   const [askedMessageId, setAskedMessageId] = useState<string | null>(null);
@@ -386,7 +380,6 @@ export function ConversationPanel({
         task={task ?? null}
         conversation={convEntity ?? null}
         conversationId={conversationId}
-        project={project}
         selectedMessageIds={selectedMessageIds}
         selectedEntityKey={selectedEntityKey}
         onSelectEntity={selectEntity}
@@ -434,7 +427,6 @@ export function ConversationPanel({
     conversationId,
     task,
     senderName,
-    project,
     selectedMessageIds,
     onSelectMessage: selectOneMessage,
     onOpenRun: openRun,
@@ -542,7 +534,6 @@ export function ConversationPanel({
         </div>
       )}
 
-      <OpenProjectComponent {...mappingDialogProps} />
     </div>
   );
 }

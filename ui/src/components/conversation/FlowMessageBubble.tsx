@@ -90,7 +90,7 @@ import type { MessageMenuExtra } from './MessageActionsMenu';
 import { byContextOrder, contextFile, useFileLook } from './context-files';
 import { namesOfMentioned } from './mentions';
 import { TESTABLE_TYPES } from './asset-review/test-prompt';
-import { RunSkillOnHomeMachine, useRunSkillWithProjectPrompt } from './asset-review/useRunReceivedSkill';
+import { RunSkillOnHomeMachine, useRunReceivedSkill } from './asset-review/useRunReceivedSkill';
 import { useLocalUser } from './useLocalUser';
 import { localBundleUrl } from './flow-message-drafts';
 import { MessageComposer } from './MessageComposer';
@@ -1478,7 +1478,7 @@ export function MessageEntityChip({
 }) {
   const { navigation } = useDockNavigation();
   const isAdvanced = useIsAdvanced();
-  const { start: startSkillRun, picker: runPicker } = useRunSkillWithProjectPrompt();
+  const runSkill = useRunReceivedSkill();
   const [reviewOpen, setReviewOpen] = useState(false);
   const { run: openGitShare } = useOpenGitShare(attachment, projectId);
   const [openOutcome, setOpenOutcome] = useState<OpenShareOutcome | null>(null);
@@ -1559,7 +1559,7 @@ export function MessageEntityChip({
       type="button"
       title={t`Run skill`}
       data-testid="skill-run-icon"
-      onClick={() => startSkillRun(attachment, projectId ?? null)}
+      onClick={() => void runSkill(attachment)}
       className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/50 bg-background text-primary transition-colors hover:bg-primary/10"
     >
       <Play className="h-3 w-3" />
@@ -1613,7 +1613,6 @@ export function MessageEntityChip({
           {valueLock}
         </span>
         {dialog}
-        {runPicker}
       </>
     );
   }
@@ -1669,7 +1668,6 @@ export function MessageEntityChip({
         {valueLock}
       </span>
       {dialog}
-      {runPicker}
     </>
   );
 }

@@ -618,6 +618,7 @@ export function MessageBubble({
                 forwarded={!!flowMessage?.cloned_from_id}
                 onReact={onReact ? (emoji) => onReact(emoji, false) : undefined}
                 onLaunchWorker={onLaunchWorker}
+                session={messageSession}
                 extraItems={extraItems}
                 onTaskIt={taskIt && !taskIt.task ? taskIt.onClick : undefined}
                 onAutomate={!extraItems && vibe.available ? () => vibe.open() : undefined}

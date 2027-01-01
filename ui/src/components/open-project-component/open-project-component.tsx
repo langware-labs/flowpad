@@ -198,7 +198,7 @@ function CompactProjectSelectDialog({
         ? t`This conversation came from a project called "${remoteProjectName}" on another machine. Pick the local project folder it should map to.`
         : t`This conversation came from a project on another machine. Pick the local project folder it should map to.`
       : trigger === 'gate'
-        ? t`Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions.`
+        ? t`Pick the local project folder this should run in. It is the session's working folder.`
         : null;
 
   // Active projects = the ones that own open tabs — the SAME source the nav
@@ -571,14 +571,6 @@ interface OpenProjectComponentProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onProjectChanged?: () => void;
-  /** When set, the picked project is also stamped onto this task's metadata
-   *  (project_id / project_name / project_root) so subsequent task-bound
-   *  actions know which folder to use. */
-  taskId?: string;
-  /** When set + non-empty, a remote→local entry is written to the per-machine
-   *  mapping table so future messages from the same remote project auto-route
-   *  to the picked local one. */
-  remoteProjectId?: string | null;
   /** Optional remote-project label, shown in the description for the 'map' trigger. */
   remoteProjectName?: string;
   /** Hint that adapts the dialog copy to the surrounding flow:
@@ -588,6 +580,8 @@ interface OpenProjectComponentProps {
   /** Called after the project has been picked + side-effects applied. The
    *  gate uses this to resume the action that opened the dialog. */
   onPicked?: (project: Project) => void | Promise<void>;
+  /** With `onPicked`: leave the project on screen as it is. */
+  keepContext?: boolean;
   /** Offers "Run (Skip project)" in the picker; the caller runs without a project. */
   onSkipProject?: () => void;
   /** Open straight on the create / git step instead of the picker. */
@@ -598,11 +592,10 @@ export function OpenProjectComponent({
   open,
   onOpenChange,
   onProjectChanged,
-  taskId,
-  remoteProjectId,
   remoteProjectName,
-  trigger,
+  trigger = 'switch',
   onPicked,
+  keepContext,
   onSkipProject,
   initialSubDialog = null,
 }: OpenProjectComponentProps) {
@@ -623,10 +616,9 @@ export function OpenProjectComponent({
   const { computeNode, ensureProjectAndSetContext, pickFolder, openExistingProject } = useProjectOpener({
     onProjectChanged,
     onPicked,
+    keepContext,
     onError: setError,
   });
-
-  const resolvedTrigger = trigger ?? (remoteProjectId ? 'map' : taskId ? 'gate' : 'switch');
 
   // A hub-only server lists the projects the HUB says you can reach — a member
   // with no compute node of their own has no machine scan to read them from.
@@ -742,7 +734,7 @@ export function OpenProjectComponent({
         onOpenFolder={() => void handleOpenFolder()}
         onCreateNew={() => setSubDialog('create')}
         onOpenFromGit={() => setSubDialog('git')}
-        trigger={resolvedTrigger}
+        trigger={trigger}
         remoteProjectName={remoteProjectName}
         onSkipProject={onSkipProject}
       />

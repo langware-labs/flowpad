@@ -180,6 +180,9 @@ async def test_skip_project_is_for_one_run_only(bootstrapped_client):
     session = await AgenticProcess.get_by_id(started["process_id"])
     assert (session.project_id, session.workdir) == (None, str(chat_scratch_workdir()))
     assert (await Conversation.get_by_id(talk.id)).project_id is None
+    await session.get_project()  # its first turn files it under the default project
+    await session.save()
+    assert session.project_id
     assert (await _start(bootstrapped_client, talk, fresh=True))["status"] == "needs_project"
 
 
@@ -229,6 +232,33 @@ async def test_sessions_from_before_the_link_are_found(bootstrapped_client, proj
                                 shared_context_entities=[talk.typeid, message.typeid])
     on_note = await _session(process_type=ProcessKind.ANALYSIS, target_typeid_str=str(note.typeid))
     on_transcript = await _session(process_type=ProcessKind.ANALYSIS, target_typeid_str=f"claude_session/{transcript.id}")
+    await _session(process_type=ProcessKind.CONVERSATION, target_typeid_str=str(talk.typeid),
+                   shared_context_entities=[talk.typeid, message.typeid], context_data={"automation": {"name": "rule"}})
+    await _session(process_type=ProcessKind.ANALYSIS, target_typeid_str=str(talk.typeid))
     for item, session in ((message, on_message), (note, on_note), (transcript, on_transcript)):
         assert (await session_of(item)).id == session.id
-    assert await session_of(talk) is None  # the one on its message is the message's
+    assert await session_of(talk) is None  # the one on its message is the message's, an automation's is nobody's
+
+
+async def test_a_conversation_tells_its_own_session_from_its_plan_and_from_one_shared_in_it(project):
+    talk = await _saved(Conversation(title="t", project_id=project.id))
+    own = await _session(process_type=ProcessKind.CONVERSATION)
+    plan, shared = await _session(), await _session()
+    for session, data in ((own, None), (plan, {"role": "plan", "message_id": mint_uuid()}), (shared, None)):
+        talk.add_shared_context_entities(session.typeid, data=data)
+    await talk.save()
+    assert [s.id for s in await sessions_from(talk)] == [own.id]
+    assert (await session_of(talk)).id == own.id
+    assert (await session_of(talk, f"plan:{talk.id}")).id == plan.id
+
+
+async def test_a_plan_session_is_kept_apart_from_the_conversations_own(bootstrapped_client, project):
+    talk = await _saved(Conversation(title="t", project_id=project.id))
+    key = {"session": {"context_key": f"plan:{talk.id}"}}
+    plan = await _start(bootstrapped_client, talk, **key)
+    own = await _start(bootstrapped_client, talk)
+    assert own["status"] == "started"
+    assert await _start(bootstrapped_client, talk, **key) == {**plan, "status": "exists"}
+    talk = await Conversation.get_by_id(talk.id)
+    roles = {str(t.id): talk.get_context_entry_data(t)["role"] for t in talk.context_of_type("agentic_process", bucket="shared")}
+    assert roles == {plan["process_id"]: "plan", own["process_id"]: "session"}

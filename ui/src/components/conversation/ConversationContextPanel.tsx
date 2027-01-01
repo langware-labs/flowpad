@@ -34,6 +34,7 @@ import { notify } from '@src/notifications';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
+import { useItemSession, useStartWorker } from '@src/components/workers/context-worker';
 import { localAttachmentUrl, dockPointerForLocalFile } from './attachment-url';
 import { AttachmentDownloadWarning } from './AttachmentDownloadWarning';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
@@ -42,8 +43,6 @@ import { ICON_BY_TYPE } from './EntityChip';
 import { buildAssistancePrompt } from './prompt-building';
 import { conversationMessagesRequest } from './conversation-messages-query';
 import type { WorkerType } from './conversation-session-constants';
-import { useConversationSession } from './useConversationSession';
-import type { ConversationProject } from './useConversationProject';
 import {
   buildAttachmentEntries,
   buildPrivateTypeIds,
@@ -63,8 +62,6 @@ interface ConversationContextPanelProps {
   task: Task | null;
   conversation: Conversation | null;
   conversationId: string;
-  /** The conversation's project questions — a session started here runs in the project it resolves. */
-  project?: ConversationProject;
   /** Currently-selected message ids. Drives bubble highlight and (only when
    *  `selectedEntityKey` is null) the origin-overlap highlight on entity
    *  rows. */
@@ -131,7 +128,6 @@ export function ConversationContextPanel({
   task,
   conversation,
   conversationId,
-  project,
   selectedMessageIds,
   selectedEntityKey,
   onSelectEntity,
@@ -259,25 +255,12 @@ export function ConversationContextPanel({
     [selectedMessageIds, flowMessageIdSet, orderedMessages],
   );
 
-  // The conversation's owning worker session — one source of truth shared with
-  // the conversation header (useConversationSession). Its presence is the gate:
-  // present ⇒ the process is openable (rendered as a row below + Open in the
-  // header); absent ⇒ offer the launch toolbar. The drawer supplies the full
-  // context-aware launch prompt; the launch stamps ProcessKind.Conversation.
-  const buildPrompt = useCallback(
-    () => buildAssistancePrompt(sharedTypeIds, privateTypeIds),
-    [sharedTypeIds, privateTypeIds],
-  );
-  const {
-    conversationProcess,
-    starting,
-    launch: launchSession,
-  } = useConversationSession({
-    conversation,
-    project,
-    buildPrompt,
-  });
-  const showStartSession = !conversationProcess;
+  // The conversation's own session: with one, it is a row below; without one, the + menu starts it, on everything
+  // this drawer lists.
+  const session = useItemSession(conversation?.typeId ?? null);
+  const { start, starting } = useStartWorker();
+  const launchSession = (worker: WorkerType) =>
+    void start(conversation!.typeId, { worker, prompt: () => buildAssistancePrompt(sharedTypeIds, privateTypeIds) });
 
   // Pull the bundle for the message that contributed an entity attachment. One
   // bundle materializes every attachment, so the originating bubble AND every
@@ -324,7 +307,7 @@ export function ConversationContextPanel({
         selectedSet={selectedSet}
         selectedEntityKey={entityKey}
         onSelectEntity={onSelectEntity}
-        onStartAssistance={showStartSession ? launchSession : undefined}
+        onStartAssistance={conversation && !session ? launchSession : undefined}
         starting={starting}
       />
     </div>
