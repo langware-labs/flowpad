@@ -22,6 +22,7 @@ from typing import Any, Optional
 from flow_sdk import stream_inbox
 from flow_sdk.builtin.flow_message import HANDLING_FIELDS, has_session_carrier
 from flow_sdk.cloud_client.ws_client import HubWebSocketManager, hub_ws_manager
+from flow_sdk.db import get_db_driver
 from flow_sdk.notifications.should_notify import is_session_traffic
 from flow_sdk.preferences import message_status_sharing_enabled
 from flow_sdk.tags.envelope import parse_target
@@ -284,12 +285,16 @@ class HubWsBridge:
         # an UPDATE handled before it lands finds no row. It waits for the
         # persist instead of being dropped (see the UPDATE branch).
         self._inbound_persists: dict[str, asyncio.Task] = {}
+        # Changes to a message already here, by message id: the last one still to finish. They run
+        # beside the socket's reader (``_take_data_op``), one at a time.
+        self._message_changes: dict[str, asyncio.Task] = {}
+        self._one_change = asyncio.Lock()
 
     def install(self) -> None:
         """Register inbound handlers on the manager. Idempotent."""
         if self._installed:
             return
-        self.manager.register_handler("data_op_msg", self._on_data_op)
+        self.manager.register_handler("data_op_msg", self._take_data_op)
         self.manager.register_handler("install_request", self._on_install_request)
         self.manager.register_handler("oauth_msg", self._on_oauth_msg)
         from flow_sdk.cloud_client import webhook_relay  # noqa: PLC0415
@@ -452,6 +457,42 @@ class HubWsBridge:
             )
         except Exception:  # noqa: BLE001 — the dialog is the real surface
             logger.debug("[hub-bridge] desktop notification skipped", exc_info=True)
+
+    async def _take_data_op(self, message: dict) -> None:
+        """Handle a data_op_msg off the socket, where every frame waits for the one before it.
+
+        A change to a message already here (a receipt, its body) is handled beside the reader: it writes
+        to the database, and a new message behind it waited for that. Changes to one message keep their
+        order and come after its CREATE; every other frame is handled in place, in the order it came.
+        """
+        fm_id = next(
+            (eid for etype, eid in map(parse_target, (message.get("to_entity"), message.get("from_entity")))
+             if etype == "flow_message" and eid),
+            None,
+        )
+        is_new = str(message.get("op") or "").lower() in ("create", "child_created")
+        if not fm_id or not (fm_id in self._message_changes or (not is_new and await self._has_message(fm_id))):
+            await self._on_data_op(message)
+            return
+        change = asyncio.create_task(self._change_message(fm_id, message, self._message_changes.get(fm_id)))
+        self._message_changes[fm_id] = change
+        change.add_done_callback(
+            lambda t: self._message_changes.pop(fm_id, None) if self._message_changes.get(fm_id) is t else None
+        )
+
+    async def _has_message(self, fm_id: str) -> bool:
+        """Whether the message is stored here, or its CREATE is being stored now."""
+        return fm_id in self._inbound_persists or bool(
+            await get_db_driver().get_all_rows("flow_message", fields=(), ids=(fm_id,))
+        )
+
+    async def _change_message(self, fm_id: str, message: dict, before: Optional[asyncio.Task]) -> None:
+        """Handle one change to a message, after the change ``before`` it and after its CREATE is stored."""
+        waits = [task for task in (before, self._inbound_persists.get(fm_id)) if task is not None]
+        if waits:
+            await asyncio.wait(waits)
+        async with self._one_change:
+            await self._on_data_op(message)
 
     async def _on_data_op(self, message: dict) -> None:
         """Inbound data_op_msg dispatcher.
@@ -979,8 +1020,7 @@ class HubWsBridge:
             # is_read=False; copying it here clobbered the local read state
             # (e.g. re-marked the sender's own just-sent message unread). Only
             # sync the delivery/body fields the hub actually owns.
-            persisted = None
-            last_field = ""
+            values: dict[str, object] = {}
             fields: tuple[str, ...] = (
                 "delivery_status",
                 "delivered_at",
@@ -1036,7 +1076,10 @@ class HubWsBridge:
                     # carries a stale "created", or an out-of-order frame, must
                     # not knock "sent"/"delivered" backward.
                     continue
-                # ONE TARGETED UPDATE PER FIELD, never a whole-row save. ``existing``
+                values[field] = data[field]
+            persisted = None
+            if values:
+                # ONE TARGETED UPDATE of these fields, never a whole-row save. ``existing``
                 # was read at the top of this handler, and the handler is slow (a hub
                 # round-trip); a ``save()`` here round-trips that stale copy and
                 # silently rolls back whatever another task wrote to the row in the
@@ -1046,15 +1089,15 @@ class HubWsBridge:
                 # are per-machine state sitting behind the same race — the "don't copy
                 # the hub's value" note above only stops the hub supplying a wrong
                 # value, not this handler overwriting a local one.
-                row, patched = await existing._db.update_existing_data_field(
-                    existing.id, existing.get_type(), field, data[field]
+                persisted, _ = await existing._db.update_existing_data_fields(
+                    existing.id, existing.get_type(), values
                 )
-                if patched and row is not None:
-                    persisted, last_field = row, field
+                if persisted is not None:
                     # Keep the in-memory copy current for the code below WITHOUT
                     # dirtying it — nothing may save this stale object again.
                     was_dirty = existing._dirty
-                    setattr(existing, field, getattr(row, field))
+                    for field in values:
+                        setattr(existing, field, getattr(persisted, field))
                     existing._dirty = was_dirty
             if persisted is not None:
                 from flow_sdk.core.entity.entity_model import (  # noqa: PLC0415
@@ -1067,7 +1110,7 @@ class HubWsBridge:
                 # announcing the stored row blanked it in every open view until the
                 # next poll (a staff member's own reply, the moment the hub said "sent").
                 await FlowMessage._hydrate([persisted])
-                await _publish_server_managed_field_update(existing, persisted, last_field)
+                await _publish_server_managed_field_update(existing, persisted, next(reversed(values)))
                 # A guest message's text only exists here once it passed screening: that is its arrival.
                 guest_ref = data.get("guest_message")
                 if isinstance(guest_ref, dict) and guest_ref.get("status") == GuestMessageStatus.PASSED:
