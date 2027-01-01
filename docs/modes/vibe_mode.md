@@ -148,7 +148,7 @@ knows where it was opened and what its job is, and the screen to work in beside 
 ```tsx
 <VibeButton
   title={t`Automate messages like this`}
-  about={[messageId]}                                        // what it was opened on
+  about={[messageId]}                                        // what it was opened on; the first says which project
   task="Use the auto-stream-inbox skill to automate messages like …"
   beside={DockPointer.forAutomations({ creating: 'message', tag })}   // any screen: it is a DockPointer
   ask={t`What should happen with messages like this?`}        // the empty chat's question
@@ -162,6 +162,9 @@ knows where it was opened and what its job is, and the screen to work in beside 
 - `agent` names an agent that comes with Flowpad (`agent: 'icon-builder'`): the chat is opened as that agent (`Agent.use` with a
   `SessionStartSpec`), which asks its own first question. When it is off or missing, the plain Vibe chat opens with `ask`.
 - `contextData` is what the page beside the chat finds on it (`context_data`).
+- **The chat runs in the project of `about[0]`**, and is listed with it
+  ([Starting work on an item](../interface/agentic-process.md#starting-work-on-an-item)); with no project there, the person is asked.
+- `firstMessage` is for a button that is the whole request (Explain the result): what a new chat is told at once, and its files.
 - **Nothing runs on the click.** The chat is created, or found by `chatKey` (the process's `context_key`), and waits.
 - `beside` opens as the chat's child tab (`openDocInChat`) and is its first `last_shown`, so a reload finds it again. Without
   `beside` it is a plain Vibe chat.

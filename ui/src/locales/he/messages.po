@@ -8525,8 +8525,8 @@ msgid "Can't launch this project: it doesn't exist, or you don't have access to 
 msgstr "לא ניתן להפעיל את הפרויקט: הוא לא קיים, או שאין לכם גישה אליו."
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "Can't open terminal"
-msgstr "לא ניתן לפתוח טרמינל"
+#~ msgid "Can't open terminal"
+#~ msgstr "לא ניתן לפתוח טרמינל"
 
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/organization/member-list.tsx
@@ -11996,7 +11996,7 @@ msgstr "לא ניתן היה לדחות"
 #~ msgid "Could not deploy on your machine"
 #~ msgstr "הפריסה על המכונה שלך נכשלה"
 
-#: src/components/conversation/useConversationSession.ts
+#: src/components/conversation/detach-message.ts
 msgid "Could not detach the message from the session"
 msgstr "לא ניתן היה לנתק את ההודעה מהסשן"
 
@@ -12387,7 +12387,6 @@ msgstr "לא ניתן היה לפתוח את הקישור"
 #~ msgid "Could not open the machine"
 #~ msgstr "לא ניתן לפתוח את המכונה"
 
-#: src/components/conversation-app/shipped-actions.ts
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Could not open the session"
 msgstr "פתיחת הסשן נכשלה"
@@ -12487,8 +12486,8 @@ msgid "Could not read remote control on this machine."
 msgstr "לא ניתן היה לקרוא את מצב השליטה מרחוק במכונה הזו."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
-msgid "Could not read the diagnosis"
-msgstr "לא ניתן לקרוא את האבחון"
+#~ msgid "Could not read the diagnosis"
+#~ msgstr "לא ניתן לקרוא את האבחון"
 
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Could not read the file"
@@ -13018,7 +13017,6 @@ msgstr "לא ניתן היה לדלג על {name}"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/navigation/open-new-chat.ts
 #: src/pages/flow-page/use-new-build.ts
@@ -17376,6 +17374,7 @@ msgid "Explain"
 msgstr "הסבירו"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
+#: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Explain the result"
 msgstr "הסבירו את התוצאה"
 
@@ -17635,8 +17634,8 @@ msgid "Failed to install package"
 msgstr "התקנת החבילה נכשלה"
 
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
-msgid "Failed to launch"
-msgstr "ההפעלה נכשלה"
+#~ msgid "Failed to launch"
+#~ msgstr "ההפעלה נכשלה"
 
 #: src/components/browseable-tree/BrowseableTree.tsx
 msgid "Failed to load"
@@ -17726,8 +17725,8 @@ msgid "Failed to open folder picker"
 msgstr "נכשל בפתיחת בוחר התיקייה"
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "Failed to open in terminal"
-msgstr "פתיחה בטרמינל נכשלה"
+#~ msgid "Failed to open in terminal"
+#~ msgstr "פתיחה בטרמינל נכשלה"
 
 #: src/components/account/system-log.tsx
 msgid "Failed to open log file"
@@ -17833,21 +17832,15 @@ msgid "Failed to send the comments"
 msgstr "שליחת התגובות נכשלה"
 
 #: src/components/conversation/useConversationSession.ts
-msgid "Failed to send to the session"
-msgstr "השליחה לסשן נכשלה"
+#~ msgid "Failed to send to the session"
+#~ msgstr "השליחה לסשן נכשלה"
 
 #: src/components/conversation/ConversationRoute.tsx
 msgid "Failed to set project"
 msgstr "ההגדרה של הפרויקט נכשלה"
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
-#: src/components/conversation/useConversationSession.ts
-#: src/components/conversation/useImplementPlan.ts
-#: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-#: src/components/notes/useNoteWorker.ts
-#: src/components/spec-editor/SpecEditor.tsx
-#: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
+#: src/components/workers/context-worker.ts
 msgid "Failed to start session"
 msgstr "כישלון בהתחלת הסשן"
 
@@ -24052,8 +24045,8 @@ msgid "Map remote project"
 msgstr "מיפוי פרויקט מרחוק"
 
 #: src/components/conversation/useImplementPlan.ts
-msgid "Map this conversation to a local project first."
-msgstr "יש למפות את השיחה הזו לפרויקט מקומי תחילה."
+#~ msgid "Map this conversation to a local project first."
+#~ msgstr "יש למפות את השיחה הזו לפרויקט מקומי תחילה."
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Mark all read"
@@ -25963,10 +25956,6 @@ msgstr "אין מפתחות גישה. passkey מאפשר לפתוח שליטה �
 msgid "No access to this repository. Connect GitHub if it's private, or check the URL."
 msgstr "אין גישה למאגר הזה. יש לחבר את חשבון ה-GitHub אם המאגר פרטי, או לבדוק את כתובת ה-URL."
 
-#: src/components/assets/editor/changes/useDocChangesWorker.ts
-#: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-#: src/components/notes/useNoteWorker.ts
 #: src/components/terminal/HistoryModal.tsx
 msgid "No active project"
 msgstr "אין פרויקט פעיל"
@@ -29401,16 +29390,16 @@ msgid "Open a project before starting a collaboration."
 msgstr "פתחו פרויקט לפני תחילת שיתוף פעולה."
 
 #: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-msgid "Open a project to analyze this transcript."
-msgstr "יש לפתוח פרויקט כדי לנתח את התמליל הזה."
+#~ msgid "Open a project to analyze this transcript."
+#~ msgstr "יש לפתוח פרויקט כדי לנתח את התמליל הזה."
 
 #: src/components/machine-overview/node-secrets.tsx
 msgid "Open a project to choose which of its secrets this machine can see."
 msgstr "יש לפתוח פרויקט כדי לבחור אילו מהסודות שלו מכונה זו יכולה לראות."
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
-msgid "Open a project to run these changes."
-msgstr "יש לפתוח פרויקט כדי להריץ את השינויים האלה."
+#~ msgid "Open a project to run these changes."
+#~ msgstr "יש לפתוח פרויקט כדי להריץ את השינויים האלה."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Open a project to save it there"
@@ -29429,12 +29418,12 @@ msgid "Open a project to see its deployments"
 msgstr "פתחו פרויקט כדי לראות את הפריסות שלו"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-msgid "Open a project to send these comments."
-msgstr "יש לפתוח פרויקט כדי לשלוח את התגובות האלה."
+#~ msgid "Open a project to send these comments."
+#~ msgstr "יש לפתוח פרויקט כדי לשלוח את התגובות האלה."
 
 #: src/components/notes/useNoteWorker.ts
-msgid "Open a project to work on this note."
-msgstr "יש לפתוח פרויקט כדי לעבוד על ההערה הזו."
+#~ msgid "Open a project to work on this note."
+#~ msgstr "יש לפתוח פרויקט כדי לעבוד על ההערה הזו."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
@@ -29816,6 +29805,7 @@ msgstr ""
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
+#: src/components/diagnose/open-in-terminal-button.tsx
 #: src/tabs/doc-tab-card.tsx
 msgid "Open in terminal"
 msgstr "פתיחה בטרמינל"
@@ -30073,7 +30063,6 @@ msgstr ""
 msgid "Open team"
 msgstr "פתיחת הצוות"
 
-#: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/terminal/interactive-terminal/PlanInteractionBar.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open terminal"
@@ -30245,6 +30234,7 @@ msgstr "פתחו את הסשן"
 msgid "Open the session in Vibe"
 msgstr ""
 
+#: src/components/conversation/MessageActionsMenu.tsx
 #: src/components/conversation/MessageBubble.tsx
 msgid "Open the session started from this message"
 msgstr "פתיחת הסשן שהתחיל מההודעה הזו"
@@ -31640,8 +31630,12 @@ msgid "Pick the file or folder to watch."
 msgstr "בחרו את הקובץ או התיקייה למעקב."
 
 #: src/components/open-project-component/open-project-component.tsx
-msgid "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
-msgstr "בחרו את תיקיית הפרויקט המקומית בה צריכה לפעול שיחה זו. אנו נשתמש בה כדיוקטוריום העבודה לסשנים של Claude Code."
+#~ msgid "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
+#~ msgstr "בחרו את תיקיית הפרויקט המקומית בה צריכה לפעול שיחה זו. אנו נשתמש בה כדיוקטוריום העבודה לסשנים של Claude Code."
+
+#: src/components/open-project-component/open-project-component.tsx
+msgid "Pick the local project folder this should run in. It is the session's working folder."
+msgstr "בחרו את תיקיית הפרויקט המקומית שבה זה ירוץ. היא תיקיית העבודה של הסשן."
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Pick the owner"
@@ -35623,7 +35617,6 @@ msgstr "הריצו"
 msgid "Run — once its steps are set up"
 msgstr "הרצה — אחרי שהשלבים שלו הוגדרו"
 
-#: src/components/collaboration/useApproveLiveSession.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Run (Skip project)"
 msgstr "להריץ (בלי פרויקט)"
@@ -35792,8 +35785,8 @@ msgid "Run it once now, even if it is off. It shows up in Runs as a test."
 msgstr "הריצו אותה פעם אחת עכשיו, גם אם היא כבויה. היא תופיע בהרצות כבדיקה."
 
 #: src/components/collaboration/useApproveLiveSession.tsx
-msgid "Run it without a project, in this machine's live-session temp folder — always the same folder"
-msgstr "להריץ בלי פרויקט, בתיקייה הזמנית של סשני זמן האמת במחשב הזה — תמיד אותה תיקייה"
+#~ msgid "Run it without a project, in this machine's live-session temp folder — always the same folder"
+#~ msgstr "להריץ בלי פרויקט, בתיקייה הזמנית של סשני זמן האמת במחשב הזה — תמיד אותה תיקייה"
 
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Run it without a project, in this machine's temp folder"
@@ -35887,8 +35880,8 @@ msgid "Run skill"
 msgstr "הרצת המיומנות"
 
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
-msgid "Run skill in project"
-msgstr "הרצת כישור בפרויקט"
+#~ msgid "Run skill in project"
+#~ msgstr "הרצת כישור בפרויקט"
 
 #: src/components/automations/automation-words.ts
 msgid "run the {skill} skill"
@@ -35931,8 +35924,8 @@ msgid "Run this credential's test"
 msgstr "הרצת הבדיקה של פרטי הגישה האלה"
 
 #: src/components/collaboration/useApproveLiveSession.tsx
-msgid "Run this live session in which project?"
-msgstr "באיזה פרויקט להריץ את סשן זמן האמת הזה?"
+#~ msgid "Run this live session in which project?"
+#~ msgstr "באיזה פרויקט להריץ את סשן זמן האמת הזה?"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Run this on your machine"
@@ -42670,8 +42663,8 @@ msgid "The selected entity has no name yet. Choose one — it will be saved to t
 msgstr "לישות שנבחרוה אין שם עדיין. בחר אחד — הוא יישמר בישות ויהיה בשימוש כטקסט הקישור."
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "The selected project has no folder on this machine."
-msgstr "לפרויקט הנבחר אין תיקייה במחשב זה"
+#~ msgid "The selected project has no folder on this machine."
+#~ msgstr "לפרויקט הנבחר אין תיקייה במחשב זה"
 
 #: src/components/conversation/SealedTypedCard.tsx
 #: src/components/conversation/SealedValuesPanel.tsx

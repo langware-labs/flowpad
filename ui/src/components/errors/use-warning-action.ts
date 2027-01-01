@@ -31,12 +31,10 @@ export function useWarningAction() {
       const prompt = installPrompt(warning);
       if (prompt) {
         try {
-          const run = await AgenticProcess.launch({
-            scratch: true,
-            background: true,
+          const run = await AgenticProcess.runInBackground({
+            prompt,
             target: installTarget(warning),
             title: warning.message,
-            launchPrompt: prompt,
           });
           // The warning is drawn from the version the last check read: read it again when the run ends. Only a
           // worker's version comes from the node status; another warning re-reads its own condition.

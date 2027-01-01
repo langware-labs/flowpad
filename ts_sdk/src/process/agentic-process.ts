@@ -730,87 +730,16 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   }
 
   /**
-   * Launch a visible agentic worker in an explicit project workdir — the
-   * single seam for "start a session for *this* thing in *its* project".
-   *
-   * Unlike {@link openTab} (which falls back to the global `dataContext.project`
-   * and never touches the assistant flag), `launch` runs in the caller's
-   * `workdir` and can mount the Flowpad Assistant skills via the per-process
-   * `load_flowpad_assistant` flag — so a conversation session runs in the
-   * conversation's OWN project while still discovering the assistant, instead of
-   * switching the cwd to the `@flowpad_assistant` system project.
-   *
-   * The first prompt rides the prompt queue (`launchPrompt`), enqueued
-   * server-side BEFORE the auto-start: the fresh spawn pops the head as its
-   * launch instruction (deterministic, no post-spawn stdin race). The assistant
-   * flag and provenance links are applied on the same createProcess round-trip,
-   * before the worker boots, so the driver's `--add-dir` set is correct on the
-   * first launch.
-   *
-   * @returns The launched AgenticProcess (terminal dock already opened, unless `background` or `open: false`).
+   * Run a prompt in the background, outside any project: no tab, no terminal. The caller shows the run (found again by
+   * `target`) and its way in. Work on an item goes through `startWorker`, which knows its project.
    */
-  static async launch(opts: {
-    workerType?: WorkerType;
-    /** Omit to use the compute node’s default working directory. */
-    workdir?: string;
-    /** Host of the asset being opened; defaults to the active compute node. */
-    computeNode?: ComputeNode;
-    projectId?: string | null;
-    /** No project: run in the instance's temp folder (backend picks it). */
-    scratch?: boolean;
-    /** First prompt — placed on the queue, popped as the launch instruction. */
-    launchPrompt?: string;
-    /** Tab title — pinned, so the worker's auto-naming never replaces it. */
-    title?: string;
-    /** Mount the Flowpad Assistant skills/agents for this worker. */
-    enableAssistant?: boolean;
-    /** String TypeIds stamped onto the process's `shared_context_entities`. */
-    sharedContextEntities?: string[];
-    /** What an entry is for: its sidecar data, by TypeId string. Stamped with it, before the worker starts. */
-    sharedContextEntityData?: Record<string, Record<string, unknown>>;
-    /** Discriminator stamped on the new process (e.g. ProcessKind.Conversation). */
-    processType?: ProcessKind;
-    /** Attachment key stamped onto `target_typeid_str` — entity-scoped
-     *  (`TypeId#toString()`) or surface-scoped (`<typeid>/<sub_path>`). Lets
-     *  `useProcessesForTarget` find this process later (e.g. the analyzer for a
-     *  received transcript, keyed `claude_session/<sessionId>`). */
-    target?: string;
-    /** Transport intent: true → interactive PTY, false → headless JSON-stream
-     *  (no PTY/xterm). Omitted → {@link AgenticProcess.defaultPtyMode}. */
-    ptyMode?: boolean;
-    /** Run headless (whatever `ptyMode` says) and open no tab; the caller shows the run (found again by
-     *  `target`) and its way in. */
-    background?: boolean;
-    /** False: start it and open no tab — the caller opens it (`openTerminalDock`) when it chooses. */
-    open?: boolean;
-  }): Promise<AgenticProcess> {
-    const computeNode = opts.computeNode ?? dataContext.computeNode;
-    if (!computeNode) throw new Error('[AgenticProcess.launch] No local compute node');
-    const ptyMode = opts.background ? false : (opts.ptyMode ?? AgenticProcess.defaultPtyMode());
-    const process = await computeNode.createProcess(
-      {
-        workdir: opts.workdir,
-        ...(opts.projectId ? { projectId: opts.projectId } : {}),
-        ...(opts.scratch ? { scratch: true } : {}),
-        ...(opts.workerType ? { workerType: opts.workerType } : {}),
-        ...(opts.enableAssistant ? { loadFlowpadAssistant: true } : {}),
-        ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
-        ...(opts.sharedContextEntityData ? { sharedContextEntityData: opts.sharedContextEntityData } : {}),
-        ...(opts.processType ? { processType: opts.processType } : {}),
-        ...(opts.target ? { targetVfsPath: opts.target } : {}),
-        ...headlessOutput(ptyMode),
-      },
-      {
-        visible: ptyMode,
-        pty_mode: ptyMode,
-        // A background run has no terminal to stream into; the row that shows it reads the stream.
-        watchProcess: !!opts.background,
-        ...(opts.launchPrompt ? { launchPrompt: opts.launchPrompt } : {}),
-        ...(opts.title ? { title: opts.title } : {}),
-      },
+  static async runInBackground(opts: { prompt: string; target: string; title: string }): Promise<AgenticProcess> {
+    const computeNode = dataContext.computeNode;
+    if (!computeNode) throw new Error('[AgenticProcess.runInBackground] No local compute node');
+    return computeNode.createProcess(
+      { scratch: true, targetVfsPath: opts.target, ...headlessOutput(false) },
+      { visible: false, pty_mode: false, launchPrompt: opts.prompt, title: opts.title },
     );
-    if (!opts.background && opts.open !== false) process.openTerminalDock();
-    return process;
   }
 
   /**

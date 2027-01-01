@@ -72,7 +72,7 @@ describe('applyProjectToConversation', () => {
 
     const result = await applyProjectToConversation(ID.conv, project);
 
-    expect(result).toEqual({ saved: true, wasReplacement: false });
+    expect(result).toBe(true);
     expect(putSpy).toHaveBeenCalledTimes(1);
     expect(putSpy.mock.calls[0][0]).toBe(`${GRAPH_API_PREFIX}/conversation/${ID.conv}`);
     expect(putSpy.mock.calls[0][1]).toEqual(
@@ -117,7 +117,7 @@ describe('applyProjectToConversation', () => {
 
     const result = await applyProjectToConversation(ID.conv, null);
 
-    expect(result).toEqual({ saved: true, wasReplacement: false });
+    expect(result).toBe(true);
     expect(putSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ id: ID.conv, project_id: null }));
   });
 
@@ -129,7 +129,7 @@ describe('applyProjectToConversation', () => {
 
     const result = await applyProjectToConversation(ID.conv, project);
 
-    expect(result).toEqual({ saved: false, wasReplacement: false });
+    expect(result).toBe(false);
     expect(putSpy).not.toHaveBeenCalled();
   });
 });

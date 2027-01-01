@@ -3,9 +3,8 @@
  * Source: conversation_view_three_spawn_branches.md
  *
  * Encodes the ACTUALLY-SHIPPED conversation-session lifecycle
- * (`useConversationSession.ts` + `ConversationHeaderSession.tsx`), NOT the dead
- * `useMyProcess`/`task.my_process_id` path (which renders nowhere — reported as
- * a finding). The session is keyed to the CONVERSATION: one AgenticProcess with
+ * (`components/workers` + `ConversationHeaderSession.tsx`). The session is keyed
+ * to the CONVERSATION: one AgenticProcess with
  * `process_type === 'conversation'` (ProcessKind.Conversation), linked onto
  * `conversation.shared_context_entities`, workdir/project from
  * `conversation.project_id`.

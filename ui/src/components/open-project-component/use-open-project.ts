@@ -63,9 +63,7 @@ export function useProjectOpener({ onProjectChanged, onPicked, keepContext, onEr
       if (onPicked) {
         // Gate/map flows don't navigate through a project loader, so adopt the
         // context here. Entity stamping (task/conversation/project_id, mapping
-        // table writes, remap navigation) happens inside `onPicked` — the
-        // gate's apply callback owns it (and its own navigation) so the
-        // wasReplacement signal isn't clobbered by a pre-stamp here.
+        // table writes, remap navigation) happens inside `onPicked`, which owns it.
         if (!keepContext) await selectProjectContext(project);
         try {
           await onPicked(project);

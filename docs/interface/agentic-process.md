@@ -356,6 +356,36 @@ These live on `ComputeNode` (`flow_sdk/builtin/faas/compute_node.py`), not `Agen
 
 ***
 
+### Starting work on an item
+
+Every button that starts a worker on something (a conversation, a message, a note, a plan, a document, a skill…) is the
+same button over the same action. The caller names the item and the prompt; it never picks a folder or looks for a session.
+
+| Action (any type) | Answers |
+| --- | --- |
+| `POST …/<type>/<id>/start-worker` (`WorkerStartSpec`) | `started {process_id}`, `exists {process_id}`: the item's session, running or ended, or `needs_project`: nothing started, ask and send again with `project_id` or `skip_project` |
+| `GET …/<type>/<id>/started-worker?key=` | that session's id, if any |
+
+**Which project** (`flow_sdk/builtin/work_place.py`), in order:
+
+1. the item's own `project_id`
+2. its owner's (`Entity.project_owner()`: a message's conversation, the session that wrote a plan, the message that brought a transcript), and so on up
+3. ours for the sender's project (`share_target.project_for_sender`)
+4. that of the last session started from it
+
+A project that is gone, or has no folder on this machine, counts as none. The project open on screen is never used. None of
+them: the person is asked. Their pick is kept on the conversation or the task (and for the sender's next one); "Run (Skip
+project)" runs this once in the temp folder and keeps nothing.
+
+**Which session:** the newest one started from the item (its context entry is marked "started from"), or one of the older
+kind keyed by `target_typeid_str`. A failed one does not count; an execution is a run, not a session to come back to.
+`context_key` keeps one apart (a plan's, a diagnosis'); `fresh` always starts another. Two clicks start one.
+
+**In the UI** (`ui/src/components/workers/`): `ContextWorkerButton` is the icons or the menu; `useStartWorker()` is its click
+for another control; `startContextWorker()` opens nothing; `useItemSession(item)` is the session, live. The question is one
+dialog for the whole app (`ask-project.ts`). `tests/unit/worker-start-source-policy.test.ts` lists the starts that are not about
+an item (a new chat, a wizard, a folder) and fails on any other.
+
 ## Frontend TS interface
 
 Class: `AgenticProcess extends APIEntity<AgenticProcess> implements IAgenticProcess` — `ts_sdk/src/process/agentic-process.ts:289`. `static type = 'agentic_process'`.
@@ -366,7 +396,7 @@ Class: `AgenticProcess extends APIEntity<AgenticProcess> implements IAgenticProc
 
 * `openTab(workerType, prompt?, project?, opts?)` — spawn a visible tab (or headless when `opts.ptyMode===false`); seeds `prompt` via `createProcess({launchPrompt})`, then `openTerminalDock`.
 
-* `launch(opts)` — start a session in an explicit project workdir; can mount the Flowpad Assistant via `load_flowpad_assistant`; first prompt rides the queue.
+* `runInBackground({prompt, target, title})` — one run outside any project, with no tab (a warning's Install). Work on an item is `startWorker` ([below](#starting-work-on-an-item)).
 
 * `spawn(options, workerOptions?)` — low-level factory over the backend-owned `ComputeNode.createProcess` seam, followed by headless (`watch`+`executeInstruction`) or PTY (`start`) activation. Returns `SpawnResult`.
 

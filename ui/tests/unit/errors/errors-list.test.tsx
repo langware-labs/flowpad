@@ -299,7 +299,7 @@ describe('what the app says of itself', () => {
 
   it('an update installs in the background, and its line shows the run', async () => {
     h.update = true;
-    const launch = vi.spyOn(AgenticProcess, 'launch').mockResolvedValue({ id: 'run-1' } as AgenticProcess);
+    const launch = vi.spyOn(AgenticProcess, 'runInBackground').mockResolvedValue({ id: 'run-1' } as AgenticProcess);
     // The line is drawn from the version the last check read, so the install asks for a re-check at its end.
     const refreshStatusAfter = vi.fn(() => Promise.resolve());
     const computeNode = { refreshStatusAfter } as never;
@@ -310,10 +310,9 @@ describe('what the app says of itself', () => {
     expect(screen.getByTestId('error-update').textContent).toContain('Codex—0.169.0 is available');
     await press(screen.getByTestId('error-update'), 'error-update-act');
     await waitFor(() => expect(refreshStatusAfter).toHaveBeenCalledWith('run-1'));
-    const { scratch, background, launchPrompt, target } = launch.mock.calls[0][0];
-    expect([scratch, background]).toEqual([true, true]);
-    expect(launchPrompt).toContain('Codex 0.154.0 → 0.169.0 available');
-    expect(launchPrompt).toContain('brew upgrade codex');
+    const { prompt, target } = launch.mock.calls[0][0];
+    expect(prompt).toContain('Codex 0.154.0 → 0.169.0 available');
+    expect(prompt).toContain('brew upgrade codex');
     expect(screen.queryByTestId('process-status-line')).toBeNull();
 
     const run = Object.assign(Object.create(AgenticProcess.prototype), {

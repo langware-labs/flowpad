@@ -42,8 +42,10 @@ async def start_worker(item: Optional[Entity], spec: WorkerStartSpec, owner=None
         if item is not None and not spec.fresh and (found := await session_of(item, key)):
             return _answer("exists", str(found.id))
         try:
-            place = WorkPlace(None, spec.folder) if spec.folder else await chosen_place(
-                item, spec.project_id or "", spec.skip_project, chat_scratch_workdir()
+            place = (
+                WorkPlace(None, spec.folder)
+                if spec.folder
+                else await chosen_place(item, spec.project_id or "", spec.skip_project, chat_scratch_workdir())
             )
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)

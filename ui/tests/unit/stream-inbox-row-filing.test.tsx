@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   group: vi.fn().mockResolvedValue(undefined),
-  applyProject: vi.fn().mockResolvedValue({ saved: true, wasReplacement: false }),
+  applyProject: vi.fn().mockResolvedValue(true),
   entities: {} as Record<string, unknown>,
   projects: [] as unknown[],
 }));

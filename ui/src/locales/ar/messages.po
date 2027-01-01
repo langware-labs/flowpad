@@ -8525,8 +8525,8 @@ msgid "Can't launch this project: it doesn't exist, or you don't have access to 
 msgstr "تعذّر تشغيل هذا المشروع: إما أنه غير موجود أو لا تملكون صلاحية الوصول إليه."
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "Can't open terminal"
-msgstr "لا يمكن فتح المحطة الطرفية"
+#~ msgid "Can't open terminal"
+#~ msgstr "لا يمكن فتح المحطة الطرفية"
 
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/organization/member-list.tsx
@@ -11996,7 +11996,7 @@ msgstr "تعذّر الرفض"
 #~ msgid "Could not deploy on your machine"
 #~ msgstr "تعذّر النشر على جهازك"
 
-#: src/components/conversation/useConversationSession.ts
+#: src/components/conversation/detach-message.ts
 msgid "Could not detach the message from the session"
 msgstr "تعذّر فصل الرسالة عن الجلسة"
 
@@ -12387,7 +12387,6 @@ msgstr "تعذّر فتح الرابط"
 #~ msgid "Could not open the machine"
 #~ msgstr "تعذّر فتح الجهاز"
 
-#: src/components/conversation-app/shipped-actions.ts
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Could not open the session"
 msgstr "تعذّر فتح الجلسة"
@@ -12487,8 +12486,8 @@ msgid "Could not read remote control on this machine."
 msgstr "تعذّرت قراءة التحكم عن بُعد على هذا الجهاز."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
-msgid "Could not read the diagnosis"
-msgstr "تعذّرت قراءة التشخيص"
+#~ msgid "Could not read the diagnosis"
+#~ msgstr "تعذّرت قراءة التشخيص"
 
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Could not read the file"
@@ -13018,7 +13017,6 @@ msgstr "تعذّر تخطي {name}"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/navigation/open-new-chat.ts
 #: src/pages/flow-page/use-new-build.ts
@@ -17376,6 +17374,7 @@ msgid "Explain"
 msgstr "شرح"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
+#: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Explain the result"
 msgstr "اشرحوا النتيجة"
 
@@ -17635,8 +17634,8 @@ msgid "Failed to install package"
 msgstr "تعذّر تثبيت الحزمة"
 
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
-msgid "Failed to launch"
-msgstr "تعذر الإطلاق"
+#~ msgid "Failed to launch"
+#~ msgstr "تعذر الإطلاق"
 
 #: src/components/browseable-tree/BrowseableTree.tsx
 msgid "Failed to load"
@@ -17726,8 +17725,8 @@ msgid "Failed to open folder picker"
 msgstr "تعذر فتح منتقي المجلدات"
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "Failed to open in terminal"
-msgstr "فشل الفتح في المحطة الطرفية"
+#~ msgid "Failed to open in terminal"
+#~ msgstr "فشل الفتح في المحطة الطرفية"
 
 #: src/components/account/system-log.tsx
 msgid "Failed to open log file"
@@ -17833,21 +17832,15 @@ msgid "Failed to send the comments"
 msgstr "فشل إرسال التعليقات"
 
 #: src/components/conversation/useConversationSession.ts
-msgid "Failed to send to the session"
-msgstr "فشل الإرسال إلى الجلسة"
+#~ msgid "Failed to send to the session"
+#~ msgstr "فشل الإرسال إلى الجلسة"
 
 #: src/components/conversation/ConversationRoute.tsx
 msgid "Failed to set project"
 msgstr "تعذر تعيين المشروع"
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
-#: src/components/conversation/useConversationSession.ts
-#: src/components/conversation/useImplementPlan.ts
-#: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-#: src/components/notes/useNoteWorker.ts
-#: src/components/spec-editor/SpecEditor.tsx
-#: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
+#: src/components/workers/context-worker.ts
 msgid "Failed to start session"
 msgstr "تعذر بدء الجلسة"
 
@@ -24052,8 +24045,8 @@ msgid "Map remote project"
 msgstr "ربط مشروع بعيد"
 
 #: src/components/conversation/useImplementPlan.ts
-msgid "Map this conversation to a local project first."
-msgstr "يجب ربط هذه المحادثة بمشروع محلي أولاً."
+#~ msgid "Map this conversation to a local project first."
+#~ msgstr "يجب ربط هذه المحادثة بمشروع محلي أولاً."
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Mark all read"
@@ -25963,10 +25956,6 @@ msgstr "لا مفاتيح وصول. يتيح مفتاح المرور فتح ال
 msgid "No access to this repository. Connect GitHub if it's private, or check the URL."
 msgstr "لا يمكن الوصول إلى هذا المستودع. يمكن الاتصال بـ GitHub إذا كان خاصًا، أو التحقق من الرابط."
 
-#: src/components/assets/editor/changes/useDocChangesWorker.ts
-#: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-#: src/components/notes/useNoteWorker.ts
 #: src/components/terminal/HistoryModal.tsx
 msgid "No active project"
 msgstr "لا يوجد مشروع نشط"
@@ -29401,16 +29390,16 @@ msgid "Open a project before starting a collaboration."
 msgstr "يجب فتح مشروع قبل بدء التعاون."
 
 #: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-msgid "Open a project to analyze this transcript."
-msgstr "يجب فتح مشروع لتحليل هذا النص."
+#~ msgid "Open a project to analyze this transcript."
+#~ msgstr "يجب فتح مشروع لتحليل هذا النص."
 
 #: src/components/machine-overview/node-secrets.tsx
 msgid "Open a project to choose which of its secrets this machine can see."
 msgstr "يمكن فتح مشروع لتحديد الأسرار التي تستطيع هذه الآلة رؤيتها."
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
-msgid "Open a project to run these changes."
-msgstr "يجب فتح مشروع لتنفيذ هذه التغييرات."
+#~ msgid "Open a project to run these changes."
+#~ msgstr "يجب فتح مشروع لتنفيذ هذه التغييرات."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Open a project to save it there"
@@ -29429,12 +29418,12 @@ msgid "Open a project to see its deployments"
 msgstr "افتح مشروعاً لعرض عمليات النشر الخاصة به"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-msgid "Open a project to send these comments."
-msgstr "يجب فتح مشروع لإرسال هذه التعليقات."
+#~ msgid "Open a project to send these comments."
+#~ msgstr "يجب فتح مشروع لإرسال هذه التعليقات."
 
 #: src/components/notes/useNoteWorker.ts
-msgid "Open a project to work on this note."
-msgstr "يُرجى فتح مشروع للعمل على هذه الملاحظة."
+#~ msgid "Open a project to work on this note."
+#~ msgstr "يُرجى فتح مشروع للعمل على هذه الملاحظة."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
@@ -29816,6 +29805,7 @@ msgstr ""
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
+#: src/components/diagnose/open-in-terminal-button.tsx
 #: src/tabs/doc-tab-card.tsx
 msgid "Open in terminal"
 msgstr "فتح في المحطة الطرفية"
@@ -30073,7 +30063,6 @@ msgstr ""
 msgid "Open team"
 msgstr "فتح الفريق"
 
-#: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/terminal/interactive-terminal/PlanInteractionBar.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open terminal"
@@ -30245,6 +30234,7 @@ msgstr "فتح الجلسة"
 msgid "Open the session in Vibe"
 msgstr ""
 
+#: src/components/conversation/MessageActionsMenu.tsx
 #: src/components/conversation/MessageBubble.tsx
 msgid "Open the session started from this message"
 msgstr "فتح الجلسة التي بدأت من هذه الرسالة"
@@ -31640,8 +31630,12 @@ msgid "Pick the file or folder to watch."
 msgstr "يُرجى تحديد الملف أو المجلد المراد مراقبته."
 
 #: src/components/open-project-component/open-project-component.tsx
-msgid "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
-msgstr "يُرجى اختيار مجلد المشروع المحلي الذي يجب أن تعمل فيه هذه المحادثة. سيُستخدم كمجلد العمل لجلسات Claude Code."
+#~ msgid "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
+#~ msgstr "يُرجى اختيار مجلد المشروع المحلي الذي يجب أن تعمل فيه هذه المحادثة. سيُستخدم كمجلد العمل لجلسات Claude Code."
+
+#: src/components/open-project-component/open-project-component.tsx
+msgid "Pick the local project folder this should run in. It is the session's working folder."
+msgstr "اختر مجلد المشروع المحلي الذي يجب أن يعمل فيه هذا. وهو مجلد عمل الجلسة."
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Pick the owner"
@@ -35623,7 +35617,6 @@ msgstr "تشغيل"
 msgid "Run — once its steps are set up"
 msgstr "التشغيل — بعد إعداد خطواته"
 
-#: src/components/collaboration/useApproveLiveSession.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Run (Skip project)"
 msgstr "تشغيل (تخطي المشروع)"
@@ -35792,8 +35785,8 @@ msgid "Run it once now, even if it is off. It shows up in Runs as a test."
 msgstr "تُشغَّل مرة واحدة الآن حتى لو كانت متوقفة، وتظهر في «التشغيلات» كاختبار."
 
 #: src/components/collaboration/useApproveLiveSession.tsx
-msgid "Run it without a project, in this machine's live-session temp folder — always the same folder"
-msgstr "شغّلوها دون مشروع، في المجلد المؤقت للجلسات المباشرة على هذا الجهاز — المجلد نفسه دائمًا"
+#~ msgid "Run it without a project, in this machine's live-session temp folder — always the same folder"
+#~ msgstr "شغّلوها دون مشروع، في المجلد المؤقت للجلسات المباشرة على هذا الجهاز — المجلد نفسه دائمًا"
 
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Run it without a project, in this machine's temp folder"
@@ -35887,8 +35880,8 @@ msgid "Run skill"
 msgstr "تشغيل المهارة"
 
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
-msgid "Run skill in project"
-msgstr "تشغيل المهارة في المشروع"
+#~ msgid "Run skill in project"
+#~ msgstr "تشغيل المهارة في المشروع"
 
 #: src/components/automations/automation-words.ts
 msgid "run the {skill} skill"
@@ -35931,8 +35924,8 @@ msgid "Run this credential's test"
 msgstr "تشغيل اختبار بيانات الاعتماد هذه"
 
 #: src/components/collaboration/useApproveLiveSession.tsx
-msgid "Run this live session in which project?"
-msgstr "في أي مشروع تريدون تشغيل هذه الجلسة المباشرة؟"
+#~ msgid "Run this live session in which project?"
+#~ msgstr "في أي مشروع تريدون تشغيل هذه الجلسة المباشرة؟"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Run this on your machine"
@@ -42670,8 +42663,8 @@ msgid "The selected entity has no name yet. Choose one — it will be saved to t
 msgstr "الكيان المحدد ليس له اسم بعد. يُرجى اختيار اسم؛ سيتم حفظه في الكيان واستخدامه كنص الرابط."
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "The selected project has no folder on this machine."
-msgstr "المشروع المختار لا يحتوي على مجلد على هذا الجهاز."
+#~ msgid "The selected project has no folder on this machine."
+#~ msgstr "المشروع المختار لا يحتوي على مجلد على هذا الجهاز."
 
 #: src/components/conversation/SealedTypedCard.tsx
 #: src/components/conversation/SealedValuesPanel.tsx

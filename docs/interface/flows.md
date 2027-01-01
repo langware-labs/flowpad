@@ -387,11 +387,10 @@ The `claude_session` global-search action is also labelled **Fork**, but it curr
 source session's cwd and calls `openNewChat(...)`. It opens a fresh chat rooted at that cwd; it does
 not invoke the history-inheriting process-toolbar fork contract.
 
-**`conversation_view_three_spawn_branches.md` is stale** — flagged TEST-ISSUE (2026-06-04):
-it describes a `ConversationView.tsx` / `taskSessionCache` / `agentic_session_id` trio that no
-longer exists. Spawn now lives in `useApproveAndExecute.ts` and `useMyProcess.ts`
-(`AgenticProcess.spawn({workdir, projectId}, {instruction, visible})`, Tasks carry
-`my_process_id`). Do not treat its four numbered branches as current behavior.
+**`conversation_view_three_spawn_branches.md` was stale** — flagged TEST-ISSUE (2026-06-04):
+it described a `ConversationView.tsx` / `taskSessionCache` / `agentic_session_id` trio that no
+longer exists. The file was rewritten since: a conversation's session starts through
+[`start-worker`](./agentic-process.md#starting-work-on-an-item).
 
 **Slickness:** Can't judge the API from tests — there is none below the browser. The two live
 scenarios show two different fork entry points (toolbar GitFork vs search branch icon) producing

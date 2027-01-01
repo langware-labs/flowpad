@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import {
   AgenticProcess,
   TypeId,
-  isHubOnly,
+  dataContext,
   isSessionError,
   startedWorker,
   startWorker,
@@ -93,7 +93,8 @@ export function useStartWorker() {
 
 /** The session `item` comes back to, running or ended, kept up to date; null when it has none, or it failed. */
 export function useItemSession(item: TypeId | null, key = ''): AgenticProcess | null {
-  const target = isHubOnly() ? '' : (item?.toString() ?? '');
+  // None where no session can run (the hub).
+  const target = dataContext.caps.terminals ? (item?.toString() ?? '') : '';
   const queries = useQueryClient();
   const { data: processId } = useQuery({
     queryKey: ['started-worker', target, key],

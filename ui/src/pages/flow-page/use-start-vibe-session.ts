@@ -1,7 +1,6 @@
 import {
   SubAgent,
   AgentKind,
-  type AgenticContext,
   AgenticProcess,
   apiClient,
   capabilityManager,
@@ -139,10 +138,7 @@ export async function createVibeProcessForProject(opts: {
   workerType?: WorkerType;
   /** Entity TypeIds the session starts with in its context. */
   sharedContextEntities?: string[];
-  /** The session's name. */
-  title?: string;
-  /** What else it starts with (a Vibe button's task, `open-vibe-task.ts`). */
-} & Pick<AgenticContext, 'instructions' | 'contextData' | 'contextKey' | 'sharedContextEntityData'>): Promise<AgenticProcess> {
+}): Promise<AgenticProcess> {
   const { projectId, workdir, targetVfsPath, navigation, open = true, model, workerType } = opts;
   const target = targetVfsPath ?? (projectId ? chatTargetForProject(projectId) : undefined);
 
@@ -160,16 +156,12 @@ export async function createVibeProcessForProject(opts: {
       ...(model ? { model } : {}),
       ...(workerType ? { workerType } : {}),
       ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
-      instructions: opts.instructions,
-      contextData: opts.contextData,
-      contextKey: opts.contextKey,
-      sharedContextEntityData: opts.sharedContextEntityData,
     },
     // Headless JSON-stream transport — the vibe chat is a side panel, not a
     // terminal; PTY transport would pre-fill (not run) the first prompt.
     // `watchProcess: false` = don't AWAIT the watch inside createProcess (a
     // second round trip that gated navigation); it is established below.
-    { pty_mode: false, watchProcess: false, title: opts.title },
+    { pty_mode: false, watchProcess: false },
   );
   // A lease the workspace (or the process's end) gives back — see launch-watch.ts.
   holdLaunchWatch(proc);
@@ -195,9 +187,8 @@ export async function createVibeProcessForProject(opts: {
  * routing + the mcp-ui / `flow show` presentation contract) is active; an
  * un-indexed agent degrades to a plain assistant session.
  *
- * The single proven start path shared by: the `/` VibeHome hero prompt, the
- * in-app "New chat" starter, AND running a received skill (useRunReceivedSkill)
- * in the conversation's project. Open the workspace FIRST (a headless prompt()
+ * The single proven start path shared by the `/` VibeHome hero prompt and the
+ * in-app "New chat" starter. Open the workspace FIRST (a headless prompt()
  * resolves only when the whole turn finishes, and the display must be mounted
  * to catch the agent's live `flow show` — the report and any mcp-ui form).
  * Returns the process id. Throws only on pre-open setup failure; a failed
@@ -214,7 +205,6 @@ export async function launchVibeSessionForProject(opts: {
   workerType?: WorkerType;
   /** Called when attachment upload fails (session still opens, text-only). */
   onAttachmentError?: () => void;
-  sharedContextEntities?: string[];
 }): Promise<string> {
   const { projectId, workdir, targetVfsPath, message, files, navigation, model, workerType, onAttachmentError } = opts;
   const proc = await createVibeProcessForProject({
@@ -224,7 +214,6 @@ export async function launchVibeSessionForProject(opts: {
     navigation,
     model,
     workerType,
-    sharedContextEntities: opts.sharedContextEntities,
   });
   // Attachments (if any) must land in the process input dir BEFORE the first
   // turn starts — the agent reads the referenced paths immediately. Upload

@@ -55,7 +55,11 @@ async def _arrived_in(item: "Entity") -> Optional["Entity"]:
     from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
 
     parts = await MessageAttachment.get_all(
-        {"match": {"asset_type": item.get_type(), "asset_id": str(item.id)}, "order_by": {"created_date": "desc"}, "limit": 1}
+        {
+            "match": {"asset_type": item.get_type(), "asset_id": str(item.id)},
+            "order_by": {"created_date": "desc"},
+            "limit": 1,
+        }
     )
     return parts[0] if parts else None
 
@@ -88,7 +92,9 @@ async def work_place(item: "Entity") -> Optional[WorkPlace]:
     return None
 
 
-async def chosen_place(item: "Entity | None", project_id: str, skip_project: bool, scratch: Path) -> Optional[WorkPlace]:
+async def chosen_place(
+    item: "Entity | None", project_id: str, skip_project: bool, scratch: Path
+) -> Optional[WorkPlace]:
     """Where this run goes: what the person just chose, else the item's place. None: ask them.
 
     A project they picked is kept for next time when the item had none; on one that has its own it is for this run
@@ -141,7 +147,11 @@ async def _remember(item: "Entity", project_id: str) -> None:
     project = await Project.get_one({"id": project_id})
     for task in tasks:
         if not await project_folder(task.project_id):
-            task.project_id, task.project_name, task.project_root = project_id, project.name, project.fs_storage_mount_path
+            task.project_id, task.project_name, task.project_root = (
+                project_id,
+                project.name,
+                project.fs_storage_mount_path,
+            )
             await task.save()
 
 
@@ -159,7 +169,9 @@ async def sessions_from(item: "Entity") -> list["AgenticProcess"]:
         ExpressionNode(op=QueryOp.IN, operands=["target_typeid_str", list(_old_targets(item))]),
         ExpressionNode(op=QueryOp.IN, operands=["id", sorted(linked)]),
     ]
-    asked = QueryFilter(match=ExpressionNode(op=QueryOp.OR, operands=tests[: 3 if linked else 2]), order_by={"created_date": "desc"})
+    asked = QueryFilter(
+        match=ExpressionNode(op=QueryOp.OR, operands=tests[: 3 if linked else 2]), order_by={"created_date": "desc"}
+    )
     return [p for p in await AgenticProcess.local_rows(asked) if _is_linked(p, linked) or _started_from(p, item)]
 
 
@@ -210,9 +222,17 @@ async def session_of(item: "Entity", key: str = "") -> Optional["AgenticProcess"
     if key:
         # A plan session from before the key is the one its conversation links.
         older = [id_ for id_, role in _linked(item, "plan").items() if role] if key.startswith(_PLAN) else []
-        kept = {"op": "$OR", "operands": [
-            {"op": "$EQ", "operands": ["context_key", key]}, {"op": "$IN", "operands": ["id", older]},
-        ]} if older else {"context_key": key}
+        kept = (
+            {
+                "op": "$OR",
+                "operands": [
+                    {"op": "$EQ", "operands": ["context_key", key]},
+                    {"op": "$IN", "operands": ["id", older]},
+                ],
+            }
+            if older
+            else {"context_key": key}
+        )
         found = await AgenticProcess.local_rows({"match": kept, "order_by": {"created_date": "desc"}})
     else:
         found = [p for p in await sessions_from(item) if not p.context_key and p.process_type != ProcessKind.EXECUTION]
