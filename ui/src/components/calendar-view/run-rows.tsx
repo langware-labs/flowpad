@@ -2,6 +2,7 @@
  *  whatever stands for them — the day's row on the list, the day's chip on the grid. */
 import type { ReactElement } from 'react';
 import { useLingui } from '@lingui/react/macro';
+import { AlarmClock, Zap } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import {
   DropdownMenu,
@@ -10,13 +11,15 @@ import {
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
 import { MENU_LIST, MENU_ROW, MENU_ROW_END, MENU_ROW_NAME } from '@src/components/ui/menu-list';
-import { timeRange, type AutomationRun, type CalendarRow } from './calendar-entries';
+import { isReminder, timeRange, type AutomationRun, type CalendarRow } from './calendar-entries';
 import { useEnded, useRunSource } from './run-words';
 
 export const ROW_CHIP = 'inline-flex shrink-0 items-center rounded border px-1 text-[10px] font-semibold';
 export const CHIP_FAILED = 'border-destructive bg-destructive/10 text-foreground';
 /** A row of an automation that is off: dimmed as its line on the Automations list is. */
 export const ROW_OFF = 'opacity-70';
+/** What stands for it: an automation's bolt, or the clock "Remind me" has everywhere. */
+export const runIcon = (row: AutomationRun) => (isReminder(row) ? AlarmClock : Zap);
 export const isOff = (row: AutomationRun) => row.run.status === 'off';
 /** A day's runs counted: the ones that run (`count`), how many of those failed, and the ones that are off. */
 export function tally(runs: AutomationRun[]): { count: number; failed: number; off: number } {

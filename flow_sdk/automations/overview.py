@@ -167,7 +167,7 @@ async def summarize(trigger: Any, runs: list[AutomationRun], *, names: Any = Non
 
 
 async def overview(*, include_inactive: bool = False) -> list[AutomationSummary]:
-    """Every automation, by name (the screen groups them)."""
+    """Every automation, by name (the screen groups them). A person's reminder is none: Calendar lists it."""
     from flow_sdk.automations.describe import _Names, event_catalog  # noqa: PLC0415
     from flow_sdk.automations.runs import RowIndex, fold, join_processes  # noqa: PLC0415
     from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
@@ -175,7 +175,7 @@ async def overview(*, include_inactive: bool = False) -> list[AutomationSummary]
     from flow_sdk.fs_store.operations.trigger_log import discover  # noqa: PLC0415
 
     triggers = [t for t in await Trigger.every()
-                if include_inactive or not is_foreign_copy(t.asset_ref)]
+                if not t.reminds and (include_inactive or not is_foreign_copy(t.asset_ref))]
     rows = RowIndex(discover(None, limit=ROWS_PER_RULE * max(1, len(triggers)), per_rule=ROWS_PER_RULE))
     catalog = event_catalog()
     names = _Names()

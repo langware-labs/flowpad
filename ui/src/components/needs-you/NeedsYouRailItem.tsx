@@ -32,6 +32,8 @@ function isHere(kind: NeedsYouKind): boolean {
 export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind: NeedsYouKind; index: number }) {
   const needsYou = useNeedsYou();
   const items = needsYou[kind];
+  const waiting = needsYou.waiting[kind];
+  const empty = items.length + waiting.length === 0;
   const [menu, setMenu] = useState<'hover' | 'click' | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Where the icon is, read as the menu opens: a long list fills the room below it, never up over the top bar.
@@ -59,10 +61,10 @@ export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind:
             isActive={item.active}
             aria-label={item.title}
             // With nothing to list there is no menu to say what the slot is.
-            tooltip={items.length === 0 ? item.title : undefined}
+            tooltip={empty ? item.title : undefined}
             onMouseEnter={(e) => {
               hold();
-              if (!menu && items.length > 0) show('hover', e.currentTarget);
+              if (!menu && !empty) show('hover', e.currentTarget);
             }}
             onMouseLeave={leave}
             aria-expanded={!!menu}
@@ -99,6 +101,7 @@ export function NeedsYouRailItem({ item, kind, index }: { item: RailEntry; kind:
             kind={kind}
             icon={<Icon className="h-4 w-4" />}
             items={items}
+            waiting={waiting}
             urgent={item.urgent}
             onLeave={() => setMenu(null)}
             onExpand={() => item.open()}

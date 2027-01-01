@@ -9,6 +9,8 @@ import type { NeedsYouItem, NeedsYouKind } from './item';
 import { useMessageItems } from './message-items';
 import { useTaskItems } from './task-items';
 import { type Marks, useMarks } from './use-marks';
+import { type Reminder, useReminders } from './use-reminders';
+import { useWaitingItems } from './waiting-items';
 
 /** The four lists of what needs the person. A counter is the length of its list, never a number of its own. */
 export type NeedsYou = Record<NeedsYouKind, NeedsYouItem[]> & {
@@ -16,13 +18,29 @@ export type NeedsYou = Record<NeedsYouKind, NeedsYouItem[]> & {
   pendingEvents: CalendarEntry[];
   /** The meetings going on now. */
   running: CalendarEntry[];
+  /** What waits for its reminder, by list: shown under it, and not counted. */
+  waiting: Record<NeedsYouKind, NeedsYouItem[]>;
+  reminders: Reminder[];
 };
 
-const NOTHING: NeedsYou = { chats: [], messages: [], events: [], tasks: [], pendingEvents: [], running: [] };
+const NOTHING: NeedsYou = {
+  chats: [],
+  messages: [],
+  events: [],
+  tasks: [],
+  pendingEvents: [],
+  running: [],
+  waiting: { chats: [], messages: [], events: [], tasks: [] },
+  reminders: [],
+};
 const NeedsYouContext = createContext<NeedsYou>(NOTHING);
 
 /** What needs the person, as its window computed it (`docs/needs-you.md`). */
 export const useNeedsYou = (): NeedsYou => useContext(NeedsYouContext);
+
+/** The reminder that waits on `about` (a TypeId), if one does. */
+export const useReminderOf = (about: string): Reminder | undefined =>
+  useNeedsYou().reminders.find((reminder) => reminder.about === about);
 
 /**
  * Computes the four lists ONCE for the window, beside the page and after what the page itself needs. The hub shows
@@ -49,6 +67,8 @@ const Lists = memo(function Lists({ publish }: { publish: (lists: NeedsYou) => v
   const chats = useChatItems(events.now);
   const tasks = useTaskItems(marks, events.now);
   const messages = useMessageItems(marks, events.now, tasks.conversationIds, events.about);
+  const reminders = useReminders(marks);
+  const waiting = useWaitingItems(reminders, events.now);
   useEffect(() => {
     publish({
       chats,
@@ -57,8 +77,10 @@ const Lists = memo(function Lists({ publish }: { publish: (lists: NeedsYou) => v
       tasks: tasks.items,
       pendingEvents: events.pending,
       running: events.running,
+      waiting,
+      reminders,
     });
-  }, [publish, chats, messages, events, tasks.items]);
+  }, [publish, chats, messages, events, tasks.items, waiting, reminders]);
 
   const total = chats.length + messages.length + events.items.length + tasks.items.length;
   useEffect(() => {

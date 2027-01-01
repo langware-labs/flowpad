@@ -48,11 +48,11 @@ export function AskForHelpButton({
   const { navigation } = useDockNavigation();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const { tasks } = useNeedsYou();
+  const { tasks, waiting } = useNeedsYou();
   const { rows, needs, tickets, openCount } = useMyRequests();
   const asked = rows.length + tickets.length;
   // With nothing on the icon's list, My tasks is still reached from it while a task is open.
-  const hasList = asText ? asked > 0 : needs.length + openCount > 0;
+  const hasList = asText ? asked > 0 : needs.length + openCount + waiting.tasks.length > 0;
   // "ask someone for help" (smart navigation): the same dialog the button opens, from the one that is always there.
   useUiActionRequest(asText ? [] : ['ask-for-help-dialog'], () => setDialogOpen(true));
   const onDialogOpenChange = (open: boolean) => {
@@ -117,6 +117,7 @@ export function AskForHelpButton({
                 kind="tasks"
                 icon={<FlowIcon icon={glyph} className="h-4 w-4" />}
                 items={tasks}
+                waiting={waiting.tasks}
                 onLeave={() => setListOpen(false)}
                 onExpand={() => navigation.openPage(myTasksPage, ViewType.MY_TASKS)}
                 onNew={() => setDialogOpen(true)}

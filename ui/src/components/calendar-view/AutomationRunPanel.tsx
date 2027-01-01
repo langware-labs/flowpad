@@ -1,7 +1,7 @@
 /** One run of an automation beside the list: what the automation does, when it runs next and how it last went. */
 import type { ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { CalendarDays, Clock, History, SquareTerminal, X, Zap, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Clock, History, SquareTerminal, Zap, type LucideIcon } from 'lucide-react';
 import { Trigger, TypeId } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Card } from '@src/components/ui/card';
@@ -16,6 +16,7 @@ import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { dayAndTime, formatter, type AutomationRun } from './calendar-entries';
+import { PanelClose } from './PanelClose';
 import { useEnded, useHowOften } from './run-words';
 
 /** Its project is said above, and every message about it carries it: there when asked for, as on a task. */
@@ -50,18 +51,7 @@ export function AutomationRunPanel({ row, onClose, message }: Props) {
   const { automation } = useAutomation(row?.run.trigger_id);
   const controls = useAutomationControls();
   const project = useProjectName(automation?.group === 'project' ? automation.project_id : null);
-  const close = onClose && (
-    <button
-      type="button"
-      onClick={onClose}
-      title={t`Close`}
-      aria-label={t`Close`}
-      className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-      data-testid="calendar-entry-close"
-    >
-      <X className="size-4" />
-    </button>
-  );
+  const close = onClose && <PanelClose onClose={onClose} />;
   if (!row)
     return (
       <Card className="flex items-start justify-between gap-2 p-5 text-sm" data-testid="calendar-entry-gone">

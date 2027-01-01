@@ -7,8 +7,14 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ sessions: [] as unknown[] }));
-vi.mock('@src/store/session-queries', () => ({ useNeedsYouSessions: () => h.sessions }));
+const h = vi.hoisted(() => ({ sessions: [] as unknown[], reminders: [] as { about: string }[] }));
+vi.mock('@src/components/needs-you/use-needs-you', () => ({
+  useReminderOf: (about: string) => h.reminders.find((reminder) => reminder.about === about),
+}));
+vi.mock('@src/store/session-queries', async (orig) => ({
+  ...(await orig<typeof import('@src/store/session-queries')>()),
+  useNeedsYouSessions: () => h.sessions,
+}));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useNavigationActions: () => ({}),
   useDockNavigation: () => ({}),
@@ -32,6 +38,8 @@ import { triedError } from '@src/components/errors/errors-of';
 import type { NeedsYouItem } from '@src/components/needs-you/item';
 import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
 import { NeedsYouList } from '@src/components/needs-you/NeedsYouList';
+import type { Reminder } from '@src/components/needs-you/use-reminders';
+import { useWaitingItems } from '@src/components/needs-you/waiting-items';
 import { PendingEventsMenu } from '@src/components/calendar-view/PendingEventsMenu';
 
 const item = (name: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
@@ -45,8 +53,8 @@ const item = (name: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => (
   dismiss: () => Promise.resolve(),
   ...over,
 });
-const list = (items: NeedsYouItem[], onLeave = vi.fn()) => (
-  <NeedsYouList kind="messages" icon={null} items={items} onLeave={onLeave} onExpand={vi.fn()} />
+const list = (items: NeedsYouItem[], onLeave = vi.fn(), waiting?: NeedsYouItem[]) => (
+  <NeedsYouList kind="messages" icon={null} items={items} waiting={waiting} onLeave={onLeave} onExpand={vi.fn()} />
 );
 const rows = () => screen.getAllByTestId('needs-you-item');
 /** Shows an item's answers, as the keyboard does: with no wait. */
@@ -288,15 +296,47 @@ describe('a session on it', () => {
   });
 });
 
-it("a waiting reminder shows its time in the tab's card, which opens it filled in to save or remove", async () => {
-  const at = new Date(Date.now() + 86_400_000).toISOString();
-  const back = session({ recap: RECAP, reminder_at: at });
-  back.reminder = vi.fn(() => Promise.resolve({ trigger_id: 't', at, prompt: 'Is CI green?' })) as never;
-  const cancel = vi.fn(() => Promise.resolve());
-  back.cancelReminder = cancel;
-  render(<NeedsYouCardActions process={back} />);
-  await userEvent.click(screen.getByTestId('needs-you-remind-set'));
-  expect(await screen.findByDisplayValue('Is CI green?')).toBeInTheDocument();
-  await userEvent.click(screen.getByTestId('remind-remove'));
-  expect(cancel).toHaveBeenCalled();
+describe('a waiting reminder', () => {
+  const reminder = (over: Partial<Reminder> = {}): Reminder => ({
+    id: 'r1',
+    about: '',
+    name: 'Dana',
+    at: new Date(Date.now() + 86_400_000),
+    prompt: '',
+    change: vi.fn(() => Promise.resolve()),
+    remove: vi.fn(() => Promise.resolve()),
+    ...over,
+  });
+
+  it('is under its list when asked for, not counted: the clock changes its time, Dismiss removes it', async () => {
+    const waits = reminder({ about: `conversation-${crypto.randomUUID()}` });
+    const Waiting = () => list([item('a')], vi.fn(), useWaitingItems([waits], new Date()).messages);
+    render(<Waiting />);
+    expect(screen.getByTestId('needs-you-count')).toHaveTextContent('1');
+    expect(rows()).toHaveLength(1);
+    await userEvent.click(screen.getByText('1 waiting'));
+    expect(rows()[1]).toHaveTextContent('Dana');
+    expect(rows()[1]).toHaveTextContent('Tomorrow');
+    point(1);
+    await userEvent.click(screen.getByTestId('needs-you-later'));
+    await userEvent.click(screen.getByTestId('later-choice-1h'));
+    expect(waits.change).toHaveBeenCalledWith(expect.any(Date));
+    await userEvent.click(screen.getByTestId('needs-you-dismiss'));
+    expect(waits.remove).toHaveBeenCalledOnce();
+  });
+
+  it("shows its time in the tab's card though the session is off the list, which opens it filled in to save or remove", async () => {
+    const back = session({ recap: RECAP, needs_you: false });
+    const waits = reminder({ about: String(back.typeId), prompt: 'Is CI green?' });
+    h.reminders = [waits];
+    render(<NeedsYouCardActions process={back} />);
+    expect(screen.queryByTestId('needs-you-dismiss')).toBeNull();
+    await userEvent.click(screen.getByTestId('needs-you-remind-set'));
+    expect(screen.getByDisplayValue('Is CI green?')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('remind-save'));
+    expect(waits.change).toHaveBeenCalledWith(waits.at, 'Is CI green?');
+    await userEvent.click(screen.getByTestId('needs-you-remind-set'));
+    await userEvent.click(screen.getByTestId('remind-remove'));
+    expect(waits.remove).toHaveBeenCalledOnce();
+  });
 });

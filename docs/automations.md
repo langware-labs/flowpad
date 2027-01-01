@@ -333,6 +333,9 @@ session id is one machine's, so no `trigger.json` can say it.
   run posts nothing. The answer is linked to its run, its rule and the message it is about, and replies to that message
   when posted beside it. Those links are private context: sharing the answer sends none of them. The person sees them
   in the Related panel beside the private message (`PrivateMessageFrame`).
+- **A person's "Remind me" is none of these.** It is a one-time schedule too, with the action `remind`
+  (`builtin/reminder.py`), but it is the person's: the session is not told of it, and the Automations page, its run
+  history and the last-hour count leave it out. Calendar shows it ([needs you](needs-you.md#dismiss-and-remind-me)).
 - **Gone with the session.** Deleting a session deletes its waiting callbacks (`drop_callbacks`); a
   fired one stays, as every spent one-shot does.
 

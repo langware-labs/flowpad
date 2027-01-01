@@ -160,7 +160,8 @@ Controls are laid out left to right:
   (`AgenticProcess.renameById`): the name is pinned and the tab shows it too.
 - **Dismiss** is not on the bar. While the session is on "Needs you", its tab card
   (`ProcessTabCard`) carries `NeedsYouCardActions`: Dismiss, marked with the tab's
-  "Needs you" dot, and the "Remind me" clock of the "Needs you" list.
+  "Needs you" dot, and the "Remind me" clock of the "Needs you" list. While a
+  reminder waits the clock stays there with its time, and changes or removes it.
 - **Restart** (`RestartButton`, `data-testid="process-toolbar-restart-button"`)
   sits beside the title on the terminal surface only —
   `useSessionSurface() === 'terminal'`, a workspace's terminal pane

@@ -31,11 +31,13 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import type { NeedsYouItem } from './item';
-import { putOff, type Marks } from './use-marks';
+import { dueFirst, putOff, type Marks } from './use-marks';
 import { useSay } from './use-say';
 
 const NONE: Conversation[] = [];
 type Dated = NeedsYouItem & { at?: string | Date | null };
+/** A conversation's mark is on its TypeId. */
+const THREAD = `${Conversation.type}-`;
 
 /** The conversations the backend says wait for the user (`Conversation.needs_you_message`), newest first. */
 const WAITING = new QueryRequest({
@@ -77,7 +79,20 @@ export function useMessageItems(
   const say = useSay();
   const { attributionForConversation } = useChannelAttribution();
   const { data: waiting = NONE } = useEntitiesQuery<Conversation>(WAITING);
-  const messageIds = useMemo(() => waiting.flatMap((conv) => conv.needs_you_message || []), [waiting]);
+  // One its reminder brought back is listed though it was read since: its mark says which message it was.
+  const dueIds = useMemo(
+    () => [...marks.values()].filter((m) => m.due && m.target?.startsWith(THREAD)).map((m) => m.target!.slice(THREAD.length)),
+    [marks],
+  );
+  const due = useEntityBatchState<Conversation>(Conversation.type, dueIds).data;
+  const listed = useMemo(() => {
+    const ids = new Set(waiting.map((conv) => conv.id));
+    return [...waiting, ...due.filter((conv) => !ids.has(conv.id))].map((conv) => ({
+      conv,
+      id: conv.needs_you_message || marks.get(THREAD + conv.id)?.basis || '',
+    }));
+  }, [waiting, due, marks]);
+  const messageIds = useMemo(() => listed.flatMap(({ id }) => id || []), [listed]);
   const batch = useEntityBatchState<FlowMessage>(FlowMessage.type, messageIds);
   // One new id asks for all of them again: until they are here, the list keeps what it has.
   const held = useRef(batch.data);
@@ -108,22 +123,22 @@ export function useMessageItems(
       return name ? t`Invites you to the ${noun} "${name}".` : t`Invites you to a ${noun}.`;
     };
 
-    const threads = waiting.flatMap((conv): Dated[] => {
-      const id = conv.needs_you_message;
-      const message = id && byId.get(id);
+    const threads = listed.flatMap(({ conv, id }): Dated[] => {
+      const message = byId.get(id);
       if (!message || taken.has(conv.id) || announces(message, conv.title ?? '', events)) return [];
-      const target = `${Conversation.type}-${conv.id}`;
+      const target = THREAD + conv.id;
       if (marks.get(target)?.hides(id, now)) return [];
-      const off = putOff(target, id);
       const invite = message.invite?.state === 'pending' ? inviteFromMessage(message.invite) : null;
       const who = writerOf(known, message, conv).name || t`Someone`;
       const room = conv.room?.name;
+      const name = room ? t`${who} in ${room}` : who;
+      const off = putOff(marks, target, id, { name });
       return [
         {
           at: message.occurredAt,
           key: conv.id,
           mark: <ChannelMark attribution={attributionForConversation(conv)} />,
-          name: room ? t`${who} in ${room}` : who,
+          name,
           line: invite ? inviteLine(invite) : markdownToPlain(labelLinks(message.text || attachmentSummary(message))),
           when: formatTimeAgoShort(message.occurredAt),
           open: () => navigation.openDock(DockPointer.forConversation(conv.id)),
@@ -143,13 +158,14 @@ export function useMessageItems(
     const unthreaded = invites.flatMap((invite): Dated[] => {
       const target = `${Invitation.type}-${invite.invitationId}`;
       if (invite.state !== 'pending' || marks.get(target)?.hides('', now)) return [];
-      const off = putOff(target, '');
+      const name = invite.senderName || t`Someone`;
+      const off = putOff(marks, target, '', { name });
       return [
         {
           at: invite.sentAt,
           key: invite.invitationId,
           mark: <ChannelMark attribution={null} />,
-          name: invite.senderName || t`Someone`,
+          name,
           line: inviteLine(invite),
           when: formatTimeAgoShort(invite.sentAt),
           open: () => navigation.openDock(DockPointer.forStreamInbox()),
@@ -159,9 +175,9 @@ export function useMessageItems(
       ];
     });
     const time = ({ at }: Dated) => new Date(at ?? 0).getTime();
-    return [...threads, ...unthreaded].sort((a, b) => time(b) - time(a));
+    return dueFirst([...threads, ...unthreaded].sort((a, b) => time(b) - time(a)));
   }, [
-    waiting,
+    listed,
     messages,
     invites,
     conversationIds,

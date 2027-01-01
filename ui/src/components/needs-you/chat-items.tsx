@@ -5,6 +5,7 @@ import {
   isInterrupted,
   isSessionError,
   isTurnError,
+  NeedsYouMark,
   SessionStatus,
   statusFamily,
   WORKER_STATUS_LABEL,
@@ -47,6 +48,7 @@ export function useChatItems(now: Date): NeedsYouItem[] {
   return useMemo(() => {
     const itemOf = (process: AgenticProcess): NeedsYouItem => {
       const { status, recap } = process;
+      const name = process.displayName || process.name || '';
       const trace = (what: string, run: () => Promise<unknown>) => traceNeedsYou(process, what, run);
       const open = () => void trace('open', () => navigation.openShellProcess(process.id)).catch(() => undefined);
       const send = (text: string) => () => trace(`send "${text.slice(0, 40)}"`, () => process.prompt(text));
@@ -125,14 +127,16 @@ export function useChatItems(now: Date): NeedsYouItem[] {
           </span>
         ),
         projectId: process.project_id,
-        name: process.displayName || process.name || '',
+        name,
         line: needsYouLine(process) || look.label,
         when: formatTimeAgoShort(process.updated_date),
         open,
         answers,
         // A permission prompt is answered in its terminal: words sent there would press one of its keys.
         reply: status === SessionStatus.WAITING_PERMISSION ? undefined : leaveWith,
-        later: process.hub_route ? undefined : (at) => trace('later', () => process.remind(at.toISOString())),
+        later: process.hub_route
+          ? undefined
+          : (at) => trace('later', () => NeedsYouMark.remind({ target: String(process.typeId), name, at })),
         dismiss: () => trace('dismiss', () => process.dismiss()),
       };
     };

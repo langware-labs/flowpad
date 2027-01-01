@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type EntityOpListener, useEntityOps } from '@sdk/react/hooks';
 import {
   ExpressionNode,
   Trigger,
@@ -99,7 +100,8 @@ export function useCalendarEntries(
   };
 }
 
-/** The person's automation runs around `today` (local midnight), as rows: what ran, and what will. */
+/** The person's automation runs around `today` (local midnight), as rows: what ran, and what will. Read again at once
+ *  when a one-time schedule changes: a reminder, a session's callback. */
 export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) {
   const from = today.getTime() - PAST_DAYS * 86_400_000;
   const query = useQuery<AutomationOccurrence[], Error>({
@@ -108,6 +110,16 @@ export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) 
     refetchInterval: RUNS_POLL_MS,
     enabled: options?.enabled ?? true,
   });
+  const client = useQueryClient();
+  const onOp = useCallback<EntityOpListener>(
+    (_id, op, row) => {
+      // A repeating one is written on every run; the poll is enough for those.
+      if (op === 'delete' || (row as Partial<Trigger> | undefined)?.sched_trigger_type === 'date')
+        void client.invalidateQueries({ queryKey: automationKeys.calendarRuns() });
+    },
+    [client],
+  );
+  useEntityOps(Trigger.type, onOp);
   const runs = useMemo(() => (query.data ?? []).map(toRun).filter((r): r is AutomationRun => r !== null), [query.data]);
   return { runs, refetch: query.refetch };
 }

@@ -271,10 +271,10 @@ async def _describe_actions(trigger: Any, names: _Names) -> list[ThenPart]:
             who = await names.name(target)
             parts.append(ThenPart(kind="run_process", text=f"Run process {who or 'a session'} with prompt",
                                   target=target, target_name=who, prompt=action.prompt))
-        elif atype == ActionType.REMIND_PROCESS.value:
+        elif atype == ActionType.REMIND.value:
             who = await names.name(target)
             then = ", then send the prompt" if action.prompt else ""
-            parts.append(ThenPart(kind="run_process", text=f"Put {who or 'a session'} back on Needs you{then}",
+            parts.append(ThenPart(kind="run_process", text=f"Put {who or 'it'} back on Needs you{then}",
                                   target=target, target_name=who, prompt=action.prompt))
         elif atype == ActionType.CALLBACK.value:
             cb = action.callback_name or ""

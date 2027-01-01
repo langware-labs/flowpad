@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { statusFamily, toplog, type AgenticProcess } from '@sdk';
+import { NeedsYouMark, statusFamily, toplog, type AgenticProcess } from '@sdk';
 import { describeToolInput } from '@src/components/flowdata-renderer/ToolCallMessageComponent';
+import { isOnNeedsYou } from '@src/store/session-queries';
 import { RemindButton, RemindForm } from './NeedsYouRemind';
 import { ToneButton } from './ToneButton';
+import { useReminderOf } from './use-needs-you';
 
 /** toplog `needs_you`: every click on a session that needs its person, and its outcome when it fails. */
 export async function traceNeedsYou(process: AgenticProcess, what: string, run: () => Promise<unknown>): Promise<void> {
@@ -53,17 +55,24 @@ function DismissButton({ process }: { process: AgenticProcess }) {
   );
 }
 
-/** "Needs you" in the session's tab card: Dismiss, and the clock that opens the reminder form under it. */
+/** "Needs you" in the session's tab card: Dismiss, and the clock that opens the reminder form under it. Off the list,
+ *  only the clock of a reminder that waits. */
 export function NeedsYouCardActions({ process }: { process: AgenticProcess }) {
   const [reminding, setReminding] = useState(false);
+  const target = String(process.typeId);
+  const reminder = useReminderOf(target);
+  const listed = isOnNeedsYou(process);
+  if (!listed && !reminder) return null;
+  const set = (at: Date, prompt: string) =>
+    NeedsYouMark.remind({ target, name: process.displayName || process.name || '', at, prompt });
   const close = () => setReminding(false);
   return (
     <div className="text-xs" data-testid="tab-needs-you-actions">
       <div className="flex items-center gap-2">
-        <DismissButton process={process} />
-        {!process.hub_route && <RemindButton process={process} onClick={() => setReminding(true)} />}
+        {listed && <DismissButton process={process} />}
+        {!process.hub_route && <RemindButton reminder={reminder} onClick={() => setReminding(true)} />}
       </div>
-      {reminding && <RemindForm process={process} onBack={close} onDone={close} />}
+      {reminding && <RemindForm reminder={reminder} onSave={reminder?.change ?? set} onBack={close} onDone={close} />}
     </div>
   );
 }

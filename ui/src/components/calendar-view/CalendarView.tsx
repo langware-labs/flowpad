@@ -44,7 +44,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { ViewType } from '@src/types/ViewType';
 import { AutomationRunPanel } from './AutomationRunPanel';
-import { isPast, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
+import { isPast, isReminder, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { MobileAgenda } from './MobileAgenda';
@@ -52,8 +52,10 @@ import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
 import { sendNewTime } from './event-invite';
 import { NewEventDialog } from './NewEventDialog';
+import { dueFirst } from '@src/components/needs-you/use-marks';
 import { useNeedsYou } from '@src/components/needs-you/use-needs-you';
 import { PendingEventsMenu } from './PendingEventsMenu';
+import { ReminderPanel } from './ReminderPanel';
 import {
   FUTURE_DAYS,
   PAST_DAYS,
@@ -85,11 +87,12 @@ export function CalendarView() {
   const day = useMemo(() => parseDay(dateKey, now), [dateKey, now]);
   const { specs, specFor, sources, loading: sourcesLoading } = useCalendarSources();
   const { entries, loading: entriesLoading, reading, refetch: refetchEntries } = useCalendarEntries(sources);
-  // The picked marks ride the address. The runs are not asked for while the marks leave the automations out —
-  // unless the address names a row, which may be a run.
+  const { events, pendingEvents } = useNeedsYou();
+  // The picked marks ride the address. The runs are not asked for while the marks leave the automations and Flowpad's
+  // own, the reminders', out — unless the address names a row, which may be a run.
   const marks = currentDock?.options?.show;
   const { runs, refetch: refetchRuns } = useAutomationRuns(now, {
-    enabled: !marks || !!openId || marks.split(',').includes(AUTOMATIONS_CHANNEL),
+    enabled: !marks || !!openId || marks.split(',').some((m) => m === AUTOMATIONS_CHANNEL || m === FLOWPAD_CHANNEL),
   });
   const sourceOf = (entry: CalendarEntry) => sources.find((s) => s.id === entry.sourceId);
   // The add dialog, and the calendar it opens on when one was pressed.
@@ -153,26 +156,29 @@ export function CalendarView() {
     if (!filtering) return [...entries, ...runs];
     return [
       ...entries.filter((e) => selected.has(markOfSource(e.sourceId))),
-      ...(selected.has(AUTOMATIONS_CHANNEL) ? runs : []),
+      ...runs.filter((r) => selected.has(isReminder(r) ? FLOWPAD_CHANNEL : AUTOMATIONS_CHANNEL)),
     ];
   }, [entries, runs, filtering, selected, markOfSource]);
 
-  const { events, pendingEvents } = useNeedsYou();
   // As the rail lists them, but opened in the view on screen: on its own day, or today when it began before. Past
   // never lists them.
   const pending = useMemo(
     () =>
-      pendingEvents.flatMap(({ id, start }) => {
-        const item = events.find(({ key }) => key === id);
-        const open = () => go(id, past ? 'upcoming' : view, selected, dayKey(start < now ? now : start));
-        return item ? [{ ...item, open }] : [];
-      }),
+      dueFirst(
+        pendingEvents.flatMap(({ id, start }) => {
+          const item = events.find(({ key }) => key === id);
+          const open = () => go(id, past ? 'upcoming' : view, selected, dayKey(start < now ? now : start));
+          return item ? [{ ...item, open }] : [];
+        }),
+      ),
     [pendingEvents, events, go, past, view, selected, now],
   );
   const openEntry = useCallback((entry: CalendarRow) => go(entry.id), [go]);
   // What the address names is looked up among everything, not only what the marks leave listed.
   const open = openId ? (entries.find((e) => e.id === openId) ?? runs.find((r) => r.id === openId)) : undefined;
-  const openSourceRow = open && !isRun(open) ? sourceOf(open) : undefined;
+  const openRun = open && isRun(open) ? open : null;
+  const openEvent = open && !isRun(open) ? open : null;
+  const openSourceRow = openEvent ? sourceOf(openEvent) : undefined;
 
   const refresh = async () => {
     setRefreshing(true);
@@ -321,7 +327,7 @@ export function CalendarView() {
                 <ArrowLeft className="size-5 rtl:-scale-x-100" />
               </button>
               <h1 className="mobile-title flex-1">
-                {currentDock?.options?.created === '1' ? t`Event created` : open && isRun(open) ? t`Automation` : t`Event`}
+                {currentDock?.options?.created === '1' ? t`Event created` : openRun ? (isReminder(openRun) ? t`Reminder` : t`Automation`) : t`Event`}
               </h1>
             </>
           ) : (
@@ -395,7 +401,7 @@ export function CalendarView() {
           )}
           <BuiltInMark
             channel={FLOWPAD_CHANNEL}
-            label={t`Flowpad — your own events`}
+            label={t`Flowpad — your own events and reminders`}
             glyph={<img src={flowpadIcon} alt="" className="size-[17px] rounded-sm" />}
             pressed={lit(FLOWPAD_CHANNEL)}
             selected={filtering && selected.has(FLOWPAD_CHANNEL)}
@@ -483,13 +489,15 @@ export function CalendarView() {
         </div>
         {openId && !loading && (
           <div className="w-full shrink-0 overflow-y-auto border-border p-3 md:w-[420px] md:border-s">
-            {open && isRun(open) ? (
-              <AutomationRunPanel key={openId} row={open} onClose={() => go(null)} />
+            {openRun && isReminder(openRun) ? (
+              <ReminderPanel key={openId} row={openRun} onClose={() => go(null)} />
+            ) : openRun ? (
+              <AutomationRunPanel key={openId} row={openRun} onClose={() => go(null)} />
             ) : (
               <CalendarEntryPanel
                 key={openId}
                 mobile={mobile}
-                entry={open ?? null}
+                entry={openEvent}
                 source={openSourceRow}
                 spec={openSourceRow && specFor(openSourceRow.provider)}
                 onClose={() => go(null)}

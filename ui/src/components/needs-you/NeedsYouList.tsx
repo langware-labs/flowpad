@@ -29,6 +29,10 @@ const REST_MS = 300;
 const MAX_ANSWERS = 3;
 /** The items shown at first, and how many more each press of the last row brings. */
 const ROWS_STEP = 10;
+const NO_ITEMS: NeedsYouItem[] = [];
+/** A line that is no item: it starts where the items' own words do. */
+const QUIET_ROW =
+  'flex h-9 w-full items-center pe-3 ps-[52px] text-xs text-muted-foreground hover:bg-muted/40 hover:text-foreground';
 
 /**
  * THE "needs you" list, one for sessions, messages, events and tasks: what it lists and how many, then one line
@@ -39,6 +43,7 @@ export function NeedsYouList({
   kind,
   icon,
   items,
+  waiting,
   urgent = false,
   onLeave,
   onExpand,
@@ -48,6 +53,8 @@ export function NeedsYouList({
   kind: NeedsYouKind;
   icon: ReactNode;
   items: NeedsYouItem[];
+  /** What waits for its reminder: under the list when asked for, and not counted. */
+  waiting?: NeedsYouItem[];
   /** Something is going on right now: the count is red. */
   urgent?: boolean;
   /** Called before anything that leaves the list: it closes. */
@@ -97,7 +104,7 @@ export function NeedsYouList({
         {onNew && <IconButton icon={Plus} label={t`New request`} onClick={leaveFor(onNew)} testId="needs-you-new" />}
         <IconButton icon={Maximize2} label={page} onClick={leaveFor(onExpand)} testId="needs-you-expand" />
       </div>
-      <NeedsYouRows items={items} onLeave={onLeave} />
+      <NeedsYouRows items={items} waiting={waiting} onLeave={onLeave} />
     </div>
   );
 }
@@ -105,16 +112,19 @@ export function NeedsYouList({
 /** The lines of the list, without its title: for a place that has one of its own (Calendar's "pending events"). */
 export function NeedsYouRows({
   items,
+  waiting = NO_ITEMS,
   currentKey,
   onLeave,
 }: {
   items: NeedsYouItem[];
+  waiting?: NeedsYouItem[];
   /** The item already open on the page. */
   currentKey?: string | null;
   onLeave: () => void;
 }) {
   const { t } = useLingui();
   const [asked, setAsked] = useState(ROWS_STEP);
+  const [waitingShown, setWaitingShown] = useState(false);
   const [active, setActive] = useState<Active>(null);
   const held = isHeld(active);
   useEffect(() => {
@@ -124,15 +134,26 @@ export function NeedsYouRows({
   }, [active]);
   // Where it was: once it is answered and gone, the one now in its place is under the pointer.
   const place = useRef(0);
-  const at = items.findIndex((item) => item.key === active?.key);
+  const all = waitingShown ? [...items, ...waiting] : items;
+  const at = all.findIndex((item) => item.key === active?.key);
   if (at >= 0) place.current = at;
   else if (active) {
-    const next = items[Math.min(place.current, items.length - 1)];
+    const next = all[Math.min(place.current, all.length - 1)];
     setActive(next ? { key: next.key, mode: 'answers' } : null);
   }
   // New items push the others down: the active one stays drawn, with what is written in it.
-  const shown = Math.max(asked, at + 1);
+  const shown = Math.max(asked, at < items.length ? at + 1 : 0);
   const hidden = items.length - shown;
+  const line = (item: NeedsYouItem) => (
+    <Item
+      key={item.key}
+      item={item}
+      current={item.key === currentKey}
+      mode={item.key === active?.key ? active.mode : null}
+      setActive={setActive}
+      onLeave={onLeave}
+    />
+  );
 
   return (
     <div
@@ -147,27 +168,30 @@ export function NeedsYouRows({
           data-testid="needs-you-empty"
         >{t`Nothing needs you`}</div>
       )}
-      {items.slice(0, shown).map((item) => (
-        <Item
-          key={item.key}
-          item={item}
-          current={item.key === currentKey}
-          mode={item.key === active?.key ? active.mode : null}
-          setActive={setActive}
-          onLeave={onLeave}
-        />
-      ))}
+      {items.slice(0, shown).map(line)}
       {hidden > 0 && (
         <button
           type="button"
-          // Starts where the items' own words do.
-          className="flex h-9 w-full items-center pe-3 ps-[52px] text-xs text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+          className={QUIET_ROW}
           onClick={() => setAsked(shown + ROWS_STEP)}
           data-testid="needs-you-show-more"
         >
           {t`${hidden} more`}
         </button>
       )}
+      {waiting.length > 0 && (
+        <button
+          type="button"
+          className={QUIET_ROW}
+          title={t`They come back at the time you picked`}
+          aria-expanded={waitingShown}
+          onClick={() => setWaitingShown(!waitingShown)}
+          data-testid="needs-you-waiting"
+        >
+          {t`${waiting.length} waiting`}
+        </button>
+      )}
+      {waitingShown && waiting.map(line)}
     </div>
   );
 }
@@ -206,6 +230,7 @@ const Item = memo(function Item({
   }, [fixed, key, setActive]);
   const onOpen = () => {
     onLeave();
+    item.seen?.();
     item.open();
   };
 
@@ -346,7 +371,9 @@ const Item = memo(function Item({
                 {mode === 'reply' && reply && (
                   <ReplyBox busy={busy} onSend={(text) => void run(() => reply(text), t`Reply`)} />
                 )}
-                {mode === 'later' && later && <LaterChoices busy={busy} onPick={(at) => void run(() => later(at))} />}
+                {mode === 'later' && later && (
+                  <LaterChoices busy={busy} before={item.laterBefore} onPick={(at) => void run(() => later(at))} />
+                )}
                 <button
                   type="button"
                   className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"

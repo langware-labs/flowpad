@@ -2,13 +2,21 @@
 
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from flow_sdk.automations.lifecycle import status
+from flow_sdk.automations.occurrences import occurrences
+from flow_sdk.automations.overview import overview
+from flow_sdk.builtin import reminder
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+from flow_sdk.builtin.hook_models import REMINDER_SOURCE
+from flow_sdk.builtin.trigger import Trigger, run_schedule_fire
 from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
+from flow_sdk.schema.data_spec.trigger_action import TriggerAction
 
 
 async def _session(**kwargs) -> AgenticProcess:
@@ -129,32 +137,26 @@ async def test_looking_at_a_session_clears_a_completed_goal_only(initialize_test
     assert (stored.status, stored.needs_you) == (before.status, stays)
 
 
-# ── "Remind me": off the list now, back at a time, with an optional prompt ─────────────────────
+# ── "Remind me": off the list now, back at a time, with an optional prompt (``builtin/reminder.py``) ──
 
 
-async def _fire(rule) -> None:
-    from flow_sdk.builtin.hook_models import get_action_handler
-
-    action = rule.actions[0]
-    await get_action_handler(action.action_type).execute(rule, action=action)
+async def _remind(proc, *, hours: float = 1, prompt: str = ""):
+    at = datetime.now(timezone.utc) + timedelta(hours=hours)
+    return await reminder.remind(str(proc.typeid), at, name="Fix upload test", prompt=prompt)
 
 
 @pytest.mark.asyncio
 async def test_a_reminder_takes_it_off_now_and_brings_it_back_whatever_the_status(initialize_test_db):
-    from datetime import datetime, timedelta, timezone
-
-    from flow_sdk.builtin.trigger import Trigger
-
     proc = await _session()
     await proc.transition(StatusEvent.TURN_STARTED)
     await proc.transition(StatusEvent.TURN_ENDED)
-    rule = await Trigger.remind(proc, datetime.now(timezone.utc) + timedelta(hours=1))
-    await proc.set_dismissed(True)
+    rule = await _remind(proc)
     assert (await AgenticProcess.get_by_id(proc.id)).needs_you is False
 
-    await _fire(rule)
+    await run_schedule_fire(rule, None, is_test=False)
     stored = await AgenticProcess.get_by_id(proc.id)
-    assert (stored.remind_due, stored.needs_you, stored.reminder_at) == (True, True, None)
+    assert (stored.remind_due, stored.needs_you) == (True, True)
+    assert await reminder.waiting() == []
 
     await stored.set_dismissed(True)  # Dismiss spends it
     stored = await AgenticProcess.get_by_id(proc.id)
@@ -177,43 +179,49 @@ async def test_a_fired_reminder_stays_on_top_through_its_turn_until_the_session_
 
 @pytest.mark.asyncio
 async def test_a_reminders_prompt_goes_in_as_the_persons_words(initialize_test_db, monkeypatch):
-    from datetime import datetime, timedelta, timezone
-
-    from flow_sdk.builtin.hook_models import REMINDER_SOURCE
-    from flow_sdk.builtin.trigger import Trigger
-
     sent = []
 
     async def deliver(self, prompt, *, source, trigger=None):
         sent.append((prompt, source))
 
     monkeypatch.setattr(AgenticProcess, "deliver_when_idle", deliver)
-    proc = await _session()
-    rule = await Trigger.remind(proc, datetime.now(timezone.utc) + timedelta(hours=1), "Is CI green?")
-    await _fire(rule)
+    rule = await _remind(await _session(), prompt="Is CI green?")
+    # As it was stored while only a session could have one.
+    rule.actions = [TriggerAction.model_validate({**rule.actions[0].model_dump(), "action_type": "remind_process"})]
+    await rule.save()
+    await run_schedule_fire(await Trigger.get_by_id(rule.id), None, is_test=False)
     assert sent == [("Is CI green?", REMINDER_SOURCE)]
 
 
 @pytest.mark.asyncio
-async def test_one_reminder_per_session_and_it_can_be_removed(initialize_test_db):
-    from datetime import datetime, timedelta, timezone
-
-    from flow_sdk.automations.lifecycle import status
-    from flow_sdk.builtin.trigger import Trigger
-
+async def test_one_reminder_waits_per_session_and_goes_with_it(initialize_test_db):
     proc = await _session()
-    soon = datetime.now(timezone.utc) + timedelta(hours=1)
-    first = await Trigger.remind(proc, soon)
-    proc = await AgenticProcess.get_by_id(proc.id)
-    second = await Trigger.remind(proc, soon + timedelta(days=1), "again")
-    proc = await AgenticProcess.get_by_id(proc.id)
+    first = await _remind(proc)
+    second = await _remind(proc, hours=25, prompt="again")
     assert status(await Trigger.get_by_id(first.id)) == "cancelled"
-    assert (await Trigger.reminder_of(proc)).id == second.id
-
-    await second.cancel()
-    assert await Trigger.reminder_of(await AgenticProcess.get_by_id(proc.id)) is None
+    assert [t.id for t in await reminder.waiting()] == [second.id]
     with pytest.raises(ValueError, match="future"):
-        await Trigger.remind(proc, datetime.now(timezone.utc) - timedelta(minutes=1))
+        await _remind(proc, hours=-1)
+
+    await reminder.cancel(str(second.id))
+    assert await reminder.waiting() == []
+    third = await _remind(proc)
+    await AgenticProcess.delete_by_id(proc.id)
+    assert await Trigger.get_by_id(third.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_reminder_is_the_persons_in_calendar_and_neither_an_automation_nor_the_sessions(initialize_test_db):
+    proc = await _session()
+    rule = await _remind(proc)
+    now = datetime.now(timezone.utc)
+    (row,) = [o for o in await occurrences(now, now + timedelta(days=1)) if o.trigger_id == str(rule.id)]
+    assert (row.reminds, row.name, row.status, row.session_type_id) == (str(proc.typeid), "Fix upload test", "upcoming", None)
+    assert str(rule.id) not in {a.id for a in await overview()}
+    assert await (await AgenticProcess.get_by_id(proc.id)).callbacks() == []
+
+    await run_schedule_fire(rule, None, is_test=False)
+    assert str(rule.id) not in {r.trigger_id for r in await Trigger.runs()}
 
 
 @pytest.mark.asyncio

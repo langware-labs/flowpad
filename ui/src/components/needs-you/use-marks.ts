@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { NeedsYouMark, QueryRequest } from '@sdk';
+import { NeedsYouMark, QueryRequest, type RemindMe } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import type { NeedsYouItem } from './item';
 
@@ -20,8 +20,24 @@ export function useMarksRead(): { marks: Marks; read: boolean } {
   return { marks, read };
 }
 
-/** Dismiss and Later on `target`, as it is now (`basis`): something new about it brings it back. */
-export const putOff = (target: string, basis: string): Required<Pick<NeedsYouItem, 'dismiss' | 'later'>> => ({
-  dismiss: () => NeedsYouMark.hide(target, basis),
-  later: (at) => NeedsYouMark.hide(target, basis, at),
-});
+/** Dismiss and Later on `target`, as it is now (`basis`): something new about it brings it back. One its reminder
+ *  brought back (`marks`) is done with that once it is opened (`seen`). */
+export const putOff = (
+  marks: Marks,
+  target: string,
+  basis: string,
+  what: Pick<RemindMe, 'name' | 'about'>,
+): Required<Pick<NeedsYouItem, 'dismiss' | 'later'>> & Pick<NeedsYouItem, 'seen'> => {
+  const mark = marks.get(target);
+  return {
+    dismiss: () => NeedsYouMark.hide(target, basis),
+    later: (at) => NeedsYouMark.remind({ target, basis, at, ...what }),
+    seen: mark?.due
+      ? () => void mark.delete().catch((err: unknown) => console.error('[needs-you] end of reminder', err))
+      : undefined,
+  };
+};
+
+/** Those a reminder brought back first, the rest as they were. */
+export const dueFirst = <T extends NeedsYouItem>(items: T[]): T[] =>
+  [...items].sort((a, b) => Number(!!b.seen) - Number(!!a.seen));

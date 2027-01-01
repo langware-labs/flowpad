@@ -436,15 +436,13 @@ msgstr "[[{name}]] אינו חד-משמעי"
 msgid "[[{name}]] not found"
 msgstr "[[{name}]] לא נמצאה"
 
-#. placeholder {0}: error.session_ids.length
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{0, plural, one {{occurrences} occurrences across # session} other {{occurrences} occurrences across # sessions}}"
-msgstr "{0, plural, one {{occurrences} מופעים בסשן אחד} other {{occurrences} מופעים ב-# סשנים}}"
+#~ msgid "{0, plural, one {{occurrences} occurrences across # session} other {{occurrences} occurrences across # sessions}}"
+#~ msgstr "{0, plural, one {{occurrences} מופעים בסשן אחד} other {{occurrences} מופעים ב-# סשנים}}"
 
-#. placeholder {0}: error.session_ids.length
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{0, plural, one {{occurrences}× across # session} other {{occurrences}× across # sessions}}"
-msgstr "{0, plural, one {{occurrences}× בסשן אחד} other {{occurrences}× ב-# סשנים}}"
+#~ msgid "{0, plural, one {{occurrences}× across # session} other {{occurrences}× across # sessions}}"
+#~ msgstr "{0, plural, one {{occurrences}× בסשן אחד} other {{occurrences}× ב-# סשנים}}"
 
 #. placeholder {0}: kids.length
 #: src/components/token-plan/TokenSourcesTree.tsx
@@ -985,11 +983,9 @@ msgstr "{0} קבצים בשם {name}"
 msgid "{0} files over {MAX_FILE_SIZE_LABEL} were not attached: {1}."
 msgstr "{0} קבצים החורגים מ-{MAX_FILE_SIZE_LABEL} לא צורפו: {1}."
 
-#. placeholder {0}: fixResults.length
-#. placeholder {1}: fixResults.length !== 1 ? 'es' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{0} fix{1} available"
-msgstr "{0} תיקון{1} זמין"
+#~ msgid "{0} fix{1} available"
+#~ msgstr "{0} תיקון{1} זמין"
 
 #. placeholder {0}: '{status}'
 #: src/components/conversation-app/shipped-words.ts
@@ -1596,6 +1592,11 @@ msgstr "ערכי {0}"
 #~ msgid "{0} vault"
 #~ msgstr ""
 
+#. placeholder {0}: waiting.length
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "{0} waiting"
+msgstr ""
+
 #. placeholder {0}: row.title
 #: src/components/connections-manager.tsx
 msgid "{0} was not fully deleted"
@@ -1918,14 +1919,13 @@ msgstr "{count, plural, one {יש לכם שגיאה אחת לטיפול} other {
 msgid "{count} {0} attached"
 msgstr "{count} {0} מצורפים"
 
-#: src/components/calendar-view/CalendarEntryList.tsx
-#: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/run-words.ts
 msgid "{count} automations"
 msgstr ""
 
 #: src/components/calendar-view/CalendarGrid.tsx
-msgid "{count} automations · {failed} failed"
-msgstr ""
+#~ msgid "{count} automations · {failed} failed"
+#~ msgstr ""
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #~ msgid "{count} channels need attention"
@@ -1951,6 +1951,10 @@ msgstr "{count} חלקים"
 msgid "{count} pending change(s) — click to view diff"
 msgstr "{count} שינויים ממתינים — לחצו להצגת ההבדלים"
 
+#: src/components/calendar-view/run-words.ts
+msgid "{count} reminders"
+msgstr ""
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "{count} rows"
 msgstr "{count} שורות"
@@ -1965,6 +1969,10 @@ msgstr ""
 
 #: src/components/conversation/trust-marks.tsx
 msgid "{count} untrusted"
+msgstr ""
+
+#: src/components/calendar-view/CalendarGrid.tsx
+msgid "{counted} · {failed} failed"
 msgstr ""
 
 #: src/components/machine-overview/machine-overview.tsx
@@ -2200,10 +2208,9 @@ msgstr "נותרו {hours} שע׳ ו-{rest} דק׳"
 msgid "{idle} — open Records Scanner"
 msgstr "{idle} — פתחו את סורק הרשומות"
 
-#. placeholder {0}: ignored !== 1 ? 's' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{ignored} issue{0} auto-resolved"
-msgstr "{ignored} בעיות נפתרו אוטומטית{0}"
+#~ msgid "{ignored} issue{0} auto-resolved"
+#~ msgstr "{ignored} בעיות נפתרו אוטומטית{0}"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "{indexedCount} indexed"
@@ -2683,12 +2690,12 @@ msgid "{onCount} of {0} on"
 msgstr "{onCount} מתוך {0} פעילות"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{openDisplayCount, plural, one {grouped open error in the last 24 hours} other {grouped open errors in the last 24 hours}}"
-msgstr "{openDisplayCount, plural, one {שגיאה פתוחה מקובצת ב-24 השעות האחרונות} other {שגיאות פתוחות מקובצות ב-24 השעות האחרונות}}"
+#~ msgid "{openDisplayCount, plural, one {grouped open error in the last 24 hours} other {grouped open errors in the last 24 hours}}"
+#~ msgstr "{openDisplayCount, plural, one {שגיאה פתוחה מקובצת ב-24 השעות האחרונות} other {שגיאות פתוחות מקובצות ב-24 השעות האחרונות}}"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
-msgstr "{openDisplayCount, plural, one {שגיאה פתוחה ב-24 השעות האחרונות} other {שגיאות פתוחות ב-24 השעות האחרונות}}"
+#~ msgid "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
+#~ msgstr "{openDisplayCount, plural, one {שגיאה פתוחה ב-24 השעות האחרונות} other {שגיאות פתוחות ב-24 השעות האחרונות}}"
 
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "{option} h"
@@ -2791,10 +2798,9 @@ msgstr "{readLimit} · ברירת המחדל של {channelTitle}"
 msgid "{registeredCount, plural, one {# watcher active.} other {# watchers active.}}"
 msgstr "{registeredCount, plural, one {צופה אחד פעיל.} other {# צופים פעילים.}}"
 
-#. placeholder {0}: remaining !== 1 ? 's' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{remaining} issue{0} need investigation"
-msgstr "{remaining} בעיות דורשות בדיקה{0}"
+#~ msgid "{remaining} issue{0} need investigation"
+#~ msgstr "{remaining} בעיות דורשות בדיקה{0}"
 
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
 msgid "{removed} assets removed."
@@ -3018,11 +3024,9 @@ msgstr "{totalOrphans} רשומות יתומות ממתינות לבדיקה{0}.
 msgid "orphans_count"
 msgstr "ספירת יתומים"
 
-#. placeholder {0}: totalResolved !== 1 ? 's' : ''
-#. placeholder {1}: totalResolved !== 1 ? 'them' : 'it'
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{totalResolved} issue{0} matched — saving you the time to debug {1} manually."
-msgstr "{totalResolved} בעיות{0} זוהו — חסכנו לכם את זמן הניפוי הידני של {1}."
+#~ msgid "{totalResolved} issue{0} matched — saving you the time to debug {1} manually."
+#~ msgstr "{totalResolved} בעיות{0} זוהו — חסכנו לכם את זמן הניפוי הידני של {1}."
 
 #: src/components/organization/organization-page.tsx
 msgid "{trimmed} is ready."
@@ -3251,8 +3255,8 @@ msgstr ""
 #~ msgstr "{who}: ההודעה נדחתה"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
-msgstr "{widerCount, plural, one {שגיאה אחת ב-{widerSpanLabel} האחרונים — מעבר} other {# שגיאות ב-{widerSpanLabel} האחרונים — מעבר}}"
+#~ msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
+#~ msgstr "{widerCount, plural, one {שגיאה אחת ב-{widerSpanLabel} האחרונים — מעבר} other {# שגיאות ב-{widerSpanLabel} האחרונים — מעבר}}"
 
 #: src/components/project-plugins/PluginTests.tsx
 msgid "{without} of {cases}"
@@ -3703,7 +3707,6 @@ msgstr "חריג אחד"
 msgid "1 file needs merging — let the assistant merge it"
 msgstr "קובץ אחד דורש מיזוג — ניתן לתת לעוזר למזג אותו"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "1 hour"
 msgstr "שעה אחת"
@@ -3797,8 +3800,8 @@ msgid "1 statement"
 msgstr "היגד אחד"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "1 week"
-msgstr "שבוע אחד"
+#~ msgid "1 week"
+#~ msgstr "שבוע אחד"
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "1. Copy this code"
@@ -3817,16 +3820,16 @@ msgid "15 minutes"
 msgstr "15 דקות"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "1h"
-msgstr "שעה"
+#~ msgid "1h"
+#~ msgstr "שעה"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "1m"
-msgstr "דקה"
+#~ msgid "1m"
+#~ msgstr "דקה"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "1w"
-msgstr "שבוע"
+#~ msgid "1w"
+#~ msgstr "שבוע"
 
 #~ msgid "2 Setup"
 #~ msgstr "2 הגדרה"
@@ -3848,13 +3851,12 @@ msgid "2. You get a webhook URL. Your server sends every message there, signed w
 msgstr "2. מקבלים כתובת webhook. השרת שלכם שולח אליה כל הודעה, חתומה בסוד האפליקציה — הודעות לא חתומות נדחות."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "24 hours"
 msgstr "24 שעות"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "24h"
-msgstr "24 שעות"
+#~ msgid "24h"
+#~ msgstr "24 שעות"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "24h+ idle"
@@ -3873,7 +3875,6 @@ msgstr "עוד 3"
 msgid "3. Your browser will show a code — paste it here"
 msgstr "3. הדפדפן יציג קוד — הדביקו אותו כאן"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "4 hours"
 msgstr "4 שעות"
@@ -5579,7 +5580,6 @@ msgstr "הכל"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/TagBrowserView.tsx
-#: src/hooks/useClaudeErrorRecords.ts
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "All"
@@ -5656,8 +5656,8 @@ msgid "All env files"
 msgstr ""
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "All errors have been triaged."
-msgstr "כל השגיאות מוינו."
+#~ msgid "All errors have been triaged."
+#~ msgstr "כל השגיאות מוינו."
 
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "All events"
@@ -8610,8 +8610,6 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/InboundView.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
@@ -9800,7 +9798,6 @@ msgstr "נקו את אינדקס {0}"
 msgid "Clear all"
 msgstr "ניקוי הכל"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 msgid "Clear All"
 msgstr "ניקוי הכל"
@@ -9812,8 +9809,8 @@ msgid "Clear All Data"
 msgstr "נקו את כל הנתונים"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Clear all debug data?"
-msgstr "ניקוי כל נתוני הניפוי?"
+#~ msgid "Clear all debug data?"
+#~ msgstr "ניקוי כל נתוני הניפוי?"
 
 #: src/components/entity-execution-panel/EntityExecutionPanel.tsx
 msgid "Clear all past chats"
@@ -9888,8 +9885,8 @@ msgid "Clear the list without waiting for the worker"
 msgstr "ניקוי הרשימה בלי להמתין לעובד"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Cleared"
-msgstr "נוקה"
+#~ msgid "Cleared"
+#~ msgstr "נוקה"
 
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "clearing harness history removes sessions for: {harnessNames}"
@@ -10070,10 +10067,8 @@ msgstr "משבוט…"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/calendar-view/AutomationRunPanel.tsx
-#: src/components/calendar-view/AutomationRunPanel.tsx
-#: src/components/calendar-view/CalendarEntryPanel.tsx
-#: src/components/calendar-view/CalendarEntryPanel.tsx
+#: src/components/calendar-view/PanelClose.tsx
+#: src/components/calendar-view/PanelClose.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -10083,7 +10078,6 @@ msgstr "משבוט…"
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/inbound/RouteCheck.tsx
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
-#: src/components/lens-viewer/CloudSearchResultsModal.tsx
 #: src/components/login-required-dialog.tsx
 #: src/components/notes/IconColorPicker.tsx
 #: src/components/notes/IconColorPicker.tsx
@@ -10349,8 +10343,8 @@ msgid "Cloud Sandbox"
 msgstr "ארגז חול בענן"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Cloud search failed"
-msgstr "החיפוש בענן נכשל"
+#~ msgid "Cloud search failed"
+#~ msgstr "החיפוש בענן נכשל"
 
 #: src/notifications/ingest.ts
 msgid "Cloud service is having trouble"
@@ -10467,8 +10461,8 @@ msgid "Collapse navigator"
 msgstr "כווצו ניווט"
 
 #: src/i18n/pref-labels.ts
-msgid "Collapse repeated error records into a single row."
-msgstr "כווצו רשומות שגיאה חוזרות לשורה אחת."
+#~ msgid "Collapse repeated error records into a single row."
+#~ msgstr "כווצו רשומות שגיאה חוזרות לשורה אחת."
 
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Collapse side window"
@@ -14179,8 +14173,8 @@ msgid "Declined {fullName}"
 msgstr "ההזמנה ל-{fullName} נדחתה"
 
 #: src/i18n/pref-labels.ts
-msgid "Deduplicate errors"
-msgstr "איחוד שגיאות כפולות"
+#~ msgid "Deduplicate errors"
+#~ msgstr "איחוד שגיאות כפולות"
 
 #: src/i18n/type-labels.ts
 msgid "DeepAgents Session"
@@ -16792,7 +16786,6 @@ msgstr "שגיאות"
 #: src/components/llm-endpoints/UsageByChildTable.tsx
 #: src/components/llm-endpoints/UsagePanel.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
-#: src/i18n/pref-labels.ts
 msgid "Errors"
 msgstr "שגיאות"
 
@@ -17522,8 +17515,8 @@ msgid "Failed to clear database"
 msgstr "ניקוי בסיס הנתונים נכשל"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Failed to clear errors"
-msgstr "ניקוי השגיאות נכשל"
+#~ msgid "Failed to clear errors"
+#~ msgstr "ניקוי השגיאות נכשל"
 
 #: src/components/project-selector/NewProjectFromGitDialog.tsx
 msgid "Failed to clone repository"
@@ -17850,7 +17843,6 @@ msgstr "ההגדרה של הפרויקט נכשלה"
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
 #: src/components/conversation/useConversationSession.ts
 #: src/components/conversation/useImplementPlan.ts
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
 #: src/components/notes/useNoteWorker.ts
 #: src/components/spec-editor/SpecEditor.tsx
@@ -18321,12 +18313,10 @@ msgstr "למצוא את ה-pull request שההודעה מקשרת אליו"
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "טביעת האצבע אושרה. חזרו אל Flowpad כדי לסיים."
 
-#. placeholder {0}: error.fingerprint
-#. placeholder {0}: parentError.fingerprint
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "fingerprint: {0}"
-msgstr "טביעת אצבע: {0}"
+#~ msgid "fingerprint: {0}"
+#~ msgstr "טביעת אצבע: {0}"
 
 #~ msgid "Finish adding the key in your browser, then come back here."
 #~ msgstr "יש לסיים להוסיף את המפתח בדפדפן ואז לחזור לכאן."
@@ -18500,8 +18490,8 @@ msgid "Fix all"
 msgstr "תיקון הכול"
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Fix All"
-msgstr "תקנו הכל"
+#~ msgid "Fix All"
+#~ msgstr "תקנו הכל"
 
 #: src/components/project-plugins/PluginChecks.tsx
 msgid "Fix both"
@@ -18515,8 +18505,8 @@ msgstr "תיקון"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Fix It"
-msgstr "תקנו זאת"
+#~ msgid "Fix It"
+#~ msgstr "תקנו זאת"
 
 #: src/components/data-sources/source-attention.ts
 #~ msgid "Fix the configuration — credentials or settings — then press Verify to resume polling."
@@ -18605,7 +18595,11 @@ msgid "Flowpad — standard messages"
 msgstr "Flowpad — הודעות סטנדרטיות"
 
 #: src/components/calendar-view/CalendarView.tsx
-msgid "Flowpad — your own events"
+#~ msgid "Flowpad — your own events"
+#~ msgstr ""
+
+#: src/components/calendar-view/CalendarView.tsx
+msgid "Flowpad — your own events and reminders"
 msgstr ""
 
 #: src/components/token-plan/TokenPlanView.tsx
@@ -18658,8 +18652,8 @@ msgid "Flowpad cloud can run a schedule that runs an agent with a prompt."
 msgstr "ענן Flowpad יכול להריץ תזמון שמפעיל סוכן עם הנחיה."
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Flowpad Cloud Results"
-msgstr "תוצאות Flowpad Cloud"
+#~ msgid "Flowpad Cloud Results"
+#~ msgstr "תוצאות Flowpad Cloud"
 
 #: src/components/account/user-info.tsx
 msgid "Flowpad Cloud:"
@@ -19597,8 +19591,8 @@ msgstr "עברו לעמוד הקודם"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Go to session"
-msgstr "עברו לסשן"
+#~ msgid "Go to session"
+#~ msgstr "עברו לסשן"
 
 #: src/routes/loaders/load-conversation.ts
 msgid "Go to stream inbox"
@@ -19756,8 +19750,8 @@ msgid "Group"
 msgstr "קבוצה"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Group Events"
-msgstr "אירועים בקבוצה"
+#~ msgid "Group Events"
+#~ msgstr "אירועים בקבוצה"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Group keys into a credential"
@@ -20327,8 +20321,8 @@ msgid "Hooks Manager"
 msgstr "מנהל וו-וצקים"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Hooks:"
-msgstr "קישורים:"
+#~ msgid "Hooks:"
+#~ msgstr "קישורים:"
 
 #: src/components/collaboration/SessionRoleBadge.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -20639,16 +20633,16 @@ msgid "Ignore"
 msgstr "התעלם"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Ignore permanently"
-msgstr "התעלמו לצמיתות"
+#~ msgid "Ignore permanently"
+#~ msgstr "התעלמו לצמיתות"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Ignore till now"
-msgstr "התעלמו עד עכשיו"
+#~ msgid "Ignore till now"
+#~ msgstr "התעלמו עד עכשיו"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Ignored"
-msgstr "התעלמות"
+#~ msgid "Ignored"
+#~ msgstr "התעלמות"
 
 #: src/components/ui/agent-avatar-picker.tsx
 msgid "Image"
@@ -22358,8 +22352,8 @@ msgid "Known by user id only"
 msgstr "מזוהה רק לפי מזהה משתמש"
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Known false positives — marked as ignored."
-msgstr "תוצאות חיוביות שגויות ידועות — סומנו כמתעלמות."
+#~ msgid "Known false positives — marked as ignored."
+#~ msgstr "תוצאות חיוביות שגויות ידועות — סומנו כמתעלמות."
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Known projects (click to clone alongside):"
@@ -23340,8 +23334,8 @@ msgid "Loading earlier messages…"
 msgstr "טוען הודעות קודמות…"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Loading errors..."
-msgstr "טוען שגיאות..."
+#~ msgid "Loading errors..."
+#~ msgstr "טוען שגיאות..."
 
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Loading feed item"
@@ -23738,7 +23732,6 @@ msgid "Logical line"
 msgstr "שורה לוגית"
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/llm-sources/LoginsTable.tsx
 #: src/components/login-required-overlay.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -23767,14 +23760,13 @@ msgid "Login failed — try again."
 msgstr "ההתחברות נכשלה — יש לנסות שוב."
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Login is required to search Flowpad database"
-msgstr "נדרשת כניסה לחיפוש בבסיס נתונים של Flowpad"
+#~ msgid "Login is required to search Flowpad database"
+#~ msgstr "נדרשת כניסה לחיפוש בבסיס נתונים של Flowpad"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Login model settings"
 msgstr "הגדרות מודל להתחברות"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/login-required-overlay.tsx
 #: src/i18n/cli-messages.ts
 msgid "Login required"
@@ -26473,12 +26465,12 @@ msgid "No environment variables yet."
 msgstr ""
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "No errors found"
-msgstr "לא נמצאו שגיאות"
+#~ msgid "No errors found"
+#~ msgstr "לא נמצאו שגיאות"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "No errors match the current filters."
-msgstr "אין שגיאות שתואמות את המסננים הנוכחיים."
+#~ msgid "No errors match the current filters."
+#~ msgstr "אין שגיאות שתואמות את המסננים הנוכחיים."
 
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "No errors recorded."
@@ -26668,8 +26660,8 @@ msgid "No known event matches. Type the event name under Advanced."
 msgstr "לא נמצא אירוע תואם. הקלידו את שם האירוע תחת מתקדם."
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "No known fix yet — use \"Fix It\" to start a session."
-msgstr "אין תיקון ידוע עדיין — השתמשו ב\"תקן\" כדי להתחיל שיחה."
+#~ msgid "No known fix yet — use \"Fix It\" to start a session."
+#~ msgstr "אין תיקון ידוע עדיין — השתמשו ב\"תקן\" כדי להתחיל שיחה."
 
 #: src/components/assets/editor/translations/DocLanguageSwitcher.tsx
 #: src/components/assets/editor/translations/TranslationsPanel.tsx
@@ -26794,8 +26786,8 @@ msgid "No matches for “{query}”."
 msgstr "לא נמצאו תוצאות עבור “{query}”."
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "No matches found in the Flowpad known-issues database."
-msgstr "לא נמצאו התאמות במאגר הבעיות הידועות של Flowpad."
+#~ msgid "No matches found in the Flowpad known-issues database."
+#~ msgstr "לא נמצאו התאמות במאגר הבעיות הידועות של Flowpad."
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/navigator-panel/NavigatorSearch.tsx
@@ -29254,6 +29246,7 @@ msgstr "אופס! הדף לא נמצא"
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/calendar-view/MeetingReminders.tsx
+#: src/components/calendar-view/ReminderPanel.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
@@ -33738,7 +33731,6 @@ msgstr "למלא מחדש את תקציב ה-LLM של {0} מכונות?"
 #: src/components/html-preview/HtmlPreview.tsx
 #: src/components/html-preview/HtmlPreview.tsx
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
@@ -34001,6 +33993,21 @@ msgstr "הזכירו לי"
 #: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Remind me: off the list now, back at the time you pick"
 msgstr "הזכירו לי: יורד עכשיו מהרשימה וחוזר בזמן שתבחרו"
+
+#: src/components/calendar-view/ReminderPanel.tsx
+msgid "Reminded · {at}"
+msgstr ""
+
+#: src/components/calendar-view/CalendarEntryList.tsx
+#: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
+#: src/components/calendar-view/run-words.ts
+msgid "Reminder"
+msgstr ""
+
+#: src/components/calendar-view/ReminderPanel.tsx
+msgid "Reminder · {at}"
+msgstr ""
 
 #: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Reminder at {when}: edit or remove"
@@ -34548,7 +34555,6 @@ msgstr "חידוש מפתח"
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/TicketClosedBar.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "Reopen"
 msgstr "פתחו מחדש"
 
@@ -36614,10 +36620,9 @@ msgstr "סרקו עם הטלפון"
 msgid "scan: {scanLabel}"
 msgstr "סריקה: {scanLabel}"
 
-#. placeholder {0}: totalScanned !== 1 ? 's' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Scanned <0>{totalScanned}</0> open issue{0} against the known-issues database."
-msgstr "נסרקו <0>{totalScanned}</0> בעיות פתוחות{0} מול מאגר הבעיות הידועות."
+#~ msgid "Scanned <0>{totalScanned}</0> open issue{0} against the known-issues database."
+#~ msgstr "נסרקו <0>{totalScanned}</0> בעיות פתוחות{0} מול מאגר הבעיות הידועות."
 
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
 msgid "Scanned roots"
@@ -36901,8 +36906,8 @@ msgid "Search files…"
 msgstr "חיפוש קבצים…"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Search Flowpad"
-msgstr "חפשו ב-Flowpad"
+#~ msgid "Search Flowpad"
+#~ msgstr "חפשו ב-Flowpad"
 
 #: src/components/graph-workflows/GraphWorkflowsNavigator.tsx
 msgid "Search flows…"
@@ -37889,8 +37894,8 @@ msgid "Session End"
 msgstr "סיום סשן"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Session Errors"
-msgstr "שגיאות סשן"
+#~ msgid "Session Errors"
+#~ msgstr "שגיאות סשן"
 
 #: src/components/lens-viewer/shared/transcript-features/TranscriptStats.tsx
 msgid "Session ID"
@@ -37930,8 +37935,8 @@ msgid "Session Start"
 msgstr "התחלת סשן"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Session started"
-msgstr "הסשן החל"
+#~ msgid "Session started"
+#~ msgstr "הסשן החל"
 
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Session Tasks"
@@ -39592,7 +39597,6 @@ msgstr "יומן ניווט חכם"
 msgid "Smart navigation requires sign-in"
 msgstr "ניווט חכם דורש התחברות"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/project-activity-strip/BookmarkCard.tsx
 msgid "Snooze"
 msgstr "דחו"
@@ -39606,8 +39610,8 @@ msgid "Snooze bookmark"
 msgstr "השהו סימנייה"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Snoozed"
-msgstr "במתן"
+#~ msgid "Snoozed"
+#~ msgstr "במתן"
 
 #. placeholder {0}: signIn.title
 #: src/components/setup-wizard/SourceSetupDialog.tsx
@@ -41319,8 +41323,8 @@ msgid "Task unavailable"
 msgstr "משימה לא זמינה"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Tasked"
-msgstr "בעל משימה"
+#~ msgid "Tasked"
+#~ msgstr "בעל משימה"
 
 #. placeholder {0}: task.title
 #: src/components/conversation/task-it.tsx
@@ -43023,6 +43027,10 @@ msgstr "לא תהיה להם יותר אפשרות לצפות בסוכן הזה.
 msgid "They can open the project and run its agents on their own computer."
 msgstr "הם יכולים לפתוח את הפרויקט ולהריץ את הסוכנים שלו במחשב שלהם."
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "They come back at the time you picked"
+msgstr ""
+
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "They get the invitation as a message."
 msgstr ""
@@ -44214,8 +44222,8 @@ msgid "This Wiki target has no readable content."
 msgstr "ליעד Wiki זה אין תוכן קריא."
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "This will delete all debug logs from <0>~/.claude/debug/</0> and all parsed error records."
-msgstr "פעולה זו תמחק את כל יומני הניפוי מ-<0>~/.claude/debug/</0> ואת כל רשומות השגיאות שנותחו."
+#~ msgid "This will delete all debug logs from <0>~/.claude/debug/</0> and all parsed error records."
+#~ msgstr "פעולה זו תמחק את כל יומני הניפוי מ-<0>~/.claude/debug/</0> ואת כל רשומות השגיאות שנותחו."
 
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "this window"
@@ -44737,12 +44745,10 @@ msgstr "תצוגת עקבה"
 msgid "Trace: <0>{traceVerdict}</0> · {0, plural, one {# finding} other {# findings}}"
 msgstr "עקב: <0>{traceVerdict}</0> · {0, plural, one {ממצא אחד} other {# ממצאים}}"
 
-#. placeholder {0}: error.traceback.length
-#. placeholder {0}: occurrence.traceback.length
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Traceback ({0} lines)"
-msgstr "מעקב שגיאה ({0} שורות)"
+#~ msgid "Traceback ({0} lines)"
+#~ msgstr "מעקב שגיאה ({0} שורות)"
 
 #. placeholder {0}: data.upstreamCandidate
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
@@ -44766,8 +44772,8 @@ msgid "Transcript"
 msgstr "תמלול"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Transcript not found"
-msgstr "תמליל לא נמצא"
+#~ msgid "Transcript not found"
+#~ msgstr "תמליל לא נמצא"
 
 #: src/components/lens-viewer/CliLogViewer.tsx
 msgid "transcript:"
@@ -46406,8 +46412,8 @@ msgstr "הציגו הוק"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "View hook config"
-msgstr "הציגו הגדרות קישור"
+#~ msgid "View hook config"
+#~ msgstr "הציגו הגדרות קישור"
 
 #: src/i18n/pref-labels.ts
 msgid "View mode"
@@ -46440,7 +46446,6 @@ msgstr "צפייה בסשן"
 msgid "View session tasks"
 msgstr "צפו במשימות הסשן"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "View session transcript"
 msgstr "הציגו תמליל סשן"

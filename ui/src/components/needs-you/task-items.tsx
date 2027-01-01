@@ -13,7 +13,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import type { NeedsYouAnswer, NeedsYouItem } from './item';
-import { putOff, type Marks } from './use-marks';
+import { dueFirst, putOff, type Marks } from './use-marks';
 import { useSay } from './use-say';
 
 const LOOK = {
@@ -43,7 +43,12 @@ export function useTaskItems(marks: Marks, now: Date) {
   const navigation = useNavigationActions();
   const people = useTaskPeople();
   const say = useSay();
-  const { needs, me } = useMyRequests();
+  const { needs: waits, tracked, incoming, rows } = useMyRequests();
+  // One its reminder brought back is listed though it waits on someone else by now.
+  const needs = useMemo(
+    () => [...waits, ...tracked.filter(({ task }) => marks.get(`${Task.type}-${task.id}`)?.due)],
+    [waits, tracked, marks],
+  );
 
   const shown = useMemo(
     () =>
@@ -72,7 +77,7 @@ export function useTaskItems(marks: Marks, now: Date) {
 
   const items = useMemo(() => {
     const directionOf = (row: VibeTaskRow): HelpDirection =>
-      me.incoming.includes(row) ? 'incoming' : me.outgoing.includes(row) ? 'outgoing' : 'local';
+      incoming.includes(row) ? 'incoming' : rows.includes(row) ? 'outgoing' : 'local';
 
     /** The recap's action, applied as its own card does: what it says, then the owner, then the status. */
     const apply = async ({ task, conversationId }: VibeTaskRow, action: TaskRecapAction) => {
@@ -119,9 +124,10 @@ export function useTaskItems(marks: Marks, now: Date) {
       ];
     };
 
-    return shown.map((waits): NeedsYouItem => {
+    const listed = shown.map((waits): NeedsYouItem => {
       const { row, target, basis } = waits;
       const { task, conversationId } = row;
+      const name = task.title || t`Untitled request`;
       const direction = directionOf(row);
       const { icon: Icon, color } = LOOK[direction];
       const asker = direction === 'incoming' ? people.label(taskReporter(task)) : task.sender_name;
@@ -138,7 +144,7 @@ export function useTaskItems(marks: Marks, now: Date) {
           </span>
         ),
         projectId: task.project_id,
-        name: task.title || t`Untitled request`,
+        name,
         line: task.recap?.recap.summary || [from, statusLabel(task.status)].filter(Boolean).join(' · '),
         when: formatTimeAgoShort(task.updated_date),
         // The hub keeps no task file, so its task page is empty: there it opens the conversation.
@@ -150,10 +156,11 @@ export function useTaskItems(marks: Marks, now: Date) {
           ),
         answers: answersTo(waits),
         reply: conversationId ? (text) => say(conversationId, text) : undefined,
-        ...(dataContext.caps.localFiles ? putOff(target, basis) : {}),
+        ...(dataContext.caps.localFiles ? putOff(marks, target, basis, { name }) : {}),
       };
     });
-  }, [shown, me, people, say, navigation, t]);
+    return dueFirst(listed);
+  }, [shown, marks, incoming, rows, people, say, navigation, t]);
 
   /** The conversations of all of them, put off or not: their messages are not listed again. */
   const conversationIds = useMemo(() => needs.flatMap((row) => row.conversationId ?? []), [needs]);

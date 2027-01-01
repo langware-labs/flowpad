@@ -19,13 +19,17 @@ class ActionType(StrEnum):
     #: Send ``prompt`` into the EXISTING session ``target_type_id`` names (started if stopped,
     #: delivered when idle). Row-only: a session id is one machine's, so no ``trigger.json`` says it.
     PROMPT_PROCESS = "prompt_process"
-    #: A person's reminder on the session ``target_type_id`` names: put it back on "Needs you", then send
-    #: ``prompt`` (optional) as the person's own words. Row-only, like ``PROMPT_PROCESS``.
-    REMIND_PROCESS = "remind_process"
+    #: A person's reminder (``builtin/reminder.py``): what ``target_type_id`` names is back on "needs you";
+    #: a session then gets ``prompt`` (optional) as the person's own words. Row-only, like ``PROMPT_PROCESS``.
+    REMIND = "remind"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "ActionType | None":
+        return cls.REMIND if value in STORED_REMIND else None
 
 
-#: The actions that act on an existing session (``target_type_id`` is ``agentic_process-<id>``).
-SESSION_ACTIONS = frozenset({ActionType.PROMPT_PROCESS, ActionType.REMIND_PROCESS})
+#: What a reminder is stored as; the second is from while only a session could have one.
+STORED_REMIND = (ActionType.REMIND.value, "remind_process")
 
 
 class TriggerAction(DataSpec):

@@ -1,26 +1,28 @@
 /**
  * The Calendar by the hour: one day, or a week of them. Entries are blocks at their time, two at the same time side
- * by side; all-day ones, and the day's automations as ONE chip, sit on the All day line. A click on an empty slot —
+ * by side; all-day ones, and the day's automations as ONE chip (its reminders as another), sit on the All day line. A click on an empty slot —
  * or a drag over several hours — starts a new event there; an event of the person's own can be dragged to another
  * time, and by its lower edge to another length.
  */
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { ChevronDown, ChevronLeft, ChevronRight, Zap } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import {
   dayOf,
   formatter,
   isRun,
+  runGroups,
   timeRange,
   waitsForAnswer,
+  type AutomationRun,
   type CalendarEntry,
   type CalendarRow,
 } from './calendar-entries';
 import { MonthPopover } from './MonthPopover';
 import { useNow } from './use-calendar';
-import { CHIP_FAILED, NowChip, ROW_OFF, RunsMenu, tally } from './run-rows';
-import { useEndsIn } from './run-words';
+import { CHIP_FAILED, NowChip, ROW_OFF, runIcon, RunsMenu, tally } from './run-rows';
+import { useEndsIn, useRunCount } from './run-words';
 import {
   addDays,
   DAY_MINUTES,
@@ -135,7 +137,7 @@ export function CalendarGrid({
         day: d,
         blocks: placeDay(timed, d),
         allDay: wholeDay.filter((e) => e.start.getTime() < closes && e.end.getTime() > opens),
-        runs: runs.filter((r) => dayOf(r.start).getTime() === opens),
+        runs: runGroups(runs.filter((r) => dayOf(r.start).getTime() === opens)),
       };
     });
   }, [days, rows]);
@@ -375,64 +377,30 @@ export function CalendarGrid({
 
       <div className="grid shrink-0 border-b border-border/40" style={grid} data-testid="calendar-grid-allday">
         <div className="px-2 py-1.5 text-end text-[10px] text-muted-foreground">{t`All day`}</div>
-        {perDay.map(({ day: d, allDay, runs }) => {
-          // The day's automations: one chip, whatever their number. The ones that are off are counted apart, in
-          // words of their own (`tail`) that a narrow column never cuts; a day of only those is dimmed.
-          const { count, failed, off } = tally(runs);
-          const only = runs.length === 1 ? runs[0] : null;
-          const said = failed ? t`${count} automations · ${failed} failed` : t`${count} automations`;
-          const label = only ? only.run.name || t`Untitled automation` : count ? said : t`${off} off`;
-          const tail = !off ? '' : only ? t`Off` : count ? t`· ${off} off` : '';
-          const chip = (
-            <button
-              type="button"
-              className={cn(
-                'flex h-5 w-full items-center gap-1 rounded border px-1.5 text-start text-[11px] text-foreground',
-                failed ? CHIP_FAILED : 'border-border bg-muted/20',
-                !count && ROW_OFF,
-              )}
-              onClick={only ? () => onOpen(only) : undefined}
-              title={tail ? `${label} ${tail}` : label}
-              data-testid={only ? 'calendar-grid-run' : 'calendar-grid-runs'}
-            >
-              <Zap className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="truncate">{label}</span>
-              {tail && <span className="shrink-0 text-muted-foreground">{tail}</span>}
-            </button>
-          );
-          return (
-            <div key={d.getTime()} className="flex min-w-0 flex-col gap-0.5 border-s border-border p-1">
-              {only && chip}
-              {runs.length > 1 && (
-                <RunsMenu
-                  runs={runs}
-                  locale={locale}
-                  selectedId={runs.some((r) => r.id === selectedId) ? selectedId : null}
-                  onOpen={onOpen}
-                >
-                  {chip}
-                </RunsMenu>
-              )}
-              {allDay.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => onOpen(entry)}
-                  className={cn(
-                    'h-5 w-full truncate rounded px-1.5 text-start text-[11px] text-foreground',
-                    look(entry),
-                    entry.id === selectedId && 'ring-2 ring-primary',
-                  )}
-                  title={entry.data.title ?? ''}
-                  data-testid="calendar-grid-event"
-                  data-entry={entry.id}
-                >
-                  {entry.data.title || t`Untitled event`}
-                </button>
-              ))}
-            </div>
-          );
-        })}
+        {perDay.map(({ day: d, allDay, runs }) => (
+          <div key={d.getTime()} className="flex min-w-0 flex-col gap-0.5 border-s border-border p-1">
+            {runs.map((group) => (
+              <RunsChip key={group[0].id} runs={group} locale={locale} selectedId={selectedId} onOpen={onOpen} />
+            ))}
+            {allDay.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => onOpen(entry)}
+                className={cn(
+                  'h-5 w-full truncate rounded px-1.5 text-start text-[11px] text-foreground',
+                  look(entry),
+                  entry.id === selectedId && 'ring-2 ring-primary',
+                )}
+                title={entry.data.title ?? ''}
+                data-testid="calendar-grid-event"
+                data-entry={entry.id}
+              >
+                {entry.data.title || t`Untitled event`}
+              </button>
+            ))}
+          </div>
+        ))}
       </div>
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" data-testid="calendar-grid-hours">
@@ -585,5 +553,47 @@ export function CalendarGrid({
         </div>
       </div>
     </div>
+  );
+}
+
+/** A day's automations, or its reminders: one chip, whatever their number. The ones that are off are counted apart, in
+ *  words of their own (`tail`) that a narrow column never cuts; a day of only those is dimmed. */
+function RunsChip({ runs, locale, selectedId, onOpen }: { runs: AutomationRun[] } & Pick<Props, 'locale' | 'selectedId' | 'onOpen'>) {
+  const { t } = useLingui();
+  const countOf = useRunCount();
+  const { count, failed, off } = tally(runs);
+  const only = runs.length === 1 ? runs[0] : null;
+  const Icon = runIcon(runs[0]);
+  const counted = countOf(runs, count);
+  const said = failed ? t`${counted} · ${failed} failed` : counted;
+  const label = only ? only.run.name || t`Untitled automation` : count ? said : t`${off} off`;
+  const tail = !off ? '' : only ? t`Off` : count ? t`· ${off} off` : '';
+  const chip = (
+    <button
+      type="button"
+      className={cn(
+        'flex h-5 w-full items-center gap-1 rounded border px-1.5 text-start text-[11px] text-foreground',
+        failed ? CHIP_FAILED : 'border-border bg-muted/20',
+        !count && ROW_OFF,
+      )}
+      onClick={only ? () => onOpen(only) : undefined}
+      title={tail ? `${label} ${tail}` : label}
+      data-testid={only ? 'calendar-grid-run' : 'calendar-grid-runs'}
+    >
+      <Icon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="truncate">{label}</span>
+      {tail && <span className="shrink-0 text-muted-foreground">{tail}</span>}
+    </button>
+  );
+  if (only) return chip;
+  return (
+    <RunsMenu
+      runs={runs}
+      locale={locale}
+      selectedId={runs.some((r) => r.id === selectedId) ? selectedId : null}
+      onOpen={onOpen}
+    >
+      {chip}
+    </RunsMenu>
   );
 }

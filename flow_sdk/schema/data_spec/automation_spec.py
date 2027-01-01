@@ -427,6 +427,8 @@ class AutomationOccurrence(DataSpec):
     #: A one-time callback a session set for itself: that session, and its name.
     session_type_id: Optional[str] = None
     session_name: Optional[str] = None
+    #: A person's reminder, not an automation: what it reminds of (a TypeId).
+    reminds: Optional[str] = None
 
 
 # ── Check (a dry run) ─────────────────────────────────────────────────────────

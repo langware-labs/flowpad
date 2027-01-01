@@ -152,8 +152,8 @@ describe('unanswered', () => {
 });
 
 describe('automation runs', () => {
-  const run = (name: string, start: string, all_day = false) =>
-    toRun({ id: `t_${name}`, trigger_id: 't', name, start, all_day, status: 'upcoming', runs: 0 })!;
+  const run = (name: string, start: string, all_day = false, reminds?: string) =>
+    toRun({ id: `t_${name}`, trigger_id: 't', name, start, all_day, status: 'upcoming', runs: 0, reminds })!;
 
   it('lists a run among the entries of its day by its time, and a whole-day one first', () => {
     const rows = [
@@ -161,6 +161,7 @@ describe('automation runs', () => {
       run('summary', at(16, 8).toISOString()),
       run('watch', '2026-12-16T00:00:00Z', true),
       run('deploy check', at(16, 18).toISOString()),
+      run('Dana', at(16, 19).toISOString(), false, 'conversation-1'),
     ];
     const [today] = byDay(rows, NOW, false);
     expect(today.entries.map((row) => ('run' in row ? row.run.name : row.data.title))).toEqual([
@@ -168,9 +169,10 @@ describe('automation runs', () => {
       'summary',
       'standup',
       'deploy check',
+      'Dana',
     ]);
-    // The day also holds its runs on their own, in the same order: several are listed as one row.
-    expect(today.runs.map((row) => row.run.name)).toEqual(['watch', 'summary', 'deploy check']);
+    // The day also holds its runs on their own, in the same order, several listed as one row: a reminder is no automation.
+    expect(today.runs.map((group) => group.map((row) => row.run.name))).toEqual([['watch', 'summary', 'deploy check'], ['Dana']]);
   });
 
   it("keeps today's runs upcoming and yesterday's past; a run at a time reads as that time alone", () => {

@@ -27,7 +27,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.ingest.models import STORM_CAP_PER_MINUTE
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.trigger_action import SESSION_ACTIONS, ActionType, TriggerAction, delivery_address
+from flow_sdk.schema.data_spec.trigger_action import STORED_REMIND, ActionType, TriggerAction, delivery_address
 from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER, TriggerType
 from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
 
@@ -353,8 +353,10 @@ async def pending_callbacks(process: Any) -> list["Trigger"]:
 
 
 async def drop_callbacks(process: Any) -> None:
-    """A session that is going away takes its waiting callbacks with it."""
-    for trigger in await pending_callbacks(process):
+    """A session that is going away takes its waiting callbacks with it, and the person's reminder on it."""
+    from flow_sdk.builtin import reminder  # noqa: PLC0415
+
+    for trigger in [*await pending_callbacks(process), *await reminder.waiting(str(process.typeid))]:
         await trigger.delete()
 
 
@@ -449,6 +451,11 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
     def is_file_backed(self) -> bool:
         """Only triggers adopted from a document have a filesystem asset."""
         return bool(self.asset_ref)
+
+    @property
+    def reminds(self) -> Optional[str]:
+        """What a person's reminder (``builtin/reminder.py``) is about, a TypeId; None for an automation."""
+        return next((a.target_type_id for a in self.actions if a.action_type == ActionType.REMIND), None)
 
     @property
     def is_builtin(self) -> bool:
@@ -816,14 +823,14 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
     # ── Calling back into a session ───────────────────────────────────────────
 
     def calls_back(self, process: Any = None) -> bool:
-        """This rule acts on an existing session (``process``, when given): a callback or a reminder."""
+        """This rule calls back into an existing session (``process``, when given)."""
         return any(
-            a.action_type in SESSION_ACTIONS and (process is None or a.target_type_id == str(process.typeid))
+            a.action_type == ActionType.PROMPT_PROCESS and (process is None or a.target_type_id == str(process.typeid))
             for a in self.actions
         )
 
     async def target_process(self) -> Any:
-        """The session a ``prompt_process`` / ``remind_process`` action names, or None."""
+        """The session a ``prompt_process`` action names, or None."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
 
         target = self._session_target()
@@ -832,19 +839,18 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
         return await AgenticProcess.get_by_typeid(target)
 
     def _session_target(self) -> Optional[str]:
-        return next((a.target_type_id for a in self.actions if a.action_type in SESSION_ACTIONS and a.target_type_id), None)
+        named = (a.target_type_id for a in self.actions if a.action_type == ActionType.PROMPT_PROCESS)
+        return next(filter(None, named), None)
 
-    async def save_for_session(self, replaces: Optional["Trigger"] = None) -> Optional[str]:
-        """Check (``bind_callback``), save and link to its session as ONE step per session, cancelling
-        ``replaces`` once the rule is valid. Answers why it can't be saved, or None. The cap is counted
+    async def save_for_session(self) -> Optional[str]:
+        """Check (``bind_callback``), save and link to its session as ONE step per session. Answers why
+        it can't be saved, or None. The cap is counted
         from the session's links, which only this step writes: two at once would both pass it, and
         each would save the links without the other's."""
         async with keyed_loop_lock(_SETTING_CALLBACK, self._session_target() or str(self.id)):
             problem = await self.bind_callback()
             if problem:
                 return problem
-            if replaces is not None:
-                await replaces.cancel()
             await self.save()
             await self.link_process()
             return None
@@ -921,45 +927,13 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
             ],
             scope="user",
         )
-        return await rule._arm_for_session()
-
-    async def _arm_for_session(self, replaces: Optional["Trigger"] = None) -> "Trigger":
-        """Check, save, link to its session and arm a callback rule (cancelling ``replaces`` once it is valid)."""
-        problem = _schedule_problem(self.expr, self.sched_trigger_type, self.timezone) or await self.save_for_session(replaces)
+        problem = _schedule_problem(rule.expr, rule.sched_trigger_type, rule.timezone) or await rule.save_for_session()
         if problem:
             raise ValueError(problem)
         from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
 
-        await arm_trigger(self, replace=True)
-        return self
-
-    @classmethod
-    async def reminder_of(cls, process: Any) -> Optional["Trigger"]:
-        """The person's reminder waiting on ``process`` (one at most), or None."""
-        return next(
-            (t for t in await pending_callbacks(process) if any(a.action_type == ActionType.REMIND_PROCESS for a in t.actions)),
-            None,
-        )
-
-    @classmethod
-    async def remind(cls, process: Any, at: datetime, prompt: str = "") -> "Trigger":
-        """A person's reminder: at ``at`` the session is back on "Needs you", and ``prompt`` (optional) is sent
-        into it first. One per session: a new one replaces the one waiting. Raises ``ValueError`` in words."""
-        if at.tzinfo is None:
-            at = at.astimezone()
-        if at <= datetime.now(timezone.utc):
-            raise ValueError("Pick a time in the future.")
-        old = await cls.reminder_of(process)
-        prompt = (prompt or "").strip()
-        rule = cls(
-            name=f"Remind me: {process.name or 'session'}"[:60],
-            trigger_type=TriggerType.SCHEDULE,
-            sched_trigger_type="date",
-            expr=at.astimezone().isoformat(timespec="seconds"),
-            actions=[TriggerAction(action_type=ActionType.REMIND_PROCESS, target_type_id=str(process.typeid), prompt=prompt or None)],
-            scope="user",
-        )
-        return await rule._arm_for_session(replaces=old)
+        await arm_trigger(rule, replace=True)
+        return rule
 
     async def save_run_state(self, *fields: str) -> None:
         """Persist only what a run moved: the row in one write statement, then the record's metadata
@@ -1506,8 +1480,9 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
         limit: int = 200,
     ) -> list[Any]:
         """Runs newest first — one rule's when ``trigger_id`` is given (its own log, by name), else every
-        rule's. Each launched agent run is asked how it ended. ``include_builtin=False`` leaves out
-        Flowpad's own (a transcript watcher fires on every step of an agent's work)."""
+        rule's but the person's reminders (no automation). Each launched agent run is asked how it ended.
+        ``include_builtin=False`` leaves out Flowpad's own (a transcript watcher fires on every step of an
+        agent's work)."""
         from flow_sdk.automations.runs import DECLINED_CODES, fold, join_processes, rows_for  # noqa: PLC0415
         from flow_sdk.fs_store.operations.trigger_log import discover  # noqa: PLC0415
 
@@ -1526,6 +1501,8 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
             ]
         else:
             rows = discover(None, limit=limit * 2)
+        if not trigger_id:
+            rows = [r for r in rows if not any(a.get("action_type") in STORED_REMIND for a in r.get("actions") or [])]
         runs = fold(rows)
         if not include_tests:
             runs = [r for r in runs if not r.is_test]
@@ -1546,7 +1523,7 @@ class Trigger(ProjectedFields, OwnIcon, Entity):
         return sum(
             started_since(rows_for(str(t.id), t.name, discover(t.name, limit=LAST_HOUR_ROWS)), floor)
             for t in await cls.every()
-            if not t.is_builtin and t.name
+            if not t.is_builtin and t.name and not t.reminds
         )
 
     @classmethod

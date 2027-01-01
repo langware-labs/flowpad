@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { isCleared, useMeetingMarks } from './meeting-marks';
 import type { AutomationOccurrence } from '@sdk';
 import { useAutomationWords } from '@src/components/automations/automation-words';
-import { isRunning, minutesLeft, type CalendarEntry } from './calendar-entries';
+import { isReminder, isRunning, minutesLeft, type AutomationRun, type CalendarEntry } from './calendar-entries';
 
 /** How often an automation runs, in the few words a row has room for ("Every day", "Every 10 min"). */
 export function useHowOften(): (run: AutomationOccurrence) => string {
@@ -23,10 +23,17 @@ export function useRunSource(): (run: AutomationOccurrence) => string {
   const { t } = useLingui();
   const howOften = useHowOften();
   return (run) => {
+    if (run.reminds) return t`Reminder`;
     if (!run.session_type_id) return howOften(run);
     const session = run.session_name ?? '';
     return session ? t`Session · ${session}` : t`Session`;
   };
+}
+
+/** How many a day has: "3 automations", or "3 reminders". */
+export function useRunCount(): (runs: AutomationRun[], count: number) => string {
+  const { t } = useLingui();
+  return (runs, count) => (isReminder(runs[0]) ? t`${count} reminders` : t`${count} automations`);
 }
 
 /** "Ends in 48 min" for a meeting going on at `now`; nothing for any other entry. */

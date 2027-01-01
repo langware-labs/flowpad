@@ -41,15 +41,31 @@ The cases are rows of `tests/fixtures/stream_inbox_unread_truth_table.json` (`fa
 Several dates of one series with no answer are one row, at the next date, and its answer is for all of them. When only
 one date waits (it was moved, say), the answer is for that date alone, so a No never takes back the others.
 
-## Dismiss and Later
+## Dismiss and Remind me
 
-On a session these are its own (`AgenticProcess.dismiss` / `remind`). On the rest they are one `NeedsYouMark`
-(`flow_sdk/builtin/needs_you_mark.py`): the thing is hidden while it is still what it was (`basis`: the message, the
-event's hours, the task's status, owner and message count), for good or until a time. Something new brings it back.
-Nothing else changes: a dismissed message is still unread, a dismissed task is still on My tasks.
+**Dismiss** takes a thing off its list as it is now; something new brings it back. Nothing else changes: a dismissed
+message is still unread, a dismissed task is still on My tasks. A session keeps its own dismissal
+(`AgenticProcess.dismiss`). The rest have one `NeedsYouMark` each (`flow_sdk/builtin/needs_you_mark.py`), which holds
+while the thing is still what it was (`basis`: the message, the event's hours, the task's status, owner and message
+count).
 
-The marks are this computer's own. The hub shows only the Tasks list, with no Dismiss or Later, and reads nothing for
-the others.
+**Remind me** (the clock, "Later") does the same now and brings the thing back at a time, by the same rules for all four
+kinds (`flow_sdk/builtin/reminder.py`):
+
+- It is a one-time schedule trigger with the action `remind`, and that trigger is its only clock: it survives a restart,
+  and one that came due while the app was closed fires at the next start.
+- It always comes back, on top of its list, even if the person opened it meanwhile. Only what is finished stays away: a
+  done task, an event that is over or answered, an answered invitation, a deleted thing.
+- It stays on top until the person opens or dismisses it (`NeedsYouMark.due`, a session's `remind_due`).
+- One waits per thing: a new one takes the place of the old. Dismissing a thing that came back by itself leaves its
+  reminder waiting.
+- It is the person's, not an automation: it is on Calendar, and under its list in the "2 waiting" line, which the
+  counter leaves out. There the clock changes the time and Dismiss removes the reminder. The Automations page does not
+  list it, and a session is not told of one on it ([callbacks](automations.md) are its own).
+- A session's, set in its tab's card, may carry a prompt: it is sent then, as the person's words.
+
+Both are this computer's own. The hub shows only the Tasks list, with no Dismiss or Remind me, and reads nothing for the
+others.
 
 ## A task's recap
 
@@ -67,6 +83,9 @@ itself. The server runs a few at a time (`flow_sdk/tasks/recap.py`).
 | `NeedsYouList.tsx` | the list: its title and count, one line per item. `NeedsYouRows` is the lines alone, for Calendar's "pending events" button |
 | `chat-items`, `message-items`, `event-items`, `task-items` | each kind as such items |
 | `ToneButton.tsx` | the buttons, one size: blue answers, green dismisses, white is the rest (Reply, Later) |
+| `use-marks.ts`, `use-reminders.ts` | what was put off, and the reminders that wait |
+| `waiting-items.tsx` | a waiting reminder as such an item, for the "waiting" line |
+| `NeedsYouRemind.tsx` | the reminder's form, in a session's tab card and on Calendar |
 | `use-needs-you.tsx` | `NeedsYouProvider` reads the four once for the app; `useNeedsYou()` is what every counter and list reads |
 | `NeedsYouRailItem.tsx` | a rail icon with its list: hover shows it, a click on the open page pins it |
 

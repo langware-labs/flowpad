@@ -404,4 +404,6 @@ export interface AutomationOccurrence {
   /** A one-time callback a session set for itself: that session, and its name. */
   session_type_id?: string | null;
   session_name?: string | null;
+  /** A person's reminder, no automation: what it is about (a TypeId). */
+  reminds?: string | null;
 }
