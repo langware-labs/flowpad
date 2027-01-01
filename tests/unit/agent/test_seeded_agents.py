@@ -19,7 +19,6 @@ EXPECTED = {
     "asset-cleanup",
     "capability-installer",
     "chrome-auth",
-    "cloud-error-fixer",
     "deployer",
     "contact_match",
     "diagnose",

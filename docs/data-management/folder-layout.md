@@ -220,7 +220,6 @@ These record types are owned by flow-cli and stored under `~/.flow/instances/<na
 | `COMPUTE_NODE` | `"compute_node"` | Compute node |
 | `SESSION_ANALYSIS` | `"session_analysis"` | Analysis results for a session |
 | `SESSION_CLASSIFICATION` | `"session_classification"` | Session classification |
-| `CLAUDE_ERROR` | `"claude_error"` | Deduplicated, triaged error record |
 | `ENVIRONMENT` | `"environment"` | Environment record |
 | `SHELL` | `"shell"` | Shell/PTY session |
 | `TRIGGER_LOG` | `"trigger_log"` | Trigger execution log |
@@ -238,7 +237,7 @@ These record types are owned by flow-cli and stored under `~/.flow/instances/<na
 
 ### Claude Code Records (read-only, mapped from Claude directories)
 
-These types represent data sourced from Claude Code's own files. The records are read-only — their `asset_ref` FSRefs carry `read_only`, and their identity is a `DerivedCarrier` (a pure function of the source, never written back) — and do not own their underlying data. Only the members returned by `indexable_types()` (`flow_sdk/fs_store/indexer/builtin.py` — derived from the registered walkers' declared outputs, intersected with the types that have a `from_disk_fn`) are actually walked by the indexer; the rest of the enum below (`CLAUDE_ROOT`, `ACCOUNT`, `HOOK`/`HOOK_ENTRY`, `HISTORY*`, `ACTIVE_SESSION*`, `CLAUDE_DEBUG_LOG`, the transcript-entry and settings sub-types) are enum members with no indexer function today.
+These types represent data sourced from Claude Code's own files. The records are read-only — their `asset_ref` FSRefs carry `read_only`, and their identity is a `DerivedCarrier` (a pure function of the source, never written back) — and do not own their underlying data. Only the members returned by `indexable_types()` (`flow_sdk/fs_store/indexer/builtin.py` — derived from the registered walkers' declared outputs, intersected with the types that have a `from_disk_fn`) are actually walked by the indexer; the rest of the enum below (`CLAUDE_ROOT`, `ACCOUNT`, `HOOK`/`HOOK_ENTRY`, `HISTORY*`, `ACTIVE_SESSION*`, the transcript-entry and settings sub-types) are enum members with no indexer function today.
 
 | Constant | String value | Source path |
 |----------|-------------|-------------|
@@ -258,7 +257,6 @@ These types represent data sourced from Claude Code's own files. The records are
 | `HISTORY_ENTRY` | `"history_entry"` | Individual entry in `history.jsonl` |
 | `ACTIVE_SESSIONS` | `"active_sessions"` | Virtual container — scans `~/.claude/projects/` for recent sessions |
 | `ACTIVE_SESSION` | `"active_session"` | Single active session (mtime within 5 minutes) |
-| `CLAUDE_DEBUG_LOG` | `"claude_debug_log"` | `~/.claude/debug/<session-uuid>.txt` |
 
 ### Transcript Entry Records
 
@@ -342,7 +340,6 @@ These are defined next to their type in `flow_sdk/fs_store/indexer/functions/<ty
 | `CLAUDE_SESSION` | `~/.claude/projects/<encoded-cwd>/<uuid>.jsonl` (`claude_sessions.py`; a session is *active* when its mtime is within `_ACTIVE_MAX_AGE_SECONDS = 300`) |
 | `ACTIVE_SESSIONS` / `ACTIVE_SESSION` | *not walked* — activity is a field on `CLAUDE_SESSION` |
 | `HISTORY` / `HISTORY_ENTRY` | `~/.claude/history.jsonl` — *not walked* |
-| `CLAUDE_DEBUG_LOG` | `~/.claude/debug/<uuid>.txt` — *not walked* (read by `operations/claude_debug_log.py` on demand) |
 | `HOOK` / `HOOK_ENTRY` | *not walked* — superseded by `CLAUDE_HOOK` |
 | `CLAUDE_HOOK_SOURCE` → `CLAUDE_HOOK` | Two-stage walk in `builtin.py`: each settings file that declares hooks is a `CLAUDE_HOOK_SOURCE`, then one `CLAUDE_HOOK` per hook entry (with `json_path`) |
 | `COMMAND` | `~/.claude/commands/<name>.md` or `.claude/commands/<name>.md` |
@@ -352,7 +349,6 @@ These are defined next to their type in `flow_sdk/fs_store/indexer/functions/<ty
 | `PLUGIN` | `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/` |
 | `MCP_SERVER` | Entries in `mcp.json` / `.mcp.json` / `.claude/mcp.json` |
 | `ACCOUNT` | `~/.claude.json` (deprecated) — *not walked* |
-| `CLAUDE_ERROR` | Synced from `~/.claude/debug/*.txt` into `<records_root>/claude_error/` |
 | `CODEX_SESSION` (`CODEX_PROJECT` is a deprecated alias, no longer indexable) | `~/.codex/sessions/` (see `codex_sessions.py` / `codex_projects.py`) |
 | `SESSION_ANALYSIS` / `SESSION_CLASSIFICATION` | `<records_root>/<type>/<id>/` |
 
@@ -447,8 +443,6 @@ $HOME/
       <slug>.md                       # Saved plan (claude_plan.py)
     todos/
       <sid>-agent-<sid>.json          # Todo list (todo.py)
-    debug/
-      <session-uuid>.txt              # Debug log (operations/claude_debug_log.py, on demand)
     plugins/
       installed_plugins.json          # Plugin registry
       cache/
@@ -482,7 +476,6 @@ $HOME/
             <id>/
               metadata.json
               <epoch>_<hash>_<pathdigest>.hash
-          claude_error/
             <fingerprint>/
               metadata.json
           claude_hook/

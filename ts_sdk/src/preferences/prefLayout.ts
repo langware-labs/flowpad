@@ -86,7 +86,6 @@ export const PREF_GROUPS: PrefGroup[] = [
     tabs: [
       { id: 'trace-logging', keys: [], custom: 'toplog' },
       { id: 'hook-sniffer', keys: [PrefKey.SNIFFER_MAX_EVENTS] },
-      { id: 'errors', keys: [PrefKey.ERROR_DEDUPLICATE] },
       { id: 'smart-navigation', keys: [PrefKey.SMART_NAVIGATION_LOG] },
       { id: 'experimental', keys: [PrefKey.EXPERIMENTAL_FLAGS, PrefKey.ONBOARDING_WELCOME] },
     ],
@@ -103,7 +102,6 @@ const LEGACY_POINTERS: Record<string, string> = {
   llm: 'ai/models',
   chat: 'ai/chat',
   advanced: 'developer/smart-navigation',
-  errors: 'developer/errors',
   debug: 'developer/hook-sniffer',
   onboarding: 'developer/experimental',
 };

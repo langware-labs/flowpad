@@ -69,8 +69,6 @@ EXPECTED = {
     "ACTIVE_SESSIONS": "active_sessions",
     "ACTIVE_SESSION": "active_session",
     "SHELL": "shell",
-    "CLAUDE_DEBUG_LOG": "claude_debug_log",
-    "CLAUDE_ERROR": "claude_error",
     "CLAUDE_SETTINGS": "claude_settings",
     "CLAUDE_SETTINGS_OAUTH": "claude_settings:oauth_account",
     "CLAUDE_SETTINGS_PROJECT": "claude_settings:project_entry",

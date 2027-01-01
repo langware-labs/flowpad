@@ -219,7 +219,7 @@ Measure the navigator against it with `scripts/navigation_coverage.py` (see `nav
 | 159 | show capabilities | /dock/capabilities |
 | 160 | run system checks | /dock/capabilities |
 | 161 | show the CLI log | /dock/lens/cli/log/all |
-| 162 | show errors | /dock/lens/heartbeat/errors/<status> |
+| 162 | show the app's event stream | /dock/lens/heartbeat/events/live |
 
 ### K. Preferences and settings (18)
 | # | sentence | target |

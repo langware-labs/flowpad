@@ -46,7 +46,6 @@ const LAYOUT_LABELS: Record<string, MessageDescriptor> = {
   'sharing/this-machine': msg`This machine`,
   'developer/trace-logging': msg`Trace logging`,
   'developer/hook-sniffer': msg`Hook sniffer`,
-  'developer/errors': msg`Errors`,
   'developer/smart-navigation': msg`Smart navigation`,
   'developer/experimental': msg`Experimental`,
 };
@@ -74,7 +73,6 @@ const PREF_LABELS: Partial<Record<PrefKey, MessageDescriptor>> = {
   [PrefKey.VIEW_MODE]: msg`View mode`,
   [PrefKey.SHOW_SYSTEM_PROJECTS]: msg`Show system projects`,
   [PrefKey.CHAT_SHOW_TOOLS]: msg`Show tool calls`,
-  [PrefKey.ERROR_DEDUPLICATE]: msg`Deduplicate errors`,
   [PrefKey.SNIFFER_MAX_EVENTS]: msg`Max sniffer events`,
   [PrefKey.ONBOARDING_WELCOME]: msg`Regenerate onboarding assets on next start`,
 };
@@ -101,7 +99,6 @@ const PREF_DESCRIPTIONS: Partial<Record<PrefKey, MessageDescriptor>> = {
   [PrefKey.VIEW_MODE]: msg`Surface complexity: Vibe (simplest, creator), Standard (minimal), or Advanced.`,
   [PrefKey.SHOW_SYSTEM_PROJECTS]: msg`Include built-in system projects in the project picker.`,
   [PrefKey.CHAT_SHOW_TOOLS]: msg`Show tool calls, reasoning, and status chips in the chat transcript.`,
-  [PrefKey.ERROR_DEDUPLICATE]: msg`Collapse repeated error records into a single row.`,
   [PrefKey.SNIFFER_MAX_EVENTS]: msg`How many hook-sniffer events to retain in the buffer.`,
   [PrefKey.ONBOARDING_WELCOME]: msg`When on, the server re-creates the Welcome bookmark + feed entry on the next start, then turns this off.`,
 };

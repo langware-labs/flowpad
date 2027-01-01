@@ -451,7 +451,6 @@ PREFERENCE_TABS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ),
     ),
     ("developer/hook-sniffer", "Developer > Hook sniffer: max sniffer events", ()),
-    ("developer/errors", "Developer > Errors: de-duplicate errors", ()),
     ("developer/smart-navigation", "Developer > Smart navigation: turn the smart navigation log on or off", ()),
     ("developer/experimental", "Developer > Experimental: experimental flags, regenerate onboarding", ()),
 )
@@ -602,7 +601,6 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
             ("fs-records/scan", "Indexer status: the file scan"),
             ("fs-records/llm-indexers", "LLM indexers"),
             ("cli/log/all", "The CLI log: every flow command run"),
-            ("heartbeat/errors/open", "Errors: the open errors the app recorded"),
             ("heartbeat/events/live", "The app's internal heartbeat stream (for debugging the app)"),
         ),
         open_forms=(
