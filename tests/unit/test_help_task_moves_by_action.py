@@ -395,6 +395,41 @@ async def test_a_change_missed_while_offline_arrives_on_reconnect(records_root, 
     assert closed.id not in asked, "a closed task is not asked for"
 
 
+async def test_words_changed_while_offline_arrive_on_reconnect(records_root, monkeypatch):
+    """The hub's lists leave a task's description out, so the catch-up asks for it — once, only for a task that changed."""
+    from datetime import timedelta
+
+    from flow_sdk.app.actions.task_receive import catch_up_open_remote_tasks
+    from flow_sdk.cloud_client.hub_proxy import HubProxy, HubWalk
+
+    me, _ = await _me()
+    tasks = {t.id: t for t in [(await _help_task(assignee=me))[1] for _ in range(2)]}
+    for task in tasks.values():
+        task.remote, task.description = True, "old words"
+        await task.save()
+    changed, same = tasks
+    asked: list = []
+
+    async def hub_walk(entity_type, *, match=None, **k):
+        out = HubWalk()
+        out.rows = [{"id": i, "title": t.title, "assignee": me, "description": "",
+                     "updated_date": (t.updated_date + timedelta(minutes=i == changed)).isoformat()} for i, t in tasks.items()]
+        return out
+
+    async def hub_get(method, entity_type, entity_id=None, *a, **k):
+        asked.append(entity_id)
+        return {"id": entity_id, "description": "new words"}
+
+    monkeypatch.setattr(HubProxy, "walk", hub_walk)
+    monkeypatch.setattr(HubProxy, "try_call", hub_get)
+    await catch_up_open_remote_tasks(None)
+
+    here = await Task.get_one({"id": changed})
+    await here.expand_blobs()
+    assert here.description == "new words"
+    assert asked == [changed]
+
+
 @pytest.mark.asyncio
 async def test_a_task_deleted_on_the_hub_stops_waiting_here(records_root):
     """The asker deleted the task: the hub's delete must take it off the helper's open list."""

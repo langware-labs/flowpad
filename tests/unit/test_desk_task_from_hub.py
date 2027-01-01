@@ -1,9 +1,10 @@
 """A help-desk ticket is a task on the hub; it lands here as one: the desk it was asked of, linked to the ticket's
-conversation, and kept out of every project's git tree. Real saves, no stand-ins."""
+conversation, its file kept in its own record folder, out of every project's git tree. Real saves, no stand-ins."""
 
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -30,6 +31,15 @@ def blob_storage(tmp_path):
         default_service_config.development = prev_dev
 
 
+def _own_file(task) -> str:
+    """The task's file, which must be inside its own record folder."""
+    from flow_sdk.fs_store.record_paths import shadow_dir_for  # noqa: PLC0415
+
+    path = Path(task.asset_ref) / "task.md"
+    assert path.is_relative_to(shadow_dir_for("task", task.id).resolve()), path
+    return path.read_text()
+
+
 async def test_a_hub_ticket_task_lands_as_a_desk_task_of_its_conversation():
     from flow_sdk.app.actions.task_receive import materialize_remote_task  # noqa: PLC0415
 
@@ -47,8 +57,14 @@ async def test_a_hub_ticket_task_lands_as_a_desk_task_of_its_conversation():
 
     task = await Task.get_one({"id": task_id})
     assert (task.desk_id, task.remote, task.placement) == (desk_id, True, "instance")
-    assert not task.is_file_backed()
     assert str(task.first_context_of_type("conversation").id) == ticket_id
+    body = _own_file(task)
+    assert "Login fails" in body and "what done looks like" not in body  # a copy of the ticket, not a new task's template
+    assert task.scope is None  # in no project's or person's list of files
+
+    newer = (task.updated_date + timedelta(seconds=1)).isoformat()
+    await materialize_remote_task({**row, "status": "waiting_reply", "updated_date": newer}, someone_typeid=None)
+    assert "status: waiting_reply" in _own_file(task)  # the file follows the hub
 
 
 async def test_a_copy_from_before_desk_id_takes_the_completed_row():

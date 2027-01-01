@@ -1366,16 +1366,8 @@ class HubWsBridge:
         if existing is None:
             task = await materialize_accepted_task_invitation(task_id, local_user.typeid)
         else:
-            # The sender receives its OWN op too, so check staleness before doing
-            # any work: an echo would otherwise spend a hub round-trip refilling
-            # blobs for a merge that then declines to run.
-            if not Task.is_stale(existing, data):
-                return
-            # Same blob guard the child path uses: a DB-row payload carries
-            # ``description`` empty, and this row already HAS a body — merging
-            # the empty value would blank the issue text on a status flip.
-            payload = await _fill_empty_blobs(Task, "task", task_id, {**data, "id": task_id})
-            task = await materialize_remote_task(payload, local_user.typeid)
+            # The echo of this machine's own change is not news: nothing is asked or written for it.
+            task = await materialize_remote_task({**data, "id": task_id}, local_user.typeid)
         logger.info("[bridge] task op %s materialized %s", op, getattr(task, "id", None))
 
     async def _close_hub_deleted_task(self, task_id: str) -> None:

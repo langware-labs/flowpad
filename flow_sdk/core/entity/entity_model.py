@@ -1838,6 +1838,11 @@ class Entity(DBEntity):
         """
         return bool(getattr(self, "asset_ref", None)) or not _in_hub_repo(self.origin)
 
+    def own_file_root(self) -> "Path | None":
+        """The folder of a row whose file is kept on this machine only: in no project, so in no scope
+        and no asset list. None (the default): its file is placed by its scope."""
+        return None
+
     async def _resolve_repo_parent_container(self, info) -> "Path | None":
         """Container for a REPO child = its parent REPO asset's folder, so the
         child nests at ``<parent-folder>/agentic-assets/<type>/<name>`` (the
@@ -3185,7 +3190,8 @@ class Entity(DBEntity):
         suppress_store = _SUPPRESS_STORE.get()
 
         type_info = SchemaRegistry.get(self.get_type())
-        if create_target is not None and not stored:
+        # Nor does one that arrived from the hub: it is a copy, and the hub's has no such text.
+        if create_target is not None and not stored and not getattr(self, "remote", False):
             self._apply_template(type_info)
 
         async def persist_prepared_entity() -> None:
@@ -3361,7 +3367,7 @@ class Entity(DBEntity):
         # entity is a repo child, its container IS the parent asset's folder, not
         # the scope root — ``compute_asset_ref`` then appends ``agentic-assets/…``.
         if scope_root is None:
-            scope_root = await self._resolve_repo_parent_container(info)
+            scope_root = self.own_file_root() or await self._resolve_repo_parent_container(info)
         scope_root = scope_root or await self._resolve_scope_root(scope_proj, asset_class=info._resolved_layout[0])
         if scope_root is None:
             return
@@ -3457,7 +3463,13 @@ class Entity(DBEntity):
 
         No-op when there is no ``scope`` field or it is already set, mirroring
         ``_stamp_scope_from_asset_ref`` (never clobbers an explicit scope).
+
+        A row kept on this machine only (``own_file_root``) has no scope, whatever a re-read of its
+        file made of the path.
         """
+        if self.own_file_root() is not None:
+            self.scope = None
+            return
         if not hasattr(self, "scope") or self._scope_already_decided():
             return
         if self._scope_from_path(getattr(self, "asset_ref", None)) == "system":

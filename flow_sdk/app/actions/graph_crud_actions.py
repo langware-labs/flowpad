@@ -1,4 +1,6 @@
+import asyncio
 import json
+import shutil
 from json import JSONDecodeError
 
 from fastapi import HTTPException, Request
@@ -11,7 +13,7 @@ from flow_sdk.assets.folder import remove_asset_files
 from flow_sdk.builtin.user import User
 from flow_sdk.builtin.visitor import Visitor
 from flow_sdk.cloud_client.shared.errors import HubError, is_permission_refusal
-from flow_sdk.core.entity.entity_model import Entity
+from flow_sdk.core.entity.entity_model import Entity, remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.db.drivers.query import (
     PAGING_KEYS,
@@ -282,6 +284,9 @@ async def handle_delete_by_id():
     # The row is gone; an asset that owns its files takes them with it. Left on disk they are
     # still counted by the Assets menu (a file walk) over a list (the index) that no longer has them.
     remove_asset_files(target_typeid.type, getattr(entity, "asset_ref", None))
+    own_folder = entity.own_file_root() if entity is not None else None
+    if own_folder is not None:  # in the records store, which the call above never deletes from
+        await asyncio.to_thread(shutil.rmtree, own_folder, ignore_errors=True)
     # A delete may answer what it removed (a cascade's ids); the route answers whether it did.
     return ApiSuccessResponse[bool](data=bool(is_deleted), message="Entity was deleted successfully.")
 
@@ -351,6 +356,12 @@ async def handle_record_action():
         raise HTTPException(status_code=404, detail="Entity not found")
 
     rec = await entity.get_record()
+    if entity.own_file_root() is not None and not entity.asset_ref:
+        # From before such a row had a file: it gets one when it is opened. Nothing about the row changed.
+        with remote_reflection():
+            await entity.save(notify=False)
+        rec = await entity.get_record()
+        rec.write_hash()  # indexed as written, or the next read would date the row by the new file
     if rec is None and getattr(entity, "uname", None):
         # Try by uname as well
         from flow_sdk.fs_store.fs_record import FSRecord

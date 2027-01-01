@@ -22,8 +22,11 @@ The events and what they do to the status (A2A's task states)::
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import shutil
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 from flow_sdk._compat import StrEnum
@@ -187,26 +190,41 @@ async def record(
 
 
 async def keep(task_or_id, *, scope_root: Optional[str] = None):
-    """Promote a delegated task into the project: it becomes a ``task.md`` folder asset, in git.
-    The person decides — nothing is promoted on its own."""
+    """Move a delegated task's folder, with everything in it, from this machine's records into the project,
+    in git. The person decides — nothing is moved on its own."""
+    from flow_sdk.assets.creation import AssetPathCollisionError, creation_reservation  # noqa: PLC0415
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.fs_store.fs_record import FSRecord, record_sync_guard  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
-    task = await _fresh(task_or_id)
-    if task is None:
-        raise TaskLedgerError(f"no task {task_or_id}")
-    if task.placement != "instance":
-        return task
-    root = scope_root
-    if root is None and task.project_id:
-        project = await Project.get_by_id(task.project_id)
-        root = getattr(project, "fs_storage_mount_path", None)
-    if not root:
-        raise TaskLedgerError(f"task {task.id} has no project to keep it in")
-    task.placement = "repo"
-    from pathlib import Path  # noqa: PLC0415
-
-    await task._prepare_for_storage(scope_root=Path(root))  # noqa: SLF001 — the placement seam, as installs use it
-    return await task.save()
+    async with record_sync_guard("task", str(getattr(task_or_id, "id", task_or_id))):
+        task = await _fresh(task_or_id)
+        if task is None:
+            raise TaskLedgerError(f"no task {task_or_id}")
+        if task.placement != "instance":
+            return task
+        root = scope_root
+        if root is None and task.project_id:
+            project = await Project.get_by_id(task.project_id)
+            root = getattr(project, "fs_storage_mount_path", None)
+        if not root:
+            raise TaskLedgerError(f"task {task.id} has no project to keep it in")
+        source = Path(task.asset_ref) if task.asset_ref else None
+        task.placement, task.asset_ref = "repo", None
+        await task._prepare_for_storage(scope_root=Path(root))  # noqa: SLF001 — the placement seam, as installs use it
+        target = Path(task.asset_ref)
+        try:
+            with creation_reservation(SchemaRegistry.get("task"), target):
+                if target.exists():
+                    raise TaskLedgerError(f"the project already has a task folder named {target.name!r}")
+                if source is not None and source.is_dir():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    await asyncio.to_thread(shutil.move, str(source), str(target))
+                    # A save writes where the record says the file is: left as it was, it rebuilds the old folder.
+                    FSRecord.load("task", task.id).save_metadata({"asset_ref": str(target)})
+                return await task.save()
+        except AssetPathCollisionError as exc:
+            raise TaskLedgerError(str(exc)) from exc
 
 
 async def brief_of(task) -> str:
