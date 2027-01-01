@@ -12662,6 +12662,10 @@ msgstr "Could not rename context"
 msgid "Could not rename project"
 msgstr "Could not rename project"
 
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
+msgid "Could not rename session"
+msgstr "Could not rename session"
+
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Could not rename the access key"
 msgstr "Could not rename the access key"
@@ -34512,6 +34516,7 @@ msgstr "Rename failed"
 
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/project-home/ProjectNameTitle.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "Rename failed."
 msgstr "Rename failed."
 

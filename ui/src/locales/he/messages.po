@@ -12662,6 +12662,10 @@ msgstr "לא ניתן היה לשנות את שם ההקשר"
 msgid "Could not rename project"
 msgstr "לא ניתן לשנות את שם הפרויקט"
 
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
+msgid "Could not rename session"
+msgstr ""
+
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Could not rename the access key"
 msgstr "לא ניתן היה לשנות את שם מפתח הגישה"
@@ -34512,6 +34516,7 @@ msgstr "שינוי השם נכשל"
 
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/project-home/ProjectNameTitle.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "Rename failed."
 msgstr "שינוי השם נכשל."
 

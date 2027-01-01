@@ -12662,6 +12662,10 @@ msgstr "تعذر إعادة تسمية السياق"
 msgid "Could not rename project"
 msgstr "تعذّر تغيير اسم المشروع"
 
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
+msgid "Could not rename session"
+msgstr ""
+
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Could not rename the access key"
 msgstr "تعذّرت إعادة تسمية مفتاح الوصول"
@@ -34512,6 +34516,7 @@ msgstr "فشلت إعادة التسمية"
 
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/project-home/ProjectNameTitle.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "Rename failed."
 msgstr "فشلت إعادة التسمية."
 
