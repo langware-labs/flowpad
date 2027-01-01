@@ -7,8 +7,9 @@ import { adjusted } from '../../adjustableTimeout';
  */
 export async function dismissSetupModal(page: Page) {
   // Pre-set localStorage to suppress the LLM setup modal before the page loads.
+  // The script runs in every frame, and a sandboxed one (a locked app) throws on localStorage.
   await page.addInitScript(() => {
-    localStorage.setItem('llm-setup-modal-seen', 'true');
+    if (window === window.top) localStorage.setItem('llm-setup-modal-seen', 'true');
   });
 }
 
