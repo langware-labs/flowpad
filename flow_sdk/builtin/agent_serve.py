@@ -2183,9 +2183,10 @@ class AgentServer:
                 # The row as it is NOW, not the copy read before the start: a hub adopt that landed in
                 # between (a main agent cleared, an override changed) must not be written back over.
                 current = await type(deployment).get_by_id(str(deployment.id)) or deployment
-                current.provider_labels = {**(current.provider_labels or {}), **labels}
-                await current.save()
-                deployment = current
+                # Only the labels are written: a whole save of this copy would write back a main agent the hub
+                # cleared after it was read.
+                merged = {**(current.provider_labels or {}), **labels}
+                deployment = await current.save_fields({"provider_labels": merged}) or current
             logger.info(
                 "agent %s: deployment %s started in terminal %s",
                 agent.name or agent.id,
