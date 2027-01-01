@@ -99,6 +99,8 @@ def resolve_live_e2e_instance() -> Callable[[str], LiveE2EInstance]:
                 status = manager.resolve(name)
                 record = registry.read(name)
                 launcher = read_json(paths.launcher_path(name))
+                # The server itself: the launcher records its ``uv`` wrapper, and stopping that freezes nothing.
+                server_pid = int(registry.read_server_info(name)["server_pid"])
                 instance_env = env.read_env_file(name)
                 expected_env_file = paths.env_file(name).resolve()
             except Exception as exc:
@@ -171,7 +173,7 @@ def resolve_live_e2e_instance() -> Callable[[str], LiveE2EInstance]:
         return LiveE2EInstance(
             name=name,
             backend_port=backend.port,
-            backend_pid=backend.pid,
+            backend_pid=server_pid,
             hub_url=_normalized_url(record.hub_url),
             flow_home=flow_home,
         )

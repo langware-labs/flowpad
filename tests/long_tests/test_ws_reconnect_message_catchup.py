@@ -22,7 +22,9 @@ Requires the two-user rig (see CLAUDE.md → ``scripts/instance_ctl.sh``)::
 
     FLOWPAD_E2E_INSTANCE=<sender> FLOWPAD_E2E_PEER_INSTANCE=<recipient> pytest ...
 
-and one conversation both users belong to.
+and one conversation both users belong to. The gap has to open inside pytest's own
+time limit, and a hub on uvicorn's default keepalive takes 40 s to drop a client, so
+run the rig's hub with ``uvicorn flowpad.app:app --ws-ping-interval 2 --ws-ping-timeout 2``.
 """
 
 from __future__ import annotations

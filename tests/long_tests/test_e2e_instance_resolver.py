@@ -73,6 +73,7 @@ def resolver_state(monkeypatch, tmp_path):
 
     monkeypatch.setattr(manager, "resolve", _resolve)
     monkeypatch.setattr(registry, "read", lambda _name: state["record"])
+    monkeypatch.setattr(registry, "read_server_info", lambda _name: {"server_pid": 41007})
     monkeypatch.setattr(atomic, "read_json", lambda _path: state["launcher"])
     monkeypatch.setattr(env, "read_env_file", lambda _name: state["env"])
     monkeypatch.setattr(paths, "launcher_path", lambda _name: tmp_path / "launcher.json")
@@ -89,7 +90,7 @@ def test_resolver_accepts_only_the_agreed_live_launcher_target(resolver_state, r
     assert live == LiveE2EInstance(
         name="qacycle-6",
         backend_port=6106,
-        backend_pid=41006,
+        backend_pid=41007,
         hub_url="http://localhost:8093",
         flow_home=resolver_state["expected_flow_home"],
     )

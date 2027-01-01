@@ -185,7 +185,7 @@ def test_group_task_member_status_reaches_owner(three_backends):
         res = _u(
             c.post(
                 f"{owner}/api/v1/graph/task/{parent_id}/create-group-task",
-                json={"members": [{"email": m1_email}, {"email": m2_email}]},
+                json={"members": [{"channel": "email", "address": email} for email in (m1_email, m2_email)]},
             )
         )
         assert sorted(res["created"]) == sorted([m1_email, m2_email]), f"fan-out did not create both members: {res}"

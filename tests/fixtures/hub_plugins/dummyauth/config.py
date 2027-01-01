@@ -35,6 +35,7 @@ from typing import List, Optional
 from flowpad.hub.builtin.plugin_model import OAuthCredentials, PluginCredentials
 from flowpad.hub.external_apis.oauth_lib.oauth_provider_config import (
     OAuthParamMapping,
+    OAuthProbeSpec,
     OauthProviderConfig,
     OAuthRequestMapping,
     OAuthRequestType,
@@ -130,6 +131,10 @@ oauth_config = (
         code_response_mapping=code_response_params,
         token_request_map=token_request_map,
         user_credentials_key="*",
+        # Required: the hub leaves a provider it cannot verify out of the list.
+        verification=OAuthProbeSpec(
+            url=f"{DUMMY_BASE_URL}/userinfo", identity_paths=["login"], account_key_paths=["id"]
+        ),
     )
     if ENABLED
     else None

@@ -169,6 +169,26 @@ async def test_a_mirror_batch_is_one_writer_acquisition_for_all_its_rows(monkeyp
 
 
 @async_context
+async def test_a_save_of_a_row_in_a_mirror_batch_waits_for_its_turn_not_for_the_writer():
+    """A save takes the row's turn, then the writer. A batch that took them the other way round deadlocked with it
+    until one failed "database is locked", 15 s later (2027-01-01)."""
+    from flow_sdk.builtin.conversation import Conversation
+
+    held = await Conversation(title="held").save(notify=False)
+    async with Conversation.mirror_batch([held.id]) as found:
+        # An empty context: a save elsewhere shares none of the batch's transaction.
+        other = asyncio.create_task(
+            Conversation(id=held.id, title="saved elsewhere").save(notify=False), context=contextvars.Context()
+        )
+        await asyncio.wait({other}, timeout=0.2)
+        assert not other.done()
+        assert conn_mod.writers_waiting() == 0, "it holds the row's turn and waits for the writer the batch has"
+        await Conversation.mirror_from_hub({"id": held.id, "title": "hub"}, existing=found[held.id], notify=False)
+    await other
+    assert (await Conversation.get_by_id(held.id)).title == "saved elsewhere"
+
+
+@async_context
 async def test_a_row_the_batch_proved_absent_is_created_without_reading_for_it():
     """Each statement is a round trip to the SQLite thread, and on a busy machine they ARE the cost
     of a first sync. A row the batch read as absent cannot be there: its create neither reads for the

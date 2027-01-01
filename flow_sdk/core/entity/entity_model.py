@@ -6,7 +6,7 @@ import logging
 import os
 import time
 import uuid
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 
 DEFAULT_BROWSE_LIMIT = 20
@@ -2831,8 +2831,15 @@ class Entity(DBEntity):
         (``_VERIFIED_ABSENT``). Pass each yielded row (or ``None``) as ``mirror_from_hub(existing=…)``.
         Announcements go out at the commit. Keep batches small: the writer lock is held throughout.
         """
+        from flow_sdk.fs_store.fs_record import record_sync_guard
+
         wanted = [str(i) for i in ids if i]
-        async with _one_write():
+        async with AsyncExitStack() as held:
+            # Each row's turn BEFORE the writer, as a save takes them: the other order deadlocks with a save of one
+            # of these rows. Sorted, so two batches never wait for each other.
+            for row_id in sorted(set(wanted)):
+                await held.enter_async_context(record_sync_guard(cls.get_type(), row_id))
+            await held.enter_async_context(_one_write())
             found: dict[str, Entity] = {}
             if wanted:
                 rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", wanted])))
