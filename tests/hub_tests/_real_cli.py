@@ -105,8 +105,11 @@ async def fail_unless_a_turn_really_ran(no_process_reason: str) -> None:
     * no agent process at all → OUR wiring never reached the agent: fail;
     * a process whose spawn was refused (``start_failure`` — e.g. the LLM-source gate's "has no
       usable LLM source") → the harness did not fund the worker: fail, with the gate's sentence;
-    * a process that ran and said nothing → the CLI's own availability: skip.
+    * a turn that answered, or was still working → the CLI is available and the answer missed the
+      deadline: fail;
+    * a process whose turn ended without an answer → the CLI's own availability: skip.
     """
+    from flow_sdk.builtin.agent_serve import DONE, STARTED, turns_of  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
@@ -121,6 +124,11 @@ async def fail_unless_a_turn_really_ran(no_process_reason: str) -> None:
     refused = [str(p.start_failure) for p in turns if getattr(p, "start_failure", None)]
     if refused:
         pytest.fail(f"the agent's worker was refused at spawn — {refused[-1]}")
+    states = {record.get("status") for p in turns for record in turns_of(p).values()}
+    if DONE in states:
+        pytest.fail("the agent answered, but no matching reply arrived before the deadline")
+    if STARTED in states:
+        pytest.fail("the agent was still working on its answer at the deadline")
     pytest.skip("agent process ran but produced no reply (no live CLI turn available)")
 
 

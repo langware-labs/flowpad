@@ -7,7 +7,7 @@
 # 2. builds an image with no node and no vendor CLI
 # 3. runs the check; ISOLATION_PASS on stdout is the contract
 #
-# Exit 0 = passed. This is a LOCAL gate: like tests/migration_e2e, it is not
+# Exit 0 = passed. This is a LOCAL gate: it is not
 # wired into CI (.github/workflows/test.yml runs the unit and api tiers only).
 # tests/unit/test_lazy_capability_resolution.py is what guards this continuously;
 # this proves the same thing on a machine that genuinely has nothing installed.

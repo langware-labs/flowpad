@@ -106,14 +106,16 @@ async def _pool(base: str, token: str, desk_id: str) -> list[dict]:
 async def _await_hub_message(base, token, conv_id, *, containing: str, not_from: str = "") -> dict | None:
     """The first hub message whose text carries `containing` — and was not
     written by `not_from`, so a ticket that QUOTES the expected answer (the
-    nonce it asks for) cannot pass as the reply. None on the deadline."""
+    nonce it asks for) cannot pass as the reply. None on the deadline, after a last look at it."""
     deadline = asyncio.get_event_loop().time() + REPLY_DEADLINE_SECONDS
-    while asyncio.get_event_loop().time() < deadline:
+    while True:
         for m in await _hub_messages(base, token, conv_id):
             if containing in str(m.get("text") or "") and str(m.get("sender_id") or "") != not_from:
                 return m
-        await asyncio.sleep(REPLY_POLL_SECONDS)
-    return None
+        left = deadline - asyncio.get_event_loop().time()
+        if left <= 0:
+            return None
+        await asyncio.sleep(min(REPLY_POLL_SECONDS, left))
 
 
 async def _poll(source: DataSource) -> None:

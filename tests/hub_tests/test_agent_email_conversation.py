@@ -235,18 +235,22 @@ async def _await_reply(outsider_id: str, *, from_address: str) -> dict | None:
     as a reply and carries the nonce the question asked for: the happy-path test
     goes green without an agent, and the gate test goes red without a leak. Both
     failure directions are silent, which is why this matches identity instead.
+
+    The last look is AT the deadline: an answer that lands between two looks is still inside it.
     """
     driver = get_agent_mailbox_driver()
     wanted = (from_address or "").strip().lower()
     deadline = asyncio.get_event_loop().time() + REPLY_DEADLINE_SECONDS
-    while asyncio.get_event_loop().time() < deadline:
+    while True:
         page = await driver.list_messages(outsider_id)
         for message in reversed(list((page or {}).get("messages") or [])):
             sender = str((message.get("sender") or {}).get("address") or "").strip().lower()
             if sender == wanted:
                 return message
-        await asyncio.sleep(REPLY_POLL_SECONDS)
-    return None
+        left = deadline - asyncio.get_event_loop().time()
+        if left <= 0:
+            return None
+        await asyncio.sleep(min(REPLY_POLL_SECONDS, left))
 
 
 async def test_an_outsider_emails_the_agent_and_gets_an_answer(mailboxes, agent_server):

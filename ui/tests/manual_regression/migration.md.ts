@@ -1,10 +1,8 @@
 /**
  * Structural guard for the migration runbook in migration.md.
  *
- * The real old-wheel → new-wheel validation remains
- * `tests/migration_e2e/run.sh`; it intentionally exceeds the per-file browser
- * gate. These checks keep the documented runner, status machine, migration
- * recipe, and Docker harness connected.
+ * These checks keep the documented runner, status machine, and migration
+ * recipe connected.
  */
 import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -38,7 +36,7 @@ test.describe('Migration runbook contract', () => {
     expect(recipe).toMatch(/copytree\([\s\S]*dirs_exist_ok=True/);
   });
 
-  test('every packaged script migration exposes run and the Docker harness is intact', () => {
+  test('every packaged script migration exposes run', () => {
     const migrationsRoot = path.join(REPO, 'flow_sdk/system_projects/flowpad_assistant/migrations');
     const versions = readdirSync(migrationsRoot, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -51,17 +49,5 @@ test.describe('Migration runbook contract', () => {
         expect(readFileSync(recipePath, 'utf8'), `${version} migration entry point`).toContain('def run(');
       }
     }
-
-    for (const relativePath of [
-      'tests/migration_e2e/Dockerfile',
-      'tests/migration_e2e/in_container.sh',
-      'tests/migration_e2e/run.sh',
-      'tests/migration_e2e/seed_assets.py',
-      'tests/migration_e2e/verify_post_migration.sh',
-      'tests/migration_e2e/test_docker_migration.py',
-    ]) {
-      expect(existsSync(path.join(REPO, relativePath)), relativePath).toBe(true);
-    }
-    expect(source('tests/migration_e2e/run.sh')).toContain('MIGRATION E2E: PASS');
   });
 });
