@@ -23,8 +23,6 @@ export interface DocChangeList {
   fresh?: boolean;
   /** The worker was seen busy after the send — its next idle is the run done. */
   started?: boolean;
-  /** The worker this doc's changes last went to — Execute reuses it (outlives the run). */
-  worker?: string;
   /** The last run did not finish — the panel offers to retry in a new session. */
   lastFailed?: boolean;
   /** Counts Execute presses on this list, so a turn's end can tell whether more was sent behind it. */
@@ -54,7 +52,7 @@ function newId(): string {
 }
 
 function put(s: DocChangesState, doc: string, list: DocChangeList): Pick<DocChangesState, 'byDoc'> {
-  if (list.changes.length === 0 && !list.sentTo && !list.worker) {
+  if (list.changes.length === 0 && !list.sentTo) {
     const rest = { ...s.byDoc };
     delete rest[doc];
     return { byDoc: rest };
@@ -77,7 +75,7 @@ export const useDocChangesStore = create<DocChangesState>()(
           if (!list) return s;
           return put(s, doc, { ...list, changes: list.changes.filter((c) => c.id !== id) });
         }),
-      clear: (doc) => set((s) => put(s, doc, { changes: [], worker: s.byDoc[doc]?.worker })),
+      clear: (doc) => set((s) => put(s, doc, { changes: [] })),
       markSent: (doc, processId, fresh) =>
         set((s) => {
           const list = s.byDoc[doc] ?? EMPTY;
@@ -85,7 +83,6 @@ export const useDocChangesStore = create<DocChangesState>()(
           return put(s, doc, {
             changes,
             sentTo: processId,
-            worker: processId,
             fresh,
             started: false,
             batch: (list.batch ?? 0) + 1,
@@ -101,7 +98,7 @@ export const useDocChangesStore = create<DocChangesState>()(
         set((s) => {
           const list = s.byDoc[doc];
           if (!list) return s;
-          return put(s, doc, { changes: list.changes.filter((c) => !c.sent), worker: list.worker });
+          return put(s, doc, { changes: list.changes.filter((c) => !c.sent) });
         }),
       failRun: (doc) =>
         set((s) => {
@@ -110,7 +107,6 @@ export const useDocChangesStore = create<DocChangesState>()(
           return put(s, doc, {
             changes: list.changes.map((c) => ({ ...c, sent: false })),
             lastFailed: true,
-            worker: list.worker,
           });
         }),
     }),

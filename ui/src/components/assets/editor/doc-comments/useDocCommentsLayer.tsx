@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { ClipboardList, ExternalLink, Loader2, MessageSquare, MessagesSquare, WandSparkles } from 'lucide-react';
-import { AgenticProcess, dataContext, ProcessKind } from '@sdk';
+import { AgenticProcess, dataContext, TypeId } from '@sdk';
 import apiClient from '@sdk/client';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
@@ -11,14 +11,13 @@ import type { CommentLayer, RequestChangeOpts, RequestedChange } from '@src/comp
 import { commentSlot, usePlacedComments } from '@src/components/milkdown-editor/plugins/comment-widgets';
 import { FieldControl } from '@src/components/conversation/MessageFormCard';
 import { initialValues, leftToFill, type FormValue } from '@src/components/conversation/message-form';
-import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { settleVerdict } from '@src/components/assets/editor/changes/useDocChangesWorker';
 import { useLastWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
 import { useDocCommentThreads, type DocThread } from '@src/hooks/use-doc-comment-threads';
 import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer, TRANSCRIPT_TIME_PARAM } from '@src/navigation/DockPointer';
 import { useSideWindows } from '@src/navigation/useSideWindows';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { startContextWorker } from '@src/components/workers/context-worker';
 import { flash } from '@src/components/milkdown-editor/plugins/fence-render/on-screen';
 import { useDocChangesStore } from '@src/components/assets/editor/changes/use-doc-changes-store';
 import { buildCommentsPrompt, isReady } from './send';
@@ -293,7 +292,6 @@ export function useDocCommentsLayer(doc: string | null, docName: string, docFile
   threadsRef.current = threads;
   /** Threads this page sent: it re-anchors those whose passage the agent rewrote. */
   const sentHere = useRef(new Set<string>());
-  const { processes } = useProcessesForTarget(doc, { enabled: !!doc, processType: ProcessKind.Analysis });
   const hostId = dock?.hostProcessId ? DockPointer.extractAgenticProcessId(dock.hostProcessId) : null;
   const ready = useMemo(() => threads.filter(isReady), [threads]);
 
@@ -325,38 +323,22 @@ export function useDocCommentsLayer(doc: string | null, docName: string, docFile
     try {
       if (answered) await answer(answered.thread, answered.values);
       const prompt = buildCommentsPrompt(doc, docName, docFile, batch);
-      const projectId = dataContext.project?.id ?? null;
-      let process: AgenticProcess | null = null;
-      let launched = false;
-      if (hostId) {
-        process = AgenticProcess.getByIdFromCache(hostId) ?? (await AgenticProcess.getById(hostId));
-      } else {
-        // Not in Vibe: the doc's own worker, opened in Vibe with the doc beside it.
-        process = mostRecentProcess(processes) ?? null;
-        if (!process) {
-          const workdir = dataContext.project?.fs_storage_mount_path ?? undefined;
-          if (!workdir) {
-            notify.error({ title: t`No active project`, message: t`Open a project to send these comments.` });
-            return;
-          }
-          process = await AgenticProcess.launch({
-            workerType: lastWorker ?? 'claude_code',
-            workdir,
-            projectId: projectId ?? undefined,
-            launchPrompt: prompt,
-            enableAssistant: true,
-            processType: ProcessKind.Analysis,
-            sharedContextEntities: [doc],
-            target: doc,
+      // Not in Vibe: the doc's own worker, opened in Vibe with the doc beside it.
+      const done = hostId
+        ? null
+        : await startContextWorker(new TypeId(doc), {
+            worker: lastWorker ?? undefined,
+            pty_mode: false,
+            prompt: () => prompt,
           });
-          launched = true;
-        }
-        await navigation.openDocInChat(dock, process.id, projectId);
-      }
+      const processId = hostId ?? done?.process_id;
+      if (!processId) return;
+      const process = AgenticProcess.getByIdFromCache(processId) ?? (await AgenticProcess.getById(processId));
       if (!process) throw new Error('the session to send to is gone');
+      if (!hostId) await navigation.openDocInChat(dock, process.id, process.project_id ?? null);
       for (const th of batch) sentHere.current.add(th.id);
       await setStatus(batch, 'sent');
-      if (launched) return; // a fresh worker got it as its launch prompt; it reports in the threads
+      if (done?.status === 'started') return; // it got it as its first prompt; it reports in the threads
       const queued = process.busy === true || process.isPrompting;
       const target = process;
       void target
@@ -383,7 +365,7 @@ export function useDocCommentsLayer(doc: string | null, docName: string, docFile
     } finally {
       setSending(false);
     }
-  }, [doc, dock, ready, sending, docName, docFile, hostId, processes, lastWorker, navigation, answer, setStatus, refetch, onRunFinished]);
+  }, [doc, dock, ready, sending, docName, docFile, hostId, lastWorker, navigation, answer, setStatus, refetch, onRunFinished]);
 
   const byId = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
   const marks = useMemo(() => threads.filter((th) => th.status !== 'resolved').map((th) => ({ id: th.id, quote: th.quote })), [threads]);

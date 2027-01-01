@@ -46,8 +46,18 @@ async def _owners(item: "Entity") -> list["Entity"]:
     at: Optional[Entity] = item
     while at is not None and str(at.typeid) not in chain:
         chain[str(at.typeid)] = at
-        at = await at.project_owner()
+        at = await at.project_owner() or await _arrived_in(at)
     return list(chain.values())
+
+
+async def _arrived_in(item: "Entity") -> Optional["Entity"]:
+    """The message part that brought something received (a transcript), which knows its conversation."""
+    from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
+
+    parts = await MessageAttachment.get_all(
+        {"match": {"asset_type": item.get_type(), "asset_id": str(item.id)}, "order_by": {"created_date": "desc"}, "limit": 1}
+    )
+    return parts[0] if parts else None
 
 
 async def own_place(entity: "Entity") -> Optional[WorkPlace]:
@@ -81,8 +91,8 @@ async def work_place(item: "Entity") -> Optional[WorkPlace]:
 async def chosen_place(item: "Entity | None", project_id: str, skip_project: bool, scratch: Path) -> Optional[WorkPlace]:
     """Where this run goes: what the person just chose, else the item's place. None: ask them.
 
-    A project they picked is kept for next time; "Run (Skip project)" is for this run only. ``ValueError`` for a
-    project with no folder on this machine."""
+    A project they picked is kept for next time when the item had none; on one that has its own it is for this run
+    only, as "Run (Skip project)" is. ``ValueError`` for a project with no folder on this machine."""
     if skip_project:
         return WorkPlace(None, str(scratch))
     if not project_id:
@@ -92,7 +102,8 @@ async def chosen_place(item: "Entity | None", project_id: str, skip_project: boo
         raise ValueError("that project has no folder to run in")
     if item is not None:
         try:
-            await _remember(item, project_id)
+            if await work_place(item) is None:
+                await _remember(item, project_id)
         except Exception:  # noqa: BLE001 -- the run goes where they said, kept or not
             logger.exception("could not keep %s as the project of %s", project_id, item.typeid)
     return WorkPlace(project_id, folder)

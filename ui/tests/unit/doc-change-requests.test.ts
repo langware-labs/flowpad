@@ -73,21 +73,6 @@ describe('the change list', () => {
     expect(listOf(DOC).lastFailed).toBeUndefined();
   });
 
-  it('remembers the worker it last used through finish, failure and Clear (a New session replaces it)', () => {
-    store().add(DOC, change('a', 'shorter'));
-    store().markSent(DOC, PID, true);
-    store().finishRun(DOC);
-    expect(listOf(DOC).worker).toBe(PID);
-    store().add(DOC, change('b', 'bold'));
-    store().markSent(DOC, PID, false);
-    store().failRun(DOC);
-    expect(listOf(DOC).worker).toBe(PID);
-    store().markSent(DOC, 'new-worker', true);
-    expect(listOf(DOC).worker).toBe('new-worker');
-    store().clear(DOC);
-    expect(listOf(DOC).worker).toBe('new-worker');
-  });
-
   it('every Execute counts a new batch and resets "started"', () => {
     store().add(DOC, change('a', 'shorter'));
     store().markSent(DOC, PID, false);

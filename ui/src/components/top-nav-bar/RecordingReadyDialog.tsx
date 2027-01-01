@@ -7,14 +7,13 @@ import { Button, buttonVariants } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { ShareToConversationDialog } from '@src/components/share-to-conversation/ShareToConversationDialog';
+import { useStartWorker } from '@src/components/workers/context-worker';
 import { QuickWorkerButton } from '@src/components/workers/ContextWorkerToolbar';
 import type { WorkerType } from '@src/components/workers/worker-types';
 import { useFileShareSource } from '@src/hooks/use-file-share-source';
 import { useContext } from '@src/hooks/useContext';
 import { notify } from '@src/notifications/notify';
 import { dockPointerForFile } from '@src/navigation/local-file-pointer';
-import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { formatBytes } from '@src/utils/format-bytes';
 import type { UploadDir } from '@src/utils/upload-to-input-dir';
 import { dismissRecording, formatElapsed, setRecordingPlace, startRecording, type Recording, type RecordingPlace } from './use-screen-recorder';
@@ -45,7 +44,7 @@ function buildRecordingStartPrompt(recording: Recording): string {
 export function RecordingReadyDialog({ recording }: { recording: Recording }) {
   const { t } = useLingui();
   const { project } = useContext();
-  const { navigation } = useDockNavigation();
+  const { start } = useStartWorker();
   const [sharing, setSharing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -91,12 +90,16 @@ export function RecordingReadyDialog({ recording }: { recording: Recording }) {
     if (again) void startRecording();
   };
 
-  const forwardToWorker = async (workerType: WorkerType) => {
+  const forwardToWorker = async (worker: WorkerType) => {
     setBusy(true);
-    const prompt = buildRecordingStartPrompt(recording);
+    // Once saved it is its project's; until then it is nowhere, and the person says where to work on it.
     // The failure card sits under this dialog and retries with the same recording, so make way for it too.
     // After any other failure the dialog stays: the recording is still here to save or share.
-    const started = await openNewChatOrExplain(navigation, { workerType, prompt }, dismissRecording);
+    const started = await start(
+      saved && project ? project.typeId : null,
+      { worker, fresh: true, prompt: () => buildRecordingStartPrompt(recording) },
+      dismissRecording,
+    );
     if (started) dismissRecording();
     else setBusy(false);
   };

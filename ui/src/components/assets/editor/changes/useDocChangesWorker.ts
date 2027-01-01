@@ -1,11 +1,11 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AgenticProcess, dataContext, isSessionError, isWorking, ProcessKind, SessionStatus, statusFamily, TypeId } from '@sdk';
+import { AgenticProcess, isSessionError, isWorking, SessionStatus, statusFamily, TypeId } from '@sdk';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { buildSharedAndPrivateContextSection } from '@src/components/conversation/prompt-building';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { startContextWorker, useItemSession } from '@src/components/workers/context-worker';
+import { errorDetail } from '@src/lib/error-message';
 import apiClient from '@sdk/client';
 import { useEntity } from '@sdk/react/hooks';
 import { useLastWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
@@ -117,10 +117,8 @@ async function settleRun(doc: string, processId: string, batch: number | undefin
 }
 
 /**
- * Context worker for a doc's queued changes — the twin of `useNoteWorker`. The
- * worker is an Analysis process targeted at the doc: an existing one is reused
- * (the list goes in as its next turn), otherwise one is launched with it. When
- * that turn ends the sent changes leave the list; when it fails they stay to retry.
+ * Context worker for a doc's queued changes: the list goes to the doc's own session as its next turn, or starts that
+ * session. When that turn ends the sent changes leave the list; when it fails they stay to retry.
  */
 export function useDocChangesWorker(
   doc: string | null,
@@ -133,21 +131,12 @@ export function useDocChangesWorker(
   const { lastWorker } = useLastWorkerType();
   const list = useDocChangeList(doc);
   const [starting, setStarting] = useState(false);
-  const { processes } = useProcessesForTarget(doc, { enabled: !!doc, processType: ProcessKind.Analysis });
-  // The worker this doc last used (a New session replaces it), else the most recent one.
-  const existing = useMemo(
-    () => processes.find((p) => p.id === list.worker) ?? mostRecentProcess(processes),
-    [processes, list.worker],
-  );
+  const item = useMemo(() => (doc ? new TypeId(doc) : null), [doc]);
+  const session = useItemSession(item);
 
-  // Watch the process the list was sent to: its own live entity (re-renders on
-  // every status patch), falling back to the doc's process list until it loads.
+  // Watch the process the list was sent to: its own live entity re-renders on every status patch.
   const sentTypeId = useMemo(() => (list.sentTo ? new TypeId(AgenticProcess.type, list.sentTo) : null), [list.sentTo]);
-  const { data: watched } = useEntity<AgenticProcess>(sentTypeId, { watch: true });
-  const sentProcess = useMemo(
-    () => (list.sentTo ? (watched ?? processes.find((p) => p.id === list.sentTo) ?? null) : null),
-    [watched, processes, list.sentTo],
-  );
+  const { data: sentProcess } = useEntity<AgenticProcess>(sentTypeId, { watch: true });
   // A process may be patched in place, so its identity need not change on a
   // status flip — key the effect on the fields it reads instead.
   const busy = sentProcess?.busy === true;
@@ -180,83 +169,74 @@ export function useDocChangesWorker(
   const execute = useCallback(
     async (opts?: { newSession?: boolean }) => {
       const LOG = '[useDocChangesWorker]';
-      if (!doc) return;
+      if (!doc || !item) return;
       // The list as it is now: "Change now" adds a change and executes in one go.
       const list = getDocChangeList(doc);
       const pending = unsentChanges(list);
       if (starting || pending.length === 0) return;
       const prompt = buildChangesPrompt(doc, docName, docFile, pending, subject);
       const store = useDocChangesStore.getState();
-      // A run in flight lives on its worker: the next batch goes to the same one.
-      const target = opts?.newSession
-        ? null
-        : list.sentTo
-          ? (processes.find((p) => p.id === list.sentTo) ?? existing)
-          : existing;
       setStarting(true);
       try {
-        if (target) {
-          // Mark first: the rows must read "Sent" while the worker works. The
-          // run counts as started only once the worker is SEEN busy (watched
-          // above) — never presumed, or a stale idle snapshot reads as done.
-          // An idle worker runs the batch now and promptOrEnqueue resolves when
-          // that turn has streamed; a busy one queues it and resolves at once.
-          // A queued batch is decided by the watcher. A streamed one is decided
-          // here when its stream ends, from the server's fresh status — a turn
-          // stopped twice in a row looks identical to the previous stop in any
-          // cached status, but the server reads this turn's transcript.
-          const queued = target.busy === true || target.isPrompting || !!list.sentTo;
-          store.markSent(doc, target.id, false);
-          const batch = useDocChangesStore.getState().byDoc[doc]?.batch;
-          if (!queued) streaming.add(doc);
-          void target
-            .promptOrEnqueue(prompt)
-            .then(async () => {
-              if (queued) return;
-              streaming.delete(doc);
-              // The streamed turn is over (finished or stopped): ask the server how it ended.
-              useDocChangesStore.getState().markStarted(doc);
-              await settleRun(doc, target.id, batch, onRunFinished);
-            })
-            .catch((err) => {
-              streaming.delete(doc);
-              console.error(`${LOG} promptOrEnqueue failed`, err);
-              useDocChangesStore.getState().failRun(doc);
-              notify.error({
-                title: t`Failed to send the changes`,
-                message: t`They are still in the list — Execute to try again.`,
+        // A run in flight lives on its worker: the next batch goes to the same one.
+        const done =
+          list.sentTo && !opts?.newSession
+            ? { status: 'exists' as const, process_id: list.sentTo }
+            : await startContextWorker(item, {
+                worker: lastWorker ?? undefined,
+                prompt: () => prompt,
+                fresh: opts?.newSession,
               });
+        if (!done) return;
+        if (done.status === 'started') {
+          store.markSent(doc, done.process_id, true);
+          await navigation.openShellProcess(done.process_id);
+          return;
+        }
+        const target = await AgenticProcess.getById<AgenticProcess>(done.process_id);
+        if (!target) throw new Error('the session to send to is gone');
+        // Mark first: the rows must read "Sent" while the worker works. The
+        // run counts as started only once the worker is SEEN busy (watched
+        // above) — never presumed, or a stale idle snapshot reads as done.
+        // An idle worker runs the batch now and promptOrEnqueue resolves when
+        // that turn has streamed; a busy one queues it and resolves at once.
+        // A queued batch is decided by the watcher. A streamed one is decided
+        // here when its stream ends, from the server's fresh status — a turn
+        // stopped twice in a row looks identical to the previous stop in any
+        // cached status, but the server reads this turn's transcript.
+        const queued = target.busy === true || target.isPrompting || !!list.sentTo;
+        store.markSent(doc, target.id, false);
+        const batch = useDocChangesStore.getState().byDoc[doc]?.batch;
+        if (!queued) streaming.add(doc);
+        void target
+          .promptOrEnqueue(prompt)
+          .then(async () => {
+            if (queued) return;
+            streaming.delete(doc);
+            // The streamed turn is over (finished or stopped): ask the server how it ended.
+            useDocChangesStore.getState().markStarted(doc);
+            await settleRun(doc, target.id, batch, onRunFinished);
+          })
+          .catch((err) => {
+            streaming.delete(doc);
+            console.error(`${LOG} promptOrEnqueue failed`, err);
+            useDocChangesStore.getState().failRun(doc);
+            notify.error({
+              title: t`Failed to send the changes`,
+              message: t`They are still in the list — Execute to try again.`,
             });
-          return;
-        }
-        const project = dataContext.project;
-        const workdir = project?.fs_storage_mount_path ?? undefined;
-        if (!workdir) {
-          notify.error({ title: t`No active project`, message: t`Open a project to run these changes.` });
-          return;
-        }
-        const process = await AgenticProcess.launch({
-          workerType: lastWorker ?? 'claude_code',
-          workdir,
-          projectId: project?.id ?? undefined,
-          launchPrompt: prompt,
-          enableAssistant: true,
-          processType: ProcessKind.Analysis,
-          sharedContextEntities: [doc],
-          target: doc,
-        });
-        store.markSent(doc, process.id, true);
+          });
       } catch (err) {
         console.error(`${LOG} execute failed`, err);
-        notify.error({ title: t`Failed to start session` });
+        notify.error({ title: t`Failed to start session`, message: errorDetail(err) || undefined });
       } finally {
         setStarting(false);
       }
     },
-    [doc, docName, docFile, starting, processes, existing, lastWorker, onRunFinished, subject],
+    [doc, item, docName, docFile, starting, lastWorker, onRunFinished, subject, navigation],
   );
 
-  const sessionId = list.sentTo ?? existing?.id ?? null;
+  const sessionId = list.sentTo ?? session?.id ?? null;
   const open = useCallback(() => {
     if (sessionId) void navigation.openShellProcess(sessionId);
   }, [sessionId, navigation]);

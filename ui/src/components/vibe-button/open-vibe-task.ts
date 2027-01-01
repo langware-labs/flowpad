@@ -5,6 +5,7 @@ import type { DockPointer } from '@src/navigation/DockPointer';
 import { showTargetForDock } from '@src/navigation/display-target-pointer';
 import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { startContextWorker } from '@src/components/workers/context-worker';
+import { appendUploadedFileRefs } from '@src/utils/upload-to-input-dir';
 
 /** What a Vibe button opens: a chat that knows where it was opened and what to do, and the screen to do it in. */
 export interface VibeTask {
@@ -27,6 +28,8 @@ export interface VibeTask {
   contextData?: Record<string, unknown>;
   /** What the user wants to achieve, when it is already known: sent at once. Else their first message says it. */
   request?: string;
+  /** What a new chat is told first, and the files it reads, written on the click: the button is the whole request. */
+  firstMessage?: () => Promise<{ message: string; files: File[] }>;
   /** The same key opens the same chat again. */
   chatKey?: string;
   /** The entity whose chats it is listed with. Default: the project's. */
@@ -57,6 +60,7 @@ export async function openVibeTask(
   navigation: NavigationActions,
 ): Promise<void> {
   const { about, beside } = task;
+  const first = await task.firstMessage?.();
   const done = await startContextWorker(about[0] ?? null, {
     kind: ProcessKind.Chat,
     pty_mode: false,
@@ -87,6 +91,10 @@ export async function openVibeTask(
     // False: it did not open, and said so.
     if (!(await navigation.openDocInChat(beside, process.id, process.project_id ?? null))) return;
   } else await navigation.enterVibe({ processId: process.id });
+  const said =
+    first && done.status === 'started'
+      ? await appendUploadedFileRefs(process.id, first.message, first.files)
+      : task.request && `To achieve: ${task.request}`;
   // Resolves only when the whole turn is over.
-  if (task.request) void process.promptOrEnqueue(`To achieve: ${task.request}`).catch((e) => console.error('[Vibe] prompt failed', e));
+  if (said) void process.promptOrEnqueue(said).catch((e) => console.error('[Vibe] prompt failed', e));
 }

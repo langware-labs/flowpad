@@ -49,9 +49,8 @@ vi.mock('@src/navigation/local-file-pointer', () => ({ dockPointerForFile: (p: s
 vi.mock('@src/utils/format-bytes', () => ({ formatBytes: (n: number) => `${n} B` }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('@src/notifications/notify', () => ({ notify: toasts }));
-const launch = vi.hoisted(() => ({ openNewChat: vi.fn() }));
-vi.mock('@src/navigation/open-new-chat', () => ({ openNewChatOrExplain: launch.openNewChat }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
+const launch = vi.hoisted(() => ({ start: vi.fn() }));
+vi.mock('@src/components/workers/context-worker', () => ({ useStartWorker: () => ({ start: launch.start, starting: false }) }));
 vi.mock('@src/components/workers/ContextWorkerToolbar', () => ({
   QuickWorkerButton: (p: { onLaunch: (w: string) => void; disabled?: boolean; testId?: string }) => (
     <button data-testid={p.testId} disabled={p.disabled} onClick={() => p.onLaunch('claude_code')} />
@@ -137,26 +136,27 @@ describe('RecordingIndicator', () => {
   });
 
   it('Forward to worker starts a session on the file where it sits, then closes', async () => {
-    launch.openNewChat.mockResolvedValue({ id: 'proc-1' });
+    launch.start.mockResolvedValue({ id: 'proc-1' });
     wrap(<RecordingReadyDialog recording={RECORDING} />);
     fireEvent.click(screen.getByTestId('recording-forward-to-worker'));
     expect(screen.getByTestId('recording-forward-to-worker')).toHaveProperty('disabled', true);
     await waitFor(() => expect(rec.dismissRecording).toHaveBeenCalledTimes(1));
-    const [, options] = launch.openNewChat.mock.calls[0];
-    expect(options.workerType).toBe('claude_code');
-    expect(options.prompt).toContain(`File ${RECORDING.file.name} is available here: ${RECORDING.absPath}`);
+    const [item, options] = launch.start.mock.calls[0];
+    expect(item).toBeNull(); // not saved: it is no project's yet
+    expect(options.worker).toBe('claude_code');
+    expect(options.prompt()).toContain(`File ${RECORDING.file.name} is available here: ${RECORDING.absPath}`);
     expect(sdk.callAction).not.toHaveBeenCalled();
   });
 
   it('a session that could not start keeps the dialog, unless the launch-failure card took over', async () => {
-    launch.openNewChat.mockResolvedValue(null);
+    launch.start.mockResolvedValue(null);
     wrap(<RecordingReadyDialog recording={RECORDING} />);
     const forward = screen.getByTestId('recording-forward-to-worker');
     fireEvent.click(forward);
     await waitFor(() => expect(forward).toHaveProperty('disabled', false));
     expect(rec.dismissRecording).not.toHaveBeenCalled();
 
-    launch.openNewChat.mockImplementation(async (_navigation, _options, onFailureCard: () => void) => {
+    launch.start.mockImplementation(async (_item, _what, onFailureCard: () => void) => {
       onFailureCard();
       return null;
     });

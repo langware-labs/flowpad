@@ -20,6 +20,7 @@ from flow_sdk.builtin.claude_session import ClaudeSession
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
+from flow_sdk.builtin.message_attachment import MessageAttachment
 from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.remote_worker_session import chat_scratch_workdir
 from flow_sdk.builtin.share_target import project_for_sender, remember_project_for_sender
@@ -93,7 +94,9 @@ async def _diagnosis_recorded_here(project):
 
 async def _received_transcript(project):
     talk = await _saved(Conversation(title="t", project_id=project.id))
-    return ClaudeSession(cwd="/", received=True, parent_type_id=str(talk.typeid))
+    session = ClaudeSession(id=mint_uuid(), cwd="/", received=True)
+    await _saved(MessageAttachment(conversation_id=talk.id, asset_type=session.type, asset_id=session.id))
+    return session
 
 
 @pytest.mark.parametrize(
@@ -184,6 +187,26 @@ async def test_skip_project_is_for_one_run_only(bootstrapped_client):
     await session.save()
     assert session.project_id
     assert (await _start(bootstrapped_client, talk, fresh=True))["status"] == "needs_project"
+
+
+async def test_forwarding_a_session_to_another_project_leaves_its_conversation_where_it_is(bootstrapped_client, project, tmp_path):
+    (other := tmp_path / "other").mkdir()
+    elsewhere = await _saved(Project(name="other", fs_storage_mount_path=str(other)))
+    talk = await _saved(Conversation(title="t", project_id=project.id))
+    own = await AgenticProcess.get_by_id((await _start(bootstrapped_client, talk))["process_id"])
+    relation = {str(own.typeid): {"relation": "forwarded_from"}}
+    forwarded = await _start(bootstrapped_client, own, fresh=True, project_id=elsewhere.id, target="",
+                             session={"shared_context_entity_data": relation})
+    session = await AgenticProcess.get_by_id(forwarded["process_id"])
+    assert (session.project_id, session.workdir) == (elsewhere.id, str(other))
+    assert session.get_context_entry_data(own.typeid)["relation"] == "forwarded_from"
+    assert (await Conversation.get_by_id(talk.id)).project_id == project.id
+
+
+async def test_work_on_a_folder_runs_in_it(bootstrapped_client, tmp_path):
+    resp = await bootstrapped_client.post("/api/v1/graph/start-worker", json={"pty_mode": False, "folder": str(tmp_path)})
+    session = await AgenticProcess.get_by_id(resp.json()["data"]["process_id"])
+    assert (session.project_id, session.workdir) == (None, str(tmp_path))
 
 
 async def test_a_double_click_starts_one_session(bootstrapped_client, project):

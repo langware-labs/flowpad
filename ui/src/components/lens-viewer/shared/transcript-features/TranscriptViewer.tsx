@@ -21,11 +21,12 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTranscript, TranscriptFetchError, type WorkerType } from '@src/hooks/use-transcript';
 import { useSyncTranscriptTabName } from '@src/tabs/use-tab-manager';
 
-import { ContextWorkerToolbar, ResumeSessionButton } from '@src/components/workers/ContextWorkerToolbar';
+import { buildSharedAndPrivateContextSection } from '@src/components/conversation/prompt-building';
+import { ContextWorkerButton } from '@src/components/workers/ContextWorkerButton';
+import { ResumeSessionButton } from '@src/components/workers/ContextWorkerToolbar';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { ViewModeToggle } from '../ViewModeToggle';
 import { AnalysisSidePanel, useAnalysisControls } from './AnalysisControls';
-import { useTranscriptSession } from './useTranscriptSession';
 import { CallStackView } from './CallStackView';
 import { ExecutionView } from './ExecutionView';
 import { useTranscriptMode, type TranscriptMode } from '../use-transcript-mode';
@@ -40,9 +41,13 @@ import {
   formatDuration,
   operationFilterKey,
   resolveEntryTimestamp,
+  SESSION_TYPE_BY_WORKER,
   workerLabel,
 } from './transcript-utils';
 import type { UnifiedEntry } from './types';
+
+/** What a worker started on a received transcript does first. */
+const ANALYZE_PROMPT = 'Load this transcript using transcript analyzer and summarise it.';
 
 interface Props {
   workerType: WorkerType;
@@ -109,7 +114,11 @@ export function TranscriptViewer({
   // not resumable: hide the "open in terminal" affordance and instead offer a
   // worker that loads + summarises it via transcript_analyzer.
   const received = data?.received ?? false;
-  const transcriptSession = useTranscriptSession(workerType, received ? sessionId : null);
+  const sessionType = SESSION_TYPE_BY_WORKER[workerType];
+  const receivedItem = useMemo(
+    () => (received && sessionId && sessionType ? new TypeId(sessionType, sessionId) : null),
+    [received, sessionId, sessionType],
+  );
 
   // ── Live process / worker status for the session backing this transcript ──
   // Resolve the AgenticProcess by worker id, watch it for its live session status
@@ -681,12 +690,10 @@ export function TranscriptViewer({
               className="flex items-center gap-1"
               data-testid={received ? 'transcript-analyze-toolbar' : 'transcript-viewer-toolbar'}
             >
-              {received ? (
-                <ContextWorkerToolbar
-                  hasProcess={!!transcriptSession.process}
-                  starting={transcriptSession.starting}
-                  onOpen={transcriptSession.open}
-                  onLaunch={transcriptSession.launch}
+              {receivedItem ? (
+                <ContextWorkerButton
+                  item={receivedItem}
+                  prompt={() => `${ANALYZE_PROMPT}\n\n${buildSharedAndPrivateContextSection([receivedItem], [])}`}
                   openTitle={t`Open the transcript analysis session`}
                   testIdPrefix="transcript-analyze"
                 />

@@ -42,7 +42,9 @@ async def start_worker(item: Optional[Entity], spec: WorkerStartSpec, owner=None
         if item is not None and not spec.fresh and (found := await session_of(item, key)):
             return _answer("exists", str(found.id))
         try:
-            place = await chosen_place(item, spec.project_id or "", spec.skip_project, chat_scratch_workdir())
+            place = WorkPlace(None, spec.folder) if spec.folder else await chosen_place(
+                item, spec.project_id or "", spec.skip_project, chat_scratch_workdir()
+            )
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         if place is None:
@@ -76,7 +78,7 @@ async def _start_session(item: Optional[Entity], spec: WorkerStartSpec, place: W
                 "process_type": kind,
                 "output_format": None if terminal else "stream-json",
                 "load_flowpad_assistant": True if kind != ProcessKind.EXECUTION else None,
-                "target_typeid_str": spec.target or listed,
+                "target_typeid_str": (listed if spec.target is None else spec.target) or None,
                 "shared_context_entities": list(dict.fromkeys([*map(str, about), *said.shared_context_entities])),
                 "shared_context_entity_data": said.shared_context_entity_data,
                 "started_from": str(item.typeid) if item else None,

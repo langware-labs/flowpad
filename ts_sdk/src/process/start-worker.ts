@@ -17,7 +17,10 @@ export interface WorkerStart {
   agent?: string;
   session?: SessionStart;
   kind?: ProcessKind;
+  /** The list the session shows in, when that is not its item's; empty for none. */
   target?: string;
+  /** Run in this folder: work on a folder, not on an item (a Git review). */
+  folder?: string;
   /** Start another session although the item has one. */
   fresh?: boolean;
   /** A terminal or a headless chat. Default: `AgenticProcess.defaultPtyMode`. */

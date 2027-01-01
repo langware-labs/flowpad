@@ -189,7 +189,7 @@ export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRe
     if (!s) return;
     setRunning(true);
     try {
-      if (doAnalyze) await launchSessionAnalysis(s.sessionId, s.workerType);
+      if (doAnalyze) await launchSessionAnalysis(skill, s.sessionId, s.workerType);
       if (doImprove && cleanGit) {
         // Chain: if we just launched analysis, wait for its trace's findings; else go now.
         if (doAnalyze) setPendingImprove(s.sessionId);
@@ -351,6 +351,7 @@ export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRe
               type="button"
               onClick={() =>
                 void launchSessionAnalysis(
+                  skill,
                   selected,
                   sessions?.find((x) => x.sessionId === selected)?.workerType ?? 'claude',
                 )

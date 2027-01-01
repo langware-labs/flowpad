@@ -331,7 +331,7 @@ export function AssetManagerButton({
           assetPath: target.assetPath,
           assetLabel: target.assetLabel,
           issueRequest,
-          sessionId: activeProcess.session_id,
+          run: activeProcess,
           workerType: transcriptWorkerType,
         });
         if (!analysisProcess) return;
@@ -362,7 +362,7 @@ export function AssetManagerButton({
           workdir: target.workdir,
           file: target.file,
           issueRequest,
-          sessionId: activeProcess.session_id,
+          run: activeProcess,
           findings: analysis.findings,
           analysisTrace: analysis.trace,
         });
@@ -392,7 +392,7 @@ export function AssetManagerButton({
         setBusyAssetKey(null);
       }
     },
-    [activeProcess?.session_id, assetHasDirtyChanges, navigation, setOpen, t, transcriptWorkerType],
+    [activeProcess, assetHasDirtyChanges, navigation, setOpen, t, transcriptWorkerType],
   );
 
   const openImproveDialog = useCallback((descriptor: AssetDescriptor) => {

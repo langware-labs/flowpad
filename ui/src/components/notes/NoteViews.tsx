@@ -3,7 +3,7 @@ import type { Annotation } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ExternalLink, Plus, SendHorizontal, Trash2, X } from 'lucide-react';
 import { ColorPicker } from '@src/components/ui/color-picker';
-import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
+import { ContextWorkerButton } from '@src/components/workers/ContextWorkerButton';
 import { noteTitle } from '@src/hooks/use-entity-notes';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import {
@@ -15,7 +15,7 @@ import {
 } from './note-palette';
 import { NoteIcon } from './NoteIcon';
 import { StickyNoteShape } from './StickyNoteShape';
-import { useNoteWorker } from './useNoteWorker';
+import { buildNotePrompt, noteWorkerContext } from './note-prompt';
 
 /** The note swatches as the shared ColorPicker reads them: a token and the colour it shows. */
 const SWATCHES = NOTE_COLOR_TOKENS.map((token) => ({ token, hex: NOTE_PALETTE[token].face[1] }));
@@ -218,7 +218,7 @@ export function NoteCard({
   const { t } = useLingui();
   const [editing, setEditing] = useState<string | null>(null);
   const color = noteColor(note.data?.color).token;
-  const worker = useNoteWorker(note);
+  const [item, ...on] = noteWorkerContext(note);
   return (
     <div data-testid="note-card">
       <NotePaper color={color}>
@@ -270,12 +270,10 @@ export function NoteCard({
             <Trans>Work on this note</Trans>
           )}
         </span>
-        <ContextWorkerToolbar
-          onLaunch={worker.launch}
-          hasProcess={!!worker.process}
-          onOpen={worker.open}
-          sessionName={worker.process?.name ?? undefined}
-          starting={worker.starting}
+        <ContextWorkerButton
+          item={item}
+          prompt={() => buildNotePrompt(note)}
+          session={{ shared_context_entities: on.map(String) }}
           testIdPrefix="note"
         />
         {onOpenEntity && (

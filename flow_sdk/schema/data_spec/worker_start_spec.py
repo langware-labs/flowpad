@@ -23,10 +23,12 @@ class WorkerStartSpec(DataSpec):
     session: SessionStartSpec = SessionStartSpec()
     #: How the session is used (``ProcessKind``); by default what its item calls for.
     kind: Optional[str] = None
-    #: The list the session shows in (``target_typeid_str``), when that is not its item's.
+    #: The list the session shows in (``target_typeid_str``), when that is not its item's; empty for none.
     target: Optional[str] = None
     #: Start another session although the item has one.
     fresh: bool = False
+    #: Run in this folder: work on a folder, not on an item (a Git review).
+    folder: Optional[str] = None
     #: The person's answer to "which project?": one of theirs (kept for next time), or none, for this run only.
     project_id: Optional[str] = None
     skip_project: bool = False

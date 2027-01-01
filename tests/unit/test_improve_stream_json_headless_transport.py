@@ -1,16 +1,15 @@
-"""Regression: the Improve-asset run hung because its worker was created with
-an interactive-PTY transport despite requesting headless ``stream-json`` output.
+"""Regression: a run hung because its worker was created with an interactive-PTY
+transport despite requesting headless ``stream-json`` output.
 
-The Improve launcher (ui/.../skill-eval-analysis.ts ``runSkillWorker``) posts a
-createProcess request whose context sets ``output_format='stream-json'`` but
-carries NO ``pty_mode``. The documented contract (ts_sdk agentic-context.ts:94-95)
+A createProcess request may set ``output_format='stream-json'`` and carry NO
+``pty_mode`` (the Improve launcher did). The documented contract (ts_sdk agentic-context.ts:94-95)
 is: ``stream-json`` ⇒ print-mode, NO PTY. But the backend action defaults
 ``pty_mode=True`` when omitted, so the process is born PTY-transport. Its first
 queued prompt then never drains — ``_queue_ready`` withholds cold-start from a
 PTY process (headless-only) — and the run hangs at status=new forever.
 
-This test drives the REAL ``_scan_create_process`` action with the exact request
-the Improve button sends, constructs a REAL ``AgenticProcess``, and asserts the
+This test drives the REAL ``_scan_create_process`` action with such a request,
+constructs a REAL ``AgenticProcess``, and asserts the
 created process honours the stream-json headless contract (so its first prompt
 would drain). Only the persistence/request boundaries are patched — never the
 transport decision under test.
@@ -51,8 +50,7 @@ def _improve_request_info(body: dict):
 async def test_stream_json_create_request_yields_headless_drainable_process(monkeypatch) -> None:
     node = ComputeNode()
 
-    # The exact request the Improve launcher posts: headless stream-json output,
-    # analysis kind, no pty_mode key at all.
+    # Headless stream-json output, analysis kind, no pty_mode key at all.
     info = _improve_request_info(
         {
             "context": {

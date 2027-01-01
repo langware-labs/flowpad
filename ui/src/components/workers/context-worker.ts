@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, TypeId, isHubOnly, isSessionError, startedWorker, startWorker, type WorkerStart } from '@sdk';
+import {
+  AgenticProcess,
+  TypeId,
+  isHubOnly,
+  isSessionError,
+  startedWorker,
+  startWorker,
+  type ProjectChoice,
+  type WorkerStart,
+} from '@sdk';
 import { onContextChanged } from '@sdk/types/context-relation';
+import { handleLaunchFailure } from '@src/components/launch-failure/LaunchFailureCard';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { errorDetail } from '@src/lib/error-message';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -17,6 +27,10 @@ export interface ContextWorkerStart extends Omit<WorkerStart, 'prompt'> {
   whenOpen?: 'open' | 'send';
   /** False: it needs a project, so "Run (Skip project)" is not offered. */
   canSkip?: boolean;
+  /** False: no person is at it (a closed tab), so without a project it does not run. */
+  canAsk?: boolean;
+  /** The project the person just said, in a dialog of the button's own (Forward session). */
+  chosen?: ProjectChoice;
 }
 
 /**
@@ -25,10 +39,13 @@ export interface ContextWorkerStart extends Omit<WorkerStart, 'prompt'> {
  */
 export async function startContextWorker(
   item: TypeId | null,
-  { prompt: write, whenOpen = 'open', canSkip, ...start }: ContextWorkerStart,
+  { prompt: write, whenOpen = 'open', canSkip, canAsk, chosen, ...start }: ContextWorkerStart,
 ): Promise<{ status: 'started' | 'exists'; process_id: string } | null> {
   const prompt = await write?.();
-  const done = await withProject((choice) => startWorker(item, { ...start, prompt }, choice), { canSkip });
+  const done = await withProject((choice = chosen) => startWorker(item, { ...start, prompt }, choice), {
+    canSkip,
+    canAsk,
+  });
   if (done?.status === 'exists' && whenOpen === 'send' && prompt) {
     const session = await AgenticProcess.getById<AgenticProcess>(done.process_id);
     // Idle: runs now (resolves when the turn ends). Busy: queued.
@@ -37,7 +54,10 @@ export async function startContextWorker(
   return done;
 }
 
-/** The click of every button that starts a worker: start or find the session, and open it. One at a time. */
+/**
+ * The click of every button that starts a worker: start or find the session, and open it. One at a time. A worker that
+ * is not ready to run (not installed, signed out) shows the card that fixes it; `onFailureCard` makes way for the card.
+ */
 export function useStartWorker() {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -45,7 +65,11 @@ export function useStartWorker() {
   const running = useRef(false);
 
   const start = useCallback(
-    async (item: TypeId | null, what: ContextWorkerStart): Promise<AgenticProcess | null> => {
+    async function begin(
+      item: TypeId | null,
+      what: ContextWorkerStart,
+      onFailureCard?: () => void,
+    ): Promise<AgenticProcess | null> {
       if (running.current) return null;
       running.current = true;
       setStarting(true);
@@ -54,7 +78,8 @@ export function useStartWorker() {
         return done && (await navigation.openShellProcess(done.process_id));
       } catch (err) {
         console.error('[context-worker] start failed', err);
-        notify.error({ title: t`Failed to start session`, message: errorDetail(err) || undefined });
+        if (handleLaunchFailure(err, () => begin(item, what), what.worker)) onFailureCard?.();
+        else notify.error({ title: t`Failed to start session`, message: errorDetail(err) || undefined });
         return null;
       } finally {
         running.current = false;
@@ -79,8 +104,9 @@ export function useItemSession(item: TypeId | null, key = ''): AgenticProcess | 
   useEntity(target ? item : null, { watch: true });
   useEffect(() => {
     if (!target) return;
-    return onContextChanged(new TypeId(target), () =>
-      void queries.invalidateQueries({ queryKey: ['started-worker', target] }),
+    return onContextChanged(
+      new TypeId(target),
+      () => void queries.invalidateQueries({ queryKey: ['started-worker', target] }),
     );
   }, [queries, target]);
   const { data: session } = useEntity<AgenticProcess>(processId ? new TypeId(AgenticProcess.type, processId) : null, {
