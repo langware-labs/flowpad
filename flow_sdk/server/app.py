@@ -284,10 +284,17 @@ async def _on_server_startup():
     global _AFTER_BIND_TASK
     await _stop_after_bind()
     _AFTER_BIND_TASK = asyncio.create_task(_start_after_bind(), name="startup-after-bind")
+    _AFTER_BIND_TASK.add_done_callback(_log_after_bind_failure)
 
 
 #: The part of the startup that runs once the port is open. Held so a shutdown can end it first.
 _AFTER_BIND_TASK: asyncio.Task[None] | None = None
+
+
+def _log_after_bind_failure(task: asyncio.Task[None]) -> None:
+    """Nobody awaits these steps: without this, a server missing its later services would look healthy."""
+    if not task.cancelled() and (error := task.exception()) is not None:
+        logging.getLogger(__name__).error("Startup after the bind stopped: later steps did not run", exc_info=error)
 
 
 async def _stop_after_bind() -> None:
