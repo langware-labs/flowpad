@@ -6,6 +6,7 @@ This module initializes the FastAPI app using the FlowServer builder
 and includes all app-specific route modules.
 """
 
+import asyncio
 import os
 import sys
 import threading
@@ -123,9 +124,11 @@ async def _on_server_startup():
 
     install_gate_opener()
 
-    # Establish local identities before background services use them. Assemble
-    # the type payload after those services have registered their entity types.
-    from flow_sdk.server.routes.bootstrap import _ensure_local_entities, initialize_bootstrap
+    # Establish local identities before background services use them. The full
+    # bootstrap payload (JSON schemas for every entity type) is built lazily on
+    # first ``GET /api/v1/graph/bootstrap`` off the event loop so cold boot can
+    # bind and answer ``/health/status`` without stalling.
+    from flow_sdk.server.routes.bootstrap import _ensure_local_entities
 
     await _ensure_local_entities()
 
@@ -202,10 +205,6 @@ async def _on_server_startup():
     except Exception:
         logging.getLogger(__name__).exception("Audience listeners could not start")
 
-    from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
-
-    threading.Thread(target=run_old_record_cleanup, daemon=True, name="old-record-cleanup").start()
-
     # Seed system Capability rows (claude/codex/chrome + the Default-harness
     # reference). The generic graph routes hit the DB directly — they never
     # pass through Capability.get_all's lazy ensure_seeded — so a fresh
@@ -227,6 +226,126 @@ async def _on_server_startup():
         print(f"  Tag seed: {_tag_rows} row(s) written")
     except Exception as _e:  # noqa: BLE001
         print(f"  Tag seed: failed ({_e})")
+
+    # Reconcile orphaned headless workers BEFORE serving: a restart kills the
+    # previous backend's child workers, but their ``visible=false`` records keep
+    # status=RUNNING and would show as phantom "Background" agents in the footer
+    # chip. Stamp them STOPPED now (pure DB writes — no spawn — so the first
+    # bootstrap is already clean). Visible PTYs are handled by the recovery
+    # watchdog below, not here.
+    try:
+        from flow_sdk.server.pty_recovery import reconcile_orphaned_workers
+
+        await reconcile_orphaned_workers()
+        print("  Orphaned-worker reconcile: done")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Orphaned-worker reconcile: failed ({_e})")
+
+    # Search uses FTS5 (built into SQLite) — no external index needed.
+    print("  Search index: FTS5 (SQLite built-in)")
+
+    # Start cron job scheduler
+    try:
+        from flow_sdk.server.scheduler import start_scheduler
+
+        start_scheduler()
+        print("  Cron scheduler: started")
+    except Exception as e:
+        print(f"  Cron scheduler: failed to start ({e})")
+
+    from flow_sdk.builtin.data_source import on_status_moved
+    from flow_sdk.ingest.poller import read_once_active
+
+    on_status_moved(read_once_active)
+
+    # Arm backend→app tag forwarding (unified event bus — docs/flow-events.md).
+    try:
+        from flow_sdk.tags.ws_forward import start_tag_forwarding
+
+        start_tag_forwarding()
+        print("  Tag forwarding: armed")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Tag forwarding: failed to arm ({_e})")
+
+    await _seed_service_triggers()
+    await _prune_orphan_scheduler_jobs()
+    await _prune_fileless_data_sources()
+    await _migrate_list_configs()
+    await _prune_retired_type_rows()
+    await _prune_web_delivery_rows()
+    _start_event_runtimes()
+    await _start_fsop_watcher()
+    await _start_transcript_streamer()
+
+    await _start_pty_parked_reaper()
+
+    # Uvicorn opens the port when this function returns. Everything above is what a request or an event
+    # may rely on from the first one: rows seeded, triggers and subscriptions armed. The rest follows.
+    global _AFTER_BIND_TASK
+    await _stop_after_bind()
+    _AFTER_BIND_TASK = asyncio.create_task(_start_after_bind(), name="startup-after-bind")
+    _AFTER_BIND_TASK.add_done_callback(_log_after_bind_failure)
+
+
+#: The part of the startup that runs once the port is open. Held so a shutdown can end it first.
+_AFTER_BIND_TASK: asyncio.Task[None] | None = None
+
+
+def _log_after_bind_failure(task: asyncio.Task[None]) -> None:
+    """Nobody awaits these steps: without this, a server missing its later services would look healthy."""
+    if not task.cancelled() and (error := task.exception()) is not None:
+        logging.getLogger(__name__).error("Startup after the bind stopped: later steps did not run", exc_info=error)
+
+
+async def _stop_after_bind() -> None:
+    """End a startup still in progress, so it starts nothing behind the shutdown that follows."""
+    global _AFTER_BIND_TASK
+    task, _AFTER_BIND_TASK = _AFTER_BIND_TASK, None
+    if task is None or task.done():
+        return
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+#: How long the steps after the bind leave the machine to the first page.
+FIRST_PAGE_WAIT_S = 3.0
+
+
+async def _wait_for_first_page() -> None:
+    """Until the first bootstrap is answered: it builds every type's schema, and the steps after the bind would
+    slow it down. A server no page opens goes on after ``FIRST_PAGE_WAIT_S``."""
+    from flow_sdk.server.routes.bootstrap import first_bootstrap_served
+
+    try:
+        await asyncio.wait_for(first_bootstrap_served.wait(), timeout=FIRST_PAGE_WAIT_S)
+    except asyncio.TimeoutError:
+        pass
+
+
+async def _start_bus_sources() -> None:
+    """Subscribe the sources the bus tells to pull now: the Tasks channel, the calendar, conversations."""
+    try:
+        from flow_sdk.ingest import bus_sources
+
+        bus_sources.start()
+    except Exception:
+        logging.getLogger(__name__).exception("Bus sources: start failed")
+
+
+async def _start_after_bind() -> None:
+    """The startup steps no request waits for, in order: the local person's own channels, then the warmers."""
+    await _wait_for_first_page()
+    # Both load every shipped driver, and neither misses what came before: the agent server reconciles from the
+    # rows, a source reads at its next poll what the bus did not tell it.
+    await _start_agent_server()
+    await _start_bus_sources()
+    await _ensure_own_channels()
+
+    from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
+
+    threading.Thread(target=run_old_record_cleanup, daemon=True, name="old-record-cleanup").start()
+
+    await _start_notification_scanner()
 
     # Discover capability values in the background (every restart). The env
     # probe runs in a separate subprocess with a hard cap — nothing blocks
@@ -268,20 +387,6 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Capability discovery: failed to start ({_e})")
 
-    # Reconcile orphaned headless workers BEFORE serving: a restart kills the
-    # previous backend's child workers, but their ``visible=false`` records keep
-    # status=RUNNING and would show as phantom "Background" agents in the footer
-    # chip. Stamp them STOPPED now (pure DB writes — no spawn — so the first
-    # bootstrap is already clean). Visible PTYs are handled by the recovery
-    # watchdog below, not here.
-    try:
-        from flow_sdk.server.pty_recovery import reconcile_orphaned_workers
-
-        await reconcile_orphaned_workers()
-        print("  Orphaned-worker reconcile: done")
-    except Exception as _e:  # noqa: BLE001
-        print(f"  Orphaned-worker reconcile: failed ({_e})")
-
     # PTY recovery watchdog: respawn a visible session whose worker died, but only
     # while a live UI is watching it (on-demand — never a global sweep, which would
     # exhaust the pty device pool). Periodic, so a worker that crashes mid-session
@@ -320,54 +425,12 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Installed channels: failed to start loading ({_e})")
 
-    await _start_pty_parked_reaper()
-
-    # Search uses FTS5 (built into SQLite) — no external index needed.
-    print("  Search index: FTS5 (SQLite built-in)")
-
-    # Start cron job scheduler
-    try:
-        from flow_sdk.server.scheduler import start_scheduler
-
-        start_scheduler()
-        print("  Cron scheduler: started")
-    except Exception as e:
-        print(f"  Cron scheduler: failed to start ({e})")
-
-    from flow_sdk.builtin.data_source import on_status_moved
-    from flow_sdk.ingest.poller import read_once_active
-
-    on_status_moved(read_once_active)
-
-    # Arm backend→app tag forwarding (unified event bus — docs/flow-events.md).
-    try:
-        from flow_sdk.tags.ws_forward import start_tag_forwarding
-
-        start_tag_forwarding()
-        print("  Tag forwarding: armed")
-    except Exception as _e:  # noqa: BLE001
-        print(f"  Tag forwarding: failed to arm ({_e})")
-
-    await _start_notification_scanner()
     await _start_cloud_ws_listener()
     await _start_remote_control_worker()
     await _start_keep_alive_loop()
     await _start_session_expiry_loop()
     await _start_stream_inbox_catchup()
-    await _seed_service_triggers()
-    await _prune_orphan_scheduler_jobs()
-    await _prune_fileless_data_sources()
-    await _migrate_list_configs()
-    await _prune_retired_type_rows()
-    await _prune_web_delivery_rows()
-    await _start_agent_server()
-    await _start_fsop_watcher()
-    await _start_transcript_streamer()
     await _start_system_content_index()
-    # Startup imports (notably the trigger callbacks) bind additional entity
-    # types and invalidate schema memos. Warming earlier made the first cache
-    # expiry rebuild every schema on the HTTP path (~500 ms).
-    await initialize_bootstrap()
     await _start_app_ready_signal()
     # Last, so worker starts do not compete with the rest of startup: carry on what the restart cut.
     from flow_sdk.request_context.detached import create_detached_task
@@ -638,20 +701,18 @@ async def _start_agent_server() -> None:
         await _AGENT_SERVER.start()
     except Exception:
         logging.getLogger(__name__).exception("Agent server: start failed")
+
+
+def _start_event_runtimes() -> None:
+    """What acts on an event nothing repeats: armed before the first request can cause one."""
     try:
         # The task ledger's runtime: dispatch subagent runs, deliver task news, feed the Tasks channel.
         from flow_sdk.tasks import runtime as task_runtime
 
-        task_runtime.start()
+        # The sources fed by the bus follow after the bind (``_start_bus_sources``).
+        task_runtime.start(sources=False)
     except Exception:
         logging.getLogger(__name__).exception("Task runtime: start failed")
-    try:
-        # The local person's Tasks channel: their tasks as threads in their stream inbox.
-        from flow_sdk.tasks.cos import ensure_user_tasks_channel
-
-        await ensure_user_tasks_channel()
-    except Exception:
-        logging.getLogger(__name__).exception("Tasks channel: ensure failed")
     try:
         # The app a conversation needs, on its row, and which one that is here.
         from flow_sdk.builtin import required_app
@@ -660,11 +721,26 @@ async def _start_agent_server() -> None:
     except Exception:
         logging.getLogger(__name__).exception("Required app: start failed")
     try:
-        # The local person's own calendar, and the invitations that reach it as conversation messages.
+        # Invitations reach the local person's calendar as conversation messages.
         from flow_sdk.stream_inbox import event_invites
 
         event_invites.start()
-        await event_invites.ensure_user_calendar()
+    except Exception:
+        logging.getLogger(__name__).exception("Event invitations: start failed")
+
+
+async def _ensure_own_channels() -> None:
+    """The local person's Tasks channel (their tasks as threads in their stream inbox) and own calendar."""
+    try:
+        from flow_sdk.tasks.cos import ensure_user_tasks_channel
+
+        await ensure_user_tasks_channel()
+    except Exception:
+        logging.getLogger(__name__).exception("Tasks channel: ensure failed")
+    try:
+        from flow_sdk.stream_inbox.event_invites import ensure_user_calendar
+
+        await ensure_user_calendar()
     except Exception:
         logging.getLogger(__name__).exception("Own calendar: ensure failed")
 
@@ -897,6 +973,7 @@ async def _shutdown_extras():
     from flow_sdk.config import clear_server_info
     from flow_sdk.server import audience_listener, webhook_listener
 
+    await _stop_after_bind()
     await _asyncio.gather(webhook_listener.stop(), audience_listener.stop())
 
     try:

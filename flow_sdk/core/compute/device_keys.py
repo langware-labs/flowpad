@@ -13,6 +13,7 @@ Pure functions: no store, no clock.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 from typing import Any
 
@@ -20,9 +21,13 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
-from webauthn.helpers import bytes_to_base64url as b64url
 
 from flow_sdk.core.compute.access_key_verify import base64url_bytes as _b64url_bytes
+
+
+def b64url(val: bytes) -> str:
+    """Base64URL-encode ``val`` without padding."""
+    return base64.urlsafe_b64encode(val).decode("utf-8").rstrip("=")
 
 COORDINATE_BYTES = 32
 ID_LENGTH = 16

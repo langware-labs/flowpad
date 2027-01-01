@@ -89,6 +89,17 @@ def clear_sharing_cache() -> None:
     _BLOB_FIELDS_CACHE.clear()
 
 
+class PlainDefaultsJsonSchema(GenerateJsonSchema):
+    """Pydantic builds a ``TypeAdapter`` for each default value it writes. A plain one is its own JSON."""
+
+    def encode_default(self, dft: Any) -> Any:
+        if dft is None or type(dft) in (str, int, bool):
+            return dft
+        if type(dft) in (list, dict) and not dft:
+            return type(dft)()
+        return super().encode_default(dft)
+
+
 class DBBaseRecord(BaseModel):
     model_config = ConfigDict(from_attributes=True, arbitrary_types_allowed=True, use_enum_values=True)
     type: str = APIField("", description="The type of the entity")
@@ -192,7 +203,7 @@ class DBBaseRecord(BaseModel):
         cls,
         by_alias: bool = True,
         ref_template: str = DEFAULT_REF_TEMPLATE,
-        schema_generator=GenerateJsonSchema,
+        schema_generator=PlainDefaultsJsonSchema,
         mode="validation",
     ) -> dict[str, Any]:
         schema = super().model_json_schema(by_alias, ref_template, schema_generator, mode)

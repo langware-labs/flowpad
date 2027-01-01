@@ -276,6 +276,8 @@ describe('per-type index SLO', () => {
           FLOW_INSTANCE: INSTANCE,
           HOME: tmpRoot,
           FLOW_HOME: path.join(tmpRoot, '.flow'),
+          // CI sets this for the shared backend. Inherited, its rows pass for this one's startup index.
+          SQLITE_DATABASE_PATH: path.join(tmpRoot, 'flowpad.db'),
           // Every place projects are discovered from must be the empty home.
           FLOWPAD_CLAUDE_HOME: path.join(tmpRoot, '.claude'),
           CLAUDE_CONFIG_DIR: path.join(tmpRoot, '.claude'),

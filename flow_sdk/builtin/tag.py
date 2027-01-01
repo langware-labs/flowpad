@@ -31,6 +31,7 @@ from pydantic import ValidationError, field_validator
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.entity_model import on_tags_attached
+from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.request_context.calling_process import calling_process
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.lw_spec import TagDropSpec, TagPutSpec, TagWriteResultSpec
@@ -616,24 +617,37 @@ async def seed_system_tags() -> int:
     """Upsert the shipped vocabulary as system Tag entities. Idempotent:
     uuid5 ids make re-runs converge; only changed title/description rows are
     rewritten; user tags are never touched. Returns rows written."""
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+
     written = 0
     token = _seeding.set(True)
     try:
-        for name, title, description in SYSTEM_TAG_SEED:
-            expected = Tag(name=name, title=title, description=description, system=True,
-                           stream_inbox=name.startswith("message."))
-            existing = await Tag.get_by_id(expected.id)
+        shipped = [
+            Tag(name=name, title=title, description=description, system=True, stream_inbox=name.startswith("message."))
+            for name, title, description in SYSTEM_TAG_SEED
+        ]
+        same_ids = QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", [tag.id for tag in shipped]]))
+        existing_by_id = {tag.id: tag for tag in await Tag.get_all(same_ids) or []}
+        to_write: list[Tag] = []
+        for expected in shipped:
+            existing = existing_by_id.get(expected.id)
             # A newly shipped vocabulary name may already be user-authored.
             # Never replace that user's ontology with a system definition.
             if existing is not None and not existing.system:
                 continue
             if existing is not None and (
-                existing.title == title and existing.description == description and existing.system
+                existing.title == expected.title
+                and existing.description == expected.description
+                and existing.system
                 and existing.stream_inbox == expected.stream_inbox
             ):
                 continue
-            await expected.save(notify=False)
-            written += 1
+            to_write.append(expected)
+        if to_write:
+            async with get_db_driver().write_transaction():
+                for tag in to_write:
+                    await tag.save(notify=False)
+                    written += 1
     finally:
         _seeding.reset(token)
     return written

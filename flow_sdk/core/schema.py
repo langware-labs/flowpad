@@ -20,6 +20,9 @@ _entity_schema_map_cache: Optional[Dict[str, Dict[str, Any]]] = None
 # call (the type registry is static after startup). Warmed after all startup
 # registrations so the first bootstrap reads it instead of building it inline.
 _all_type_payloads_cache: Dict[bool, List[Dict[str, Any]]] = {}
+# Goes up with every ``invalidate_schema_cache``. The payloads are built in a worker thread while types can
+# still bind on the loop, so a build stores its result only if no binding came in between.
+_schema_cache_generation: int = 0
 
 
 def compare_json_schemas(src: Dict[str, Any], dst: Dict[str, Any]) -> Dict[str, Any]:
@@ -190,6 +193,7 @@ def get_full_schema(allow_cache: bool = True) -> List[Dict[str, Any]]:
         return _full_schema_cache
 
     # Generate fresh schema
+    generation = _schema_cache_generation
     all_types = SchemaRegistry.get_all_entity_types()
     all_schemas = []
     for entity_type in all_types:
@@ -202,8 +206,9 @@ def get_full_schema(allow_cache: bool = True) -> List[Dict[str, Any]]:
             continue
 
     # Cache the result; drop the derived map so it rebuilds from the fresh list.
-    _full_schema_cache = all_schemas
-    _entity_schema_map_cache = None
+    if generation == _schema_cache_generation:
+        _full_schema_cache = all_schemas
+        _entity_schema_map_cache = None
     return all_schemas
 
 
@@ -225,7 +230,8 @@ def get_public_schema(allow_cache: bool = True) -> List[Dict[str, Any]]:
 
 def invalidate_schema_cache() -> None:
     """Reset the module-level schema caches (call after dynamic type registration)."""
-    global _full_schema_cache, _entity_schema_map_cache
+    global _full_schema_cache, _entity_schema_map_cache, _schema_cache_generation
+    _schema_cache_generation += 1
     _full_schema_cache = None
     _entity_schema_map_cache = None
     _all_type_payloads_cache.clear()
@@ -248,12 +254,14 @@ def _entity_schema_map(allow_cache: bool = True) -> Dict[str, Dict[str, Any]]:
     global _entity_schema_map_cache
     if allow_cache and _entity_schema_map_cache is not None:
         return _entity_schema_map_cache
+    generation = _schema_cache_generation
     out: Dict[str, Dict[str, Any]] = {}
     for schema in get_full_schema(allow_cache=allow_cache):
         const = schema.get("properties", {}).get("type", {}).get("const")
         if const:
             out[const] = schema
-    _entity_schema_map_cache = out
+    if generation == _schema_cache_generation:
+        _entity_schema_map_cache = out
     return out
 
 
@@ -297,6 +305,7 @@ def build_all_type_payloads(
     """
     if allow_cache and include_schema in _all_type_payloads_cache:
         return _all_type_payloads_cache[include_schema]
+    generation = _schema_cache_generation
     payloads: List[Dict[str, Any]] = []
     for type_name in SchemaRegistry.get_all_types():
         payload = build_type_payload(
@@ -304,6 +313,6 @@ def build_all_type_payloads(
         )
         if payload is not None:
             payloads.append(payload)
-    if allow_cache:
+    if allow_cache and generation == _schema_cache_generation:
         _all_type_payloads_cache[include_schema] = payloads
     return payloads

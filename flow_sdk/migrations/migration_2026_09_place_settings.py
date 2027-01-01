@@ -65,12 +65,23 @@ async def lift(*, dry_run: bool = True, force: bool = False) -> Report:
     from flow_sdk.builtin.credential_service import declare_vars, set_credential_values
     from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.cli import app_config
+    from flow_sdk.db.drivers.query import QueryFilter
     from flow_sdk.ingest.credentials import owner_project
-    from flow_sdk.ingest.driver_runtime import DRIVERS
 
     report = Report(dry_run=dry_run)
     if app_config.get_config(DONE_KEY) and not force:
         return report
+    # Check for existing DataSource rows before importing DRIVERS — walking
+    # DRIVERS.items() eagerly loads every shipped data driver. ``rows_read`` counts a
+    # row that could not be read, so one such row does not mark the lift done.
+    one_row = QueryFilter(limit=1)
+    await DataSource.get_all(one_row)
+    if not one_row.rows_read:
+        if not dry_run:
+            app_config.set_config(DONE_KEY, True)
+        return report
+    from flow_sdk.ingest.driver_runtime import DRIVERS
+
     # Only drivers that map credential variables can have moved a config field into them.
     mapping = {provider: driver.manifest.auth for provider, driver in DRIVERS.items()
                if driver.manifest is not None and driver.manifest.auth is not None

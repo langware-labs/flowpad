@@ -39,3 +39,23 @@ def test_the_child_is_started_by_file_path_and_imports_no_flowpad_module(monkeyp
     ).stderr
     flowpad = [line for line in imported.splitlines() if "flow_sdk" in line]
     assert not flowpad, f"the probe child imported Flowpad modules: {flowpad[:3]}"
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.server_cold_boot.rules: FAILING? keep capabilities/__init__.py
+#       lazy so env_probe stays stdlib-light
+# flowpad:endcapsule tag
+def test_importing_env_probe_as_module_does_not_load_registry_or_entity_model():
+    """Importing ``flow_sdk.core.capabilities.env_probe`` (as ``server/run.py``
+    does before Uvicorn starts) must stay light — ``capabilities/__init__.py``
+    must not eagerly import ``registry`` or ``core.entity``."""
+    code = (
+        "import sys, flow_sdk.core.capabilities.env_probe\n"
+        "heavy = [m for m in ('flow_sdk.core.capabilities.registry', 'flow_sdk.core.entity', 'fastapi') if m in sys.modules]\n"
+        "assert not heavy, f'eager heavy imports pulled by env_probe: {heavy}'\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
+    assert proc.returncode == 0, proc.stderr or proc.stdout

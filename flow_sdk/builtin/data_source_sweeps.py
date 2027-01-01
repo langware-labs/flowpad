@@ -17,6 +17,14 @@ async def migrate_list_configs() -> int:
     its window. A driver names its retired list key (``Config.retired_list``); a config that cannot
     split stays, and its missing single field parks it with ``config.<field> is required``.
     Returns how many sources were split."""
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+    # Walking DRIVERS loads every shipped driver: an instance without sources skips it. ``rows_read``
+    # counts a row that could not be read, so one such row does not hide the others.
+    one_row = QueryFilter(limit=1)
+    await DataSource.get_all(one_row)
+    if not one_row.rows_read:
+        return 0
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
     from flow_sdk.schema.data_spec.data_source_spec import DataSourceSpec  # noqa: PLC0415
 

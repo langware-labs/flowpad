@@ -2,12 +2,15 @@
 HTTP reporter - forwards hook events to a remote server.
 """
 
-import asyncio
-from typing import Any, Dict, Optional
+from __future__ import annotations
 
-import aiohttp
+import asyncio
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from .base import BaseReporter
+
+if TYPE_CHECKING:
+    import aiohttp
 
 
 class HttpReporter(BaseReporter):
@@ -46,6 +49,8 @@ class HttpReporter(BaseReporter):
 
     async def _get_session(self) -> aiohttp.ClientSession:
         """Get or create the aiohttp session."""
+        import aiohttp  # noqa: PLC0415
+
         if self._session is None or self._session.closed:
             timeout = aiohttp.ClientTimeout(total=self._timeout)
             self._session = aiohttp.ClientSession(timeout=timeout)
@@ -58,6 +63,8 @@ class HttpReporter(BaseReporter):
         Args:
             event: Hook event data dictionary
         """
+        import aiohttp  # noqa: PLC0415
+
         attempts = self._retry_count + 1
 
         for attempt in range(attempts):
