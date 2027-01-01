@@ -293,13 +293,13 @@ diagnostics.
 - `AsyncLinkStore` over the shared engine. Wiki indexer and resolver
   are now async. All wiki call sites in `entity_model.py`, `fs_record.py`,
   and `wiki_action.py` use `await`. The sync `LinkStore` is deleted.
-- `FSRecord.sync_to_db` (`flow_sdk/fs_store/fs_record.py`) commits in short steps:
-  the entity row (its read and its write in one transaction), the FTS entry, the
-  wiki edges, then whatever the type's `post_sync_fn` writes. Disk work, link
-  resolution and hooks run between them, with the writer lock free. The indexer
-  holds no session over its loop and lets a queued writer in before each record
-  (see BEGIN IMMEDIATE above). It removes a record's `.hash` sentinel before the
-  first write and stamps it after the last.
+- `FSRecord.sync_to_db` (`flow_sdk/fs_store/fs_record.py:952`) opens one
+  shared session for the whole entity + FTS + wiki write so bulk indexer
+  paths don't pay per-step connection setup. The indexer hoists one
+  session over its whole loop and **commits every 50 records**
+  (`_INDEX_COMMIT_BATCH`) so the writer lock is released between batches,
+  and hands it to a queued writer before each record (see BEGIN IMMEDIATE above);
+  `.hash` sentinels are stamped only after each commit.
 - `BEGIN IMMEDIATE` on every transaction (`begin` event listener).
 - Collapsing `database.py` to a pure facade with no engine of its own.
 

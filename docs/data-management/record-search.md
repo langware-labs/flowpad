@@ -99,9 +99,9 @@ SKILL = TypeInfo(
 
 ## 5. Operations
 
-### `await record.sync_to_db(notify=True)`
+### `await record.sync_to_db(fts_batch=None, notify=True)`
 
-Creates or updates the Entity row, mirrors entity state back to `metadata.json`, upserts the FTS5 entry, re-extracts wiki edges, and runs the type's `post_sync_fn`. Async — must be awaited. The FTS upsert is skipped when the `FtsEntry` has no content (all of `name`/`title`/`description`/`content` empty); the Entity row is still created/updated.
+Creates or updates the Entity row, mirrors entity state back to `metadata.json`, upserts the FTS5 entry, re-extracts wiki edges, and runs the type's `post_sync_fn`. Async — must be awaited. The FTS upsert is skipped when the `FtsEntry` has no content (all of `name`/`title`/`description`/`content` empty); the Entity row is still created/updated. Pass `fts_batch` (a list) to defer FTS writes — the entry is appended instead of upserted immediately, so a bulk caller can flush one batched `fts_upsert(list)`.
 
 ### `Entity.search(query, limit=10, record_type=None, status=None, calibration=None)`
 
@@ -207,7 +207,7 @@ POST /fs-records/index?rebuild=true          → clear + re-index
 POST /fs-records/index?user=&projects=A,B    → narrow to a ScopeFilter
 ```
 
-Handled by `_handle_fs_records_index` in `flow_sdk/builtin/faas/fs_records_actions.py:1441`, backed by the shared `FSIndexer` (`flow_sdk/fs_store/indexer/`). The indexer scans records from disk, calls `sync_to_db()` (which commits each record by itself; the `.hash` sentinel is stamped after that), and emits `progress_report` FlowData events per type. `?rebuild=true` clears rows, FTS **and** the on-disk sentinels (`FSRecord.clear_hashes_for_type`, `:1656`) before indexing. The set of indexable types is `indexable_types()` (`flow_sdk/fs_store/indexer/builtin.py`), derived from the walker graph — every type some registered walker emits that also has a `from_disk_fn`; `SchemaRegistry._BUILTIN_DEFAULT_TYPES` is only the bootstrap fallback for the default-index list and `tests/unit/test_indexable_types.py` asserts it is a subset. There is no `POST /api/v1/search/reindex` route.
+Handled by `_handle_fs_records_index` in `flow_sdk/builtin/faas/fs_records_actions.py:1441`, backed by the shared `FSIndexer` (`flow_sdk/fs_store/indexer/`). The indexer scans records from disk, calls `sync_to_db(fts_batch=...)` (batching `FtsEntry`s, committing every 50 records and stamping `.hash` sentinels only after each commit), and emits `progress_report` FlowData events per type. `?rebuild=true` clears rows, FTS **and** the on-disk sentinels (`FSRecord.clear_hashes_for_type`, `:1656`) before indexing. The set of indexable types is `indexable_types()` (`flow_sdk/fs_store/indexer/builtin.py`), derived from the walker graph — every type some registered walker emits that also has a `from_disk_fn`; `SchemaRegistry._BUILTIN_DEFAULT_TYPES` is only the bootstrap fallback for the default-index list and `tests/unit/test_indexable_types.py` asserts it is a subset. There is no `POST /api/v1/search/reindex` route.
 
 ### Index status / clear
 
@@ -224,7 +224,7 @@ DELETE /fs-records/index
 
 `sync_to_db()` is called explicitly and runs inline (within the async call chain) — there is no `IndexWorker` thread, debounce queue, or background daemon. Index calls happen in:
 - The CRUD handlers in `fs_records_actions.py` — `sync_to_db()` is awaited directly on create/update of a record (`fs_records_actions.py:2302`, `:2332`), *before* the `_broadcast_fs_record_op(...)` notification. A failure there is logged at DEBUG and the request still succeeds.
-- The bulk `FSIndexer` invoked by `POST /fs-records/index` (and on discover-by-path, `fs_records_actions.py:2092`), which awaits `sync_to_db()` per record.
+- The bulk `FSIndexer` invoked by `POST /fs-records/index` (and on discover-by-path, `fs_records_actions.py:2092`), which batches `FtsEntry`s for one `fts_upsert(list)` per commit batch.
 - `Entity.save()` → `store()` → `_fts_upsert` for every file-backed row written through the graph API, the listen webhook, or application code (section 5).
 - FlowMessage body unpack for shared file-backed entities. In normal copy mode,
   the unpacker first writes the copied asset into the mapped project, then indexes

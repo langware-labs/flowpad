@@ -1,7 +1,10 @@
 """The lookups link resolution reads — from the database, or from one index run's memory.
 
-Every record of an index run resolves its ``[[links]]``. Resolving each link against
-the database loads the whole project (its children, every owned asset) per link.
+An index run holds the SQLite writer lock across a batch of records, and every
+record resolves its ``[[links]]``. Resolving each link against the database put
+a load of the whole project (its children, every owned asset) inside that lock
+per link, so one record could hold the lock past ``busy_timeout`` and fail every
+other writer with "database is locked".
 
 :func:`lookups` is what the resolver asks. Outside an index run it is
 :class:`LinkLookups`, the database. Inside :func:`link_scope` it is a

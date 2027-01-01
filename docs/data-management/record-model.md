@@ -138,7 +138,7 @@ There is **no** `discover_one`, `init_record`, `init`, `clone`, `move`, `read_re
 
 The freshness oracle lives beside the record in its `shadow_dir`, never in the DB — so the index layer never reads the store it produces. A single sentinel file named `<int_epoch>_<contenthash>_<pathdigest>.hash` encodes the last-indexed time, the source hash at that index, and a digest of the asset path at that index (so a relocated source — same bytes, new path — re-indexes and re-anchors its `asset_ref`). The legacy two-part `<int_epoch>_<contenthash>.hash` shape is still read; the next `write_hash()` upgrades it.
 
-The sentinel is stamped by the **indexer** once all of the record's writes are committed, having removed the old one before the first of them, and by `Entity.check_and_refresh_record()` after a GET-time re-sync — never by `sync_to_db()` itself.
+The sentinel is stamped by the **indexer** after the DB batch commits (`index_function.py` `_commit_batch`) and by `Entity.check_and_refresh_record()` after a GET-time re-sync — never by `sync_to_db()` itself.
 
 | Member | Notes |
 |---|---|
@@ -267,18 +267,18 @@ class RecordRef:
 ### `sync_to_db()`
 
 ```python
-await record.sync_to_db(notify=True)
+await record.sync_to_db(fts_batch=None, notify=True)
 ```
 
-Persists this record into the Entity DB + FTS + wiki. Outside a caller's transaction each step commits by itself, so the writer lock is never held across disk work, link resolution or a hook. The whole pipeline runs under `record_sync_guard(type, id)` — the per-record asyncio lock shared with `Entity.save()` so a disk→DB sync and a DB→disk save never interleave on one record (same-task reentrant, since `from_record` re-enters `Entity.save`):
+Persists this record into the Entity DB + FTS + wiki, all inside a single shared DB session (`fs_record.py:952`). The whole pipeline runs under `record_sync_guard(type, id)` — the per-record asyncio lock shared with `Entity.save()` so a disk→DB sync and a DB→disk save never interleave on one record (same-task reentrant, since `from_record` re-enters `Entity.save`):
 
-1. Entity row via `Entity.from_record(self)`, its read and its write in one transaction.
+1. Entity row via `Entity.from_record(self)`.
 2. Mirror DB state back to `metadata.json` via `sync_from_entity`.
-3. FTS upsert — `FtsEntry.from_record(...)`, read directly from `name` + `search_title` / `search_description` / `search_content` instance attrs (skipped when all four are empty).
-4. Wiki edges re-extracted from `wiki_body()`: resolved before step 3, stored in its transaction, and neither is written when the row was deleted meanwhile.
-5. Type-specific `TypeInfo.post_sync_fn(self)`, which reads the committed row.
+3. FTS upsert — `FtsEntry.from_record(...)`, read directly from `name` + `search_title` / `search_description` / `search_content` instance attrs (batched if `fts_batch` is provided, else immediate; skipped when all four are empty).
+4. Wiki edge re-extraction over `wiki_body()`.
+5. Type-specific `TypeInfo.post_sync_fn(self)`.
 
-On any exception it records a `RecordError` and re-raises. A hook's own error is only logged; a database that stayed locked fails the sync, so the indexer leaves no sentinel and tries again.
+On any exception it records a `RecordError` and re-raises.
 
 ### `sync_from_entity(entity)`
 

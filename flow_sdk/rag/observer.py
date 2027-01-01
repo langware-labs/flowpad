@@ -38,7 +38,6 @@ async def mark_rag_stale(record: "FSRecord") -> None:
         return
 
     from flow_sdk.builtin.rag_index import RagIndex  # noqa: PLC0415
-    from flow_sdk.fs_store.fs_record import set_field_of_stored_row  # noqa: PLC0415
 
     project_id = str(getattr(record, "project_id", "") or "") or None
     index = await RagIndex.covering(path, project_id=project_id)
@@ -46,10 +45,11 @@ async def mark_rag_stale(record: "FSRecord") -> None:
         # Already flagged: the rest of this folder's documents cost one comparison each.
         return
 
+    index.pending = True
     # ``notify=False``: a staleness flag is not news anybody's screen is waiting on, and a
     # broadcast per indexed folder would be noise on the same socket the walk is reporting
     # progress over.
-    await set_field_of_stored_row(index, "pending", True, notify=False)
+    await index.save(notify=False)
     logger.debug("rag: %s marked pending by %s", index.id, path)
 
 

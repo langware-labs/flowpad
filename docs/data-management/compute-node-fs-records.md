@@ -648,11 +648,11 @@ delete
 
 ### `rec.sync_to_db()` — Entity/FTS cache update
 
-Called on the **real saved record** (returned by `record_list.create()` / `record_list.update()`). Outside a caller's transaction each step commits by itself:
+Called on the **real saved record** (returned by `record_list.create()` / `record_list.update()`). It runs the whole pipeline inside a single shared DB session:
 1. `Entity.from_record(self)` — upserts the Entity row.
 2. `self.sync_from_entity(entity)` — mirrors canonical DB state (id, scope, project_id, asset_ref, updated_date) back into `metadata.json`, and writes the `.hash` index sentinel.
-3. FTS upsert — builds an `FtsEntry` (from `self.search_title` / `search_description` / `search_content`) and calls `driver.fts_upsert(...)`.
-4. `wiki.resolve(...)` and `wiki.replace(...)` — re-extract the wiki edges of `self.wiki_body()`; stored in step 3's transaction (a failed resolution is logged, not raised).
+3. FTS upsert — builds an `FtsEntry` (from `self.search_title` / `search_description` / `search_content`) and either appends it to a supplied `fts_batch` or calls `driver.fts_upsert(...)` immediately.
+4. `wiki.index(self.type, self.id, self.wiki_body())` — re-extracts wiki edges (failures logged, not raised).
 5. The type-specific `TypeInfo.post_sync_fn`, when registered (failures logged, not raised).
 
 On failure the pipeline records a `RecordError` and re-raises; the action handler catches and logs it at debug level so a sync failure does not fail the HTTP write.

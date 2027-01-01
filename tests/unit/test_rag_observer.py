@@ -169,19 +169,3 @@ async def test_one_failing_observer_does_not_stop_the_next(docs, monkeypatch):
         except Exception:  # noqa: BLE001 — mirrors the isolation in _sync_to_db_unlocked
             pass
     assert ran == ["boom", "after"]
-
-
-async def test_marking_an_index_keeps_an_edit_made_since_it_was_loaded(docs, monkeypatch):
-    index = await _index_over(docs)
-    covering = RagIndex.covering
-
-    async def renamed_meanwhile(path, *, project_id=None):
-        loaded = await covering(path, project_id=project_id)
-        await index.save_fields({"name": "renamed meanwhile"})
-        return loaded
-
-    monkeypatch.setattr(RagIndex, "covering", renamed_meanwhile)
-    await mark_rag_stale(_Record(str(docs / "intro.md")))
-
-    stored = await RagIndex.get_by_id(index.id)
-    assert (stored.name, stored.pending) == ("renamed meanwhile", True)
