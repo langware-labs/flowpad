@@ -191,3 +191,21 @@ async def test_a_warm_open_rechecks_a_stale_owed_note_in_the_background(world, m
     assert checks == ["a1"] and record.read("a1").setup_owed == ""
     await coordinator.bring_up(world.app)
     assert checks == ["a1"], "no note, no recheck"
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.static_app_recovery_run.rules: FAILING? read this tag's rules before editing -
+#       bring_up never awaits the recovery ladder; it runs in the app's one task
+# flowpad:endcapsule tag
+async def test_a_static_app_that_fails_is_recovered_by_its_run_not_by_the_open(world, monkeypatch):
+    monkeypatch.setattr(webapp_setup, "_processes", lambda _app: [])
+    world.outcomes = [FailureCode.UNKNOWN]  # then up
+    rec = await coordinator.bring_up(world.app)
+    assert world.fixer == 0 and coordinator.running("a1"), "the open answers before recovery"
+    assert rec.failure is not None and rec.failure.code is FailureCode.UNKNOWN
+    rec = await coordinator.bring_up(world.app, wait=True)
+    assert rec.state is LifecycleState.UP and world.fixer == 1, "a second caller joins that run"
+    assert world.ups == 2, "the open's failure is handed over, not probed again; the second up is the fixer's"

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from '../playwrightOutputDir';
 
 /**
  * Browser-RENDER tier: bugs that only exist once a real layout engine runs.
@@ -11,6 +12,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: 20_000,
   expect: { timeout: 5_000 },

@@ -136,3 +136,21 @@ export function useListedAgents(options?: { enabled?: boolean }): Agent[] {
   // A copy of one is the project's own agent, and is listed as that.
   return useMemo(() => data.filter((agent) => agent.shipped), [data]);
 }
+
+/**
+ * Append Flowpad-shipped `listed` agents after `own`, skipping any id already
+ * present in `own`. A system project that owns a shipped listed agent (such as
+ * `@flowpad_assistant` and `icon-builder`) returns it in both `useProjectAgents`
+ * and `useListedAgents`; deduplicating by id keeps it from rendering twice with
+ * a duplicate React key.
+ */
+export function withListedAgents(own: readonly Agent[], listed: readonly Agent[]): Agent[] {
+  const seen = new Set(own.map((agent) => agent.id));
+  const result = [...own];
+  for (const agent of listed) {
+    if (seen.has(agent.id)) continue;
+    seen.add(agent.id);
+    result.push(agent);
+  }
+  return result;
+}

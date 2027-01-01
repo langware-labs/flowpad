@@ -42246,10 +42246,13 @@ msgstr "הפרויקט לא ב־GitHub"
 msgid "The project is not shared yet, so nobody finds it."
 msgstr "הפרויקט עוד לא משותף, ולכן אף אחד לא מוצא אותו."
 
-#. placeholder {0}: project.folderNameMismatch
 #: src/components/top-nav-bar/RuntimeChip.tsx
-msgid "The project's folder is named \"{0}\""
-msgstr "שם התיקייה של הפרויקט הוא \"{0}\""
+#~ msgid "The project's folder is named \"{0}\""
+#~ msgstr "שם התיקייה של הפרויקט הוא \"{0}\""
+
+#: src/components/top-nav-bar/RuntimeChip.tsx
+msgid "The project's folder is named \"{folderNameMismatch}\""
+msgstr "שם התיקייה של הפרויקט הוא \"{folderNameMismatch}\""
 
 #. placeholder {0}: addressOf(mount, app.name)
 #: src/components/assets/editor/app-profile/AppEditor.tsx

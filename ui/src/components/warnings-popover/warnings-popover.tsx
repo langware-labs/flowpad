@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popo
 import { openWikiModal } from '@src/components/wiki-tip';
 import { useDockNavigation } from '@src/navigation';
 import { DockPointer } from '@src/navigation/DockPointer';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { useWarnings } from '@sdk/react/hooks';
 import { useSetupIncompleteWarning } from '@src/components/setup-incomplete/use-setup-incomplete-warning';
 import {
@@ -40,7 +41,7 @@ import {
   X,
   ArrowUpCircle,
 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { create } from 'zustand';
 
 // Map icon names to Lucide components
@@ -451,6 +452,12 @@ function AlertItem({
 }
 
 export function WarningsPopover() {
+  const { navigation } = useDockNavigation();
+  return <WarningsList navigation={navigation} />;
+}
+
+/** Draws nothing of the address, so a navigation does not draw it. */
+const WarningsList = memo(function WarningsList({ navigation }: { navigation: NavigationActions }) {
   const { t } = useLingui();
   const { warnings: derivedWarnings } = useWarnings();
   const setupWarning = useSetupIncompleteWarning();
@@ -486,7 +493,6 @@ export function WarningsPopover() {
     dismissWarnings(warnings);
     dismissAllAlerts();
   }, [dismissWarnings, warnings, dismissAllAlerts]);
-  const { navigation } = useDockNavigation();
   const [open, setOpen] = useState(false);
   // Starts in place: no navigation, the popover stays open and the entry shows the diagnosis status.
   const diagnose = useCallback((detail: string, kind: DiagnoseKind, entryKey: string) => {
@@ -595,4 +601,4 @@ export function WarningsPopover() {
       </PopoverContent>
     </Popover>
   );
-}
+});

@@ -25,11 +25,14 @@ function lifecycleOf(state: WebAppLifecycle['state']): AppLifecycle {
     settleQuestion: () => {},
     fixIt: async () => {},
     stop: async () => {},
-    reportPage: vi.fn(async () => null),
+    reportPage: vi.fn(() => Promise.resolve(null)),
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const wrap = (node: ReactNode) => <QueryClientProvider client={client}>{node}</QueryClientProvider>;
@@ -66,4 +69,38 @@ it('the frame is shown iff the record is showable; degraded keeps it under a ban
   view.rerender(wrap(<WebappDisplay endpoint={endpoint} src={SRC} lifecycle={lifecycleOf('degraded')} />));
   expect(screen.getByTestId('webapp-display')).toBeInTheDocument();
   expect(screen.getByTestId('app-lifecycle-degraded')).toBeInTheDocument();
+});
+
+/** How often a frame is sent to `src`: each is one request for the page. */
+function countLoads(src: string) {
+  const real = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src')!;
+  let loads = 0;
+  vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLIFrameElement, value) {
+    if (value === src) loads += 1;
+    real.set!.call(this, value);
+  });
+  return () => loads;
+}
+
+it('loads the page once when the app first comes up, and again each time it comes back', () => {
+  const src = 'about:blank#first-load';
+  const loads = countLoads(src);
+  const show = (state: WebAppLifecycle['state']) =>
+    wrap(<WebappDisplay endpoint={endpoint} src={src} lifecycle={lifecycleOf(state)} />);
+
+  const view = render(show('starting'));
+  expect(loads()).toBe(0);
+  view.rerender(show('up'));
+  expect(loads(), 'a second request aborts the first').toBe(1);
+
+  view.rerender(show('degraded'));
+  expect(loads()).toBe(1);
+  view.rerender(show('up'));
+  expect(loads(), 'the broken page is loaded again').toBe(2);
+
+  // The frame is kept when its display goes: one that finds it must not show what it last loaded.
+  view.unmount();
+  const reopened = render(show('starting'));
+  reopened.rerender(show('up'));
+  expect(loads(), 'a kept frame is loaded again').toBe(3);
 });

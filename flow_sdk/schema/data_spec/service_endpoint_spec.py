@@ -22,6 +22,7 @@ from typing import Annotated, Any, ClassVar, Literal, Optional, Union
 
 from pydantic import BeforeValidator, ConfigDict, Field, PlainSerializer
 
+from flow_sdk.api.api_types.http_doors import WEB_AUDIENCES
 from flow_sdk.schema.data_spec.health_spec import HealthCheck
 from flow_sdk.schema.data_spec.spec import DataSpec, spec_tag
 from flow_sdk.tags.grammar import NAMESPACE_SEGMENT_PATTERN, normalize_tag
@@ -68,9 +69,7 @@ def surface_of(kind: str) -> Literal["web", "api"]:
 #: * ``service`` — anything else the deployment exposes (a REST API, a database port).
 EndpointSubkind = Literal["system", "admin", "app", "agent", "service"]
 ENDPOINT_SUBKINDS: tuple[str, ...] = ("system", "admin", "app", "agent", "service")
-#: The two audiences a project's web apps are served to. A placement has AT MOST ONE endpoint of each —
-#: its proxy for that audience — and every web app of the project is a ROUTE of one of them.
-WEB_AUDIENCES: tuple[str, ...] = ("admin", "app")
+#: One of :data:`WEB_AUDIENCES`.
 WebAudience = Literal["admin", "app"]
 
 

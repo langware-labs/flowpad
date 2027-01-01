@@ -218,6 +218,7 @@ async def materialize_flow_message(
     emit_live_create: bool = False,
     remote: bool = False,
     classify_message: bool = False,
+    sent_draft: bool = False,
 ) -> Optional[FlowMessage]:
     """Create or upsert a FlowMessage, append its pointer to the conversation,
     project ``message_ids`` / ``message_count``, and (optionally) notify.
@@ -240,6 +241,9 @@ async def materialize_flow_message(
     flagged ``remote=True`` and, on re-materialize of an existing row, the
     invalidation rule (LWW by ``updated_date``, see ``Entity.is_stale``) is
     applied — refreshing hub-owned fields while preserving local-only state.
+    ``sent_draft=True`` says the payload is the hub's answer to sending the draft this row holds: it takes the
+    hub's copy whatever the clocks say, and joins the conversation now. The caller says so because the row cannot:
+    the hub announces the message as sent before it answers the send, and that may have reached the row first.
     Local-origin producers (e.g. draft send) leave it ``False``; those paths
     flip ``remote`` themselves after a successful hub push.
     """
@@ -272,7 +276,8 @@ async def materialize_flow_message(
 
     fm_id = payload.get("id")
     existing = await FlowMessage.get_one({"id": fm_id}) if fm_id else None
-    is_new = existing is None
+    sent_draft = sent_draft and existing is not None
+    is_new = existing is None or sent_draft
     if existing is not None:
         fm = existing
         # ``remote`` marks this as a hub-origin payload. For those we apply the
@@ -280,8 +285,10 @@ async def materialize_flow_message(
         # only when the hub copy is newer, preserving local-only fields
         # (body/download state). A local-origin re-materialize keeps the row
         # untouched (idempotent upsert).
-        if remote and FlowMessage.is_stale(existing, payload):
+        if sent_draft or (remote and FlowMessage.is_stale(existing, payload)):
             merged = FlowMessage.merge_hub_payload(existing, payload)
+            if sent_draft:
+                merged.update(draft_options=None, is_read=True)
             merged["remote"] = True
             fm = FlowMessage.model_validate(merged)
             derive_from_hub(fm, payload)
@@ -344,7 +351,9 @@ async def materialize_flow_message(
         # A reference row's in-memory text survives its save (`FlowMessage.save`
         # blanks around persistence only), so this display event already
         # carries the read shape — no re-hydration here.
-        await handle_entity_op(DataOpMessage(data=fm, op=OperationType.CREATE, to_entity=fm.typeid))
+        # A sent draft's row is already on screen as a draft: it is updated, not made a second time.
+        op = OperationType.UPDATE if sent_draft else OperationType.CREATE
+        await handle_entity_op(DataOpMessage(data=fm, op=op, to_entity=fm.typeid))
 
     if is_new and not fm.is_draft:
         from flow_sdk.app.actions.help_task_status import act_on  # noqa: PLC0415

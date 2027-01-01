@@ -8,6 +8,7 @@ import apiClient from '@sdk/client';
 const at = vi.hoisted(() => ({ dock: null as unknown, openDock: vi.fn() }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ currentDock: at.dock, navigation: { openDock: at.openDock } }),
+  useNavigationActions: () => ({ openDock: at.openDock }),
 }));
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ project: { id: 'open' } }) }));
 

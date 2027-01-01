@@ -105,6 +105,9 @@ function ShareProjectDialog({
   const { data: project } = useEntity<Project>(projectTypeId);
 
   const [sharing, setSharing] = useState(false);
+  // Held until the publish popup hands over: `remote` flips while its share is still running.
+  const [publishFirst, setPublishFirst] = useState(false);
+  if (project && project.remote !== true && !publishFirst) setPublishFirst(true);
 
   const share = useCallback(async () => {
     if (!project || sharing) return;
@@ -159,8 +162,15 @@ function ShareProjectDialog({
 
   // Inviting needs the Project's hub row: an unpublished Project gets the publish
   // popup INSTEAD of this dialog, and this dialog takes its place once published.
-  if (project && project.remote !== true) {
-    return <PublishProjectDialog project={project} open onOpenChange={(next) => !next && onClose()} />;
+  if (project && publishFirst) {
+    return (
+      <PublishProjectDialog
+        project={project}
+        open
+        onOpenChange={(next) => !next && onClose()}
+        onPublished={() => setPublishFirst(false)}
+      />
+    );
   }
 
   return (

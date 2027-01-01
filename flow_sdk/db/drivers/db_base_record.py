@@ -3,6 +3,7 @@ import logging
 import uuid
 from datetime import datetime
 from typing import (
+    TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
@@ -38,6 +39,9 @@ from flow_sdk.schema.types import EntityType
 from flow_sdk.utils.serialization import iso_to_datetime
 
 from .query import QueryFilter
+
+if TYPE_CHECKING:
+    from .db_driver import DBDriver
 
 RecordType = TypeVar("RecordType", bound="DBBaseRecord")
 RecordRelationshipType = TypeVar("RecordRelationshipType", bound="DBBaseRelationship")
@@ -126,6 +130,11 @@ class DBBaseRecord(BaseModel):
                 api_visible=bool(getattr(cls, "_api_visible", False)),
                 icon=getattr(cls, "_icon", None),
             ))
+
+    @classmethod
+    async def on_rows_cleared(cls, db: "DBDriver") -> None:
+        """Called once a bulk delete of this type's rows in ``db`` is committed. A type that remembers what it
+        stored in ``db`` overrides it to forget; default does nothing."""
 
     @classmethod
     def unique_fields(cls) -> List[str]:

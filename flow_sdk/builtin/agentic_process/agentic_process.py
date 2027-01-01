@@ -342,10 +342,8 @@ def register_prompt_task(
 ) -> None:
     """Retain the turn until its final writes finish, so exit can join it.
 
-    ``on_done`` runs once the task no longer counts as active. The turn's own terminal
-    broadcast (``end_headless_turn``) is sent from INSIDE the task, where ``is_turn_busy``
-    still counts it — so it said busy, and without a later broadcast the chat kept
-    showing "Working" after a turn that ended on a tool call.
+    ``on_done`` runs once the task is over, however it ended: the last look at the turn
+    (``settle_ended_turn``), after the end the task itself announces (``end_headless_turn``).
     """
     _PROMPT_TASKS[process_id] = task
 
@@ -2989,9 +2987,8 @@ class AgenticProcess(Entity):
         ``busy`` status derive from (the old lock-only check missed a
         native-xterm turn, which holds no lock, letting a mid-turn switch through).
 
-        The saved status can still read idle here: a headless turn broadcasts its
-        end from inside its task, before the task's tail is done, and a short PTY
-        turn can start and end between two flushes. A client that asked on that
+        The saved status can still read idle here: a short PTY turn can start and
+        end between two flushes. A client that asked on that
         idle answer retries on its next busy→idle edge — so the refusal broadcasts
         the start edge it missed, and the turn's own end then gives that edge.
         """
@@ -3519,19 +3516,49 @@ class AgenticProcess(Entity):
         SCHEDULING time, so the chain drain in ``_maybe_drain_queue`` fires
         while the turn is still in flight and bails ``not_ready``; this edge is
         what actually advances a multi-entry queue (VIBE-005).
+
+        Idle is announced only once the turn no longer counts as busy: a client
+        that reads it may switch transport or prompt at once. A turn that ends
+        with its task counts until its bookkeeping is done, so there the
+        bookkeeping comes first. A turn whose process stays is already over here
+        (``WorkerTurns.end``) and its worker can take a message, so its status is
+        saved before anything else.
         """
         object.__setattr__(self, "_turn_in_flight", False)
+        ends_with_task = prompt_task_active(self.id) and _PROMPT_TASKS.get(self.id) is asyncio.current_task()
+        closing = worker_turns_for(self.id) if ends_with_task else None
+        if closing is None:
+            await self._announce_turn_end(log_prefix)
+            await self._finish_turn_bookkeeping(log_prefix)
+        else:
+            try:
+                await self._finish_turn_bookkeeping(log_prefix)
+            finally:  # a cancelled task too: the row must not stay "working"
+                await self._announce_turn_end(log_prefix, closing)
+        try:
+            self._schedule_queue_drain("complete")
+        except Exception:
+            logger.debug("%s: completion drain schedule failed", log_prefix, exc_info=True)
+
+    async def _announce_turn_end(self, log_prefix: str, closing: WorkerTurns | None = None) -> None:
+        """Save how the turn ended and broadcast it. ``closing``: the turns of a worker that is gone; its
+        last turn stops counting as busy between the two, so no reader of the broadcast finds it in flight."""
         try:
             await self.follow_worker(ended=True)  # how the turn ended, onto the saved status
+            if closing is not None:
+                closing.over = True
             await self.notify_updated()
         except Exception:
             logger.exception("%s: terminal notify_updated failed", log_prefix)
+
+    async def _finish_turn_bookkeeping(self, log_prefix: str) -> None:
+        """What a headless turn leaves behind besides its status: the reindex of its files and its name."""
         # Push-reindex the files this headless turn wrote/edited (see
         # _schedule_turn_end_reindex — transcript-tail sourced, fire-and-forget).
         # The tail is read from the streamer's copy, which only advances on a file
         # event — under load it still lacks the turn's last entries here (seen:
-        # read 303608 of 309349 bytes), and the idle status just broadcast means
-        # no later flush edge rescans them. Catch the copy up to the file first.
+        # read 303608 of 309349 bytes), and once the status reads idle no later
+        # flush edge rescans them. Catch the copy up to the file first.
         if self._transcript_streamer() is not None:
             try:
                 await self._caught_up_transcript(whole=False)
@@ -3544,10 +3571,6 @@ class AgenticProcess(Entity):
             await self.stamp_default_name()
         except Exception:
             logger.debug("%s: default-name stamp failed", log_prefix, exc_info=True)
-        try:
-            self._schedule_queue_drain("complete")
-        except Exception:
-            logger.debug("%s: completion drain schedule failed", log_prefix, exc_info=True)
 
     def _log_drain_task_exc(self, task: "asyncio.Task", source: str) -> None:
         exc = None if task.cancelled() else task.exception()

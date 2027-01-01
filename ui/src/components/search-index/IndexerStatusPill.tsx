@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { useIndexStatus } from '@src/hooks/use-index-status';
 import { useSystemTools } from '@src/hooks/use-system-tools';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import type { SystemActivity } from '@sdk';
 import { activityFooterLabel } from './activity-labels';
@@ -33,7 +33,7 @@ function idleTooltip(iso: string | null): string {
 export function IndexerStatusPill() {
   const { currentActivity, progressTable } = useSystemTools();
   const { state: indexStatus, refresh } = useIndexStatus();
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const { t } = useLingui();
 
   // Activity → idle transition: refetch last_indexed_at so the label updates

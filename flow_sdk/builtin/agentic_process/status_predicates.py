@@ -107,7 +107,8 @@ def is_turn_busy(
       5. another live OS process is running a turn on it
          (:func:`turn_owned_elsewhere` — a local deployment's loop), OR
       6. its headless turn task is still running its tail (slot release, turn-end
-         bookkeeping) — the worker can read terminal a moment before that ends.
+         bookkeeping) — the worker can read terminal a moment before that ends. The
+         tail's last step, the broadcast of the saved end, no longer counts.
 
     A native-xterm turn holds no lock and sets no ``_turn_in_flight`` flag, so
     (3) is the only signal that keeps it ``busy`` — that is why the ``switch-mode``

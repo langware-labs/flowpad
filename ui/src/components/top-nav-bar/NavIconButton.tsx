@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { tagAttrs } from '@src/tags/tag-attrs';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tool
 /** Wears `chromeEntityActionClassName` — the shared entity-action contract at
  *  its window-chrome size — so the bar reads as one row of controls and the
  *  size lives in the style module rather than in each call site. */
-export function NavIconButton({
+export const NavIconButton = memo(function NavIconButton({
   icon: Icon,
   label,
   onClick,
@@ -71,4 +71,4 @@ export function NavIconButton({
       </TooltipContent>
     </Tooltip>
   );
-}
+});

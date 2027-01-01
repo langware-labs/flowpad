@@ -23,6 +23,7 @@ from flow_sdk.builtin.flow_message import (
     FlowMessage,
 )
 from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.schema.data_spec.message_share_spec import MessageShareConfig
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
@@ -196,6 +197,38 @@ async def test_concurrent_upload_body_fires_single_fs_upload(tmp_path: Path) -> 
     assert fm_auto.attachment_filename == BODY_FILENAME
     assert fm_explicit.body_status == BodyStatus.READY
     assert fm_explicit.attachment_filename == BODY_FILENAME
+
+
+@pytest.mark.asyncio
+async def test_concurrent_uploads_with_other_settings_run_one_after_the_other(tmp_path: Path) -> None:
+    """A git upload asked for while a copy one runs is neither dropped into it nor run beside it; a
+    second git one shares the first's."""
+    copy, git, git_too = (_fm_with_file_attachment() for _ in range(3))
+    git.share_config = MessageShareConfig(transfer_mode="git")
+    steps: list[str] = []
+
+    async def _pack(_self, *, transfer_mode: str, create_bookmark: bool) -> Path:
+        steps.append(f"pack {transfer_mode}")
+        p = tmp_path / "body.flowmsg"
+        p.write_bytes(b"PK\x03\x04")
+        return p
+
+    async def _upload(*_a, **_k) -> dict:
+        await asyncio.sleep(0)
+        steps.append("uploaded")
+        return {}
+
+    with (
+        patch("flow_sdk.builtin.flow_message.FlowMessage.to_file", _pack),
+        patch.object(HubProxy, "call", AsyncMock(return_value={})),
+        patch.object(HubProxy, "upload", _upload),
+    ):
+        await asyncio.gather(
+            copy.upload_body(transfer_mode="copy"), git.upload_body(), git_too.upload_body(transfer_mode="git")
+        )
+
+    assert steps == ["pack copy", "uploaded", "pack git", "uploaded"]
+    assert all(fm.body_status == BodyStatus.READY for fm in (copy, git, git_too))
 
 
 @pytest.mark.asyncio

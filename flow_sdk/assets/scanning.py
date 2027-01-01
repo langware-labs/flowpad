@@ -243,24 +243,32 @@ def _add_candidate(scan: FamilyScan, candidate: AssetCandidate, listed: Path | o
         scan.walk_into(candidate.path)
 
 
-def _may_hold_assets(entry: os.DirEntry, is_link: bool) -> bool:
+def _is_leaf_folder(entry: os.DirEntry) -> bool:
+    """Whether the link count of the folder *entry* proves it has no subfolder, read from its inode alone.
+
+    False means unknown: a link, Windows, or a filesystem that does not count subfolders (btrfs and merged
+    overlay folders report 1, macOS counts files too)."""
+    is_leaf = False
+    if os.name == "posix" and not _is_link(entry):
+        try:
+            is_leaf = entry.stat(follow_symlinks=False).st_nlink == LEAF_DIR_LINK_COUNT
+        except OSError:
+            is_leaf = False
+    return is_leaf
+
+
+def _may_hold_assets(entry: os.DirEntry) -> bool:
     """Whether the folder *entry* can have an ``agentic-assets/`` of its own, so a leaf is not asked.
 
-    POSIX link count 2 means no subdirectories. Filesystems without subdir link counts report 0 or 1 and
-    fall through. A symlinked agentic-assets/ adds no link, so it is asked for by name."""
-    may_hold = True
-    if os.name == "posix" and not is_link:
-        try:
-            may_hold = (
-                entry.stat(follow_symlinks=False).st_nlink != LEAF_DIR_LINK_COUNT
-                or os.path.islink(os.path.join(entry.path, AGENTIC_ASSETS_DIR))
-            )
-        except OSError:
-            may_hold = True
-    return may_hold
+    A symlinked agentic-assets/ adds no link, so it is asked for by name."""
+    return not _is_leaf_folder(entry) or os.path.islink(os.path.join(entry.path, AGENTIC_ASSETS_DIR))
 
 
 def _scan_listed_folder(scan: FamilyScan, shape: Folder, entry: os.DirEntry) -> None:
+    # An excluded folder is read only for the assets nested in it. Looking for a symlinked agentic-assets/
+    # in a leaf would read every such folder from the disk, so only a scan that includes the family does.
+    if not scan.included and _is_leaf_folder(entry):
+        return
     info = scan.info
     layout = shape.locate_entry(entry, lambda document: _has_document(document, info, scan.result))
     if layout.kind is LayoutKind.NONE:
@@ -269,10 +277,9 @@ def _scan_listed_folder(scan: FamilyScan, shape: Folder, entry: os.DirEntry) -> 
         if retired is not None:
             _report_retired_document(scan, Path(entry.path), retired)
         return
-    is_link = _is_link(entry)
     scan.result.candidates.append(AssetCandidate(layout.root, info.type_name, layout, scan.parent, scan.included,
-                                                 is_resolved=scan.is_resolved and not is_link))
-    if _may_hold_assets(entry, is_link):
+                                                 is_resolved=scan.is_resolved and not _is_link(entry)))
+    if _may_hold_assets(entry):
         scan.walk_into(layout.root)
 
 

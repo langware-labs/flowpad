@@ -34,6 +34,10 @@ export interface WebappDisplayProps {
 /** The frames already asked for a report (by src): a document reports by itself on every new load. */
 const askedReport = new Set<string>();
 
+/** Every return of every display has its own: a frame outlives the display that loaded it. */
+let lastReturnId = 0;
+const nextReturnId = () => ++lastReturnId;
+
 export const WebappDisplay = forwardRef<PersistentIframeHandle, WebappDisplayProps>(function WebappDisplay(
   { endpoint, src, testId, tabHash, cacheKey = 0, lifecycle = null },
   ref,
@@ -54,15 +58,15 @@ export const WebappDisplay = forwardRef<PersistentIframeHandle, WebappDisplayPro
 
   // The frame shows what it last loaded — a broken page, the relay's "server did not answer". When the record
   // comes back to `up` from anything else (hidden while it was set up, or degraded while it recovered), the app
-  // is loaded again.
-  const [returns, setReturns] = useState(0);
-  const state = lifecycle?.record?.state ?? null;
-  const wasUp = useRef(state === 'up' || !lifecycle);
-  useEffect(() => {
-    const up = state === 'up' || !lifecycle;
-    if (up && !wasUp.current) setReturns((n) => n + 1);
-    wasUp.current = up;
-  }, [state, lifecycle]);
+  // is loaded again. Set while rendering, not in an effect: a frame that first mounts on that render then loads
+  // once, under the new key, while one kept from an earlier display was loaded under another and loads again.
+  const up = !lifecycle || lifecycle.record?.state === 'up';
+  const [wasUp, setWasUp] = useState(up);
+  const [returnId, setReturnId] = useState(0);
+  if (up !== wasUp) {
+    setWasUp(up);
+    if (up) setReturnId(nextReturnId());
+  }
 
   // The reporter's posts, forwarded as they come — only from this display's own frame.
   const reportPage = lifecycle?.reportPage;
@@ -93,7 +97,13 @@ export const WebappDisplay = forwardRef<PersistentIframeHandle, WebappDisplayPro
     <div className="flex h-full w-full flex-col" data-testid="webapp-display">
       {lifecycle && (degraded || lifecycle.record?.setup_owed) ? <AppLifecyclePanel lifecycle={lifecycle} /> : null}
       <div className="relative min-h-0 flex-1">
-        <PersistentIframe ref={frameRef} src={src} testId={testId} tabHash={tabHash} cacheKey={cacheKey + returns} />
+        <PersistentIframe
+          ref={frameRef}
+          src={src}
+          testId={testId}
+          tabHash={tabHash}
+          cacheKey={`${cacheKey}:${returnId}`}
+        />
         <PageAccessCard url={src} />
       </div>
     </div>

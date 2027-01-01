@@ -350,6 +350,24 @@ async def test_an_old_idle_does_not_end_the_turn_a_delivered_message_started(tur
     assert sink.closed == 0 and process.tails == 0
 
 
+async def test_a_message_delivered_during_the_teardown_keeps_its_own_turn_open(turns_env):
+    """The worker is parked while the ended turn is torn down, so it can take a message right then."""
+    process, worker, lock, turns = turns_env
+    ended = _Sink()
+
+    async def deliver_next() -> None:
+        assert await turns.deliver("next")  # the queue's delivery: no listener
+
+    turns.on_turn_end = deliver_next
+    await turns.begin(ended, announce=False)
+    worker.is_parked, worker.session_state = True, "idle"
+
+    await turns.route(_state_frame())
+
+    assert ended.closed == 1 and turns.sink is None
+    assert turns.open and lock.locked() and process.tails == 0
+
+
 async def test_a_turn_the_cli_starts_on_its_own_turns_busy_on(turns_env):
     """The report of background work that ended: no one sent it, so no listener — but ``busy`` is real."""
     process, worker, lock, turns = turns_env

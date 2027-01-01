@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import type { Project } from '@sdk';
 import {
@@ -30,13 +30,15 @@ interface PublishProjectDialogProps {
  * grant on. Publishing is its own step with its own checks, owned by
  * `ProjectCloudLinkButton`; this only puts it in front of the invite. Closes
  * itself once the Project is published and hands back to the caller (`onPublished`),
-which opens the invite the person was making.
+ * which opens the invite the person was making. `remote` alone does not say so: it
+ * flips before the share has settled, and a failed share leaves the popup open.
  */
 export function PublishProjectDialog({ project, open, onOpenChange, onPublished }: PublishProjectDialogProps) {
   // Live row, not the prop: publishing flips `remote` through the store.
   const { data } = useEntity<Project>(project.typeId);
   const live = data ?? project;
-  const published = live.remote === true;
+  const [unfinished, setUnfinished] = useState(false);
+  const published = live.remote === true && !unfinished;
   const name = live.displayName || live.name || 'this project';
 
   useEffect(() => {
@@ -57,7 +59,7 @@ export function PublishProjectDialog({ project, open, onOpenChange, onPublished 
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <ProjectCloudLinkButton project={live} />
+          <ProjectCloudLinkButton project={live} onUnfinishedChange={setUnfinished} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

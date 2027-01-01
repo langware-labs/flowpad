@@ -67,9 +67,9 @@ import { usePrivacyMode } from '@src/hooks/use-privacy-mode';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
 import { guardCloudAction } from '@src/services/privacy-guard';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { SerializedElementNode, SerializedLexicalNode, SerializedTextNode } from 'lexical';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 
 const AccountInfo = lazy(() =>
   import('@src/components/account/account-info').then((m) => ({ default: m.AccountInfo })),
@@ -215,9 +215,14 @@ function statusDotClass(login: HubLoginStatus, connection: HubConnectionStatus):
   return 'bg-amber-500';
 }
 
+/** Reads the route's agent for the menu, so that a navigation that keeps it does not draw the menu again. */
 export function UserDropdown() {
-  const { t } = useLingui();
   const { agentId } = useParams();
+  return <UserMenu agentId={agentId} />;
+}
+
+const UserMenu = memo(function UserMenu({ agentId }: { agentId: string | undefined }) {
+  const { t } = useLingui();
   const { user, currentUser, currentPrincipal } = useAuth();
   // The chip shows WHO is signed in: a person, or the agent's Identity on its own box (no email there).
   const me = currentPrincipal;
@@ -231,7 +236,7 @@ export function UserDropdown() {
   const { available: membershipAvailable } = useMembershipAvailability();
   // App-settings dock viewer — relocated here from the footer (which now hosts
   // the data-privacy control in place of the old gear).
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const TagIcon = iconForType('tag');
   const { login, connection, cloudUrl } = useCloudStatus();
   const dotClass = statusDotClass(login.status, connection.status);
@@ -681,4 +686,4 @@ export function UserDropdown() {
       </div>
     </>
   );
-}
+});

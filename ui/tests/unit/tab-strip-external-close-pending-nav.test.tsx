@@ -215,3 +215,23 @@ describe('UnifiedTabStrip external-close fallback during in-flight navigation', 
     });
   });
 });
+
+describe('UnifiedTabStrip active tab', () => {
+  it('moves to the tab a navigation lands on, and back', async () => {
+    await seedProjectAndTabs([DOC_TAB, VIBE_TAB]);
+    const { router } = mountRealStrip(() => null);
+    const active = () =>
+      [...document.querySelectorAll('[data-active="true"]')].map((chip) => chip.getAttribute('data-terminal-target'));
+    await waitFor(() => expect(active()).toEqual([DOC_TAB.pointer]));
+
+    await act(async () => {
+      await router.navigate(VIBE_HOST_DOCK.toUrl('/'));
+    });
+    await waitFor(() => expect(active()).toEqual([VIBE_TAB.pointer]));
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    await waitFor(() => expect(active()).toEqual([DOC_TAB.pointer]));
+  });
+});

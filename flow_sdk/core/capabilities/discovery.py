@@ -27,9 +27,13 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flow_sdk.core.capabilities.env_probe import adopt_path
-from flow_sdk.core.capabilities.models import CapabilityValue
+from flow_sdk.core.capabilities.models import CapabilityResult, CapabilityValue
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.capability import Capability
 
 logger = logging.getLogger(__name__)
 
@@ -398,3 +402,72 @@ async def _mirror_to_rows(discovered: dict[str, CapabilityValue]) -> None:
             await row.save(notify=True)
         except Exception:
             logger.exception("Failed to mirror capability value for %s", kind)
+
+
+async def discovered_capability_rows() -> list[Capability]:
+    """The machine-wide rows a full sweep has filled; empty when none has filled this database."""
+    from flow_sdk.builtin.capability import Capability
+    from flow_sdk.core.capabilities.registry import get_capability_registry
+
+    if not _DISCOVERED_ONCE.is_set():
+        return []
+    found = [await Capability.get_by_kind(kind) for kind in get_capability_registry().kinds()]
+    rows = [row for row in found if row is not None]
+    return rows if any(row.last_check for row in rows) else []
+
+
+async def restore_capability_rows(known: list[Capability]) -> None:
+    """Write what ``known`` (rows of a replaced database) say of this machine onto the fresh rows.
+
+    Spawns nothing. Only facts are carried: the value, the last check and the login. A choice of
+    the person (``auth_mode``, ``reference_kind``) stays at its default, so a reference takes the
+    facts of the kind it points at now. A fact the fresh row already holds is newer and stays.
+    """
+    from pydantic import ValidationError
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from flow_sdk.core.capabilities.registry import CapabilityReferenceRunner, get_capability_registry
+
+    registry = get_capability_registry()
+    by_kind = {row.kind: row for row in known}
+    for kind, before in by_kind.items():
+        runner = registry.get_or_none(kind)
+        if runner is None:
+            continue  # its MCP server was removed meanwhile
+        target = await runner.resolve_reference_kind() if isinstance(runner, CapabilityReferenceRunner) else None
+        try:
+            await _restore_capability_row(before, by_kind.get(target or kind), target)
+        except (SQLAlchemyError, ValidationError):
+            logger.exception("Failed to restore what is known of %s", kind)
+
+
+async def _restore_capability_row(before: Capability, checked: Capability | None, target: str | None) -> None:
+    """Fill one fresh row: the login from ``before``, the value and last check from ``checked``
+    (the row of the kind it references, ``target``, or ``before`` itself)."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.auth_probe import DeviceLoginState
+    from flow_sdk.builtin.capability import Capability
+    from flow_sdk.fs_store.fs_record import record_sync_guard
+
+    # In turn with every other save of the row: a sign-in that ends meanwhile is not undone.
+    async with record_sync_guard(before.get_type(), str(before.id)):
+        row = await Capability.get_by_kind(before.kind)
+        if row is None:
+            return
+        if row.last_check is None and checked is not None:
+            value = get_capability_value(checked.kind)
+            row.value = value.value if value is not None else checked.value
+            if checked.last_check is not None:
+                result = CapabilityResult.model_validate(checked.last_check)
+                if target is not None:
+                    result.details = {**result.details, "reference_kind": target}
+                row.last_check = result.model_dump(mode="json")
+                row.state = row.derive_state(result)
+        in_flight = before.login_state in (DeviceLoginState.STARTING, DeviceLoginState.AWAITING_USER)
+        if row.login_state is None and not in_flight:  # one in flight writes its own end
+            row.login_state = before.login_state
+            row.login_checked_at = before.login_checked_at
+            row.login_message = before.login_message
+            row.login_identity = before.login_identity
+            row.login_plan = before.login_plan
+            row.login_denied = before.login_denied
+        await row.save(notify=True)

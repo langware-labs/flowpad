@@ -121,10 +121,10 @@ async def bring_up(app: Any, *, display: str = "", reason: Reason = "open", wait
 
     if failure is None and not webapp_setup._processes(app) and not running(key):
         # Files Flowpad serves itself: placing them is the whole of it — done here, at once, no run (B9).
-        found = await _up(app, display=display)
-        if found is not None:
-            await _ladder(app, found, display=display, reason=reason)
-        return record.read(key, project_id)
+        # Only what fails to be placed gets a run, for its recovery: that may take the fixer agent.
+        failure = await _up(app, display=display)
+        if failure is None:
+            return record.read(key, project_id)
     task = _TASKS.get(key)
     if task is None or task.done():
         from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415

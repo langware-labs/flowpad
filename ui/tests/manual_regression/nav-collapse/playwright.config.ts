@@ -1,4 +1,5 @@
 import base from '../general/playwright.config';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Browser proof for the navigation collapse. Shares the general config's
@@ -11,5 +12,5 @@ import base from '../general/playwright.config';
  */
 export default {
   ...base,
-  outputDir: process.env.PW_OUTPUT_DIR || '/tmp/flowpad-nav-collapse-results',
+  outputDir: runOutputDir('/tmp/flowpad-nav-collapse-results'),
 };

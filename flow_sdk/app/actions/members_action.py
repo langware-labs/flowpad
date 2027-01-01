@@ -79,13 +79,16 @@ async def _invite(self: Entity) -> ApiSuccessResponse:
 
     - a conversation admits through ``Conversation.share``, which also grants its shared
       skills/agents in the same invitation;
-    - any other row is published first when the hub lacks it, then the request goes on unchanged;
+    - any other row is published first when the hub lacks it, then the request goes on unchanged
+      (a project whose publish is refused answers why, and nobody is invited);
     - an invite link is minted on the hub once the row is there.
 
     Answers the refreshed roster (the link, for ``/link``). Without the hub it fails loudly (409).
     """
     if not _can_reach_hub():
         raise HTTPException(status_code=409, detail=_OFFLINE_DETAIL)
+    from flow_sdk.app.actions.share_action import _publish_refused  # noqa: PLC0415
+    from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
     from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
@@ -97,6 +100,8 @@ async def _invite(self: Entity) -> ApiSuccessResponse:
             link = await HubProxy.call("POST", self.type, self.id, "members", "link", payload=body, strict=True)
             return ApiResponse.success(data=link)
         await _admit(self, body)
+    except AssetPublishError as exc:
+        return _publish_refused(exc)
     except HubError as exc:
         return exc.fail_response("Invite failed")
     return ApiResponse.success(data=await _refresh_roster(self))

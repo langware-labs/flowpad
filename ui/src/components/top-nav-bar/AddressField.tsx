@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Search } from 'lucide-react';
 import {
@@ -24,7 +24,6 @@ import { selectVisibleCrumbs } from './crumb-overflow';
 import type { Crumb } from './use-entity-breadcrumbs';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { ProjectLocationButton } from '@src/components/terminal/project-list-menu';
-import { useProjectLocation } from '@src/hooks/use-project-location';
 
 /**
  * The address bar: `Project / …ancestors… / current`.
@@ -40,10 +39,17 @@ import { useProjectLocation } from '@src/hooks/use-project-location';
  */
 export function AddressField({
   crumbs,
+  projectId = null,
+  projectPath = null,
+  projectInCloud = false,
   onSearch,
   onAsk,
 }: {
   crumbs: Crumb[];
+  /** The active project behind the project crumb's location button. Values, not the project: it changes in place. */
+  projectId?: string | null;
+  projectPath?: string | null;
+  projectInCloud?: boolean;
   onSearch: () => void;
   /** A click on the pill's dead space — not on a crumb or a control — asks the assistant. */
   onAsk?: () => void;
@@ -51,39 +57,55 @@ export function AddressField({
   const navigation = useNavigationActions();
   const { t } = useLingui();
   const [projectModalOpen, setProjectModalOpen] = useState(false);
-  const { project, projectPath } = useProjectLocation();
   // "switch project" (smart navigation): the same picker the project crumb opens.
   useUiActionRequest(['project-list'], () => setProjectModalOpen(true));
 
   const fieldRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  const [available, setAvailable] = useState(0);
-  const [widths, setWidths] = useState<number[]>([]);
-
-  // One observer on the field, not a window listener: the bar's width changes
-  // with the window AND with anything that resizes its neighbours.
-  useEffect(() => {
-    const el = fieldRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setAvailable(el.clientWidth));
-    ro.observe(el);
-    setAvailable(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
+  // What the crumbs and the field measure. Not state: the numbers move on nearly every navigation, and only
+  // another CHOICE of crumbs is worth drawing.
+  const sizes = useRef<{ widths: number[]; available: number }>({ widths: [], available: 0 });
+  const [resized, drawResized] = useReducer((n: number) => n + 1, 0);
+  const [, drawMeasured] = useReducer((n: number) => n + 1, 0);
+  const choose = () => selectVisibleCrumbs(crumbs, sizes.current.widths, sizes.current.available);
+  const { visible, hidden } = choose();
+  const choiceMoved = () => {
+    const next = choose().visible;
+    return next.length !== visible.length || next.some((crumb, i) => crumb !== visible[i]);
+  };
 
   // Measure the crumbs as laid out. jsdom reports 0 for everything, which
   // `selectVisibleCrumbs` detects and answers with its count rule.
-  useLayoutEffect(() => {
+  const measure = () => {
     const items = listRef.current?.querySelectorAll('[data-crumb]');
     if (!items) return;
-    const next = Array.from(items, (el) => (el as HTMLElement).offsetWidth);
-    // Bail out when nothing actually moved. A fresh array would re-render on
-    // every observer tick — ~60/s while a window edge is being dragged — each
-    // one preceded by the forced layout these reads cause.
-    setWidths((prev) => (prev.length === next.length && prev.every((w, i) => w === next[i]) ? prev : next));
-  }, [crumbs, available]);
+    sizes.current.widths = Array.from(items, (el) => (el as HTMLElement).offsetWidth);
+    if (choiceMoved()) drawMeasured();
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once per trail and per redraw for a new width, not per render
+  useLayoutEffect(measure, [crumbs, resized]);
 
-  const { visible, hidden } = selectVisibleCrumbs(crumbs, widths, available);
+  // One observer on the field, not a window listener: the bar's width changes
+  // with the window AND with anything that resizes its neighbours.
+  const onWidth = (available: number) => {
+    if (sizes.current.available === available) return;
+    sizes.current.available = available;
+    // Another choice is drawn first and measured as drawn; the same one is measured where it stands.
+    if (choiceMoved()) drawResized();
+    else measure();
+  };
+  const latestOnWidth = useRef(onWidth);
+  useLayoutEffect(() => {
+    latestOnWidth.current = onWidth;
+  });
+  useEffect(() => {
+    const el = fieldRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => latestOnWidth.current(el.clientWidth));
+    ro.observe(el);
+    latestOnWidth.current(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
 
   const go = (crumb: Crumb) => {
     // The project crumb opens the project's own page, like every other crumb; switching project is the
@@ -133,12 +155,8 @@ export function AddressField({
         {crumb.kind === 'project' ? (
           <span className="flex items-center gap-0.5">
             {/* Cloud project → open it in the hub; local one → reveal its folder. */}
-            {project && (
-              <ProjectLocationButton
-                projectId={project.id}
-                projectPath={projectPath}
-                cloudLinked={project.remote === true}
-              />
+            {projectId && (
+              <ProjectLocationButton projectId={projectId} projectPath={projectPath} cloudLinked={projectInCloud} />
             )}
             <ProjectCrumbHoverCard>
               <BreadcrumbLink

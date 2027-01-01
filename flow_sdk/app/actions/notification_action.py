@@ -46,6 +46,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure, HubFailureKind
+from flow_sdk.schema.data_spec.message_share_spec import MessageShareConfig
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES
 from flow_sdk.utils.git import find_project_root
 
@@ -397,6 +398,16 @@ def _parse_share_create_bookmark(body: dict) -> bool:
     desktop" share opt-in) off the same share_config carrier."""
     config = _parse_share_config(body)
     return bool(config.get("create_bookmark") or config.get("createBookmark"))
+
+
+def _parse_message_share_config(body: dict) -> Optional[MessageShareConfig]:
+    """The share settings a send names, None when it names neither a transfer mode nor the bookmark."""
+    sources = (_parse_share_config(body), body)
+    names_mode = any(source.get(key) for source in sources for key in ("transfer_mode", "transferMode"))
+    create_bookmark = _parse_share_create_bookmark(body)
+    if not (names_mode or create_bookmark):
+        return None
+    return MessageShareConfig(transfer_mode=_parse_share_transfer_mode(body), create_bookmark=create_bookmark)
 
 
 def _parse_share_include_gitignored(body: dict) -> bool:
@@ -778,8 +789,8 @@ async def _send_conversation_message_header(conv: "Conversation", reply_fm: "Flo
 async def _upload_body_and_finalize(
     reply_fm: "FlowMessage",
     *,
-    transfer_mode: str = "copy",
-    create_bookmark: bool = False,
+    transfer_mode: Optional[str] = None,
+    create_bookmark: Optional[bool] = None,
 ) -> "HubFailure | None":
     """Pack + upload the FlowMessage body bundle: ``None`` once the hub has it (READY), else why not.
 
@@ -827,8 +838,6 @@ async def _finalize_message_dispatch(
     someone_typeid: str,
     *,
     is_remote_send: bool,
-    transfer_mode: str = "copy",
-    create_bookmark: bool = False,
 ) -> "Conversation":
     """Shared post-save dispatch tail for an already-saved FlowMessage (a reply
     OR a forwarded clone): backlink the shared-context entities, append the
@@ -852,8 +861,21 @@ async def _finalize_message_dispatch(
         # The header now, in order behind anything this conversation still owes; the body after,
         # off the request. Its state is on the row, so a task that dies is resumed, not lost.
         await conv.deliver(bodies=False)
-        conv.kick_delivery(transfer_mode=transfer_mode, create_bookmark=create_bookmark)
+        conv.kick_delivery()
     return conv
+
+
+async def _draft_is_text_alone(draft: "FlowMessage", conv: "Conversation") -> bool:
+    """Whether a draft being sent may take the text-only fast path: it carries nothing but its text, and no
+    earlier message of this conversation still waits for the hub (``Conversation.deliver`` sends those in order)."""
+    from flow_sdk.builtin.flow_message import DeliveryStatus, FlowMessageKind, delivery_rank  # noqa: PLC0415
+
+    if draft.app is not None or draft.kind != FlowMessageKind.USER:
+        return False
+    if draft._user_attachments():
+        return False
+    owed = await conv._owed_messages()
+    return all(delivery_rank(fm.delivery_status) >= delivery_rank(DeliveryStatus.SENT) for fm in owed)
 
 
 async def _hub_knows_conversation(conv_id: str) -> bool:
@@ -888,6 +910,7 @@ async def _try_send_reply_via_hub(
     sender_name: str,
     sender_id: Optional[str],
     someone_typeid: str,
+    sent_draft: bool = False,
 ) -> Optional[ApiResponse]:
     """If ``conv_id`` is a hub-mirrored conversation, push the reply through
     the hub bridge so the other party gets it via their own bridge. Returns
@@ -962,6 +985,7 @@ async def _try_send_reply_via_hub(
             # Hub confirmed this send (add_message returned its id); the local
             # row mirrors a hub counterpart.
             remote=True,
+            sent_draft=sent_draft,
         )
         stream_inbox.touch("message-sent")
     except Exception as e:
@@ -1124,8 +1148,9 @@ async def handle_add_message(
     if not isinstance(uploaded_files_preview, list):
         uploaded_files_preview = [uploaded_files_preview]
     asset_references = _parse_asset_references(body.get("asset_references"))
-    transfer_mode = _parse_share_transfer_mode(body)
-    create_bookmark = _parse_share_create_bookmark(body)
+    # A draft sent with no settings named keeps the ones it was written with.
+    share_config = _parse_message_share_config(body) or (draft.share_config if draft is not None else None)
+    transfer_mode = share_config.transfer_mode if share_config else "copy"
     # Accept both the new ``shared_context_entities`` name and the legacy
     # ``context_entities`` body key during transition (frontend may not be
     # fully cut over yet). Treat both as wire-bound (shared).
@@ -1351,6 +1376,7 @@ async def handle_add_message(
             thread_root_id=thread_root_id,
             mentions=mentions,
         )
+    reply_fm.share_config = share_config
     if app is not None:
         reply_fm.app = app
     if private:
@@ -1442,8 +1468,6 @@ async def handle_add_message(
     # for a pending_send (no cloud login → never touch the hub; save local).
     if (
         not is_draft
-        # A draft's row is already here: the fast path would write a second copy of it from the hub's.
-        and draft is None
         and not pending_send
         and not uploaded_files
         and not prompt_text
@@ -1459,6 +1483,7 @@ async def handle_add_message(
         and not thread_root_id
         # So do tags: the WS body is text-only, and the hub must read who was tagged.
         and not mentions
+        and (draft is None or await _draft_is_text_alone(draft, conv))
     ):
         hub_response = await _try_send_reply_via_hub(
             conv_id=conv.id,
@@ -1467,6 +1492,7 @@ async def handle_add_message(
             sender_name=sender_name,
             sender_id=sender_id,
             someone_typeid=someone_typeid,
+            sent_draft=draft is not None,
         )
         if hub_response is not None:
             if isinstance(hub_response.data, dict):
@@ -1586,8 +1612,6 @@ async def handle_add_message(
         context_typeids,
         someone_typeid,
         is_remote_send=is_remote_send,
-        transfer_mode=transfer_mode,
-        create_bookmark=create_bookmark,
     )
 
     if is_prompt_send and start_settings is None and remote_worker_session_id:

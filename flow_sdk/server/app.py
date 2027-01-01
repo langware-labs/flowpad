@@ -21,6 +21,7 @@ import psutil
 import uvicorn
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s:%(name)s:%(message)s")
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from flow_sdk.cli.config_manager import get_config_value, setup_defaults
@@ -1075,7 +1076,10 @@ app = server.create()
 
 
 # ── Mount UI assets (before graph catch-all already handled by FlowServer) ───
-# Priority: ui/dist/assets (Vite build) > static/assets > legacy dist/assets
+# Priority: ui/dist/assets (Vite build) > static/assets, from the same root as index.html
+from .routes.ui import _get_index_candidates, _repo_root_for_ui, serve_index_html  # noqa: E402
+
+
 def _get_assets_path() -> Path | None:
     """Find the assets directory, handling both dev and PyInstaller modes."""
     if getattr(sys, "frozen", False):
@@ -1083,7 +1087,7 @@ def _get_assets_path() -> Path | None:
         return Path(sys._MEIPASS) / "server" / "static" / "assets"
     else:
         server_dir = Path(__file__).parent
-        repo_root = server_dir.parent
+        repo_root = _repo_root_for_ui(server_dir)
         candidates = [
             repo_root / "ui" / "dist" / "assets",
             server_dir / "static" / "assets",
@@ -1094,9 +1098,22 @@ def _get_assets_path() -> Path | None:
     return None
 
 
+class _BuiltAssets(StaticFiles):
+    """The built UI's files, each sent in one piece. In Starlette's 64 KB pieces every one waits its turn on the
+    loop and a worker thread, among the calls the opening page makes: 86 turns for the document editor's file."""
+
+    PIECE_BYTES = 16 * 1024 * 1024
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        if isinstance(response, FileResponse):
+            response.chunk_size = self.PIECE_BYTES
+        return response
+
+
 _assets_path = _get_assets_path()
 if _assets_path and _assets_path.exists():
-    app.mount("/assets", StaticFiles(directory=str(_assets_path)), name="assets")
+    app.mount("/assets", _BuiltAssets(directory=str(_assets_path)), name="assets")
 
 
 # ── Type icons (/icons/<file>) ───────────────────────────────────────────────
@@ -1215,8 +1232,6 @@ if _sdk_path and _sdk_path.exists():
 # ── SPA fallback ─────────────────────────────────────────────────────────────
 from fastapi import Request as _Request
 from fastapi.responses import HTMLResponse as _HTMLResponse
-
-from .routes.ui import _get_index_candidates, serve_index_html
 
 
 @app.get("/{full_path:path}")

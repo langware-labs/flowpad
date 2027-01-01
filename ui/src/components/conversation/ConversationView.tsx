@@ -140,6 +140,7 @@ import { useMyEmail } from '@src/hooks/use-my-email';
 import { taskIt, useMessageTasks } from './task-it';
 import {
   conversationMessagesRequest,
+  feedPointers,
   loadedPointers,
   olderConversationMessagesRequest,
   oldestCreatedDate,
@@ -431,27 +432,21 @@ export function ConversationView({
   }, [conversationId, conversationMessages, loadingOlder]);
   // The order of the messages: the conversation's pointer log (``message_ids``) where it keeps
   // one; a conversation without one (the hub keeps no such log) is ordered by the messages
-  // themselves — otherwise it read "No messages yet".
+  // themselves — otherwise it read "No messages yet". A message newer than the log is drawn as it
+  // arrives, before the conversation is read again (`feedPointers`).
   // A conversation WITH a log is ordered by it even when the agent scope leaves none of it (scope
   // pending, empty or failed): falling back to the loaded messages then drew — and acked — rows
-  // outside the scope. The fallback is held to the same scope.
-  const hasPointerLog = (conversation?.conversationMessageIds?.length ?? 0) > 0;
+  // outside the scope. The fallback and the new arrivals are held to the same scope.
   const pointers = useMemo(
     () =>
-      hasPointerLog
-        ? storedPointers
-        : conversationMessages
-            .filter((m) => !allowedMessageIds || allowedMessageIds.has(m.id))
-            .map((m) => ({ id: m.id, type: FlowMessage.type, ts: String(m.created_date ?? '') }))
-            .sort((a, b) => {
-              // An undated message sorts last; equal times keep a stable order by id.
-              const ta = Date.parse(a.ts);
-              const tb = Date.parse(b.ts);
-              const ka = Number.isNaN(ta) ? Infinity : ta;
-              const kb = Number.isNaN(tb) ? Infinity : tb;
-              return ka === kb ? a.id.localeCompare(b.id) : ka - kb;
-            }),
-    [conversationMessages, storedPointers, hasPointerLog, allowedMessageIds],
+      feedPointers(
+        storedPointers,
+        new Set((conversation?.conversationMessageIds ?? []).map((pointer) => pointer.id)),
+        conversationMessages.filter((m) => !allowedMessageIds || allowedMessageIds.has(m.id)),
+      ),
+    // conversationMessageIds is a parsed view over the message_ids JSON field.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conversationMessages, storedPointers, conversation?.message_ids, allowedMessageIds],
   );
   // `tab_switch` ready point for a conversation tab: the first frame after its
   // message window arrived (or failed). Once per mounted conversation.

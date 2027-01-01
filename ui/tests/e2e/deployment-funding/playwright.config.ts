@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Playwright config for the **deployment funding** scenario.
@@ -12,6 +13,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: 90_000,
   expect: { timeout: 20_000 },

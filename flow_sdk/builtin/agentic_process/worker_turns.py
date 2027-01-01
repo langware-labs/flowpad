@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Protocol
 
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 from flow_sdk.builtin.agentic_process.subagent_substreams import observe_subagent_frame
@@ -69,6 +69,7 @@ class WorkerTurns:
         *,
         log_prefix: str,
         lock: asyncio.Lock | None = None,
+        on_turn_end: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.process = process
         self.worker = worker
@@ -76,15 +77,21 @@ class WorkerTurns:
         #: The per-process prompt lock, for the runner that holds it for a turn's duration.
         self.lock = lock
         self._holds_lock = False
+        #: The runner's teardown of a turn that ends while the process stays. It must not raise.
+        self.on_turn_end = on_turn_end
+        #: Goes up with every ``begin``, so ``end`` sees a turn that started during the teardown.
+        self._turn = 0
         #: True while a turn is open — ``busy``'s own flag, ahead of the CLI's report.
         self.open = False
+        #: The worker is gone and how its last turn ended is saved: only the broadcast of it is left.
+        self.over = False
         #: The listener of the open turn, or None (a turn nobody sent, or no turn).
         self.sink: TurnSink | None = None
 
     @property
     def between_turns(self) -> bool:
         """The last turn ended and none has begun: the worker is parked, exiting, or already gone."""
-        return not self.open and getattr(self.worker, "session_state", None) == "idle"
+        return self.over or (not self.open and getattr(self.worker, "session_state", None) == "idle")
 
     # ── registry ──────────────────────────────────────────────────────────────
 
@@ -99,6 +106,7 @@ class WorkerTurns:
 
     async def begin(self, sink: TurnSink | None = None, *, announce: bool = True) -> None:
         """A turn starts: ``busy`` goes on and, if one is waiting, the listener attaches."""
+        self._turn += 1
         if sink is not None:
             # A listener still attached belongs to the turn this one follows (its ``idle`` has
             # not been routed yet): that turn is over, so its stream ends instead of hanging.
@@ -123,12 +131,24 @@ class WorkerTurns:
                 logger.exception("%s: start-of-turn notify_updated failed", self.log_prefix)
 
     async def end(self) -> None:
-        """The turn is over and the process stays: release the slot, run the tail, close its listener.
+        """The turn is over and the process stays: tear it down, release the slot, run the tail, close its listener.
+
+        The teardown runs while the turn still reads busy, so whoever waits for the turn finds what it saved.
+        The parked worker can take a message meanwhile: that turn is then the open one, and its own ``idle`` ends it.
 
         The listener closes LAST: its response ending is what tells the sender the turn is over, so the
         status must already read idle by then — a read right after the response must not say busy."""
         if not self.open:
             return
+        if self.on_turn_end is not None:
+            turn = self._turn
+            listener, self.sink = self.sink, None  # held here: a turn that starts meanwhile has its own, or none
+            await self.on_turn_end()
+            if not self.open or self._turn != turn:
+                if listener is not None:
+                    await listener.on_flow_data(None)
+                return
+            self.sink = listener
         self.open = False
         self.release_lock()
         await self.process.end_headless_turn(self.log_prefix)

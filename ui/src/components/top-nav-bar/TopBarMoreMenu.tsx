@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { Cast, History, Menu } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GraphContext, type TypeId } from '@sdk';
@@ -73,6 +83,39 @@ function RemoteControlQueryBridge({
   return null;
 }
 
+interface ContextTarget {
+  contextTypeId: TypeId | null;
+  contextTitle?: string;
+}
+
+/** What the bar addresses, for the two parts of the menu that are about it; the rest does not follow the page. */
+const ContextTargetContext = createContext<ContextTarget>({ contextTypeId: null });
+
+/** The Context row, when the bar addresses something that has a context. */
+function ContextMenuRow({ onSelect }: { onSelect: () => void }) {
+  const { t } = useLingui();
+  const { contextTypeId } = useContext(ContextTargetContext);
+  if (!contextTypeId || !contextMenuAvailable()) return null;
+  const ContextIcon = iconForType(GraphContext.type);
+  return (
+    <DropdownMenuItem className="gap-2" onSelect={onSelect} data-testid="top-nav-more-context">
+      <ContextIcon className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{t`Context`}</span>
+    </DropdownMenuItem>
+  );
+}
+
+/** The list the Context row opens. */
+function ContextPanel(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchorRef: RefObject<HTMLButtonElement>;
+}) {
+  const { contextTypeId, contextTitle } = useContext(ContextTargetContext);
+  if (!contextTypeId || !contextMenuAvailable()) return null;
+  return <ContextMenuButton typeId={contextTypeId} title={contextTitle} {...props} />;
+}
+
 /**
  * The bar's last button: the actions that do not earn a button of their own — Record screen,
  * Context (when the bar addresses something that has one), History (the tabs last used,
@@ -85,13 +128,16 @@ function RemoteControlQueryBridge({
  * turns remote control on. It is a machine setting, absent on the hub. While the machine is open the bar
  * also carries the "Being controlled" chip.
  */
-export function TopBarMoreMenu({
-  contextTypeId,
-  contextTitle,
-}: {
-  contextTypeId: TypeId | null;
-  contextTitle?: string;
-}) {
+export function TopBarMoreMenu({ contextTypeId, contextTitle }: ContextTarget) {
+  const target = useMemo(() => ({ contextTypeId, contextTitle }), [contextTypeId, contextTitle]);
+  return (
+    <ContextTargetContext.Provider value={target}>
+      <MoreMenu />
+    </ContextTargetContext.Provider>
+  );
+}
+
+const MoreMenu = memo(function MoreMenu() {
   const { t } = useLingui();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [panel, setPanel] = useState<PanelId | null>(null);
@@ -104,8 +150,6 @@ export function TopBarMoreMenu({
   // opened while the menu is still closing, the menu's own dismissal reads as a click outside the popover and
   // closes it at once.
   const openingPopover = useRef<PanelId | null>(null);
-  const showContext = !!contextTypeId && contextMenuAvailable();
-  const ContextIcon = iconForType(GraphContext.type);
   const label = t`More`;
 
   // Both are the machine's: the hub stores no tabs, and remote control is a machine setting.
@@ -210,18 +254,11 @@ export function TopBarMoreMenu({
           }}
         >
           <RecordScreenMenuItem />
-          {showContext && (
-            <DropdownMenuItem
-              className="gap-2"
-              onSelect={() => {
-                openingPopover.current = 'context';
-              }}
-              data-testid="top-nav-more-context"
-            >
-              <ContextIcon className="size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{t`Context`}</span>
-            </DropdownMenuItem>
-          )}
+          <ContextMenuRow
+            onSelect={() => {
+              openingPopover.current = 'context';
+            }}
+          />
           {showHistory && (
             <DropdownMenuItem
               className="gap-2"
@@ -257,14 +294,7 @@ export function TopBarMoreMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {showContext && contextTypeId && (
-        <ContextMenuButton
-          typeId={contextTypeId}
-          title={contextTitle}
-          {...panelProps('context')}
-          anchorRef={triggerRef}
-        />
-      )}
+      <ContextPanel {...panelProps('context')} anchorRef={triggerRef} />
       {showHistory && (
         <Popover {...panelProps('history')}>
           <PopoverAnchor virtualRef={triggerRef as RefObject<HTMLElement>} />
@@ -283,4 +313,4 @@ export function TopBarMoreMenu({
       )}
     </>
   );
-}
+});

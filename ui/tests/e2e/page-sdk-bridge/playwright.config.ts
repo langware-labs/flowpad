@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Playwright config for the **page SDK bridge** side tests: can a page shown in
@@ -16,6 +17,7 @@ import { adjusted } from '../../adjustableTimeout';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: adjusted(60_000),
   expect: { timeout: adjusted(15_000) },

@@ -298,7 +298,10 @@ function mountWire(el: HTMLElement, wire: DecisionWire, ctx: ViewerContext) {
   el.append(
     h('div', { class: 'fv-headline dv-mono', 'data-testid': 'decision-wire-call' },
       `POST ${wire.endpoint || '?'} ${wire.path} → ${wire.status || 'no reply'}`),
-    body('Request body (sent)', wire.request, 'decision-wire-request'),
+    // A logged run keeps its request once, as the decision's own (`DecisionRun.request`).
+    wire.request === undefined
+      ? h('div', { class: 'dv-muted' }, 'The request body is not kept here: see what it was asked.')
+      : body('Request body (sent)', wire.request, 'decision-wire-request'),
     body('Response body (received)', wire.response, 'decision-wire-response'));
 }
 

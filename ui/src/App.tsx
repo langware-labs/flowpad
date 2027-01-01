@@ -49,7 +49,7 @@ import { JourneyController } from '@src/journey/JourneyController';
 import { IncomingDeepLink } from '@src/components/task-receive/IncomingDeepLink';
 import { UiTagEmitter } from '@src/tags/ui.onTag';
 import { TagHighlightObserver } from '@src/tags/highlight.onTag';
-import { useDockViewModeOverrideSync } from '@src/contexts/view-mode-context';
+import { LiveViewModeProvider, useDockViewModeOverrideSync } from '@src/contexts/view-mode-context';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
 import { queryClient } from '@sdk/lazy';
@@ -330,7 +330,9 @@ const App = ({ children }: { children: React.ReactNode }) => {
   return (
     <PrimaryContentProvider>
       <BackgroundRetryOnNavigation />
-      <AppContent>{children}</AppContent>
+      <LiveViewModeProvider>
+        <AppContent>{children}</AppContent>
+      </LiveViewModeProvider>
     </PrimaryContentProvider>
   );
 };

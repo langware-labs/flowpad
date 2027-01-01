@@ -404,6 +404,145 @@ class TestProjectedAnnounce:
         assert announced == [str(item.id)], f"announced {len(announced)} times for one placement"
 
 
+class TestArrivalBurst:
+    """120 arrivals each opened nine or ten write transactions at once: the writer lock was saturated and the
+    stream inbox stood still for a minute."""
+
+    @staticmethod
+    async def _arrivals(name: str, count: int) -> list[SourceItem]:
+        from flow_sdk.builtin.data_source import DataSource
+
+        uid = uuid.uuid4().hex[:8]
+        source = DataSource(name=f"{name} {uid}", provider="telegram", channel="telegram", account_key=f"@{name}-{uid}")
+        await source.save()
+        items = [
+            SourceItem(
+                kind="content.message.chat", provider="telegram", data_source_id=str(source.id),
+                external_id=f"{uid}/{n}", thread_key=uid, name="burst", body=f"{name} {n}",
+                author_external_id="7", author_display="Someone", occurred_at=f"2026-09-17T10:00:0{n}+00:00",
+            )
+            for n in range(count)
+        ]
+        for item in items:
+            await item.save(notify=False)
+        return items
+
+    @staticmethod
+    def _arrive(item: SourceItem) -> None:
+        from flow_sdk.tags import emit_tag
+
+        emit_tag("ingest.telegram.item.created", f"source_item:{item.id}",
+                 {"entity_id": str(item.id), "source_id": str(item.data_source_id)})
+
+    @pytest.mark.timeout(30)  # do not increase timeout without approval
+    async def test_each_message_is_one_transaction_and_a_failed_one_stops_no_other(self, monkeypatch):
+        import asyncio
+        import json
+
+        import flow_sdk.app.actions.materialize_flow_message as materializer
+        import flow_sdk.core.network.resource_tracker as resource_tracker
+        import flow_sdk.stream_inbox.projection as projection
+        from flow_sdk.api.api_types.messages import OperationType
+        from flow_sdk.builtin.conversation import Conversation
+        from flow_sdk.builtin.flow_message import FlowMessage
+        from flow_sdk.db import get_db_driver
+        from flow_sdk.db.drivers.sqlite.sqlite_driver import _standalone_session_var
+        from flow_sdk.fs_store.fs_record import FSRecord
+        from flow_sdk.fs_store.operations.conversation import message_pointers
+        from flow_sdk.fs_store.type_id import TypeId
+        from flow_sdk.tags import drain, on_tag
+
+        items = await self._arrivals("burst", 5)
+        bad = items[2]
+        driver = get_db_driver()
+        opened: list[asyncio.Task] = []
+        writers: list[int] = []
+        told: list[str] = []
+        open_factory, materialize = driver.session_factory, materializer.materialize_flow_message
+        handle, project = resource_tracker.handle_entity_op, projection.project_source_item
+        running = most = 0
+
+        def opening():
+            opened.append(asyncio.current_task())
+            return open_factory()
+
+        async def counted(payload, *args, **kwargs):
+            before = opened.count(asyncio.current_task())
+            message = await materialize(payload, *args, **kwargs)
+            writers.append(opened.count(asyncio.current_task()) - before)
+            if payload["source_item_id"] == str(bad.id):
+                raise RuntimeError("this one fails")
+            return message
+
+        async def heard(op):
+            if op.op == OperationType.CREATE.value and isinstance(op.data, FlowMessage):
+                assert _standalone_session_var.get() is None, "announced before it is committed"
+                told.append(op.data.text)
+            await handle(op)
+
+        async def one_at_a_time(item, **kwargs):
+            nonlocal running, most
+            running += 1
+            most = max(most, running)
+            try:
+                return await project(item, **kwargs)
+            finally:
+                running -= 1
+
+        monkeypatch.setattr(driver, "session_factory", opening)
+        monkeypatch.setattr(materializer, "materialize_flow_message", counted)
+        monkeypatch.setattr(resource_tracker, "handle_entity_op", heard)
+        monkeypatch.setattr(projection, "project_source_item", one_at_a_time)
+        unsubscribe = on_tag("ingest.telegram.item.created", projection._on_item)
+        try:
+            for item in items:
+                self._arrive(item)
+            await drain()
+        finally:
+            unsubscribe()
+
+        good = [item for item in items if item is not bad]
+        assert most == 1, f"{most} items of one source were projected at once"
+        assert writers == [0] * len(items), "a message opened write transactions beside its own"
+        assert told == [item.body for item in good]
+        assert await FlowMessage.get_one({"source_item_id": str(bad.id)}) is None
+        placed = [await FlowMessage.get_one({"source_item_id": str(item.id)}) for item in good]
+        conversation = await Conversation.get_by_id(placed[0].conversation_id)
+        in_order = [str(message.id) for message in placed]
+        assert [TypeId(pointer["typeid"]).id for pointer in json.loads(conversation.message_ids)] == in_order
+        assert [p.id for p in message_pointers(FSRecord(type="conversation", id=str(conversation.id)))] == in_order
+
+    @pytest.mark.timeout(30)  # do not increase timeout without approval
+    async def test_a_source_that_waits_holds_back_only_its_own_messages(self, monkeypatch):
+        import asyncio
+
+        import flow_sdk.stream_inbox.projection as projection
+
+        slow, quick = await self._arrivals("slow", 2), await self._arrivals("quick", 2)
+        answered, quick_done = asyncio.Event(), asyncio.Event()
+        order: list[str] = []
+
+        async def project(item, **_kwargs):
+            if item.body == "slow 0":
+                await answered.wait()
+            order.append(item.body)
+            if item.body == "quick 1":
+                quick_done.set()
+
+        monkeypatch.setattr(projection, "project_source_item", project)
+        events = [
+            SimpleNamespace(tag="ingest.telegram.item.created",
+                            data={"entity_id": str(item.id), "source_id": str(item.data_source_id)})
+            for item in [*slow, *quick]
+        ]
+        burst = asyncio.gather(*(projection._on_item(event) for event in events))
+        await quick_done.wait()
+        assert order == ["quick 0", "quick 1"]
+        answered.set()
+        await burst
+        assert order[2:] == ["slow 0", "slow 1"]
+
+
 class TestSweepPerSource:
     """Every pass ends in `sync.completed`, and a backfill sweep outlives the next pass. Run
     concurrently, each sweep re-walked the same unplaced backlog: a help desk's first pass piled up

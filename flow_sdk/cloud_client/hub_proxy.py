@@ -32,6 +32,7 @@ from starlette.requests import Request
 from starlette.responses import Response, StreamingResponse
 
 from flow_sdk import toplog
+from flow_sdk.api.api_types.http_doors import HOP_BY_HOP
 from flow_sdk.cloud_client.acting_agent import HEADER as ACTING_AGENT_HEADER
 from flow_sdk.cloud_client.acting_agent import acting_agent
 from flow_sdk.cloud_client.client_hooks import (
@@ -56,21 +57,6 @@ ProgressCallback = Callable[[int, int], Awaitable[None]]
 #                     We do NOT know, so callers must treat this as "not gone".
 HubResolveState = str  # Literal["present", "absent", "indeterminate"]
 
-# RFC 7230 §6.1 hop-by-hop headers — never forwarded end-to-end, either direction.
-HOP_BY_HOP: frozenset[bytes] = frozenset(
-    {
-        b"connection",
-        b"keep-alive",
-        b"proxy-authenticate",
-        b"proxy-authorization",
-        b"te",
-        b"trailer",
-        b"trailers",
-        b"transfer-encoding",
-        b"upgrade",
-        b"proxy-connection",
-    }
-)
 # Outbound we also drop Host (httpx sets the hub's authority), any stale Authorization (the
 # client hook injects the live credential) and Hub-Reflect (a local routing directive).
 # Content-Length is kept: a streamed upload goes out with its declared length, not chunked.

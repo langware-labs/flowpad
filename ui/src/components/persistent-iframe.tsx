@@ -4,7 +4,8 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 
 
 interface PersistentIframeProps {
   src: string;
-  cacheKey?: number;
+  /** The frame is loaded again when this differs from the key it was last loaded under. */
+  cacheKey?: number | string;
   /** What the guest may do. Read once, when the frame is created: an app's own posture by default. */
   sandbox?: string;
   /** Which browser features the guest may ask for (camera, clipboard, …). Read once, like `sandbox`. */

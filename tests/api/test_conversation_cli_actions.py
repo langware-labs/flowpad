@@ -10,12 +10,15 @@ SDK layer (``FlowMessage.get_one`` / ``Conversation.get_one``).
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
 
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import DeliveryStatus, FlowMessage
+from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.schema.data_spec.message_share_spec import MessageShareConfig
 
 pytestmark = pytest.mark.asyncio
 
@@ -155,6 +158,49 @@ async def test_add_message_git_share_config_reaches_background_upload(
     assert tasks, "body upload task was not scheduled"
     await asyncio.gather(*tasks)
     assert upload_calls == [("git", False)]
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_every_upload_of_a_message_packs_with_the_settings_it_was_sent_with(
+    bootstrapped_client, user, monkeypatch, tmp_path
+):
+    """An ``upload_body`` that names nothing, and an outbox delivery later, pack the body the way the
+    send asked: a git share packed as a copy arrives without its attachment."""
+    _force_login(monkeypatch, logged_in=False)
+    client = bootstrapped_client
+    conv_id = await _make_conversation(client)
+    packed: list[MessageShareConfig] = []
+
+    async def pack(_fm, *, transfer_mode: str, create_bookmark: bool) -> Path:
+        packed.append(MessageShareConfig(transfer_mode=transfer_mode, create_bookmark=create_bookmark))
+        bundle = tmp_path / "body.flowmsg"
+        bundle.write_bytes(b"PK")
+        return bundle
+
+    monkeypatch.setattr(FlowMessage, "to_file", pack)
+    monkeypatch.setattr(HubProxy, "call", AsyncMock(return_value={}))
+    monkeypatch.setattr(HubProxy, "upload", AsyncMock(return_value={}))
+
+    sent = await client.post(
+        f"/api/v1/graph/conversation/{conv_id}/add_message",
+        json={
+            "message": "shared git-backed app",
+            "asset_references": ["artifact-11111111-1111-4111-8111-111111111111"],
+            "share_config": {"transfer_mode": "git", "create_bookmark": True},
+        },
+    )
+    fm_id = sent.json()["data"]["flow_message_id"]
+    asked = MessageShareConfig(transfer_mode="git", create_bookmark=True)
+
+    uploaded = await client.post(f"/api/v1/graph/flow_message/{fm_id}/upload_body", json={})
+    assert uploaded.json()["status"] == "SUCCESS", uploaded.text
+    assert packed == [asked]
+
+    conv = await Conversation.get_one({"id": conv_id})
+    conv.remote = True
+    await conv.save()
+    await conv.deliver()
+    assert packed == [asked, asked]
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval

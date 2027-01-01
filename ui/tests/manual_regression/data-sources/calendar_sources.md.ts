@@ -146,10 +146,12 @@ test('1. nothing connected', async ({ page }) => {
   await page.locator('[data-rail-item=calendar]').click();
   await expect(page).toHaveURL(/\/dock\/calendar$/);
   await page.getByTestId('calendar-upcoming').click();
-  await expect(page.getByText('Nothing coming up')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Flowpad — your own events/ })).toBeVisible();
+  // Flowpad's own automations are listed even when they are off, so only the calendars' part of the list is empty.
+  await expect(page.getByTestId(/^calendar-runs?-row$/).first()).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Automations — when your automations run/ })).toBeVisible();
-  await expect(page.getByTestId('connect-calendar')).toHaveText(['Connect Google Calendar', 'Connect Outlook Calendar']);
+  await page.getByRole('button', { name: /^Flowpad — your own events/ }).click();
+  await expect(page.getByText('Nothing coming up')).toBeVisible();
 
   await page.getByTestId('calendar-add').click();
   const offered = page.getByRole('dialog').locator('[data-testid^=provider-]');
@@ -159,7 +161,8 @@ test('1. nothing connected', async ({ page }) => {
 
 test('2. add it, finish the sign-in later', async ({ page }) => {
   await open(page);
-  await page.getByTestId('connect-calendar').filter({ hasText: NAME }).click();
+  await page.getByTestId('calendar-add').click();
+  await page.getByRole('dialog').getByTestId('provider-google_calendar').click();
   const dialog = await pointAtDouble(page);
   await expect(dialog.getByTestId('ds-scope')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Add source' }).click();
@@ -177,7 +180,8 @@ test('3. signed in, the entries arrive by day', async ({ page }) => {
   await expect(page.getByTestId('source-setup-dialog')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0); // set up: it closes itself, and the entries come unasked
   await expect(rows(page)).toHaveCount(3);
-  await expect(page.getByTestId('calendar-day').first()).toContainText('Tomorrow');
+  const reviewDay = page.getByTestId('calendar-day').filter({ has: row(page, 'Design review') });
+  await expect(reviewDay).toContainText('Tomorrow');
   await expect(row(page, 'Release planning').getByTestId('calendar-entry-chip')).toHaveText('Not answered');
   await page.getByTestId('calendar-past').click();
   await expect(rows(page)).toHaveCount(1);
@@ -201,8 +205,9 @@ test('4. one entry', async ({ page }) => {
 });
 
 test('5. answer an invitation', async ({ page }) => {
+  // The day's last hour: an invitation counts until it is over, whatever time the test runs.
   const invited = (id: string, summary: string, days: number) =>
-    event(id, summary, days, 12, {
+    event(id, summary, days, 23, {
       attendees: [
         { email: 'dana@acme.test', displayName: 'Dana Levi', responseStatus: 'accepted' },
         { email: 'noa@acme.test', displayName: 'Noa Bar', self: true, responseStatus: 'needsAction' },
@@ -213,12 +218,12 @@ test('5. answer an invitation', async ({ page }) => {
   await open(page, '/dock/calendar?view=day');
   await page.getByTestId('calendar-refresh').click();
   const counter = page.locator('[data-rail-item=calendar]');
-  await expect(counter).toHaveText('3');
+  await expect(counter).toHaveText('4');
 
   const pending = page.getByTestId('calendar-pending');
-  await expect(pending).toHaveText('3 pending events');
+  await expect(pending).toHaveText('4 pending events');
   await pending.click();
-  await expect(page.getByTestId('calendar-pending-row')).toHaveText([/Today, .*/, /Today, .*/, /Release planning/]);
+  await expect(page.getByTestId('calendar-pending-row')).toHaveText([/Today, .*/, /Today, .*/, /Release planning/, /Next week/]);
   await page.getByTestId('calendar-pending-row').filter({ hasText: 'Release planning' }).click();
   const planned = new Date(PLANNING.start.dateTime).toLocaleDateString('en-CA');
   await expect(page).toHaveURL(new RegExp(`date=${planned}`));
@@ -231,7 +236,7 @@ test('5. answer an invitation', async ({ page }) => {
   await maybe.click();
   await expect(maybe).toHaveAttribute('aria-pressed', 'true');
   await expect(row(page, 'Team lunch').getByTestId('calendar-entry-chip')).toHaveText('Maybe');
-  await expect(counter).toHaveText('2');
+  await expect(counter).toHaveText('3');
   await page.getByTestId('calendar-refresh').click();
   await page.reload();
   await expect(maybe).toHaveAttribute('aria-pressed', 'true');
@@ -239,7 +244,7 @@ test('5. answer an invitation', async ({ page }) => {
   await row(page, 'Quick sync').click();
   await card.getByTestId('calendar-invite-declined').click();
   await expect(card.getByTestId('calendar-invite-declined')).toHaveAttribute('aria-pressed', 'true');
-  await expect(counter).toHaveText('1');
+  await expect(counter).toHaveText('2');
   await setEvents([REVIEW, FOCUS, RETRO]);
   await page.getByTestId('calendar-refresh').click();
   await expect(counter).toHaveText('');

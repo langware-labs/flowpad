@@ -12,11 +12,12 @@ Automated (`calendar_sources.md.ts`). Every test also fails on a console error o
 
 test 1: nothing connected
 - [browser] the rail shows Calendar right under Stream Inbox; press it
-- [browser] Upcoming: "Nothing coming up" with "Connect Google Calendar" and "Connect Outlook Calendar"; the bar has the Flowpad and Automations marks
+- [browser] Upcoming lists Flowpad's own automations that are off, and no calendar entry; the bar has the Flowpad and Automations marks
+- [browser] press the Flowpad mark: "Nothing coming up"
 - [browser] + offers calendar sources only: Google Calendar and Outlook Calendar, no Slack or Gmail
 
 test 2: add it, finish the sign-in later
-- [browser] Connect Google Calendar: name and calendar, no "Saved for"; add
+- [browser] +, then Google Calendar: name and calendar, no "Saved for"; add
 - [browser] the setup asks to sign in to Google; Finish later
 - [browser] the bar counts it in the yellow chip ("1 calendar needs attention"); the list is not replaced
 
@@ -29,10 +30,10 @@ test 4: one entry
 - [browser] refresh keeps it open; Back closes it; an unknown entry says it is no longer on the calendar
 
 test 5: answer an invitation
-- [browser] not answered: two meetings today, one in two days, one in eight days. The rail's Calendar counts 3
-- [browser] the bar says "3 pending events"; it lists the three by time, each with its day, and a line opens its event; in Day, on that event's day
-- [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 2; still so after Refresh and a reload
-- [browser] No on the other one of today: the counter says 1; with none left the counter and the button are gone
+- [browser] not answered: two meetings today that are not over, one in two days, one in eight days. The rail's Calendar counts 4
+- [browser] the bar says "4 pending events"; it lists the four by time, each with its day, and a line opens its event; in Day, on that event's day
+- [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 3; still so after Refresh and a reload
+- [browser] No on the other one of today: the counter says 2; with none left the counter and the button are gone
 
 test 6: what changes in Google changes here
 - [browser] one event renamed, one moved, one deleted, one added; Refresh shows exactly that, no duplicates

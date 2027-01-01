@@ -1,4 +1,5 @@
 import base from '../general/playwright.config';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * The journey sweep. Shares the general config's budgets — a step that cannot
@@ -8,5 +9,5 @@ import base from '../general/playwright.config';
  */
 export default {
   ...base,
-  outputDir: process.env.PW_OUTPUT_DIR || '/tmp/flowpad-journey-sweep-results',
+  outputDir: runOutputDir('/tmp/flowpad-journey-sweep-results'),
 };

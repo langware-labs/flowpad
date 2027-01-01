@@ -350,6 +350,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "message_processing",
                 # `draft_options`: an unsent draft's composer thread and send choices.
                 "draft_options",
+                # `share_config`: how this machine packs the body it sends; a receiver reads the bundle itself.
+                "share_config",
             ],
             # Per-device stream inbox state: travels outward, but a hub refresh must not reset it.
             [
@@ -374,6 +376,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
             # `message_processing` is a nested MessageProcessing, None until the message is enrolled.
             # `guest_message` / `steer` are a nested GuestMessageRef / SteerRef, None but on those two kinds.
             # `draft_options` is a nested MessageDraftOptions, None on every message but a draft.
+            # `share_config` is a nested MessageShareConfig, None unless the send named its settings.
             # `app` is a nested MessageAppSpec, None on every message but an app message.
             # `value` is a value of any registered kind, None on every message this machine wrote about nothing.
             [
@@ -398,6 +401,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "private_context_entities_",
                 "reactions",
                 "sender",
+                "share_config",
                 "shared_context_entities",
                 "steer",
                 "ticket_event",

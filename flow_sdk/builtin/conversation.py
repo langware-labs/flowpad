@@ -1233,7 +1233,7 @@ class Conversation(ProjectedFields, Entity):
         """Whether this conversation's messages are meant for the hub (so the outbox delivers them)."""
         return bool(self.remote or self.awaits_hub)
 
-    async def deliver(self, *, bodies: bool = True, force: bool = False, **upload_options) -> None:
+    async def deliver(self, *, bodies: bool = True, force: bool = False) -> None:
         """Hand the hub every message of mine this conversation still owes it — in order.
 
         THE delivery path: a fresh send, a resend the person asked for, and every hub-session
@@ -1245,7 +1245,7 @@ class Conversation(ProjectedFields, Entity):
         the first that fails: a later message must not land before an earlier one. Each attempt
         records its outcome on the message (SENT, or ``delivery_failure``). Bodies follow, each
         under its own lock (``FlowMessage._upload_body_inflight``), so a large upload never holds
-        this conversation's headers back.
+        this conversation's headers back, and packed with its own message's ``share_config``.
 
         A message the hub REFUSED waits for the person (``force``, the Retry): asking again
         unchanged is the same no.
@@ -1289,7 +1289,7 @@ class Conversation(ProjectedFields, Entity):
             for fm in owed_bodies:
                 if not same_sender(fm.sender_id):
                     return
-                await _upload_body_and_finalize(fm, **upload_options)
+                await _upload_body_and_finalize(fm, **(fm.share_config.model_dump() if fm.share_config else {}))
 
     async def open_on_hub_only(self) -> None:
         """Stage 0 alone — create the conversation on the hub without sending any message (a person
@@ -1332,10 +1332,10 @@ class Conversation(ProjectedFields, Entity):
             return False
         return True
 
-    def kick_delivery(self, **upload_options) -> None:
+    def kick_delivery(self) -> None:
         """``deliver()`` off the caller's path. Losing this task loses nothing: what is owed is on
         the rows, and the next transition delivers it."""
-        asyncio.create_task(self.deliver(**upload_options))
+        asyncio.create_task(self.deliver())
 
     async def _owed_messages(self, *, force: bool = False) -> list:
         """My messages here the hub does not fully have, in conversation order — less the ones it

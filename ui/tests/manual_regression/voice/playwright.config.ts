@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * The voice matrix in a real browser. Chromium's fake media devices stand in for a person at the
@@ -10,6 +11,7 @@ const micWav = process.env.VOICE_MIC_WAV || '';
 
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.md.ts',
   timeout: adjusted(120_000),
   expect: { timeout: adjusted(20_000) },

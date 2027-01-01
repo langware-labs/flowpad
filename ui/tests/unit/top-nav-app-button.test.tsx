@@ -13,7 +13,8 @@ const launch = vi.hoisted(() => vi.fn());
 vi.mock('@src/components/agents/use-agent-launcher', () => ({ useAgentLauncher: () => ({ launch, busyId: null }) }));
 const dock = vi.hoisted(() => ({ current: null as unknown }));
 const agents = vi.hoisted(() => ({ current: [] as unknown[], listed: [] as unknown[] }));
-vi.mock('@src/hooks/use-project-agents', () => ({
+vi.mock('@src/hooks/use-project-agents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@src/hooks/use-project-agents')>()),
   useProjectAgents: () => ({ agents: agents.current }),
   useListedAgents: () => agents.listed,
 }));
@@ -85,6 +86,24 @@ describe('the apps button', () => {
     await userEvent.click(screen.getByTestId('top-nav-apps'));
     const rows = screen.getAllByTestId(/^top-nav-agent-/).map((row) => row.dataset.testid);
     expect(rows).toEqual(['top-nav-agent-helper', 'top-nav-agent-edit-helper', 'top-nav-agent-icon-builder']);
+  });
+
+  it('renders a shipped listed agent once when it already belongs to the viewed project', async () => {
+    const iconBuilder = new Agent({ id: DEP, name: 'icon-builder', shipped: true });
+    agents.current = [iconBuilder];
+    agents.listed = [iconBuilder];
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mount();
+      await userEvent.click(screen.getByTestId('top-nav-apps'));
+      const rows = screen.getAllByTestId(/^top-nav-agent-/).map((row) => row.dataset.testid);
+      expect(rows).toEqual(['top-nav-agent-icon-builder']);
+      const dupKeyErrors = consoleError.mock.calls.filter((args) => args.join(' ').includes('same key'));
+      expect(dupKeyErrors).toEqual([]);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it.each([false, true])('lists agents with or without apps (with apps: %s)', async (withApps) => {

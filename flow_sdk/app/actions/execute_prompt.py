@@ -1316,7 +1316,16 @@ def _is_completion(fm: "FlowMessage") -> bool:
 
 
 async def recover_interrupted_sessions() -> None:
-    """Re-drive prompts that were consented to but never answered. Runs once at startup.
+    """Re-drive prompts that were consented to but never answered, at startup.
+
+    A machine that starts signed out does not know yet which sessions it hosts: signing in makes the same two
+    steps (``cloud_login._finalize_login``). Safe to repeat, and while a turn runs.
+    """
+    await redrive_sessions(await release_interrupted_turns())
+
+
+async def release_interrupted_turns() -> list["RemoteWorkerSession"]:
+    """Hand every turn that died with the process back to its queue; answers the hosted sessions to drain.
 
     A turn starts only when something kicks the gate — an inbound frame, or the
     approval. Die in that window and the prompt is delivered AND approved with
@@ -1334,32 +1343,53 @@ async def recover_interrupted_sessions() -> None:
     """
     from flow_sdk.builtin.remote_worker_session import (  # noqa: PLC0415
         ACTIVE_STATUSES,
+        RemoteWorkerSession,
         RemoteWorkerSessionStatus,
     )
 
     me, someone_typeid = await _local_me()
     if not me:
-        return
+        return []
 
     sessions = await _sessions_in(ACTIVE_STATUSES)
     hosted = [s for s in sessions if s.conversation_id and s.host_user_id == me]
+    waiting = []
     for session in hosted:
-        # It ran here (the process is never shipped) and was approved before approvals were recorded per machine: its
-        # turns are refused now, so the guest is told instead of left waiting.
-        if session.host_process_id and not session.approved_here:
-            await session.end("ended", announce=True, someone_typeid=someone_typeid)
-    mine = [s for s in hosted if s.approved_here]
-    if not mine:
-        return
-
-    by_session = await _session_messages({s.id for s in mine})
-    for session in mine:
+        lock = _session_lock(session)
         try:
-            if str(getattr(session, "status", "")) == RemoteWorkerSessionStatus.RUNNING.value:
-                await _release_interrupted_turn(session, by_session.get(session.id, []), someone_typeid)
-            await redrive_session_prompts(session)
+            if not session.approved_here:
+                # It ran here (the process is never shipped) and was approved before approvals were recorded per
+                # machine: its turns are refused now, so the guest is told instead of left waiting.
+                if session.host_process_id:
+                    await session.end("ended", announce=True, someone_typeid=someone_typeid)
+                continue
+            if lock.locked():
+                continue  # a turn of this process is running: it did not die, and its drain empties the queue
+            async with lock:  # no turn starts between reading its marker and handing it back
+                current = await RemoteWorkerSession.get_one({"id": session.id})
+                if current is None:
+                    continue
+                if current.status == RemoteWorkerSessionStatus.RUNNING:
+                    msgs = await _session_messages({current.id})
+                    await _release_interrupted_turn(current, msgs.get(current.id, []), someone_typeid)
+            waiting.append(current)
         except Exception as e:  # noqa: BLE001 — one bad session must not stop the sweep
-            logger.warning("[session] startup recovery failed for %s: %s", session.id, e)
+            logger.warning("[session] recovery failed for %s: %s", session.id, e)
+    return waiting
+
+
+async def redrive_sessions(sessions: list["RemoteWorkerSession"]) -> None:
+    """Drain each session's queue in turn (:func:`redrive_session_prompts`)."""
+    from flow_sdk.builtin.remote_worker_session import RemoteWorkerSession  # noqa: PLC0415
+
+    for session in sessions:
+        try:
+            # Read again: the ones before it may have run for long, and it may have been ended meanwhile.
+            current = await RemoteWorkerSession.get_one({"id": session.id})
+            if current is not None:
+                await redrive_session_prompts(current)
+        except Exception as e:  # noqa: BLE001 — one bad session must not stop the rest
+            logger.warning("[session] redrive failed for %s: %s", session.id, e)
 
 
 # How often the length-cap sweep looks for sessions past ``MAX_SESSION_LENGTH``.
@@ -1432,7 +1462,7 @@ async def redrive_hosted_sessions(conversation_id: str) -> None:
     stores it and kicks nothing: the session reads idle over a full queue until the guest
     happens to send one more turn. Called when that fetch has pulled the conversation. Only
     drains queues — a turn that is running now holds its conversation's lock and is left
-    alone (releasing an interrupted turn is startup's job, ``recover_interrupted_sessions``).
+    alone (releasing an interrupted turn is ``release_interrupted_turns``'s job).
     """
     from flow_sdk.builtin.remote_worker_session import RUNNABLE_STATUSES, RemoteWorkerSession  # noqa: PLC0415
 
@@ -1475,6 +1505,7 @@ async def _release_interrupted_turn(session, msgs: list, someone_typeid: str) ->
     if any(_is_completion(m) and when(m) > when(last) for m in msgs):
         return
     from flow_sdk.builtin.flow_message import turn_kind_of  # noqa: PLC0415
+    from flow_sdk.builtin.remote_worker_session import RemoteWorkerSessionStatus  # noqa: PLC0415
 
     kind = turn_kind_of(last)
     if kind != "prompt":
@@ -1484,6 +1515,9 @@ async def _release_interrupted_turn(session, msgs: list, someone_typeid: str) ->
         )
         return
     await release_prompt(last, someone_typeid)
+    # Given back once: still RUNNING, the next recovery would take the prompt BEFORE it for the one that died.
+    session.mark_activity(RemoteWorkerSessionStatus.IDLE)
+    await session.save()
     logger.info(
         "[session] released interrupted turn fm=%s session=%s — host stopped mid-turn",
         last.id,

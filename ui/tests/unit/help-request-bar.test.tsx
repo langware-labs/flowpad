@@ -80,6 +80,14 @@ describe('HelpRequestBar', () => {
     expect(h.send).toHaveBeenCalledWith({ conversationId: CONV }, 'Done as asked.');
   });
 
+  it('the prompt is placed against the status row, not left off-screen', async () => {
+    show();
+    fireEvent.click(screen.getByTestId('task-status-done'));
+    // Radix keeps a popover without an anchor at `translate(0, -200%)`.
+    const placed = screen.getByTestId('task-done-prompt').closest<HTMLElement>('[data-radix-popper-content-wrapper]');
+    await waitFor(() => expect(placed?.style.transform).toMatch(/^translate\(-?\d+px, -?\d+px\)$/));
+  });
+
   it('a line of my own closes it the same way', async () => {
     h.send.mockResolvedValue({});
     const task = show();

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { useDockNavigation } from './useDockNavigation';
+import { useNavigationActions } from './useDockNavigation';
 import { getHistoryPosition, subscribeHistoryPosition } from './history-position-store';
 
 /**
@@ -27,7 +27,7 @@ export interface HistoryNav {
 }
 
 export function useHistoryNav(): HistoryNav {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const position = useSyncExternalStore(subscribeHistoryPosition, getHistoryPosition, getHistoryPosition);
 
   const goBack = useCallback(() => navigation.goBack(), [navigation]);

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
+import { runOutputDir } from '../../playwrightOutputDir';
 
 /**
  * Playwright config for the **llm-hub-endpoint-funding** scenario — a box bound to a hub
@@ -13,6 +14,7 @@ import { adjusted } from '../../adjustableTimeout';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: 'hub_endpoint.spec.ts',
   timeout: adjusted(120_000),
   expect: { timeout: adjusted(20_000) },

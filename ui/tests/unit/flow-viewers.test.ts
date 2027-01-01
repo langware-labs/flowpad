@@ -116,4 +116,12 @@ describe('what went over the wire', () => {
     expect(JSON.parse(el.querySelector('[data-testid="decision-wire-request"]')!.textContent!)).toEqual(wire.request);
     expect(JSON.parse(el.querySelector('[data-testid="decision-wire-response"]')!.textContent!)).toEqual(wire.response);
   });
+
+  it('a logged call, which keeps no request body, says so instead of showing null', async () => {
+    const el = document.createElement('div');
+    const { request: _request, ...logged } = wire;
+    await ctxWith().render(el, { kind: 'decision.wire', value: logged });
+    expect(el.querySelector('[data-testid="decision-wire-request"]')).toBeNull();
+    expect(JSON.parse(el.querySelector('[data-testid="decision-wire-response"]')!.textContent)).toEqual(wire.response);
+  });
 });

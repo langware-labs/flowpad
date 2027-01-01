@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { adjusted } from '../adjustableTimeout';
+import { runOutputDir } from '../playwrightOutputDir';
 
 /**
  * Hub-realtime Playwright config.
@@ -15,6 +16,7 @@ import { adjusted } from '../adjustableTimeout';
  */
 export default defineConfig({
   testDir: '.',
+  outputDir: runOutputDir(),
   testMatch: '*.spec.ts',
   timeout: adjusted(10_000),             // overall per-test budget — realtime SLO is sub-second per leg
   expect: { timeout: adjusted(2_000) },  // tight UI-readiness waits

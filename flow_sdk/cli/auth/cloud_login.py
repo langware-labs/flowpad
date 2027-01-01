@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
 
 from flow_sdk.api.messages import OAuthMessage, OAuthMessageStatus
 from flow_sdk.api.oauth_api import OAuthProvider
@@ -311,6 +312,17 @@ async def _finalize_login(login_data: LoginData) -> None:
 
     hub_ws_bridge.release_session_conversation_suppressions()
 
+    # A live-session prompt a restart cut short, on a machine that started signed out: only now is it known which
+    # sessions this account hosts. Handed back BEFORE the pipe opens, because a later prompt that arrives and is
+    # answered first would make the interrupted one look answered.
+    from flow_sdk.app.actions.execute_prompt import redrive_sessions, release_interrupted_turns
+
+    try:
+        interrupted = await release_interrupted_turns()
+    except SQLAlchemyError as e:
+        logger.warning("[session] recovery on login failed: %s", e)
+        interrupted = []
+
     try:
         from flow_sdk.cloud_client.ws_client import hub_ws_manager
 
@@ -330,6 +342,7 @@ async def _finalize_login(login_data: LoginData) -> None:
     from flow_sdk.stream_inbox.catchup import start_hub_catchup
 
     start_hub_catchup("login")
+    asyncio.create_task(redrive_sessions(interrupted), name="session-redrive:login")  # each turn is a worker's run
 
 
 async def _broadcast_oauth(msg: OAuthMessage) -> None:

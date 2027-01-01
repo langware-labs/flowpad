@@ -13,9 +13,14 @@ The gates, in order, both fail-closed:
 1. an authenticated actor,
 2. a live cloud login.
 
-The folder's own git state never blocks: published assets travel through the
-project's hub-hosted repository. When the folder is a clean, pushed checkout,
-its ``GitOrigin`` is returned as an informational pointer.
+The folder's own git state never blocks these gates: published assets travel
+through the project's hub-hosted repository. When the folder is a clean, pushed
+checkout, its ``GitOrigin`` is returned as an informational pointer.
+
+``Project.share``, which runs after them, does ask for one thing: a checkout whose
+remote is not on GitHub is published to that repository as part of the link, so it
+must be committed and pushed (``AssetPublishError`` otherwise). ``flow record share
+--link-project`` publishes only its asset and links without that (``link_only``).
 """
 
 from __future__ import annotations
@@ -55,10 +60,11 @@ class ProjectPublishBlocked(Exception):
 async def assert_project_publishable(project, actor) -> "object | None":
     """Run the linking gates; return the folder's ``GitOrigin`` when it has one, else None.
 
-    Linking a Project needs a signed-in actor and a cloud login — nothing else.
-    Its published assets travel through the project's hub-hosted repository, so
-    the folder need not be a git checkout, have a remote, be clean, or have
-    GitHub connected. When the folder IS a clean GitHub/Git checkout, its origin
+    These gates need a signed-in actor and a cloud login — nothing else.
+    Published assets travel through the project's hub-hosted repository, so the
+    folder need not be a git checkout, have a remote, or have GitHub connected;
+    that it is committed and pushed is ``Project.share``'s to ask, and only of a
+    checkout whose remote is not on GitHub. When the folder IS a clean GitHub/Git checkout, its origin
     is still returned as a pointer recipients may use; its absence never blocks.
 
     Raises :class:`ProjectPublishBlocked`. Mutates nothing.

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, memo, Suspense, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { type HelpOrigin, PageId, type TypeId } from '@sdk';
 import { FlowIcon } from '@sdk/react/FlowIcon';
@@ -11,6 +11,7 @@ import { rereadMyRequests, useMyRequests } from '@src/hooks/use-my-requests';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { isHubOnly } from '@src/navigation/hub-runtime';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { ViewType } from '@src/types/ViewType';
@@ -30,12 +31,12 @@ const AskForHelpDialog = lazy(() => import('./AskForHelpDialog').then((m) => ({ 
  * `asText` is the footer's: the same dialog behind words. Its number is how many requests of mine are open, so it
  * goes up with every request asked, and a click lists those (`OpenRequests`).
  */
-export function AskForHelpButton({
-  projectId,
-  sessionTypeId,
-  origin,
-  asText = false,
-}: {
+export function AskForHelpButton(props: AskForHelpButtonProps) {
+  const { navigation } = useDockNavigation();
+  return <HelpButton {...props} navigation={navigation} />;
+}
+
+interface AskForHelpButtonProps {
   projectId: string | null;
   /** The session on screen — what the diagnostic says the person was in. */
   sessionTypeId: TypeId | null;
@@ -43,9 +44,17 @@ export function AskForHelpButton({
   origin: HelpOrigin;
   /** The footer's look: words and my open requests, instead of the icon and what waits on me. */
   asText?: boolean;
-}) {
+}
+
+/** Draws nothing of the address, so a navigation that keeps the session does not draw it. */
+const HelpButton = memo(function HelpButton({
+  projectId,
+  sessionTypeId,
+  origin,
+  asText = false,
+  navigation,
+}: AskForHelpButtonProps & { navigation: NavigationActions }) {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const { tasks } = useNeedsYou();
@@ -151,4 +160,4 @@ export function AskForHelpButton({
       )}
     </>
   );
-}
+});

@@ -9,7 +9,7 @@ import { PrefKey, ViewType } from '@sdk';
 import { Loader2, Pin, PinOff, Plus } from 'lucide-react';
 import { useCallback } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { newSessionViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { usePreferenceValue } from '@src/hooks/use-preference';
 import { MODE_LABELS } from '@src/components/view-mode/mode-vocabulary';
@@ -40,7 +40,7 @@ export function TerminalOpenerToolbar({ openers, isTabCreationPending }: Props) 
   // Read for the repaint: the slot's label names the mode it opens in.
   usePreferenceValue(PrefKey.NEW_SESSION_MODE);
   const newMode = newSessionViewMode();
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
 
   const availableOpeners = openers.filter((o) => o.available);
   const inlineOpeners = getInlineOpeners(openers, pinned, lastOpened);

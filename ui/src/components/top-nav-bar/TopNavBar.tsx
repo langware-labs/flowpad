@@ -1,8 +1,10 @@
-import { memo, useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
+import type { Project } from '@sdk';
 import { ArrowLeft, ArrowRight, FolderOpen, Home, RefreshCw, type LucideIcon } from 'lucide-react';
 import type { RailEntry } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { useContext } from '@src/hooks/useContext';
+import { useProjectLocation } from '@src/hooks/use-project-location';
 import { smartAskOrOpen } from '@src/navigation/smart-ask';
 import { useDockNavigation, useNavigationActions } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
@@ -82,6 +84,8 @@ const MemoUpdateReadyIndicator = memo(UpdateReadyIndicator);
 const MemoNowMeetingIndicator = memo(NowMeetingIndicator);
 const MemoMeetingReminders = memo(MeetingReminders);
 const MemoScreenAskForHelp = memo(ScreenAskForHelp);
+const MemoTopBarActions = memo(TopBarActions);
+const MemoAddressField = memo(AddressField);
 
 const TopBarHistoryControls = memo(function TopBarHistoryControls() {
   const { t } = useLingui();
@@ -134,6 +138,9 @@ const TopBarAddressAndActions = memo(function TopBarAddressAndActions() {
   // need the dock's target, and resolving it twice would double the work on
   // every click.
   const { crumbs, targetTypeId, targetTitle } = useEntityBreadcrumbs(currentDock);
+  const { project, projectPath } = useProjectLocation();
+  const openSearch = useCallback(() => setMode('search'), []);
+  const openAsk = useCallback(() => setMode('ask'), []);
   // The OS window title mirrors the address — same crumbs, no second resolve.
   useDocumentTitle(windowTitleFor(crumbs));
 
@@ -163,20 +170,27 @@ const TopBarAddressAndActions = memo(function TopBarAddressAndActions() {
           onClose={() => setMode('address')}
         />
       ) : (
-        <AddressField
+        <MemoAddressField
           crumbs={crumbs}
-          onSearch={() => setMode('search')}
-          onAsk={assistant ? () => setMode('ask') : undefined}
+          projectId={project?.id}
+          projectPath={projectPath}
+          projectInCloud={project?.remote === true}
+          onSearch={openSearch}
+          onAsk={assistant ? openAsk : undefined}
         />
       )}
       <MemoStalePageIndicator />
       <MemoUpdateReadyIndicator />
       <MemoNowMeetingIndicator />
       <MemoMeetingReminders />
-      <TopBarActions targetTypeId={targetTypeId} targetTitle={targetTitle} dock={currentDock} />
+      <MemoTopBarActions targetTypeId={targetTypeId} targetTitle={targetTitle} dock={currentDock} />
     </>
   );
 });
+
+/** Changes when a package is added to the project or taken from it. */
+const projectSourcesKey = (project?: Project | null): string =>
+  JSON.stringify([project?.context_roots ?? [], project?.include_dirs ?? []]);
 
 export const TopNavBar = memo(function TopNavBar() {
   const { runtimeKind, project: contextProject } = useContext();
@@ -193,7 +207,7 @@ export const TopNavBar = memo(function TopNavBar() {
     >
       <TopBarHistoryControls />
       <TopBarPlaceButtons projectId={project?.id ?? null} />
-      <MemoAppButton project={project} />
+      <MemoAppButton project={project} sourcesKey={projectSourcesKey(project)} />
       <MemoRuntimeChip kind={runtimeKind} project={project} />
       <MemoProjectSetupButton project={project} />
       <MemoNewWorkspaceDialogHost />
