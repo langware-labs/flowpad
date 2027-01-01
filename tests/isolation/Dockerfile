@@ -2,8 +2,7 @@
 #
 # python:3.11-slim deliberately: no node, so none of claude / codex / copilot /
 # opencode can be present, and nothing in the image can accidentally satisfy the
-# resolution this test is trying to see fail. Same base as
-# tests/migration_e2e/Dockerfile, for the same reason.
+# resolution this test is trying to see fail.
 #
 # The wheel is built on the host (`uv build`) and mounted at /wheels. UI assets
 # are NOT needed here — nothing serves a page; the check imports flow_sdk and
