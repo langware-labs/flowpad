@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import pytest
 
@@ -111,3 +112,38 @@ async def test_task_events_are_heard_before_the_drivers_load():
     finally:
         runtime.stop()
     assert not bus_sources._UNSUBSCRIBE
+
+
+async def test_a_step_that_fails_after_the_bind_is_logged(caplog):
+    async def _fails() -> None:
+        raise ImportError("no such service")
+
+    with caplog.at_level(logging.ERROR):
+        task = asyncio.create_task(_fails())
+        task.add_done_callback(app._log_after_bind_failure)
+        await asyncio.wait([task])
+        await asyncio.sleep(0)
+
+    assert "no such service" in caplog.text
+
+
+async def test_a_row_changed_while_the_schemas_are_built_is_in_the_first_page(throwaway_db, monkeypatch):  # noqa: F811
+    """The build takes seconds off the loop, so a login can land inside it."""
+    user, *_ = await bootstrap._ensure_local_entities()
+    bootstrap.invalidate_bootstrap_cache()
+    loop = asyncio.get_running_loop()
+
+    async def _rename() -> None:
+        user.name = "Signed in meanwhile"
+        await user.save()
+
+    def _build() -> list[dict[str, object]]:
+        asyncio.run_coroutine_threadsafe(_rename(), loop).result(timeout=10)
+        return []
+
+    monkeypatch.setattr(bootstrap, "build_all_type_payloads", _build)
+    try:
+        page = await bootstrap.initialize_bootstrap()
+        assert page.user["name"] == "Signed in meanwhile"
+    finally:
+        bootstrap.invalidate_bootstrap_cache(reset_local_entities=True)

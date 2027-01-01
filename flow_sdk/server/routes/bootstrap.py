@@ -2478,6 +2478,12 @@ async def initialize_bootstrap() -> BootstrapInfo:
     async with _bootstrap_lock:
         if _bootstrap_cache is not None and time.monotonic() - _bootstrap_cache_ts < _BOOTSTRAP_CACHE_TTL:
             return _bootstrap_cache
+        from flow_sdk.icons import icons as icon_registry
+
+        await icon_registry.sync_indexed()  # icon pack ASSETS of every scope, not just the shipped ones
+        # Off the loop: generating JSON schemas across every entity model is seconds of pure Python/Pydantic
+        # CPU and would stall loop heartbeats. Before the rows are read, so a login or a reset meanwhile counts.
+        types = await asyncio.to_thread(build_all_type_payloads)
         # Creation/normalization is lifecycle-only; names/locales remain live.
         refreshed = await asyncio.gather(*(type(entity).get_by_id(entity.id) for entity in entities))
         if all(entity is not None for entity in refreshed):
@@ -2487,17 +2493,13 @@ async def initialize_bootstrap() -> BootstrapInfo:
             await _ensure_local_entities()
         user, project, workspace, compute_node = _local_entities
         from flow_sdk.i18n import get_os_languages, get_supported_locales, get_translation_targets
-        from flow_sdk.icons import icons as icon_registry
         from flow_sdk.instance_settings import get_instance_settings
         from flow_sdk.instance_settings.privacy_mode import get_privacy_mode
 
         settings = get_instance_settings()
-        await icon_registry.sync_indexed()  # icon pack ASSETS of every scope, not just the shipped ones
         _bootstrap_cache = BootstrapInfo(
             info_available=True,
-            # Off the loop: generating JSON schemas across every entity model is
-            # ~3–4s of pure Python/Pydantic CPU and would stall loop heartbeats.
-            types=await asyncio.to_thread(build_all_type_payloads),
+            types=types,
             user=entity_to_dict(user),
             domain=None,
             visitor=None,
