@@ -6,7 +6,7 @@ import {
   ConnectionStatus,
   type Credential,
   FSRef,
-  isHubOnly,
+  dataContext,
   TypeId,
   type OAuthConnection,
   type OAuthDetachResult,
@@ -138,7 +138,7 @@ function providerRows(
 ): ExtendedOAuthConnection[] {
   const listed: SignInRow[] = rows
     ? rows.filter((r) => r.kind === ConnectionKind.OAuth && r.provider === base.providerName)
-    : isHubOnly()
+    : !dataContext.caps.localFiles
       ? hubRows(provider)
       : [];
   const closed = new Set((provider.groups ?? []).filter((g) => g.offered === false).map((g) => g.name));

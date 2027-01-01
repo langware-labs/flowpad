@@ -2,9 +2,9 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { dataManager, OAuthEventType } from '@sdk';
+import { dataContext, dataManager, OAuthEventType, runtimeCaps, RuntimeKind } from '@sdk';
 import apiClient from '@sdk/client';
 import { openAskModal } from '@src/components/ask/ask-modal-store';
 import { AskModalRoot } from '@src/components/ask/AskModal';
@@ -44,6 +44,16 @@ describe('SignInNoticeModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
     expect(answer).toHaveBeenCalledExactlyOnceWith(true);
     expect(screen.queryByTestId('sign-in-notice')).toBeNull();
+  });
+
+  it('says it stays on your computer only where that is true', () => {
+    said();
+    expect(screen.getByTestId('sign-in-notice')).toHaveTextContent('stays on your computer');
+    cleanup();
+    const caps = vi.spyOn(dataContext, 'caps', 'get').mockReturnValue(runtimeCaps(RuntimeKind.SANDBOX));
+    onTestFinished(() => caps.mockRestore());
+    said();
+    expect(screen.getByTestId('sign-in-notice')).not.toHaveTextContent('stays on your computer');
   });
 
   it('closed, the sign-in is told no', async () => {

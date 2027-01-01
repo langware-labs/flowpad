@@ -1,4 +1,4 @@
-import { dataManager, isHubOnly, OAuthEventType, type OAuthConsentNoticePayload } from '@sdk';
+import { dataContext, dataManager, OAuthEventType, type OAuthConsentNoticePayload } from '@sdk';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@src/components/ui/button';
@@ -44,7 +44,8 @@ export function SignInNoticeModal() {
           <DialogDescription>{ask.notice}</DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          {!isHubOnly() && (
+          {/* True only on the person's own computer: a cloud machine keeps it too, but not here. */}
+          {dataContext.caps.osDialogs && (
             <>
               <Trans>By default this stays on your computer.</Trans>{' '}
             </>

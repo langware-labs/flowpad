@@ -10,7 +10,7 @@
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 
 const h = vi.hoisted(() => ({
   openFile: vi.fn(),
@@ -33,7 +33,6 @@ const h = vi.hoisted(() => ({
   rows: [] as unknown[],
   blocked: false,
   connections: null as unknown[] | null,
-  hubOnly: false,
 }));
 
 // Spread the original: the barrel `@sdk/react/hooks` re-exports this module, so
@@ -69,7 +68,6 @@ vi.mock('@src/components/credentials/use-credentials', async (importOriginal) =>
 vi.mock('@sdk', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   credentialsService: { save: h.save, remove: h.remove, setValues: vi.fn(), status: vi.fn() },
-  isHubOnly: () => h.hubOnly,
 }));
 // The consolidated read. Stubbed rather than provided with a QueryClient: this
 // file is about the table's own producers, and the harness rows it feeds are
@@ -90,6 +88,7 @@ vi.mock('@src/notifications', () => ({
   notify: { error: h.notifyError, success: vi.fn(), info: vi.fn() },
 }));
 
+import { dataContext, runtimeCaps, RuntimeKind } from '@sdk';
 import { ConnectionsManager } from '@src/components/connections-manager';
 
 const PROJECT = { type: 'project', id: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' } as never;
@@ -376,7 +375,6 @@ describe('ConnectionsManager — a provider of several sign-ins, one of them clo
   });
   afterEach(() => {
     h.connections = null;
-    h.hubOnly = false;
     cleanup();
   });
 
@@ -416,7 +414,8 @@ describe('ConnectionsManager — a provider of several sign-ins, one of them clo
   });
 
   it('on the hub, reads what is held from the provider’s accounts', () => {
-    h.hubOnly = true;
+    const caps = vi.spyOn(dataContext, 'caps', 'get').mockReturnValue(runtimeCaps(RuntimeKind.HUB));
+    onTestFinished(() => caps.mockRestore());
     h.providers = [
       {
         name: 'google',
