@@ -15,9 +15,10 @@ An app turns it off with ``report_errors: false`` in ``webapp.json``.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 import re
-from typing import Optional
+from typing import NamedTuple, Optional
 
 import httpx
 from starlette.background import BackgroundTask
@@ -26,8 +27,8 @@ from starlette.responses import Response, StreamingResponse
 from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocket
 
-from flow_sdk.server.listener import Listener, serve_on_socket
 from flow_sdk.core.webapp import presence
+from flow_sdk.server.listener import Listener, serve_on_socket
 from flow_sdk.server.service_proxy import _HOP
 from flow_sdk.server.service_serving import http_client, relay_websocket
 
@@ -77,13 +78,31 @@ REPORTER_JS = """(() => {
 })();
 """ % {"type": MESSAGE_TYPE, "request": REQUEST_TYPE}
 
-#: The document id each relay last served, by upstream port: a report for any other is about an older page.
-_LATEST_LOAD: dict[int, str] = {}
+
+class _Load(NamedTuple):
+    """One HTML document a relay served: when its request arrived, and its id."""
+
+    arrival: int
+    id: str
+
+
+_ARRIVALS = itertools.count(1)
+#: The document each relay shows now, by upstream port: a report for any other is about an older page.
+_LATEST_LOAD: dict[int, _Load] = {}
 
 
 def latest_load(upstream_port: int | None) -> str:
-    """The id of the last HTML document the relay of ``upstream_port`` served; ``""`` when none."""
-    return _LATEST_LOAD.get(int(upstream_port), "") if upstream_port else ""
+    """The id of the HTML document requested last from the relay of ``upstream_port``; ``""`` when none."""
+    load = _LATEST_LOAD.get(int(upstream_port)) if upstream_port else None
+    return load.id if load else ""
+
+
+def _note_load(upstream_port: int, load: _Load) -> None:
+    """``load`` is the document now shown, unless one requested after it was served already: a frame loaded
+    again aborts its first request, whose answer can still be the last to finish."""
+    shown = _LATEST_LOAD.get(upstream_port)
+    if shown is None or load.arrival > shown.arrival:
+        _LATEST_LOAD[upstream_port] = load
 
 
 def _script_tag(load_id: str) -> bytes:
@@ -91,9 +110,13 @@ def _script_tag(load_id: str) -> bytes:
 _HEAD = re.compile(rb"<head[^>]*>", re.I)
 
 #: Request headers the relay does not pass: hop-by-hop and ``host`` (httpx sets the upstream's). A request
-#: that accepts HTML also drops its encoding offer, so the page arrives as text the script can be added to.
+#: that accepts HTML also drops its encoding offer, so the page arrives as text the script can be added to, and
+#: its conditions: a 304 would show the browser's old copy, which names an older load.
 _DROP_OUT = _HOP | {"host"}
+_DROP_OUT_PAGE = _DROP_OUT | {"accept-encoding", "if-modified-since", "if-none-match"}
 _DROP_IN = _HOP | {"content-length", "content-encoding"}
+#: What the server says about keeping a page: each load is a document of its own, so none is kept.
+_PAGE_CACHING = {"cache-control", "etag", "expires", "last-modified"}
 
 
 def inject(html: bytes, load_id: str = "") -> bytes:
@@ -104,7 +127,7 @@ def inject(html: bytes, load_id: str = "") -> bytes:
     return html[:at] + _script_tag(load_id) + presence.script_tag(relay=True).encode() + html[at:]
 
 
-def _not_answering(request: Request, upstream_port: int = 0) -> Response:
+def _not_answering(request: Request, upstream_port: int, arrival: int) -> Response:
     """The server is down: a page that says so AND reports it, so the viewer recovers instead of showing it."""
     if "text/html" not in request.headers.get("accept", ""):
         return Response("the app's server did not answer", status_code=502)
@@ -114,8 +137,7 @@ def _not_answering(request: Request, upstream_port: int = 0) -> Response:
     from flow_sdk.api.api_types.identifier import mint_uuid  # noqa: PLC0415
 
     load_id = str(mint_uuid())
-    if upstream_port:
-        _LATEST_LOAD[upstream_port] = load_id  # this down page IS the document now shown
+    _note_load(upstream_port, _Load(arrival, load_id))  # this down page IS the document now shown
     return Response(inject(page, load_id), status_code=502, media_type="text/html")
 
 
@@ -148,8 +170,9 @@ class _Relay:
         await response(scope, receive, send)
 
     async def _http(self, request: Request) -> Response:
+        arrival = next(_ARRIVALS)
         path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        drop = _DROP_OUT | ({"accept-encoding"} if "text/html" in request.headers.get("accept", "") else set())
+        drop = _DROP_OUT_PAGE if "text/html" in request.headers.get("accept", "") else _DROP_OUT
         headers = [(k, v) for k, v in request.headers.items() if k.lower() not in drop]
         has_body = request.headers.get("content-length", "0") != "0" or "chunked" in request.headers.get(
             "transfer-encoding", "")
@@ -159,7 +182,7 @@ class _Relay:
         try:
             upstream = await client.send(outgoing, stream=True)
         except httpx.RequestError:
-            return _not_answering(request, self.port)
+            return _not_answering(request, self.port, arrival)
         out_headers = [(k, v) for k, v in upstream.headers.multi_items() if k.lower() not in _DROP_IN]
         if "text/html" in upstream.headers.get("content-type", "") and request.method == "GET":
             body = await upstream.aread()
@@ -168,7 +191,9 @@ class _Relay:
 
             load_id = str(mint_uuid())  # the document's id: a correlation token, never an entity
             if request.headers.get("sec-fetch-dest", "document") in ("document", "iframe", ""):
-                _LATEST_LOAD[self.port] = load_id
+                _note_load(self.port, _Load(arrival, load_id))
+            out_headers = [(k, v) for k, v in out_headers if k.lower() not in _PAGE_CACHING]
+            out_headers.append(("cache-control", "no-store"))
             response = Response(inject(body, load_id), status_code=upstream.status_code)
         else:
             response = StreamingResponse(upstream.aiter_bytes(), status_code=upstream.status_code,
