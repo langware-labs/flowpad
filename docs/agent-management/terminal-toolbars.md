@@ -155,6 +155,9 @@ Controls are laid out left to right:
 - **+ New** (`NewSessionPill`, `data-testid="entity-execution-new"`) is always
   first: a new chat with the same harness, in the Chat | Terminal last picked; in Vibe
   (`workspace` set) a new build.
+- **The title** (`EditableTitle`, `data-testid="process-header-name"`) is the
+  session's name; a click renames it in place. It is the tab's own rename
+  (`AgenticProcess.renameById`): the name is pinned and the tab shows it too.
 - **Dismiss** is not on the bar. While the session is on "Needs you", its tab card
   (`ProcessTabCard`) carries `NeedsYouCardActions`: Dismiss, marked with the tab's
   "Needs you" dot, and the "Remind me" clock of the "Needs you" list.
