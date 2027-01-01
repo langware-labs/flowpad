@@ -9,7 +9,7 @@
 #   2. Builds the UI assets + wheel on the host
 #   3. Builds the Docker image
 #   4. Stops any prior container of the same name
-#   5. Runs the container with port 9711 → 9711 (or on the host's network, where Docker's bridge has no way out)
+#   5. Runs the container with port 9711 → 9711 (or on the host's network, where a proxy is the only way out)
 #   6. Waits for the container's stages A-F to finish (then it sleeps)
 #   7. (Optional) Invokes browser_validate.py for Phase 4
 #   8. Stops + removes the container; surfaces logs on failure
@@ -77,10 +77,11 @@ echo "  ✓ built $(basename "$wheel")"
 # -----------------------------------------------------------------------------
 banner "BUILD DOCKER IMAGE"
 # -----------------------------------------------------------------------------
-# A Linux host that forwards no packets: Docker's bridge has no way out there. When it has a proxy, the build and the
-# container share the host's network and proxy. Only the variables' names are passed, never their values.
+# A Linux host that resolves no public name has one way out, its proxy, and a container on Docker's bridge does not know
+# it. There the build and the container share the host's network and proxy. Only the variables' names are passed, never
+# their values.
 build_net=(); run_net=(-p "${PORT}:9711")
-if [ -n "${HTTPS_PROXY:-${https_proxy:-}}" ] && grep -qx 0 /proc/sys/net/ipv4/ip_forward 2>/dev/null; then
+if [ -n "${HTTPS_PROXY:-${https_proxy:-}}" ] && command -v getent >/dev/null && ! getent hosts deb.debian.org >/dev/null; then
     export HTTPS_PROXY="${HTTPS_PROXY:-$https_proxy}"
     export HTTP_PROXY="${HTTP_PROXY:-${http_proxy:-$HTTPS_PROXY}}"
     export https_proxy="$HTTPS_PROXY" http_proxy="$HTTP_PROXY"            # apt and curl read the lower case
@@ -89,7 +90,7 @@ if [ -n "${HTTPS_PROXY:-${https_proxy:-}}" ] && grep -qx 0 /proc/sys/net/ipv4/ip
     for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
         build_net+=(--build-arg "$name"); run_net+=(-e "$name")
     done
-    echo "  ✓ Docker's bridge has no way out here: using the host's network and proxy"
+    echo "  ✓ the proxy is the only way out here: using the host's network and proxy"
 fi
 docker build ${build_net[@]+"${build_net[@]}"} -t "$IMAGE_NAME" -f "${TESTS_DIR}/Dockerfile" "${TESTS_DIR}"
 echo "  ✓ image '${IMAGE_NAME}' built"
