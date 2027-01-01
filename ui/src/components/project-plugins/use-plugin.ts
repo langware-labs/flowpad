@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { AgentPlugin, type IEntity, type TypeId } from '@sdk';
 import { useEntityOps } from '@sdk/react/hooks';
@@ -13,6 +13,17 @@ const ofPlugin = (pluginId: string) => ['agent-plugin', pluginId] as const;
  *  and when the person comes back to the window. */
 const FRESH = { refetchOnMount: 'always', refetchOnWindowFocus: 'always' } as const;
 
+/** Every page under these keys reads again. A first read still under way may be from before the change, and would
+ *  be taken for the answer to it: a release that ended meanwhile stayed "going out". */
+async function readAgain(client: QueryClient, ...keys: QueryKey[]): Promise<void> {
+  await Promise.all(
+    keys.map(async (queryKey) => {
+      await client.cancelQueries({ queryKey, predicate: ({ state }) => state.data === undefined });
+      await client.invalidateQueries({ queryKey });
+    }),
+  );
+}
+
 /** Ask again when a plugin of the project, or a part it can hold, changes. */
 function useLive(projectId: string) {
   const client = useQueryClient();
@@ -20,8 +31,7 @@ function useLive(projectId: string) {
     (typeId: TypeId, _op: unknown, data: IEntity | undefined) => {
       const from = (data as { project_id?: string | null } | undefined)?.project_id;
       if (typeId.type !== AgentPlugin.type && from && from !== projectId) return;
-      void client.invalidateQueries({ queryKey: ofProject(projectId) });
-      void client.invalidateQueries({ queryKey: ['agent-plugin'] });
+      void readAgain(client, ofProject(projectId), ['agent-plugin']);
     },
     [client, projectId],
   );
@@ -69,10 +79,5 @@ export const usePeopleUsing = (pluginId: string, enabled: boolean) =>
 /** After an action: every page of this plugin reads again, without waiting for the news of it. */
 export function useRefreshPlugin(projectId: string, pluginId: string) {
   const client = useQueryClient();
-  return useCallback(async () => {
-    await Promise.all([
-      client.invalidateQueries({ queryKey: ofPlugin(pluginId) }),
-      client.invalidateQueries({ queryKey: ofProject(projectId) }),
-    ]);
-  }, [client, projectId, pluginId]);
+  return useCallback(() => readAgain(client, ofPlugin(pluginId), ofProject(projectId)), [client, projectId, pluginId]);
 }
