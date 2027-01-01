@@ -10,6 +10,7 @@ Surface (all free functions, no class):
 - ``default_data_dir(record_id)`` / ``default_jsonl_path(record_id)``
 - ``message_pointers(rec)`` / ``append_message_pointer(rec, mid, ts)``
 - ``append_pointer(rec, p)`` / ``write_pointers(rec, ptrs)``
+- ``prune_message_pointer(rec, mid)`` / ``prune_message_pointers(rec, mids)``
 - ``from_jsonl(jsonl_path, parent_id, record_id, *, parent_type)``
 - ``project_pointers_to_entity(rec, notify)``
 """
@@ -17,8 +18,10 @@ Surface (all free functions, no class):
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 
+from flow_sdk._compat import UTC
 from flow_sdk.fs_store import Pointer
 from flow_sdk.fs_store.fs_record import FSRecord, write_text_if_changed
 from flow_sdk.fs_store.fs_ref import FSRef
@@ -102,11 +105,18 @@ async def prune_message_pointer(rec: FSRecord, flow_message_id: str, notify: boo
     the caller passes the bare id, so both sides are normalised before compare.
     Idempotent: returns ``False`` (no re-projection) when the pointer is absent.
     """
-    target = (flow_message_id or "").lstrip("@")
-    if not target:
+    return await prune_message_pointers(rec, [flow_message_id], notify=notify)
+
+
+async def prune_message_pointers(rec: FSRecord, flow_message_ids: list[str], notify: bool = True) -> bool:
+    """``prune_message_pointer`` for several messages of one conversation: one index write and ONE
+    re-projection. The projection reads the whole thread, so pruning a purge's messages one at a time
+    cost the thread's length each (250 messages: 100-180s)."""
+    targets = {t for t in ((i or "").lstrip("@") for i in flow_message_ids) if t}
+    if not targets:
         return False
     pointers = message_pointers(rec)
-    kept = [p for p in pointers if (p.id or "").lstrip("@") != target]
+    kept = [p for p in pointers if (p.id or "").lstrip("@") not in targets]
     if len(kept) == len(pointers):
         return False
     write_pointers(rec, kept)
@@ -178,10 +188,7 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     See ``occurred_at``. With NO messages there is no max to take — see the
     empty-case comment below.
     """
-    from datetime import datetime
-
-    from flow_sdk._compat import UTC
-    from flow_sdk.builtin.conversation import _PROJECTION_SENTINEL, Conversation
+    from flow_sdk.builtin.conversation import Conversation
     from flow_sdk.fs_store.pointer import Pointer
     from flow_sdk.fs_store.type_id import TypeId
 
@@ -231,16 +238,72 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     recency_changed = Conversation._as_datetime(conv.updated_date) != new_updated
     if not projection_changed and not recency_changed:
         return
-    if projection_changed:
+    await _write_projection(conv.id, projection if projection_changed else {}, new_updated, notify=notify)
+
+
+async def _write_projection(conversation_id: str, projection: dict, recency, *, notify: bool) -> None:
+    """Save a derived projection on the row as it is now: deriving it read the thread, and the row moved on since."""
+    from flow_sdk.builtin.conversation import _PROJECTION_SENTINEL, Conversation
+
+    local_user_typeid = await _resolve_local_owner_typeid()
+    async with Conversation.held(conversation_id) as conv:
+        if conv is None:
+            return
         for field, value in projection.items():
             conv._set_projection(field, value, _PROJECTION_SENTINEL)
-    # The projection write IS the "reconciled from hub/disk" moment for a
-    # conversation — make it observable on the row the UI renders. Normal
-    # field (not in _PROJECTED_FIELDS), so no sentinel needed.
-    conv.fetched_at = datetime.now(UTC)
-    conv.updated_date = new_updated
-    local_user_typeid = await _resolve_local_owner_typeid()
-    await conv.save(local_user_typeid, notify=notify)
+        # The projection write IS the "reconciled from hub/disk" moment for a
+        # conversation — make it observable on the row the UI renders. Normal
+        # field (not in _PROJECTED_FIELDS), so no sentinel needed.
+        conv.fetched_at = datetime.now(UTC)
+        conv.updated_date = recency
+        await conv.save(local_user_typeid, notify=notify)
+
+
+def _utc(value: "datetime | None") -> "datetime | None":
+    """A stored time with no zone is UTC; comparing it with a zoned one would raise."""
+    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+
+
+async def advance_projection(rec, fm, *, notify: bool) -> None:
+    """Project one message just appended to ``rec``, without reading the whole thread.
+
+    ``project_pointers_to_entity`` reads every message to derive the projection; on each send
+    that cost grew with the thread (900 messages: 1.2-4.3s a send against 0.1-0.5s without it,
+    2026-12-03). When the stored projection is the thread before ``fm`` and ``fm`` is its newest
+    message, the new projection is the old one plus ``fm``. Anything else (a stale or legacy
+    projection, a message landing out of order) takes the full derivation, which also heals.
+    """
+    from flow_sdk.builtin.conversation import Conversation
+
+    conv = await Conversation.get_one({"id": rec.id})
+    if not conv:
+        return
+    try:
+        stored = json.loads(conv.message_ids) if conv.message_ids else []
+        stored_ids = {TypeId(p["typeid"]).id for p in stored}
+    except (TypeError, ValueError, KeyError):
+        stored = None
+    before = {p.id for p in message_pointers(rec)} - {fm.id}
+    at = _utc(Conversation._as_datetime(fm.occurred_at))
+    # The newest message's time is read from the stored pointers, never from ``conv.updated_date``: the caller's
+    # ``sync_to_db`` has just stamped that with the jsonl's mtime (now), which no message's send time reaches.
+    times = [_utc(Conversation._as_datetime(p.get("ts") or None)) for p in stored or []]
+    converged = (
+        stored is not None
+        and conv.message_count == len(stored)
+        and stored_ids == before
+        and None not in times
+    )
+    if not converged or at is None or any(at < t for t in times):
+        await project_pointers_to_entity(rec, notify=notify)
+        return
+    pointer = Pointer(TypeId(type=Pointer.DEFAULT_MESSAGE_TYPE, id=fm.id), fm.occurred_at.isoformat()).to_dict()
+    projection = {
+        "message_ids": json.dumps([*stored, pointer]),
+        "message_count": len(stored) + 1,
+        "attachment_count": (conv.attachment_count or 0) + Conversation.count_listed_files([fm]),
+    }
+    await _write_projection(conv.id, projection, at, notify=notify)
 
 
 async def _resolve_local_owner_typeid():

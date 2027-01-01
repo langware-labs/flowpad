@@ -15,9 +15,16 @@ from flow_sdk.builtin import agent_serve as serve
 from flow_sdk.builtin import agent_steer
 from flow_sdk.schema.data_spec.steer_run_spec import SteerRun, SteerStatus
 from flow_sdk.schema.runtime_limits import UNATTENDED_TURN_CAP
+from flow_sdk.sources.families import MessageChannel
+from flow_sdk.sources.testing.capabilities import no_capabilities
 
 RUN = SteerRun(agent_id="agent-a1", conversation_id="ticket-1", message_id="steer-1", text="Ask Dana for the logs")
 ANSWER = "Could you send me the logs from the failing screen?"
+
+
+class _Desk(MessageChannel):
+    capabilities = no_capabilities()
+    default_reply_mode = "auto"
 
 
 #: The reply mode of the agent being steered.
@@ -56,7 +63,7 @@ class _Engine:
 def rig(monkeypatch):
     from flow_sdk.builtin import data_driver
 
-    state = SimpleNamespace(attended=False, sent=[])
+    state = SimpleNamespace(attended=False, silenced=False, sent=[], drafts=[])
     _MODE.clear()
     _Engine.ap, _Engine.turns = _Process(), []
     _Engine.result = SimpleNamespace(ok=True, text=ANSWER, ran=True, busy=False, detail="")
@@ -69,9 +76,16 @@ def rig(monkeypatch):
         async def send(self, row, **kw):
             state.sent.append(kw)
 
+        async def hand_to_team(self, row, conversation, text):
+            state.drafts.append((conversation, text))
+
+    async def silenced(source, conversation):
+        return state.silenced
+
     monkeypatch.setattr(serve, "TurnEngine", _Engine)
-    monkeypatch.setattr(serve, "driver_class", lambda source: SimpleNamespace(default_reply_mode="auto"))
+    monkeypatch.setattr(serve, "driver_class", lambda source: _Desk)
     monkeypatch.setattr(serve, "attendance_of", attendance)
+    monkeypatch.setattr(serve, "silenced_on", silenced)
     monkeypatch.setattr(data_driver.DataDriver, "loaded", classmethod(lambda cls, name: Driver()))
     return state
 
@@ -101,15 +115,22 @@ def test_a_steer_whose_agent_sent_the_customer_itself_sends_nothing_more(rig, mo
     assert _steer().status is SteerStatus.RAN and rig.sent == []
 
 
-def test_once_a_person_attends_the_turn_runs_and_the_customer_gets_nothing(rig):
+def test_once_a_person_attends_the_reply_is_held_and_goes_to_the_team_as_a_draft(rig):
     rig.attended = True
-    assert _steer().status is SteerStatus.RAN
-    assert len(_Engine.turns) == 1 and rig.sent == []
+    outcome = _steer()
+    assert outcome.status is SteerStatus.HELD and ANSWER not in outcome.model_dump_json()
+    assert len(_Engine.turns) == 1 and rig.sent == [] and rig.drafts == [("ticket-1", ANSWER)]
+
+
+def test_a_steer_on_a_ticket_whose_assistant_is_disabled_runs_nothing(rig):
+    rig.attended = rig.silenced = True
+    assert _steer().status is SteerStatus.HELD
+    assert _Engine.turns == [] and rig.sent == [] and rig.drafts == []
 
 
 def test_the_reply_mode_decides_whatever_the_channel_default_is(rig):
     _MODE["mode"] = "never"
-    assert _steer().status is SteerStatus.RAN and rig.sent == []
+    assert _steer().status is SteerStatus.HELD and rig.sent == []
 
 
 def test_a_redelivered_steer_is_answered_from_the_record_and_sends_nothing_again(rig):

@@ -85,9 +85,20 @@ _META_TYPES = frozenset(
         "api-request",
         "api-request-blob",
         "api-request-shape",
+        # Claude 2.1.337, on a custom endpoint: written after the turn ended. Unclassified,
+        # every endpoint-funded turn read UNKNOWN and never completed.
+        "api-request-route",
         "file-history-delta",
         "frame-link",
         "tools-used",
+        # Claude 2.1.33x data tracking, written after the turn ended: unclassified,
+        # a finished turn read UNKNOWN (then INACTIVE) instead of COMPLETE.
+        "data-flow-records",
+        "data-flow-incomplete",
+        "derived-from",
+        # `{"type":"api-request-route",…}` — Claude 2.1.337 writes it after the turn's
+        # `last-prompt`; unclassified, a finished turn read UNKNOWN and never ended.
+        "api-request-route",
     }
 )
 
@@ -171,6 +182,7 @@ def parse_worker_unavailable_event(
 
 class ClaudeParser:
     worker_type = "claude"
+    resumable = True
 
     def __init__(self, session_id: str = "") -> None:
         self.session_id = session_id
@@ -313,6 +325,7 @@ class ClaudeParser:
                 text=text,
                 thinking=thinking,
                 is_api_error=bool(raw.get("isApiErrorMessage")),
+                is_cut=message.get("stop_reason") == "max_tokens",
                 model=model,
                 **envelope,
                 **base,

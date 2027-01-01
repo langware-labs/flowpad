@@ -9,10 +9,12 @@ const API = apiBase();
 
 test('a VFS editor URL selects the real file in the Files tree', async ({ page, request }) => {
   await skipLlmSetup(page);
-  // macOS exposes the temp tree through both /var and /private/var. The project
-  // route adopts the canonical mount, so build the VFS URL from that same
-  // identity instead of manufacturing two names for one file.
-  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'flowpad-vfs-selection-')));
+  // Projects inside os.tmpdir() are intentionally excluded from Documents vaults
+  // (is_indexable_project_folder), so mint the disposable root under
+  // ~/.flowpad-qa-roots/ and resolve its canonical path for VFS URL parity.
+  const qaRoots = path.join(os.homedir(), '.flowpad-qa-roots');
+  await fs.mkdir(qaRoots, { recursive: true });
+  const root = await fs.realpath(await fs.mkdtemp(path.join(qaRoots, 'flowpad-vfs-selection-')));
   const file = path.join(root, 'docs', 'agent', 'interface.md');
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, '# Interface\n');
@@ -54,7 +56,7 @@ test('a VFS editor URL selects the real file in the Files tree', async ({ page, 
     // (Share); Chat with the doc is the viewer's own toggle (or its strip).
     const topBar = page.getByTestId('top-nav-bar');
     await expect(topBar.getByTestId('entity-actions-share')).toBeVisible();
-    await expect(page.getByTestId('viewer-chat-toggle').or(page.getByTestId('viewer-chat-strip')).first()).toBeVisible();
+    await expect(page.getByTestId('vibe-switch').or(page.getByTestId('viewer-chat-strip')).first()).toBeVisible();
     await expect(page.getByTestId('assets-page-header')).toHaveCount(0);
 
     const editorHeader = page.getByTestId('asset-editor-header');
@@ -62,7 +64,7 @@ test('a VFS editor URL selects the real file in the Files tree', async ({ page, 
     await expect(editorHeader.locator('[data-entity-location]')).toHaveCount(0);
     await expect(editorHeader.getByTestId('markdown-editor-copy-content')).toBeVisible();
     // Discuss is the viewer's one Chat toggle (983df222b), not a top-bar action.
-    await expect(page.getByTestId('viewer-chat-toggle')).toHaveCount(1);
+    await expect(page.getByTestId('vibe-switch')).toHaveCount(1);
     await editorHeader.getByTestId('editor-mode-chip-editor').click();
     const embeddedToolbar = editorHeader.getByTestId('milkdown-toolbar');
     await expect(embeddedToolbar).toBeVisible();

@@ -216,11 +216,29 @@ async def app_named(name_or_id: str, project_id: str = ""):
         found = None
     if found is not None:
         return found
-    rows = [row for row in await WebApp.get_all({"name": bare}) if row.asset_ref and Path(row.asset_ref).is_dir()]
+    rows = [row for row in await WebApp.get_all({"name": bare}) if row.is_file_backed() and row.on_disk()]
     if project_id:
         rows = [row for row in rows if str(row.project_id) == str(project_id)]
     # Several apps by that name and nothing to tell them apart: none — never the first one found anywhere.
     return rows[0] if len(rows) == 1 else None
+
+
+async def allow_commands(app) -> None:
+    """A person's yes to the app's own commands on this machine: its Fix it, or ``flow app open`` at a shell."""
+    await record.change(str(app.id), project_id=str(app.project_id or ""), commands_allowed=True, push=False)
+
+
+def approval_owed(app) -> Optional[ReturnedValue]:
+    """The failure an Open answers with instead of running the app's commands, None once a person let them run
+    here. They are its project's text run through a shell, so opening the app is never that yes. A machine the
+    hub runs (a sandbox, a deployed agent) has its owner's: the deploy."""
+    from flow_sdk.instance_settings.runtime import get_assigned_runtime  # noqa: PLC0415
+
+    if record.read(str(app.id)).commands_allowed or get_assigned_runtime() is not None:
+        return None
+    return _failed("setup", "approval_needed",
+                   f"{app.name} runs commands that came with its project. Fix it lets them run on this machine.",
+                   ran=False, folder=app.asset_ref)
 
 
 async def _start_one(app, service: str, *, check: bool) -> ReturnedValue:
@@ -262,6 +280,11 @@ async def _up(webapp_id: str, *, check: bool, display: str = "") -> ReturnedValu
                 await record.set_state(webapp_id, LifecycleState.FAILED, str(exc), project_id=project_id,
                                        failure=of_step(answer.value))
                 return answer
+        owed = approval_owed(app) if which != "present" else None
+        if owed is not None:
+            await record.set_state(webapp_id, LifecycleState.FAILED, owed.detail, project_id=project_id,
+                                   failure=of_step(owed.value))
+            return owed
         await record.set_state(webapp_id, LifecycleState(_STEP_STATE[which]), held.detail or which,
                                project_id=project_id)
         answer = await step(webapp_id, which, check=False, display=display)
@@ -428,18 +451,12 @@ def _declared(serving) -> Optional[app_ports.Declared]:
     return app_ports.Declared(port.port, port.required) if port is not None else None
 
 
-async def _project_apps(project_id) -> list:
-    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
-
-    apps = await WebApp.get_all({"match": {"project_id": project_id}}) if project_id else []
-    # An app whose folder is gone declares nothing: its row is only what the index has not dropped yet.
-    return [app for app in apps if app.asset_ref and Path(app.asset_ref).is_dir()]
-
-
 async def _other_apps(app) -> list:
     """The other web apps of this app's project — their declared ports are not this app's to take.
     A port an app of ANOTHER project declares is not reserved ahead; it is met live, as any holder is."""
-    return [other for other in await _project_apps(app.project_id) if str(other.id) != str(app.id)]
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
+    return [other for other in await WebApp.with_folder(app.project_id) if str(other.id) != str(app.id)]
 
 
 #: ``(who declares it, its process name, what it declares)`` for every declaring process of an app.
@@ -507,8 +524,10 @@ async def where(app, serving) -> app_ports.PortAnswer:
 
 async def app_declaring(port: int, project_id):
     """The web app of ``project_id`` one of whose processes declares ``port``, or None."""
-    for app in await _project_apps(project_id):
-        if app.asset_ref and any(declared.port == port for _who, _name, declared in _declared_by(app)):
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
+    for app in await WebApp.with_folder(project_id):
+        if any(declared.port == port for _who, _name, declared in _declared_by(app)):
             return app
     return None
 
@@ -526,6 +545,10 @@ async def _start_all(app, folder: Path, *, check: bool, upto: Optional[int] = No
     # A check reads the process table once for the whole app; a start reads it as it goes.
     snapshot = await asyncio.to_thread(app_ports.listeners) if check else None
     env = {port_env(name): str(declared.port) for _who, name, declared in _declared_by(app) if name}
+    if not check:  # a start: the app's processes get the project's own Credentials
+        from flow_sdk.builtin.credential_resolver import project_own_env  # noqa: PLC0415
+
+        env = {**await project_own_env(getattr(app, "project_id", "")), **env}
     ran = False
     for process in processes:
         answer = await _start(app, folder, process, others, env, check=check, snapshot=snapshot)

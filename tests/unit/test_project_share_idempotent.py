@@ -209,3 +209,35 @@ async def test_resharing_still_invites_the_people_who_are_new(hub):
         f"/graph/project/{proj.id}/members"
     ], "exactly one project invite: the new person"
     assert not [p for p in posts if p.startswith("/graph/conversation/")]
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_after_an_invite_the_local_roster_is_the_hubs(hub):
+    """The sender's own member list used to stay as it was before the invite: the hub counted the
+    new person (a repeat answered ``already_member``) while the project page did not list them."""
+    hub["get"] = _FakeResponse(200, _ROSTER)
+    proj = _project()
+    assert not proj.members
+
+    await proj.share(invitees=[ShareInvitee(email="grace@example.com")])
+
+    assert sorted(m.get("email") for m in proj.members) == ["alice@example.com", "dan@example.com"]
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_sharing_a_project_tells_the_hub_where_its_own_repository_is(hub):
+    """The hub drops ``git_origin`` from the create body (server-owned), so a project whose files live
+    in its own git repository reached the hub with no origin at all. The owner names it through the
+    project's ``git_origin`` action instead."""
+    from flow_sdk.builtin.git_origin import GitOrigin
+
+    proj = _project()
+    proj.origin = GitOrigin(provider="github", owner="acme", name="course", branch="main", rel_path=".")
+
+    await proj.share()
+
+    assert ("POST", f"/graph/project/{proj.id}/git_origin") in hub["calls"]

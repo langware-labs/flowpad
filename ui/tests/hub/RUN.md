@@ -4,6 +4,7 @@
 
 ## Prerequisites
 - A hub (`FLOWPAD_HUB_URL`, usually a local one) with two users.
+- Help desk staff (the `helpdesk_*` files): `BOB_EMAIL` is staff of the hub's default desk, `ALICE_EMAIL` is the guest and never staff. The hub grants staff only while it starts, to accounts that exist. On an empty database: start the hub, sign both users up, then restart it on the same database with `HELPDESK_STAFF_EMAILS=<BOB_EMAIL>`.
 - Two instances launched from this checkout: `scripts/instance_ctl.sh launch <a>` and `... launch <b>`. For each: generated `.env.<name>.local`, launcher registry (`launcher.json`), canonical hub, credentials, and BOTH launcher PIDs live.
 - Identities by name: `ALICE_EMAIL`, `ALICE_PW` (for `SHARE_INST_1`), `BOB_EMAIL`, `BOB_PW` (for `SHARE_INST_2`).
 - `uv` on PATH for tests that spawn `flow asset install`.
@@ -24,6 +25,7 @@ FLOW_INSTANCE=<a> scripts/run_hub_paired.sh
 
 ## Pitfalls
 - Fails CLOSED (throws in `_setup.ts`) unless SHARE_INST_1 != SHARE_INST_2, FLOW_INSTANCE equals one of them, all four identity vars are set, and the launcher state is live. A throw is an infrastructure gap, not a test failure.
+- 403 `Action is not permitted` on the default desk's queue: the hub started before Bob's account existed (its log says `not a hub user yet; skipping grant`). Restart it.
 - A second instance logged into the hub as the WRONG user makes the pair fail: redo the cloud login for that instance.
 - `unset LOCAL_SERVER_PORT`: it out-ranks the instance's port.
 - Backends do not hot-reload: relaunch both instances after changing `flow_sdk`, or a test passes for the wrong reasons.

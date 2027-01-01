@@ -80,6 +80,55 @@ async def test_dotted_filter_in_python_fallback(driver):
     assert [r.body for r in newest] == ["a", "b"]
 
 
+async def test_a_match_with_no_conditions_runs_in_sql(driver):
+    """No conditions -- alone or beside the list route's not-system filter -- runs in SQL, LIMIT included."""
+    from flow_sdk.app.actions.graph_crud_actions import _NOT_SYSTEM
+
+    t = await _seed(driver)
+    empty = ExpressionNode(op=QueryOp.AND, operands=[])
+    for match in (empty, ExpressionNode(op=QueryOp.AND, operands=[empty, _NOT_SYSTEM])):
+        assert driver._expr_to_sql(match, [0])[1] is True
+        assert len(await driver.get_all(QueryFilter(type=t, match=match, limit=2))) == 2
+        assert len(await driver.get_all(QueryFilter(type=t, match=match))) == 3
+
+
+async def test_get_all_rows_reads_only_the_named_fields(driver):
+    """Named fields come from SQL, equal to the same fields of the full read; a missing one is None."""
+    t = await _seed(driver)
+    full = {r["id"]: r for r in await driver.get_all_rows(t)}
+    fields = ("data_source_id", "body", "no_such_field")
+    for row in await driver.get_all_rows(t, fields):
+        whole = full[row["id"]]
+        assert row == {**{f: whole.get(f) for f in fields}, "id": whole["id"], "updated_date": whole["updated_date"]}
+
+
+async def test_get_all_rows_by_id_reads_those_rows_only(driver):
+    """Named ids are found by primary key: the type index would read every row of the type for them."""
+    from sqlalchemy import event
+
+    t = await _seed(driver)
+    a, b, _ = sorted(r["id"] for r in await driver.get_all_rows(t))
+    asked: list[tuple] = []
+    listen = lambda _conn, _cursor, sql, args, *_: asked.append((sql, args))  # noqa: E731
+    event.listen(driver.engine.sync_engine, "before_cursor_execute", listen)
+    assert sorted(r["id"] for r in await driver.get_all_rows(t, ("body",), [b, a, "no-such-row"])) == [a, b]
+    assert await driver.get_all_rows("conversation", ("body",), [a]) == [], "a row of another type is not one of them"
+    sql, args = next(x for x in asked if " IN (" in x[0])
+    async with driver.engine.connect() as conn:
+        plan = [row[3] for row in (await conn.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}", args)).all()]
+    assert "sqlite_autoindex_entities_1 (id=?)" in plan[0], plan
+
+
+async def test_field_values_reads_one_field_in_sql(driver):
+    """Distinct values of one stored field, filtered in SQL -- no entity built; a filter SQL cannot run is refused."""
+    t = await _seed(driver)
+    like = ExpressionNode(op=QueryOp.LIKE, operands=["body", "a"])
+    assert await driver.field_values([t], "body", like) == ["a"]
+    assert sorted(await driver.field_values([t], "body")) == ["a", "b", "c"]
+    with pytest.raises(ValueError):
+        await driver.field_values([t], "body", _prop_in("x", "recipients"))
+
+
 class TestDottedPaths:
     @pytest.mark.asyncio
     async def test_dotted_filter_in_sql(self, driver):
@@ -268,3 +317,51 @@ async def test_a_date_column_compares_as_a_datetime_not_as_text(driver):
 
     assert [r.body for r in await driver.get_all(QueryFilter(type=t, match=_cmp(QueryOp.LT)))] == ["older"]
     assert [r.body for r in await driver.get_all(QueryFilter(type=t, match=_cmp(QueryOp.GT)))] == ["newer"]
+
+
+async def test_count_entities_grouped_by_type_matches_per_type_counts(driver: SQLiteDBDriver):
+    """Single-query grouped type counting matches per-type count_entities_by_type (unscoped and scoped)."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.skill import Skill
+    from flow_sdk.server.search_filters import ScopeFilter
+
+    await driver.save(Skill(name="s1-a", scope="project", project_id="proj-1"))
+    await driver.save(Skill(name="s1-b", scope="project", project_id="proj-1"))
+    await driver.save(Skill(name="s2-a", scope="project", project_id="proj-2"))
+    await driver.save(Skill(name="su", scope="user"))
+    await driver.save(AgenticProcess(name="p1", project_id="proj-1"))
+
+    types = (Skill.get_type(), AgenticProcess.get_type())
+    for sf in (
+        None,
+        ScopeFilter(user=False, projects=("proj-1",), record_projects=("proj-1",)),
+        ScopeFilter(user=True, projects=("proj-2",), record_projects=("proj-2",)),
+    ):
+        grouped = await driver.count_entities_grouped_by_type(scope=sf)
+        for t in types:
+            expected = await driver.count_entities_by_type(t, scope=sf)
+            assert grouped.get(t, 0) == expected, f"mismatch for type={t} scope={sf}"
+            # Naming the types the caller needs changes what is read, not the answer.
+            asked = await driver.count_entities_grouped_by_type(scope=sf, types=[t])
+            assert asked == ({t: expected} if expected else {})
+
+    p1_counts = await driver.count_entities_grouped_by_type(
+        scope=ScopeFilter(user=False, projects=("proj-1",), record_projects=("proj-1",))
+    )
+    assert p1_counts.get(Skill.get_type(), 0) == 2
+
+
+async def test_nested_counts_for_the_asked_types_match_the_full_count(driver: SQLiteDBDriver):
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.skill import Skill
+
+    parent = await driver.save(Skill(name="parent"))
+    parent_ref = f"{parent.get_type()}-{parent.id}"
+    for child in (Skill(name="nested"), AgenticProcess(name="nested")):
+        child.parent_type_id = parent_ref
+        await driver.save(child)
+
+    skill, process = Skill.get_type(), AgenticProcess.get_type()
+    assert await driver.count_nested_entities_by_type([skill]) == {skill: 1, process: 1}
+    assert await driver.count_nested_entities_by_type([skill], types=[skill]) == {skill: 1}
+

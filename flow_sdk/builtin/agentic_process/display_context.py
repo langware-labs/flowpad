@@ -27,12 +27,17 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 DISPLAY_CONTEXT_KEY = "display_context"
+#: What a chat proposed for the automation page beside it.
+AUTOMATION_FORM_KEY = "automation_form"
+#: The icons a chat drew for the Icon Builder page beside it (``IconDraftsSpec``).
+ICON_DRAFTS_KEY = "icon_drafts"
 
 #: Every ``context_data`` key ``on_show`` owns: the show history, the newest
-#: target, where it is presented, and the page's reported context. A
-#: non-authoritative save mirrors exactly these from the DB — one list, so a
-#: key added to the show cannot be dropped by a stale save.
-DISPLAY_KEYS = ("display_stack", "last_shown", "show_placement", DISPLAY_CONTEXT_KEY)
+#: target, where it is presented, and the page's reported context.
+SHOW_KEYS = ("display_stack", "last_shown", "show_placement", DISPLAY_CONTEXT_KEY)
+#: The keys only their own writer may save. Any other save mirrors exactly these from the
+#: DB — one list, so a key added here cannot be dropped by a stale save.
+DISPLAY_KEYS = (*SHOW_KEYS, AUTOMATION_FORM_KEY, ICON_DRAFTS_KEY)
 
 #: Serialized ``data`` ceiling. The context is re-sent to the model on change,
 #: so it is state, not a document.
@@ -126,6 +131,27 @@ def with_display_context(context_data: Any, data: dict, *, now: Optional[datetim
         "updated_at": (now or datetime.now(timezone.utc)).isoformat(),
         # Handed to the agent through the prompt hook yet? A write always resets it.
         "delivered": False,
+    }
+    return context
+
+
+def with_proposed_form(context_data: Any, fields: Optional[dict], automation: Optional[str] = None) -> dict:
+    """``context_data`` with ``fields`` put over what was proposed for the form before; ``None`` drops it all.
+
+    ``{"automation", "form", "at", "version"}``: ``automation`` is whose form it is (None: a new one's), and a
+    proposal for another starts afresh. ``at`` is the version each field was last proposed in, so a page applies
+    only what is new and a field the person changed since stays theirs."""
+    context = dict(context_data) if isinstance(context_data, dict) else {}
+    before = context.get(AUTOMATION_FORM_KEY) or {}
+    version = int(before.get("version") or 0) + 1
+    if fields is None or before.get("automation") != automation:
+        before = {}
+    fields = fields or {}
+    context[AUTOMATION_FORM_KEY] = {
+        "automation": automation,
+        "form": {**(before.get("form") or {}), **fields},
+        "at": {**(before.get("at") or {}), **dict.fromkeys(fields, version)},
+        "version": version,
     }
     return context
 

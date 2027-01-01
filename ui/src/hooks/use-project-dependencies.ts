@@ -34,10 +34,10 @@ interface UseProjectDependenciesOptions {
  *    straight off the watched entity (`include_dirs`, `context_dir_infos`).
  *  - `dependencies` / `warnings` — every DECLARED dependency with its state,
  *    including ones with no local folder (missing, optional not installed).
- *    Refetched whenever the entity's context fields change (the backend
- *    resolves in the background when a project opens, and the entity update
- *    is the signal that it finished) and whenever a dependency verb on this
- *    project settles ANYWHERE — the SDK announces every one
+ *    Answered at once, `resolving` while the backend still resolves in the
+ *    background (it does when a project opens). Refetched whenever the
+ *    entity's context fields change, when that resolve ended, and whenever a
+ *    dependency verb on this project settles ANYWHERE — the SDK announces both
  *    (`onProjectDependenciesChanged`), so an add from a dialog refreshes the
  *    card, the navigator and the warnings alike.
  *
@@ -205,9 +205,12 @@ export function useProjectDependencies(
     [],
   );
 
-  /** Fetch whatever required dependency is missing (`update` also pulls). */
+  /** Let what a plugin package starts by itself run on this machine. */
+  const turnOn = useCallback(async (name: string) => projectRef.current?.turnOnPlugin(name), []);
+
+  /** Fetch whatever required dependency is missing (`update` also pulls, `only` that one). */
   const resolve = useCallback(
-    async (options: { update?: boolean } = {}) => {
+    async (options: { update?: boolean; only?: string } = {}) => {
       const p = projectRef.current;
       if (!p) return;
       await p.resolveDependencies(options);
@@ -230,6 +233,7 @@ export function useProjectDependencies(
     remove,
     update,
     install,
+    turnOn,
     resolve,
   } as const;
 }

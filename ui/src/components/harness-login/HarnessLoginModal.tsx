@@ -27,7 +27,7 @@ import {
   type LLMFundingStatus,
   type StatusRecord,
 } from '@sdk';
-import { usePrimaryContentReady } from '@sdk/react/primary-content';
+import { useAfterNavigation, useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useCloudStatus } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Cloud, KeyRound } from 'lucide-react';
@@ -93,8 +93,13 @@ export function markHarnessGateSeen(): void {
  * Other assistants' gaps are the footer warning's job, which opens this modal on click.
  */
 function useHarnessLoginGate() {
-  const primaryReady = usePrimaryContentReady();
+  const primaryReady = useAfterPrimaryContent();
   const decided = useRef(false);
+  // A check that failed is tried again on the next page.
+  const [attempt, setAttempt] = useState(0);
+  useAfterNavigation(() => {
+    if (!decided.current && !harnessGateDismissed()) setAttempt((n) => n + 1);
+  });
   useEffect(() => {
     if (!primaryReady || decided.current || harnessGateDismissed()) return;
     let cancelled = false;
@@ -112,7 +117,7 @@ function useHarnessLoginGate() {
     return () => {
       cancelled = true;
     };
-  }, [primaryReady]);
+  }, [primaryReady, attempt]);
 }
 
 /** The button label per action; `details` keeps the row's default "Details ›". */

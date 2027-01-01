@@ -7,13 +7,14 @@
  * in a pane wide enough for it.
  */
 import { Plural, Trans } from '@lingui/react/macro';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import apiClient from '@sdk/client';
 import { formatBytes } from '@src/utils/format-bytes';
 import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
 import { timeSince } from '@src/utils/duration';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { ResumeSessionButton } from '@src/components/workers/ContextWorkerToolbar';
 import type { RunSummary } from './RunRow';
 
 interface ArtifactFile {
@@ -49,8 +50,76 @@ interface ArtifactContent {
   renderable: boolean;
 }
 
-export function RunDetail({ runId }: { runId: string }) {
+interface RunDetailProps {
+  runId: string;
+  /** Set for a run on a cloud machine: its row in the list is all this computer can read of it. */
+  onMachine?: { run: RunSummary | null; loading: boolean };
+}
+
+export function RunDetail({ runId, onMachine }: RunDetailProps) {
+  if (!onMachine) return <LocalRunDetail runId={runId} />;
+  if (onMachine.loading)
+    return (
+      <p className="runs-empty pad">
+        <Trans>loading…</Trans>
+      </p>
+    );
+  const { run } = onMachine;
+  if (!run)
+    return (
+      <p className="runs-empty pad">
+        <Trans>This run is not in the machine's latest runs.</Trans>
+      </p>
+    );
+  return (
+    <div className="run-detail" data-testid="cloud-run-detail">
+      <RunHeader run={run} />
+      {run.prompt && <pre className="viewer-src">{run.prompt}</pre>}
+      <p className="muted">
+        <Trans>
+          This run is on its cloud machine. Open the deployment's workspace to see its files and transcript.
+        </Trans>
+      </p>
+    </div>
+  );
+}
+
+/** Which run it is and how it went; `action` sits by its name, `children` follow its facts. */
+function RunHeader({
+  run,
+  workerType,
+  action,
+  children,
+}: {
+  run: RunSummary;
+  workerType?: string;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header>
+      <div className="flex items-center gap-3">
+        <h2>
+          <span className={`g b-${run.badge}`}>{run.badge}</span>
+          {run.name || run.id.slice(0, 8)}
+        </h2>
+        {action}
+      </div>
+      <div className="meta">
+        {run.agent && <span className="chip agent">{run.agent}</span>}
+        {workerType && <span className="chip">{workerType}</span>}
+        <span>{timeSince(run.started_at)}</span>
+        {typeof run.cost_usd === 'number' && run.cost_usd > 0 && <span>${run.cost_usd.toFixed(3)}</span>}
+        {children}
+      </div>
+      {run.start_failure && <p className="run-fail">{run.start_failure}</p>}
+    </header>
+  );
+}
+
+function LocalRunDetail({ runId }: { runId: string }) {
   const [run, setRun] = useState<RunDetailData | null>(null);
+  const [missing, setMissing] = useState(false);
   const [openFile, setOpenFile] = useState<{ key: string; name: string } | null>(null);
   const [content, setContent] = useState<ArtifactContent | null>(null);
   const [asSource, setAsSource] = useState(false);
@@ -58,20 +127,22 @@ export function RunDetail({ runId }: { runId: string }) {
 
   useEffect(() => {
     setRun(null);
+    setMissing(false);
     setOpenFile(null);
     setContent(null);
     let alive = true;
     void (async () => {
       try {
         const data = await apiClient.get<RunDetailData | null>(`/runs/${runId}`);
-        if (!alive || !data) return;
+        if (!alive) return;
+        if (!data) return setMissing(true);
         setRun(data);
         // Open the most interesting output straight away — a run's product is
         // why you clicked it, and one more click to see it is one too many.
         const best = pickHeadline(data.executions);
         if (best) setOpenFile(best);
       } catch {
-        /* the header still renders from the list row */
+        if (alive) setMissing(true);
       }
     })();
     return () => {
@@ -107,9 +178,7 @@ export function RunDetail({ runId }: { runId: string }) {
 
   if (!run)
     return (
-      <p className="runs-empty pad">
-        <Trans>loading…</Trans>
-      </p>
+      <p className="runs-empty pad">{missing ? <Trans>Could not read this run.</Trans> : <Trans>loading…</Trans>}</p>
     );
 
   const outputs = run.executions.flatMap((ex) =>
@@ -121,27 +190,29 @@ export function RunDetail({ runId }: { runId: string }) {
 
   return (
     <div className="run-detail">
-      <header>
-        <h2>
-          <span className={`g b-${run.badge}`}>{run.badge}</span>
-          {run.name || run.id.slice(0, 8)}
-        </h2>
-        <div className="meta">
-          {run.agent && <span className="chip agent">{run.agent}</span>}
-          {run.worker_type && <span className="chip">{run.worker_type}</span>}
-          <span>{timeSince(run.started_at)}</span>
-          {typeof run.cost_usd === 'number' && run.cost_usd > 0 && <span>${run.cost_usd.toFixed(3)}</span>}
-          {/* A run IS its process: the transcript is what it did, live while it runs. */}
-          <button
-            className="lnk"
-            data-testid="run-open-transcript"
-            onClick={() => void openAgenticProcess(run.id, navigation)}
-          >
-            <Trans>transcript</Trans>
-          </button>
-        </div>
-        {run.start_failure && <p className="run-fail">{run.start_failure}</p>}
-      </header>
+      <RunHeader
+        run={run}
+        workerType={run.worker_type}
+        action={
+          // No session: it never started, so there is nothing to continue.
+          run.session_id && (
+            <ResumeSessionButton
+              workerType={run.worker_type}
+              onResume={() => void openAgenticProcess(run.id, navigation, true)}
+              testId="run-resume"
+            />
+          )
+        }
+      >
+        {/* A run IS its process: the transcript is what it did, live while it runs. */}
+        <button
+          className="lnk"
+          data-testid="run-open-transcript"
+          onClick={() => void openAgenticProcess(run.id, navigation)}
+        >
+          <Trans>transcript</Trans>
+        </button>
+      </RunHeader>
 
       <section className="files">
         <h3>
@@ -187,7 +258,12 @@ export function RunDetail({ runId }: { runId: string }) {
               {content.path}
             </span>
             {browserRef && (
-              <OpenInBrowserButton fileRef={browserRef} testId="run-open-browser" className="lnk" iconClassName="h-3.5 w-3.5" />
+              <OpenInBrowserButton
+                fileRef={browserRef}
+                testId="run-open-browser"
+                className="lnk"
+                iconClassName="h-3.5 w-3.5"
+              />
             )}
           </div>
           {content.renderable && !asSource ? (

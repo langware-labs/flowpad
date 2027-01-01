@@ -55,7 +55,10 @@ api_timeout  unknown
   While that list is not empty, `fetch_worker_status` returns `background_work`
   in place of `complete`. Each piece of work wakes the worker when it ends, and
   that turn's `Stop` reports the shorter list, so the status reaches `complete`
-  by itself. The list is stamped with the worker that reported it and is
+  by itself. Two things Claude lists as running are left out, because they are not
+  the session's work in progress (the driver's `work_in_progress`): a `!` command
+  the person started, and a teammate that is idle (it stays listed until it is
+  shut down). The list is stamped with the worker that reported it and is
   ignored after a restart. The turn IS over: `busy` is false, the session takes
   input, and `is_turn_over` / `isWorkerTurnOver` (terminal or `background_work`)
   is what a turn waiter keys on. It is in no helper set.
@@ -105,9 +108,12 @@ background work running in stays alive after it answers (see the glossary's
 (worker registered, turn task still running) are ignored while the worker is
 `parked`, and `busy` is false. Without that the chat read "working" for as long as
 the background work ran, a message the user typed waited in the queue until it
-ended, and the report of the work finishing could not reach them. The serialized
+ended, and the report of the work finishing could not reach them. The same holds for a
+worker that stays only until the session's title is made, and for either one while its
+process exits. The serialized
 `background_work` field says *why* a not-busy process still holds a worker; the UI
-reads it for the "Background tasks" chip and its stop button (`stop-background`).
+reads it for the "Background tasks" chip and its stop button (`stop-background`). It is
+false for a worker that only waits for the title.
 
 `is_turn_busy` is the single source consumed by:
 - the serialized `busy` field (`busy` ⇔ `is_turn_busy`),
@@ -180,10 +186,28 @@ an error there. If a genuinely dead PTY is briefly shown as ready (`running` and
 not `busy`), typing into it relaunches it via `--resume` (the prompt path), so it
 fails safe.
 
+**A session nobody uses rests** (`idle_rest.py`). After two awake hours in which a
+Claude session ran no turn, got no key and was on no screen, its worker is ended.
+The row keeps its status and says `resting`: the session stays in "Needs you", and
+is what a restart leaves. The watchdog leaves it alone, and the page gives its
+hidden panel back. Opening the tab or a message starts it again (`_perform_open`,
+with `--resume`). `idle_rest.keeps` lists what keeps a worker: a turn, a question,
+background work, schedules of its own (`/loop`, `CronCreate`; the `Stop` hook names
+them), a queued prompt, text typed and not sent. The backend log has a line when a
+session rests, with the memory it held, and one when it is back.
+
 ## 5. Broadcast seams
 
 `_flush_transcript_change` (`agentic_process.py`) runs after a debounce on any
-transcript change (PTY **and** headless — the FSOp streamer watches both). It:
+transcript change (PTY **and** headless). A change is found by looking at the file, never
+from an OS file event: the fast scan (`agentic_process/transcript_scan.py`) stats every session
+that has a worker every 5 s against the size and mtime last consumed, and the full scan
+(`transcript_streamer/catch_up.full_scan`) does the same for every transcript on the machine
+once a minute. A status can therefore trail its transcript by up to ~6 s; a question or a plan
+does not, since its hook moves the status at once. Claude keeps a pending `AskUserQuestion` /
+`ExitPlanMode` out of its transcript until it is answered, so that hook is the only signal: every
+person's session (`is_persons_session`) gets `PreToolUse` + `Stop` at launch
+(`prepare_process_assets` → `enable_worker_report_hooks`). The flush:
 
 1. recomputes the raw `worker_status` (`fetch_worker_status`),
 2. computes `busy` (`is_turn_busy`),
@@ -229,3 +253,75 @@ a no-op and `notify_updated` never fired.
 
 Python contract tests: `tests/unit/test_agentic_process_status.py`. TS:
 `ui/tests/unit/agentic-status.test.ts`.
+
+## 8. Recap — what a session that needs its person says
+
+While a session is in "Needs you" it carries a **recap**: a `session.recap` value
+(`flow_sdk/schema/data_spec/recap_spec.py`) with one summary line and at most three
+suggestions. Four parts, each usable alone:
+
+| part | where | what it does |
+|---|---|---|
+| run | `builtin/agentic_process/recap_run.py` — `write_recap(process)` | Digests the END of the transcript (`transcript_analyzer/recap.py`, no model, any worker) and has the shipped `recap` agent (small model, one reply) write the value. The agent runs in `<instance>/recap-runs` — outside every project — and its row, records and transcript are deleted when it answered. |
+| trigger | `builtin/agentic_process/recap_trigger.py` | `_project_status` — the one place `needs_you` is decided — calls `note(...)`. Needs you → one run per session (at most `MAX_RUNS` at once); no longer needs you (a prompt, a dismiss, a new turn) → the run is cancelled and the stored recap cleared. A result is stored only if the session still needs its person in the same status. Off until the server starts it; at startup it also recaps what already waits. |
+| storage | `AgenticProcess.recap` | Written only by the trigger (one field, then `notify_updated`); a whole-row save keeps the stored value. |
+| display | `ui/src/components/needs-you/chat-items.tsx` | The summary is the session's line on the ["needs you" list](../needs-you.md), each suggestion one of its answers. |
+
+A suggestion is a fast prompt: `label` is the button, `description` is the message sent
+to the session when it is clicked. On the list a click dismisses the item and sends it.
+`flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.
+
+## 9. What cut a turn
+
+`ready.interrupted.<cause>` says why a turn did not finish. The cause is noted where it happens
+(`builtin/agentic_process/turn_cut.py`), because nothing left behind tells it: a killed Codex writes the same
+abort line as a stopped one, and a Copilot or opencode terminal ended from outside exits with 0, like `/exit`.
+
+| what cut it | saved status |
+|---|---|
+| Stop, or Esc / Ctrl-C in the terminal when the turn ended by it | `ready.interrupted.user` |
+| Flowpad quit or restarted; the next start finds the session mid-turn | `ready.interrupted.app_closed` |
+| the worker was ended from outside | `ready.interrupted.process_closed` |
+| Exit, a tab close, or a quit typed in the terminal | `closed`, with `turn_cut: true` |
+
+A session cut by Flowpad closing goes on by itself at the next start: when it is a person's session (shown
+as one, or its tab is still open) and was not dismissed, it is sent "Flowpad restart took place, Continue"
+(`resume_cut_sessions` in `server/pty_recovery.py`), which starts it when it is stopped. A background run
+(never shown, no tab) is not.
+
+A terminal worker that lives on without its turn was stopped by its person. One that is gone is judged by its
+exit callback: exit code 0 is a quit only when a key was typed just before. A plain `ready.interrupted` has no
+known cause: a row older than the causes, or a live worker that went silent. Test with `is_interrupted`, never
+by equality.
+
+## 10. Looking at a session, and why a turn failed
+
+Both rules are the backend's, and the same for every worker.
+
+**Looking clears a completed goal, and nothing else.** Opening a session, or having it on screen when its
+status changes, is one call: `activate`. `session_status.seen_by_looking` decides what that takes off
+"Needs you": only `ready.goal`, where nothing is left to do. A finished result, an interrupted or failed
+turn, a question, a plan and a session that is down all wait for an act: a prompt, a dismiss or a menu
+action. A session that works again leaves the list by its new status, looked at or not.
+
+**Why a turn failed** is the last part of `error.turn.<reason>`. A driver only hands over what its CLI wrote
+(`status_detail`: the sentence, its entry id and, when there is one, the CLI's code);
+`builtin/agentic_process/turn_error.py` reads it. A code outranks the sentence.
+
+| reason | from |
+|---|---|
+| `refused` | Claude `stop_reason: refusal`, Codex `cyber_policy`. The menu offers Rephrase, not Retry |
+| `limit` | `rate_limit`, `usage_limit_exceeded`, HTTP 429, or a sentence naming a limit |
+| `signed_out` | an authentication code, HTTP 401, or a "not logged in" sentence |
+| `timeout` | no output for too long; decided by `follow_worker`, not by the CLI's words |
+| none | anything else: plain `error.turn` |
+
+**How a cut turn reads.** The same for every worker:
+
+| what cut it | status |
+|---|---|
+| Stop, or the CLI's own interrupt key | `ready.interrupted` |
+| the worker was killed from outside (exit `-N` or `128+N`), or Flowpad quit | `ready.interrupted` |
+| the session was exited or its tab closed; `/exit` typed; a terminal CLI that answers SIGTERM with exit 0 (Copilot, OpenCode) | `closed` |
+
+A CLI's own abort line does not say who cut the turn: Codex and Copilot write the same one for a Stop and for a kill.

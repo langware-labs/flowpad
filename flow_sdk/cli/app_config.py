@@ -18,7 +18,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-
 USER_KEY = "user"
 PRINCIPAL_KEY = "principal"
 
@@ -94,15 +93,17 @@ def get_config(key: str, default: Any = None) -> Any:
 
 
 def as_principal(record: Any) -> dict | None:
-    """A stored login record as a principal: ``type`` is ``user`` or ``identity``. A record written before the
+    """A stored login record as a principal: ``type`` is ``user``, ``identity`` or ``context_graph``. A record written before the
     principal existed was the hub's user-shaped projection, which marked an agent with ``is_identity``."""
     if not isinstance(record, dict) or not record.get("id"):
         return None
     if record.get("is_identity"):
         keep = ("id", "name", "title", "picture", "subject_typeid", "status")
         record = {**{k: record[k] for k in keep if k in record}, "type": "identity"}
-    elif record.get("type") != "identity":
+    elif "type" not in record:
         record = {**record, "type": "user"}
+    elif record["type"] not in ("user", "identity", "context_graph"):
+        return None
     from flow_sdk.fs_store.type_id import type_id_str
 
     return {**record, "typeid": type_id_str(record["type"], str(record["id"]))}
@@ -110,12 +111,18 @@ def as_principal(record: Any) -> dict | None:
 
 def get_principal() -> dict | None:
     """Who this instance is signed in to the hub as: the ``/current-principal`` record, or None.
-    ``type`` is ``user`` (a person) or ``identity`` (an agent or a deployment), ``typeid`` always set.
+    ``type`` is ``user``, ``identity`` or ``context_graph``, ``typeid`` always set.
 
     The rule for callers: "is this me" (my message, my row, my credentials) asks the PRINCIPAL;
     what needs a person (an email, an invitation, a person's hub routes) asks :func:`get_user`."""
     config = _load_config()
     return as_principal(config.get(PRINCIPAL_KEY) or config.get(USER_KEY))
+
+
+def graph_principal() -> dict | None:
+    """The verified hub login, including its optional deployment desk."""
+    record = get_principal()
+    return record if record and record.get("type") == "context_graph" else None
 
 
 def get_user() -> dict | None:

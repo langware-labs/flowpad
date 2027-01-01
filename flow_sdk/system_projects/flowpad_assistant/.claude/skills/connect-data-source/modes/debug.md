@@ -47,7 +47,7 @@ destroys the only record of why it parked. Snapshot, then reason.
 5. **Never attempted** (`last_attempted_at` empty) — it failed before reading:
    unknown provider, or a capability gate.
 
-6. **Credential gate** — a non-empty `required_capabilities` whose capability is
+6. **Credential gate** — a `capability` dependency (`{"kind": "capability", "match": …}`) whose capability is
    unavailable means it silently never polls. That is a gate, not an error code.
 
 7. **Healthy but empty — the most common false alarm.** `health: ok`, a recent

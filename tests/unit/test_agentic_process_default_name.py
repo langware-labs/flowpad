@@ -6,7 +6,8 @@ import pytest
 from starlette.requests import Request
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.naming.state import NamePhase, SessionNameState
 from flow_sdk.builtin.tab import Tab
 from flow_sdk.flowpad_types.enums import WorkerType
@@ -33,7 +34,7 @@ async def _proc(**kwargs):
     if not kwargs.get("name"):
         kwargs.setdefault("naming_state", SessionNameState(session_id=kwargs.get("session_id")))
     process = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.CLAUDE_CODE_CLI,
-                             status=ProcessStatus.STOPPED, **kwargs)
+                             status=ss.CLOSED, **kwargs)
     await process.save()
     return process
 
@@ -200,7 +201,7 @@ async def test_titled_transcript_event_names_process_and_tab():
 
     sid = mint_uuid()
     process = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.CLAUDE_CODE_CLI,
-                             status=ProcessStatus.RUNNING, workdir="/repo", session_id=sid,
+                             status=ss.READY, workdir="/repo", session_id=sid,
                              naming_state=reduce_name(SessionNameState(), first_prompt="Explain blue oceans"))
     await process._db.save(process)
     tab = await _tab(process)

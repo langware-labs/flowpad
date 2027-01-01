@@ -13,11 +13,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from itertools import islice
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
+
+from watchfiles import Change
 
 from flow_sdk.builtin.change_event import ChangeEvent
 from flow_sdk.builtin.trigger import Trigger
+from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.schema.data_spec.trigger_types import TriggerType
 
 _log = logging.getLogger(__name__)
@@ -186,6 +190,22 @@ async def _wait_for_dir(watch_dir: Path) -> None:
                 break
 
 
+def _files_in(folder: Path, recursive: bool) -> list[Path]:
+    walk = gitignore_walk(folder, gitignore=False)
+    return [path for _dir, _subdirs, files in (walk if recursive else islice(walk, 1)) for path in files]
+
+
+async def _fire_already_there(trigger: Trigger, watch_dir: Path, wanted: Callable[[Change, str], bool]) -> None:
+    """Report the files a folder that just appeared already holds: its owner was writing before the watch on it
+    began, and no event tells of that."""
+    try:
+        found = await asyncio.to_thread(_files_in, watch_dir, trigger.recursive)
+        changes = [ChangeEvent(path=path, change_type=Change.added.name) for path in found if wanted(Change.added, str(path))]
+        await _fire(trigger, changes)
+    except Exception:
+        _log.exception("Trigger %s: could not report what %s already holds", trigger.name, watch_dir)
+
+
 async def _run_watch_for(trigger: Trigger) -> None:
     """Per-trigger awatch loop. File-mode watches the parent dir + exact-path
     filter (survives atomic-rename inode swaps); folder-mode watches the dir.
@@ -203,7 +223,8 @@ async def _run_watch_for(trigger: Trigger) -> None:
     watched_path = Path(trigger.watch_path)
     is_folder = watched_path.is_dir() or trigger.recursive
     watch_dir = watched_path if is_folder else watched_path.parent
-    if not watch_dir.exists():
+    appeared_late = not watch_dir.exists()
+    if appeared_late:
         # A box boots before the worker has ever run, so the folder its transcripts go in is not
         # there yet. Dropping the watch here would leave that folder unwatched for the life of the
         # server; wait for it to be created instead.
@@ -223,6 +244,10 @@ async def _run_watch_for(trigger: Trigger) -> None:
     # pending improvement: Windows ReadDirectoryChangesW 64KB buffer / overflow.
     # https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw
 
+    already_there = None
+    if appeared_late:
+        # It starts at the first wait below, when the watch is on: nothing falls between the two.
+        already_there = asyncio.create_task(_fire_already_there(trigger, watch_dir, composite_filter))
     try:
         async for raw_changes in awatch(
             str(watch_dir),
@@ -242,6 +267,8 @@ async def _run_watch_for(trigger: Trigger) -> None:
 
             if not batch:
                 continue
+            if already_there is not None:
+                await already_there  # one report at a time
             try:
                 await _fire(trigger, batch)
             except Exception:
@@ -259,6 +286,9 @@ async def _run_watch_for(trigger: Trigger) -> None:
         raise
     except Exception:
         _log.exception("Trigger %s: watch loop crashed", trigger.name)
+    finally:
+        if already_there is not None:
+            already_there.cancel()
 
 
 # ── singleton runtime ─────────────────────────────────────────────────────────

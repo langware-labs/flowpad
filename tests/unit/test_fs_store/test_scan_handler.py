@@ -15,6 +15,7 @@ import pytest
 from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
 from flow_sdk.builtin.faas.in_process_activity import InProcessActivity
 from flow_sdk.fs_store.fs_ref import FSRef
+from flow_sdk.fs_store.gitignore import FlowIgnore
 from flow_sdk.fs_store.indexer import (
     PROGRESS_TEXT_COMPLETE,
     FSIndexer,
@@ -245,7 +246,7 @@ async def test_typed_scan_projects_and_diffs_only_terminal_type(
     monkeypatch.setattr(handler, "_resolve_scoped_roots", scoped_roots)
     identity_types: list[RecordType] = []
 
-    def ref_id(ref):
+    def ref_id(ref, flowignore=None):
         identity_types.append(ref.record_type)
         return f"{ref.record_type}-id"
 
@@ -299,7 +300,7 @@ def test_typed_non_indexable_scan_is_projected_but_not_diffed(
     handler = _Handler()
     identity_types: list[RecordType] = []
 
-    def project_identity(ref):
+    def project_identity(ref, flowignore=None):
         identity_types.append(ref.record_type)
         return None
 
@@ -339,3 +340,39 @@ def test_typed_non_indexable_scan_is_projected_but_not_diffed(
     assert response.data["pending"] == 0
     assert identity_types == [RecordType.FOLDER]
     assert captured["diff_types"] == set()
+
+
+RESOLUTIONS_PER_NODE = 2  # once by the listing, once by the diff
+
+
+def test_one_scan_shares_one_flowignore_across_reconcile_calls(tmp_path, monkeypatch):
+    nodes = []
+    for name in ("first", "second"):
+        skill_path = tmp_path / name / "SKILL.md"
+        skill_path.parent.mkdir()
+        skill_path.write_text(f"---\nname: {name}\n---\n")
+        nodes.append(FSRef(skill_path, record_type=RecordType.SKILL))
+    caches: list[FlowIgnore | None] = []
+
+    def fake_reconcile(info, layout, owner_row, live_ids, *, write, ref=None, flowignore=None):
+        caches.append(flowignore)
+        return ref._path.parent.name
+
+    monkeypatch.setattr("flow_sdk.fs_store.indexer.reconcile.reconcile", fake_reconcile)
+    monkeypatch.setattr(FSIndexer, "_discover_records_dir_ids", staticmethod(lambda type_names: {}))
+    monkeypatch.setattr(index_log, "append_scan", lambda **kwargs: "now")
+
+    _Handler()._project_fs_records_scan(
+        nodes=nodes,
+        filter_type="skill",
+        types_filter=[RecordType.SKILL],
+        trigger="test",
+        walk_ms=1.0,
+        started_at=time.perf_counter(),
+        scope_explicit=False,
+    )
+
+    resolutions = len(nodes) * RESOLUTIONS_PER_NODE
+    assert len(caches) == resolutions
+    assert isinstance(caches[0], FlowIgnore)
+    assert all(cache is caches[0] for cache in caches)

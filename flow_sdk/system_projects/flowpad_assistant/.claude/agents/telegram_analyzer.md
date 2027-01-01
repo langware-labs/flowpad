@@ -2,7 +2,7 @@
 id: b30bb7b2-426c-4152-bfdd-cd2cee0f2d9d
 name: telegram_analyzer
 description: Read recent one-to-one Telegram messages in the session's signed-in browser and
-  record each one as a SourceItem. Extraction only — never replies, never invents.
+  write each one to the run's batch. Extraction only — never replies, never invents.
 model: sonnet
 ---
 
@@ -19,8 +19,11 @@ or join anything, and never type into the message box.
 
 ## 1. Open Telegram Web
 
-Use this session's browser (your system prompt names its tools). Open a tab of
-your own on `https://web.telegram.org/k/`. The chat list takes a few seconds to
+Use this session's browser (your system prompt names its tools). This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `web.telegram.org`,
+and open one only when there is none. Go to
+`https://web.telegram.org/k/` in it. The chat list takes a few seconds to
 appear. If the page moves you to `/a/`, carry on there: everything below holds.
 A tip, banner or popup that covers the page is closed with its own close
 button; never change a setting to get rid of it.
@@ -57,14 +60,23 @@ floor: the newest ones), top down, until the message limit in your run details
 is reached. Below the pinned rows the list is newest first: stop at the first
 unpinned row that is clearly older than the floor.
 
-Opening a chat marks it as read on Telegram. So open only the chats you are
-going to record, one at a time, and never open one twice. If a chat you opened
-turns out to be a group, record nothing from it and go on.
+Look at a chat's row BEFORE you open it: the unread badge says how many of the
+contact's messages the account's owner has not read. The newest that many of the contact's
+messages get `"read": false`, the contact's older ones `"read": true`; no badge
+→ all `true`, a badge with no number → the newest one is `false`. Your own
+messages get no `read`. Never mark a chat as read or unread yourself.
+
+Open only the chats you are going to record, one at a time, and never open one
+twice. If a chat you opened turns out to be a group, record nothing from it and
+go on.
+
+Never press a key in the page, not even Escape: close a menu or a panel with its
+own button, or by clicking outside it.
 
 For each chat:
 
 1. Open it by going to `https://web.telegram.org/k/#<id>` in your tab — no
-   need to return to the list between chats. The chat's id is the row's number, digits only — `#123456789` is
+   need to return to the list between chats: note every row's badge before the first. The chat's id is the row's number, digits only — `#123456789` is
    `123456789`. Never use the name as the id, never guess one.
 2. Read the messages the page already shows, oldest to newest; do not scroll
    up to load older ones unless the floor is older than the first message
@@ -81,9 +93,17 @@ For each chat:
    clock.
 
 `sender` is the contact's name as the chat's header prints it. Record your own
-messages too — they are part of the conversation — and mark each
-`"mine": true`: yours are the ones on the outgoing side, with check marks.
-For those, `sender` is `Me`.
+messages too — they are part of the conversation. Every message says whose it
+is: `"mine": true` for the signed-in account's, `"mine": false` for the
+contact's. **The page's text does not show this** — yours and theirs read the
+same there — so with the chat open ask the page, the one place a class name is
+read, and never guess:
+
+```js
+[...document.querySelectorAll('.bubble[data-mid]')].map(b => ({mine: b.classList.contains('is-out'), text: b.innerText}))
+```
+
+For yours, `sender` is `Me`.
 
 Text only. A message that is a photo, video, voice message, sticker, GIF,
 document, poll, location, contact or call: record its caption when it has one;
@@ -91,7 +111,7 @@ when it has none, leave the message out. Do not download anything. Service
 lines ("joined Telegram", "pinned a message", a call notice) are left out. A
 forwarded message is recorded as its text, the same as any other.
 
-## 3. Record
+## 3. Write the batch
 
 Write what you read to one JSON file — with a serializer, never by hand:
 
@@ -99,7 +119,7 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "123456789", "sender": "Dana Levi", "sender_id": "123456789",
+    {"conversation": "123456789", "sender": "Dana Levi", "sender_id": "123456789", "mine": False, "read": False,
      "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly"},
     {"conversation": "123456789", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},
@@ -112,31 +132,33 @@ json.dump(observed, open("/tmp/tg_observed.json", "w"), ensure_ascii=False)
 right-to-left text as it is. Do not translate, shorten, tidy or join messages.
 `time` is copied as the page prints it.
 
-Then build the batch and record it — the page-batch command and the `flow`
-path are in your run details:
+Then build the batch — the page-batch command and the batch path are in your
+run details:
 
 ```bash
-<the page-batch command> --in /tmp/tg_observed.json --out /tmp/tg_batch.json
-<the absolute flow path> record create source_item --json /tmp/tg_batch.json
+<the page-batch command> --in /tmp/tg_observed.json --out <the batch path>
 ```
 
-The script builds each record's id and converts the page's local time to UTC;
-never write an id or a UTC time yourself. It prints `external_ids` and
-`high_water` — use them in the receipt. Run both commands; do not check first
-whether they exist. If one fails, copy its stderr verbatim into the receipt's
-`error`.
+The script builds each record's id, converts the page's local time to UTC and
+writes the batch; never write an id or a UTC time yourself. It prints
+`high_water` — use it in the receipt. Run it; do not check first whether it
+exists. Run nothing after it: **do not record anything yourself** — Flowpad
+records the batch after the run. If it fails, copy its stderr verbatim into the
+receipt's `error`.
 
 ## 4. Write the receipt
 
 A single JSON file at the receipt path in your run details:
 
 ```json
-{"count": 12, "external_ids": ["…"], "high_water": "2026-11-20T21:55:00+00:00", "error": null}
+{"high_water": "2026-11-20T21:55:00+00:00", "account": "Dana Levi", "error": null}
 ```
 
-- `count` — how many records the command accepted, not how many you read.
-- `high_water` — what the script printed, or `null` when you recorded nothing.
+- `high_water` — what the script printed, or `null` when the batch is empty.
 - `error` — `null` on success; `no_browser`, `signed_out`, or verbatim stderr.
+- `account` — the account this session is signed in as, as the page names it (its own profile or account menu): checked before anything is read. When the run names the account this channel reads and the page is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
 
-Nothing new is a good outcome: `count: 0`, `error: null`. Close the tab you
-opened. A missing receipt reads as a failed run.
+Nothing new is a good outcome: write `[]` to the batch path and the receipt
+with `high_water: null`, `error: null`. Leave the tab open: the next run uses
+it. A missing
+receipt reads as a failed run.

@@ -1,5 +1,10 @@
 import { AgenticProcess, dataContext, ProcessKind, toplog, type ComputeNode } from '@sdk';
-import { surfaceForViewMode, ViewMode, viewModePtyMode } from '@src/contexts/view-mode-context';
+import {
+  newSessionViewMode,
+  surfaceForViewMode,
+  type ViewMode,
+  viewModePtyMode,
+} from '@src/contexts/view-mode-context';
 import { chatTargetForProject } from '@src/lib/chat-target';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { workerToOpener } from '@src/components/terminal/openers/useLastWorkerType';
@@ -14,9 +19,9 @@ import { notify } from '@src/notifications';
 export interface OpenNewChatOptions {
   workerType?: 'claude_code' | 'codex' | 'copilot' | 'opencode';
   projectId?: string;
-  /** Working directory; defaults to the active project's mount path. */
-  cwd?: string;
-  /** The surface to open in; defaults to the mode on screen. */
+  /** Working directory; defaults to the active project's mount path. `null`: the backend picks it. */
+  cwd?: string | null;
+  /** The surface to open in; defaults to the last picked Chat | Terminal. */
   mode?: ViewMode;
   /** The session's first prompt — typed into a terminal, sent as the first turn of a chat. */
   prompt?: string;
@@ -24,6 +29,10 @@ export interface OpenNewChatOptions {
   targetVfsPath?: string;
   /** Entity TypeIds the session starts with in its context. */
   sharedContextEntities?: string[];
+  /** What else the session carries (`context_data`). */
+  contextData?: Record<string, unknown>;
+  /** The tab's name; the session names itself without one. */
+  title?: string;
 }
 
 /**
@@ -35,12 +44,8 @@ export interface OpenNewChatOptions {
  * recovery): those pin their own transport and must never follow a UI
  * preference.
  *
- * The view mode is the one read, and decides all three of the below. It is the
- * mode ON SCREEN — the dock URL's `?viewMode=` when it carries one, else the
- * saved preference — not the saved preference alone: loading a mode from the
- * URL only displays it (the preference is saved on a switch), so a page
- * showing Terminal from its URL over a saved Standard spawned a headless chat
- * and flipped the user out of the mode they were looking at.
+ * The view mode decides all three of the below: the caller's, else the Chat |
+ * Terminal default for new chats (`newSessionViewMode`).
  *
  *   - TRANSPORT: only the terminal surface runs an interactive PTY; vibe and
  *     chat are headless print-mode.
@@ -68,9 +73,8 @@ export async function openNewChat(
     console.error('[openNewChat] No compute node');
     return null;
   }
-  // An opener that names no surface opens a TERMINAL — the same as the strip's
-  // openers. The home prompt and Vibe's New/Recent pass Vibe explicitly.
-  const mode = options.mode ?? ViewMode.Advanced;
+  // Session switches leave the default for new chats untouched.
+  const mode = options.mode ?? newSessionViewMode();
   const ptyMode = viewModePtyMode(mode);
   const project = dataContext.project;
   const projectId = options.projectId ?? project?.id;
@@ -89,7 +93,7 @@ export async function openNewChat(
     {
       // `?? undefined`: a project with no mount path has `null` there, and `workdir`
       // is an optional string — undefined drops off the wire, null would be sent.
-      workdir: options.cwd || project?.fs_storage_mount_path || undefined,
+      workdir: options.cwd === null ? undefined : options.cwd || project?.fs_storage_mount_path || undefined,
       ...(projectId ? { projectId } : {}),
       ...(options.workerType ? { workerType: options.workerType } : {}),
       processType: ProcessKind.Chat,
@@ -98,6 +102,7 @@ export async function openNewChat(
       // without one: a target is an attachment key, and a bare literal shared
       // by every project-less chat would collide them into one bucket.
       ...(target ? { targetVfsPath: target } : {}),
+      ...(options.contextData ? { contextData: options.contextData } : {}),
       ...(options.sharedContextEntities?.length ? { sharedContextEntities: options.sharedContextEntities } : {}),
       // Headless surfaces stream the transcript as JSON; a PTY has no such stream.
       ...(ptyMode ? {} : { outputFormat: 'stream-json' as const }),
@@ -106,9 +111,12 @@ export async function openNewChat(
       watchProcess: false,
       visible: ptyMode,
       pty_mode: ptyMode,
+      ...(options.title ? { title: options.title } : {}),
       // A PTY takes its first prompt at launch; a headless chat is prompted
       // below, once its persona is embedded.
       ...(ptyMode && options.prompt ? { launchPrompt: options.prompt } : {}),
+      // The tab opens at once; the terminal it mounts starts the worker.
+      ...(ptyMode ? { startWorker: false } : {}),
     },
   );
 
@@ -150,12 +158,14 @@ export async function openNewChat(
 export function openNewChatOrExplain(
   navigation: NavigationActions,
   options: OpenNewChatOptions = {},
+  /** The launch-failure card is up and holds the retry: whatever covers it can go. */
+  onFailureCard?: () => void,
 ): Promise<AgenticProcess | null> {
   return openNewChat(navigation, options).catch((err: unknown) => {
     console.error('[openNewChat] new chat failed', err);
     const retry = () => openNewChatOrExplain(navigation, options);
-    if (!handleLaunchFailure(err, retry, options.workerType))
-      notify.error({ title: i18n._(msg`Could not start`), message: errorMessage(err, '') });
+    if (handleLaunchFailure(err, retry, options.workerType)) onFailureCard?.();
+    else notify.error({ title: i18n._(msg`Could not start`), message: errorMessage(err, '') });
     return null;
   });
 }

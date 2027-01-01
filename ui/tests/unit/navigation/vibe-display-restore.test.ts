@@ -30,9 +30,7 @@ function seed({ lastShown, withDisplayTab = true }: { lastShown: unknown; withDi
   // A REAL Tab row built from the REAL pointer serialization — `tabForDockKey`
   // resolves identity through `Tab.getKey()`, so a hand-shaped object would prove
   // nothing about whether the hashes actually agree.
-  const displayDock = DockPointer.forFile(DOC_PATH)
-    .withViewMode(ViewMode.Vibe)
-    .withHost(HOST);
+  const displayDock = DockPointer.forFile(DOC_PATH).withViewMode(ViewMode.Vibe).withHost(HOST);
   const row = new Tab({
     id: '2b1d2f45-6f6a-5a3c-9c31-1c3a5f7b9d10',
     pointer: displayDock.toJSON(),
@@ -43,11 +41,13 @@ function seed({ lastShown, withDisplayTab = true }: { lastShown: unknown; withDi
 }
 
 let restoreDisplayRedirect: (id: string, path: string, carry?: unknown) => string | null;
+let processRouteCarry: (dock: DockPointer) => unknown;
 
 beforeEach(async () => {
   vi.restoreAllMocks();
   const mod = await import('@src/routes/loaders/load-shell');
   restoreDisplayRedirect = mod.restoreDisplayRedirect as typeof restoreDisplayRedirect;
+  processRouteCarry = mod.processRouteCarry;
 });
 
 describe('vibe display restore redirect', () => {
@@ -69,6 +69,15 @@ describe('vibe display restore redirect', () => {
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).not.toBeNull();
   });
 
+  it('never restores into another session shown as a dock', () => {
+    // A worker that `flow show`s a chat it launched pins that session's shell dock;
+    // restoring it opened the OTHER session in place of this one.
+    seed({
+      lastShown: { kind: 'dock', view_type: 'shell', page: 'desk', pointer: 'agentic_process-d0bd50b5-027c-4436-ad3b-547c55d09302' },
+    });
+    expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
   it('stays put outside explicit vibe', () => {
     seed({ lastShown: { kind: 'vfs', path: DOC_PATH } });
     // The effective mode is not settled at loader time (a project's own last_mode
@@ -86,11 +95,33 @@ describe('vibe display restore redirect', () => {
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).not.toBeNull();
   });
 
+  it('a closed child stays closed when the workspace still exists', () => {
+    seed({ lastShown: { kind: 'vfs', path: DOC_PATH }, withDisplayTab: false });
+    vi.spyOn(tabManager, 'sessionTab').mockReturnValue({ id: 'process-tab' } as Tab);
+    vi.spyOn(tabManager, 'findByDockKey').mockReturnValue(null);
+    expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
   it('never restores a terminal', () => {
     // A shell target lives on as its own child tab; re-entering it would drag the
     // user back into a terminal on every reload.
     seed({ lastShown: { kind: 'shell', id: '2f0c1f9e-1111-4222-8333-444455556666' } });
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
+  it('never restores another session: it would replace this one on every click of its tab', () => {
+    const pointer = 'agentic_process-0474f4fa-5dba-4c1a-af02-fa8e872c49ab';
+    seed({ lastShown: { kind: 'dock', view_type: 'shell', page: 'desk', pointer } });
+    expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
+  it('a framed view stays on its session: the pin can be the page that frames it', () => {
+    seed({ lastShown: { kind: 'vfs', path: DOC_PATH } });
+    const path = `/win/vibe/${HOST}`;
+    const restored = () => restoreDisplayRedirect(PROCESS_ID, path, processRouteCarry(DockPointer.fromUrl(path)));
+    expect(restored()).not.toBeNull(); // a popped-out window of its own
+    vi.spyOn(window, 'top', 'get').mockReturnValue({} as Window);
+    expect(restored()).toBeNull();
   });
 
   it('stays put when there is no pin at all', () => {

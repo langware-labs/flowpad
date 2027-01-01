@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import zipfile
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -25,11 +26,14 @@ from flow_sdk.app.actions.message_attachment_action import (
     handle_attachment_uninstall,
     handle_staged_files,
 )
+from flow_sdk.builtin.comment import Comment
+from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message_bundle import unpack_bundle
 from flow_sdk.builtin.message_attachment import MessageAttachment
 from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.skill import Skill
 from flow_sdk.fs_store.operations import flow_message as fm_data_ops
+from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from tests.unit._project_names import unique_project_name
 
@@ -358,3 +362,26 @@ def test_staged_asset_at_the_staged_dir_itself_is_the_empty_root(tmp_path):
 
     paths = _staged_tree(tmp_path, ["spec.md"])
     assert ma_action._locate_staged_asset(tmp_path, paths, SchemaRegistry.get("spec")) == ("", "spec.md")
+
+
+async def test_installing_a_shared_doc_links_it_and_the_comments_that_came_first(tmp_path, ids, blob_storage):  # noqa: F811
+    """No later sync is needed: the reader's own comments are shared, and earlier ones show on the doc."""
+    conv = Conversation(title="shared-doc", remote=True)
+    conv.add_shared_context_entities(TypeId(f"skill-{ids.skill}"))
+    await conv.save()
+    ma = await _stage(tmp_path, ids)
+    ma.conversation_id = conv.id
+    await ma.save()
+    early = await Comment.upsert_from_hub_child(
+        {"id": str(uuid4()), "raw_content": "early", "parent_type_id": f"skill-{ids.skill}"}, None
+    )
+    root = tmp_path / "proj-linked"
+    root.mkdir()
+    project = await Project(name=unique_project_name("linked"), fs_storage_mount_path=str(root)).save(notify=False)
+
+    res = await handle_attachment_install(ma.id, "project", project.id)
+    assert isinstance(res, ApiSuccessResponse), getattr(res, "message", res)
+
+    doc = await Skill.get_one({"id": ids.skill})
+    assert await doc.effective_remote()
+    assert await doc._has_child_edge(early)

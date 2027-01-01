@@ -1,5 +1,4 @@
 import { i18n } from '@lingui/core';
-import { msg } from '@lingui/core/macro';
 /**
  * One ordering, one chip shape. `tabItem` maps a backend `Tab` (the single
  * render source) → a `TabStripItem` for EVERY tab kind — terminal (shell /
@@ -13,8 +12,10 @@ import { msg } from '@lingui/core/macro';
 import {
   AgentTrace,
   AgenticProcess,
+  childrenOfTab,
   dataManager,
   editorForType,
+  parentOfTab,
   Shell,
   Tab,
   tabKey,
@@ -22,17 +23,23 @@ import {
   tabManager,
   TypeId,
   uniqueTabsByDockKey,
+  WebApp,
   type TabLifecycleEntry,
 } from '@sdk';
-import { EntityIcon } from '@src/components/graph-view/ui/EntityIcon';
+import { ConversationIcon } from '@src/components/conversation-app/ConversationIcon';
+import { FileOwnIcon, ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { favoriteTargetForDock } from '@src/components/favorites/favorite-target';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
+import { isGuestTab } from '@src/tabs/guest-tab';
 import { resumeDock, tabDock } from '@src/tabs/project-entry';
-import { type TabStripItem } from '@src/components/tabs/TabStrip';
+import { type TabLink, type TabStripItem } from '@src/components/tabs/TabStrip';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useLaunchingAgent } from '@src/hooks/use-launching-agent';
+import { useAppWebappId } from '@src/hooks/flow-hooks/useAppDisplay';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
+import { WebAppIcon } from '@src/components/webapp-display/WebAppIcon';
 import { lucideByName } from '@src/lib/lucide-by-name';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAllTabs, useAncestorActiveTab, useCurrentTabs, useTabLifecycles } from '@src/tabs/use-tab-manager';
 import { ContentTabTooltip, humanizeType, ProcessTabCard, PROVIDER_META } from '@src/tabs/provider-meta';
@@ -41,9 +48,7 @@ import type { NoteTarget } from '@src/hooks/use-entity-notes';
 import { EntityCard, UrlTabCard } from '@src/components/entity-card/EntityCard';
 import { offersDocChat } from '@src/navigation/content-asset-dock';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { ViewType, VIEWER_REGISTRY, viewerTitle } from '@src/types/ViewType';
-import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import { displayEntryIcon } from '@src/pages/flow-page/display-history-button';
+import { ViewType, VIEWER_REGISTRY, viewerIconName, viewerTitle } from '@src/types/ViewType';
 import { FileText, FolderGit2, Sparkles } from 'lucide-react';
 import React, { useCallback, useMemo } from 'react';
 
@@ -85,20 +90,8 @@ function ProcessTabIcon({
   const typeId = useMemo(() => new TypeId(AgenticProcess.type, processId), [processId]);
   const process = useEntity<AgenticProcess>(typeId).data;
   const agent = useLaunchingAgent(process);
-  // A Vibe tab draws what its display shows, with the Vibe glyph in the corner.
-  const shown = vibe ? process?.displayStack.at(-1) : undefined;
-  if (shown) {
-    return (
-      <IconWithBadge
-        Base={displayEntryIcon(shown)}
-        Badge={Sparkles}
-        className="h-3.5 w-3.5 shrink-0"
-        baseClassName="text-muted-foreground"
-        badgeClassName="text-violet-500"
-        data-testid="tab-vibe-icon"
-      />
-    );
-  }
+  // A Vibe tab wears its agent's own avatar; an agent without one leaves it to the app shown.
+  if (vibe && !agent?.avatar) return <VibeTabIcon process={process} />;
   if (!agent) return <>{fallback}</>;
   return (
     <AgentAvatar
@@ -110,7 +103,23 @@ function ProcessTabIcon({
   );
 }
 
-/** Tab → chip, leading with the tab's own bookmark star when it has one to offer. */
+/** A Vibe tab's icon when its agent has none: the shown app's own icon, else the Vibe glyph. */
+function VibeTabIcon({ process }: { process: AgenticProcess | null | undefined }) {
+  const last = process?.displayStack?.at(-1);
+  const shown = last?.kind === 'app' ? last : null;
+  const { webappId } = useAppWebappId(
+    shown?.artifact_id ?? null,
+    shown?.micro_app_id ?? null,
+    shown?.endpoint_id ?? null,
+    shown?.route ?? null,
+  );
+  const appTypeId = useMemo(() => (webappId ? new TypeId(WebApp.type, webappId) : null), [webappId]);
+  const app = useEntity<WebApp>(appTypeId).data;
+  if (app?.icon) return <WebAppIcon app={app} className="h-3.5 w-3.5 shrink-0 text-sm leading-none" />;
+  return <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500" data-testid="tab-vibe-icon" />;
+}
+
+/** Tab → chip, with what bookmarking it means (the star in its card) when it has one to offer. */
 export function tabItem(tab: Tab, lifecycle: TabLifecycleEntry | null = null): TabStripItem {
   const item = chipFor(tab, lifecycle);
   return { ...item, favorite: tabFavorite(tab, item.title), notes: tabNotes(tab, item.title) };
@@ -203,6 +212,7 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
       hasError: lifecycleOverlay.hasError,
       statusReason,
       renameable: true,
+      guest: guestOf(tab),
       card: processId ? (
         <ProcessTabCard
           processId={processId}
@@ -228,9 +238,12 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
       key,
       title: label || viewerTitle(viewType) || viewType,
       titleClassName,
-      icon: (
-        <EntityIcon
+      icon: tab.target_type === 'conversation' ? (
+        <ConversationIcon id={tab.target_id} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      ) : (
+        <ShownEntityIcon
           type={tab.target_type}
+          id={tab.target_id}
           density="compact"
           showLocationTooltip={false}
           className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
@@ -241,7 +254,7 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
       isDisabled,
       hasError: lifecycleOverlay.hasError,
       statusReason,
-      guestNote: isGuestTab(tab) ? i18n._(msg`This asset is not part of this project`) : undefined,
+      guest: guestOf(tab),
       card:
         docCard({
           tab,
@@ -268,7 +281,7 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
     key,
     title: label || viewerTitle(viewType) || viewType,
     titleClassName,
-    icon: <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />,
+    icon: fileTabIcon(docDock, <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />),
     renameable: false,
     isDisabled,
     hasError: lifecycleOverlay.hasError,
@@ -281,16 +294,40 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
   };
 }
 
-/** A guest tab shows content owned by another project than the tab's own. Both
- *  ids must be known — a projectless tab or target is never a guest. */
-export function isGuestTab(tab: Pick<Tab, 'project_id' | 'target_project_id'>): boolean {
-  return !!tab.project_id && !!tab.target_project_id && tab.project_id !== tab.target_project_id;
+/** The icon of a tab that shows a file: the file's own (a nano-app's), else `icon`. */
+function fileTabIcon(dock: DockPointer | null, icon: React.ReactNode): React.ReactNode {
+  const path = dock?.resourceVfsPath?.machinePath;
+  return path ? (
+    <FileOwnIcon path={path} className="h-3.5 w-3.5 shrink-0">
+      {icon}
+    </FileOwnIcon>
+  ) : (
+    icon
+  );
 }
+
+/** A guest tab's projects: where its content lives and the strip it sits in. */
+function guestOf(tab: Tab): TabStripItem['guest'] {
+  if (!isGuestTab(tab)) return undefined;
+  return { projectId: tab.target_project_id, homeProjectId: tab.project_id };
+}
+
+/** `tab` as another tab's card names it. A child tab opens inside `host`; the parent on its own dock, not
+ *  `resumeDock`, which would answer the child the user is on. */
+function tabLink(tab: Tab, navigation: NavigationActions, host?: Tab): TabLink {
+  const open = () => {
+    const dock = tabDock(tab, host);
+    if (dock) navigation.openDock(dock, undefined, { topLevel: true });
+  };
+  return { ...tabItem(tab), open };
+}
+
+const openTabs = () => tabManager.lifecycle.excludeClosing(tabManager.getSnapshot());
 
 /** Map the ordered tabs → chips. */
 export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
   const lifecycles = useTabLifecycles();
-  const { currentDock } = useDockNavigation();
+  const { currentDock, navigation } = useDockNavigation();
 
   // The scope-keyed Assets browser tab is reused verbatim across in-tab
   // navigation, so its stored name/icon (scope: "<project>'s Assets") are frozen
@@ -331,16 +368,39 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
       tabs.map((tab) => {
         const key = tabKey(tab);
         const item = tabItem(tab, lifecycles.get(key) ?? null);
-        if (key === currentDock?.tabHash && activeAssetTitle) {
+        // Built on click: only "Open in <project>" needs the re-rooted dock.
+        if (item.guest && tab.dockPointer) {
+          const { dockPointer } = tab;
+          const { projectId } = item.guest;
+          // Top-level: carried into the session it is shown in, it would stay in the session's project.
+          item.guest.open = () =>
+            navigation.openDock(new DockPointer(dockPointer).inOwnProject(projectId), undefined, { topLevel: true });
+        }
+        // Read when a card opens, not for every chip on every tab change.
+        if (tab.parent_tab_id) {
+          item.parentTab = () => {
+            const parent = parentOfTab(openTabs(), tab);
+            return parent && tabLink(parent, navigation);
+          };
+        } else if (tab.id) {
+          item.childTabs = () => childrenOfTab(openTabs(), tab.id).map((child) => tabLink(child, navigation, tab));
+        }
+        // A file's own tab is named already, a nano-app's by its title: only a tab that shows other files follows them.
+        const named = !!focusVfsFilename && tab.dockPointer?.pointer === currentDock?.pointer;
+        if (key === currentDock?.tabHash && activeAssetTitle && !named) {
           item.title = activeAssetTitle;
         }
         // A view that folds several screens into one chip is named by the screen on show (the
         // endpoints view: LLM or Cloud APIs). A chip that carries another name (one the user gave) keeps it.
         // Matched by view, not by key: such a view has one chip, and a hub page spells its key differently.
         if (currentDock?.viewType && tab.dockPointer?.viewType === currentDock.viewType) {
-          const base = viewerTitle(currentDock.viewType);
-          const shown = viewerTitle(currentDock.viewType, currentDock.pointer);
-          if (shown && shown !== base && item.title === base) item.title = shown;
+          const { viewType, pointer } = currentDock;
+          if (item.title === viewerTitle(viewType)) item.title = viewerTitle(viewType, pointer) ?? item.title;
+          const iconName = viewerIconName(viewType, pointer);
+          if (iconName !== viewerIconName(viewType)) {
+            const Icon = lucideByName(iconName);
+            item.icon = <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />;
+          }
         }
         // The ACTIVE Assets tab follows the asset on screen: its icon, tooltip and card.
         if (key === currentDock?.tabHash && currentDock.viewType === ViewType.ASSETS) {
@@ -349,8 +409,9 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
           const statusReason = item.statusReason || undefined;
           if (focusType && focusEditable) {
             item.icon = (
-              <EntityIcon
+              <ShownEntityIcon
                 type={focusType}
+                id={focusId}
                 density="compact"
                 showLocationTooltip={false}
                 className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
@@ -361,6 +422,7 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
               <ContentTabTooltip tab={tab} typeLabel={typeLabel} statusReason={statusReason} location={remote} />
             );
           }
+          if (!focusType) item.icon = fileTabIcon(currentDock, item.icon);
           // A path-addressed document has no `focusType`, and still gets its card.
           item.card =
             docCard({ tab, dock: currentDock, typeLabel, statusReason, location: remote, name: item.title }) ??
@@ -368,7 +430,7 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
         }
         return item;
       }),
-    [tabs, lifecycles, currentDock, focusType, focusId, focusEditable, focusEntity, activeAssetTitle],
+    [tabs, lifecycles, currentDock, navigation, focusType, focusId, focusEditable, focusEntity, activeAssetTitle, focusVfsFilename],
   );
 }
 

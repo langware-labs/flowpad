@@ -240,8 +240,9 @@ from flow_sdk.builtin.data_driver import DataDriver
 drive = await DataDriver.get("gdrive")
 jira = await DataDriver.get("jira")
 slack = await DataDriver.get("slack")
+calendar = await DataDriver.get("google_calendar")
 
-families = (drive.family, jira.family, slack.family)   # ("object", "record", "message")
+families = (drive.family, jira.family, slack.family, calendar.family)   # ("object", "record", "message", "calendar")
 answers = (drive.sends, jira.sends, slack.sends)       # (False, False, True)
 ```
 
@@ -334,7 +335,7 @@ AgentSpec.load(folder) == spec       # True
 
 ### This is all you need to deploy a phone-calling agent
 
-An agent, a phone line it owns, a deployment — every call a Conversation with its address.
+An agent, a phone line it owns, a deployment — every call a Conversation with its address. It hangs up when the caller says goodbye.
 
 ```python
 from flow_sdk.builtin.agent import Agent
@@ -343,12 +344,12 @@ from flow_sdk.builtin.data_driver import DataDriver
 agent = Agent(name="front-desk", system_prompt="You answer Acme's phone. Be brief.")
 await agent.save()
 
-phone = await DataDriver.get("voice_phone")          # Twilio → OpenAI Realtime over SIP
+phone = await DataDriver.get("voice_phone")          # Twilio → OpenAI GPT-Live over SIP
 line = phone.create_source(
     phone.create_config(number="+14155550100", project="proj_acme"),
     name="Acme front desk",
     owner=agent,                                     # the agent answers every call on it
-    allowed_senders=["+972501234567"],               # who may call; kept on this machine
+    allowed_senders=["+972501234567"],               # who may call, and be called; kept on this machine
 )
 await line.save()
 (await line.verify())["ready"]                       # keys set, number on the Twilio account
@@ -882,7 +883,9 @@ except TokenUnavailable:
 Scopes in the manifest; no token in config.
 
 ```json
-{ "auth": { "connector": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly"] } }
+{ "dependencies": { "connection.google.drive": { "connection": {
+    "provider": "google", "group": "drive",
+    "scopes": ["https://www.googleapis.com/auth/drive.readonly"] } } } }
 ```
 
 ## Chapter 8: Secrets, declared

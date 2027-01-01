@@ -185,18 +185,14 @@ export function useFS(typeid?: TypeId) {
     /**
      * Fetch file metadata (fetches parent directory)
      * @param path - File path to fetch
-     * @returns FSEntry or null if not found
+     * @returns FSEntry or null if not found; rejects when the folder could not be read
      */
     fetch: async (path: string): Promise<FSEntry | null> => {
       const parentPath = path.substring(0, path.lastIndexOf('/')) || '/';
       const filename = path.substring(path.lastIndexOf('/') + 1);
 
-      try {
-        const browseResult = await fsManager.listDirectory(typeid, parentPath);
-        return browseResult?.items.find((item: FSEntry) => item.name === filename) || null;
-      } catch {
-        return null;
-      }
+      const browseResult = await fsManager.listDirectory(typeid, parentPath);
+      return browseResult?.items.find((item: FSEntry) => item.name === filename) || null;
     },
 
     // ============================================================

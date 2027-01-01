@@ -6,12 +6,13 @@
  * into one line — Flowpad's own. Statuses are tabs with counts (an ended rule is
  * Done, not a switched-on row); an attention strip names failures before anyone has to look.
  */
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
 import { AlertTriangle, ChevronDown, ChevronRight, CloudOff, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@src/components/ui/button';
-import { ProjectChip } from '@src/components/project/ProjectChip';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { ScopeFilterBar } from '@src/components/scope-filter/ScopeFilterBar';
 import { useDefaultScopeFilter } from '@src/hooks/use-default-scope-filter';
 import { projectIdInScope } from '@sdk/utils/scope-filter';
@@ -39,6 +40,7 @@ const STATUS_ORDER: Status[] = ['active', 'off', 'done', 'expired', 'cancelled']
 export const statusOf = (a: AutomationSummary): Status => a.status ?? (a.enabled ? 'active' : 'off');
 
 export function AutomationsList() {
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [scope, setScope, projectId] = useDefaultScopeFilter();
@@ -119,7 +121,7 @@ export function AutomationsList() {
         onOpen={() => open(a)}
         onToggle={(on) => onToggle(a, on)}
         onRunOnce={() => onRunOnce(a)}
-        project={showProject ? <ProjectChip projectId={a.project_id} /> : undefined}
+        project={showProject ? a.project_id && <ProjectIconChip projectId={a.project_id} /> : undefined}
         busy={
           (runOnce.isPending && runOnce.variables?.triggerId === a.id) ||
           (setEnabled.isPending && setEnabled.variables?.triggerId === a.id)
@@ -215,8 +217,8 @@ export function AutomationsList() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="automations-list">
-      <header className="flex flex-wrap items-center justify-between gap-3 px-6 pb-3 pt-6">
-        {!empty && <IfThenGraphic />}
+      <header className={cn('flex flex-wrap items-center justify-between gap-3 px-6 pb-3 pt-6', mobile && 'px-4 pt-3')}>
+        {!empty && !mobile && <IfThenGraphic />}
         <ScopeFilterBar scope={scope} currentProjectId={projectId} onScopeChange={setScope} />
         {!empty && (
           <Button className="gap-1.5" onClick={() => setChoosing((c) => !c)} data-testid="automation-new">
@@ -226,7 +228,20 @@ export function AutomationsList() {
         )}
       </header>
 
-      <div className="min-h-0 flex-1 overflow-auto px-6 pb-8">
+      <div className={cn('min-h-0 flex-1 overflow-auto px-6 pb-8', mobile && 'px-4')}>
+        {mobile && (
+          <div className="mb-3 flex flex-wrap justify-between gap-x-2 text-sm font-medium text-brand-text">
+            <button className="min-h-11" onClick={() => navigation.openDock(DockPointer.forAutomations({ place: 'runs' }))}>
+              {t`Recent runs`}
+            </button>
+            <button className="min-h-11" onClick={() => navigation.openDock(DockPointer.forAutomations({ place: 'bus' }))}>
+              {t`Event bus`}
+            </button>
+            <button className="min-h-11" onClick={() => navigation.openDock(DockPointer.forGraphWorkflow())}>
+              {t`Graph workflows`}
+            </button>
+          </div>
+        )}
         {choosing && !empty && (
           <div className="mb-4 rounded-lg border border-border p-4">
             <KindGallery compact onPick={(k, r) => create(k, r)} />

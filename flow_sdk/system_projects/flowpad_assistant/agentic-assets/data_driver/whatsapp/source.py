@@ -57,8 +57,20 @@ from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapp
 from pydantic import StringConstraints
 
 from flow_sdk.builtin.source_item import MessageSpec
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.sources import http
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import (
@@ -195,9 +207,18 @@ class WhatsAppSource(http.HttpSession, MessageSource):
 
     Config = WhatsAppConfig
     provider = "whatsapp"
-    identity_config_key = "phone_number_id"
-    #: Meta's documented media limits (Cloud API "Supported media types").
-    files = FileSupport(
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.PUSH}),
+        history=History.NONE,
+        threads=Threads.QUOTE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=False,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=True,
+        files_out=FileSupport(
         kinds=frozenset(FileKind),
         per_message=1,
         max_bytes={
@@ -210,9 +231,24 @@ class WhatsAppSource(http.HttpSession, MessageSource):
         },
         caption_max=1024,
         caption_kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.DOCUMENT}),
+    ),
+        reactions_in=True,
+        reactions_out=True,
+        reactions_per_actor=1,
+        read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=True,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="phone_number_id",
     )
-    quotes = True
-    reactions_per_actor = 1
+    address_kind = AddressKind.PHONE
+    proves_sender = True
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)
@@ -249,6 +285,11 @@ class WhatsAppSource(http.HttpSession, MessageSource):
         namespace = getattr(item, "origin_namespace", "") or getattr(getattr(item, "origin", None), "namespace", "")
         parts = str(namespace or "").split("/")
         return parts[-1] if len(parts) >= 2 and parts[-2] == GROUPS_STREAM else ""
+
+    @classmethod
+    def tag_of(cls, address: str) -> str:
+        """A phone number is tagged without its "+"."""
+        return "@" + address.lstrip("+")
 
     def origin(self, key: str, *within: str) -> CloudOrigin:
         return super().origin(key, *(within or (MESSAGES_STREAM,)))
@@ -347,7 +388,7 @@ class WhatsAppSource(http.HttpSession, MessageSource):
         return targets
 
     @classmethod
-    def webhook_authentic(cls, headers: Mapping[str, str], body: bytes, credentials: ResolvedSecrets) -> bool:
+    def webhook_authentic(cls, headers: Mapping[str, str], body: bytes, credentials: ResolvedSecrets, url: str) -> bool:
         """Meta's ``X-Hub-Signature-256: sha256=<hex hmac of the raw body>`` under the app secret. A row
         with no app secret accepts nothing."""
         import hashlib  # noqa: PLC0415
@@ -768,6 +809,10 @@ class WhatsAppSource(http.HttpSession, MessageSource):
         """The number's groups, one page: Graph's ``{data: [...], paging}`` as it answered."""
         params: dict[str, Any] = {k: v for k, v in (("limit", limit), ("after", after)) if v}
         return await self._graph("GET", f"{self._number()}/groups", params=params)
+
+    async def rooms(self) -> list[dict]:
+        return [{"id": str(g["id"]), "name": str(g.get("subject") or g["id"])}
+                for g in (await self.list_groups()).get("data") or [] if g.get("id")]
 
     async def group_info(self, group_id: str) -> dict:
         """The group's subject, description, participants, their count and its join approval mode."""

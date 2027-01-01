@@ -227,7 +227,7 @@ export async function loadProjectRoute(
   }
 
   if (conversationId) {
-    await loadConversation(conversationId).catch(() => null);
+    await loadConversation(conversationId, { keepProject: true }).catch(() => null);
     await dataContext.setActiveEntityTypeId(projectTypeId);
   }
 

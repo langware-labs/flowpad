@@ -10,7 +10,11 @@ import type { ItReplyMeta, ItRequestMeta } from './agent';
 import type { ComputeCall } from './compute-op';
 import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } from './issue';
 import { Callable } from '../types';
+import { readValue } from '../viewers/kinds';
 import { ConnectionManager, DataOp } from '../websocket';
+
+/** How a calendar invite is answered. */
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative';
 
 /** Where a guest message stands in screening. Mirrors the backend's `GuestMessageStatus`. */
 export enum GuestMessageStatus {
@@ -51,12 +55,16 @@ export interface GuestMessageMeta {
   decided_by?: string;
   /** Its files; named here only once the message passed (a name is attacker-written text). */
   files?: GuestFileMeta[];
+  /** A reply for the customer the agent did not send because a person handles the ticket. */
+  draft?: boolean;
 }
 
 /** What came of delivering a steer into the support agent's process. Mirrors the backend's `SteerStatus`. */
 export enum SteerStatus {
   SENDING = 'sending',
   RAN = 'ran',
+  /** The turn ran, but its reply was not sent: a person handles the ticket, so it came to the team as a draft. */
+  HELD = 'held',
   FAILED = 'failed',
   BUSY = 'busy',
   CAPPED = 'capped',
@@ -67,6 +75,12 @@ export interface SteerMeta {
   agent: string;
   ticket: string;
   status: SteerStatus;
+}
+
+/** An act on a help-desk ticket (`metadata.ticket_event`); the message's `sender_id` is who did it. */
+export interface TicketEventMeta {
+  event: 'picked_up' | 'returned' | 'closed' | 'reopened' | 'solved' | 'viewed';
+  by: string;
 }
 
 /** A Monitoring message's issue, as the hub stamps it (`metadata.issue`) and keeps it current. */
@@ -211,6 +225,28 @@ export function attachmentDataString(a: Pick<Attachment, 'data'>): string {
   return '';
 }
 
+/** The name of the file it carries: the last segment of its `data/<name>` subpath. */
+export const attachmentFileName = (a: Pick<Attachment, 'data'>): string => attachmentDataString(a).split('/').pop() ?? '';
+
+/** Entity id of a prompt it carries as an entity (`prompt-<id>`), or null for anything else. */
+export function promptEntityIdOf(a: AttachmentReference): string | null {
+  const data = attachmentDataString(a);
+  return a.attachment_type === AttachmentType.TYPE_ID && data.startsWith('prompt-') ? data.slice('prompt-'.length) : null;
+}
+
+/** It carries a prompt, of either generation: inline text or a `prompt/<file>` path, or a library `prompt` entity.
+ *  Mirrors the backend's `_is_prompt_attachment` (`notification_action.py`). */
+export const isPromptAttachment = (a: AttachmentReference): boolean =>
+  a.attachment_type === AttachmentType.PROMPT || promptEntityIdOf(a) !== null;
+
+/** `value` as the `<kind>-<id>` TYPE_ID attachment a message carries it in — what `carriedValue` reads back, the
+ *  mirror of `value_attachment` in `flow_message.py`. */
+export const valueAttachment = (kind: string, id: string, value: object) => ({
+  attachment_type: 'type_id' as const,
+  data: `${kind}-${id}`,
+  prompt_preview: JSON.stringify(value),
+});
+
 /** `{id, value}` from the first `<kind>-<id>` TYPE_ID attachment — a JSON object riding its
  *  `prompt_preview` (a value, not an entity), the mirror of `carried_value` in `flow_message.py`.
  *  A carrier whose preview is missing or not a JSON object reads as none. */
@@ -249,6 +285,37 @@ export interface Attachment {
 
 export type AttachmentReference = Pick<Attachment, 'attachment_type' | 'data'>;
 
+/** What a message is. The hub drops `kind` from some rows; the file a help request or a diagnosis carries says it too. */
+export function messageKind(fm: Pick<IFlowMessage, 'kind' | 'attachment'>): FlowMessageKind | null {
+  const carries = (name: string) => (fm.attachment ?? []).some((a) => attachmentFileName(a) === name);
+  if (fm.kind === FlowMessageKind.HELP_REQUEST || carries(HELP_REQUEST_FILE)) return FlowMessageKind.HELP_REQUEST;
+  return carries(DIAGNOSIS_FILE) ? FlowMessageKind.DIAGNOSIS : (fm.kind ?? null);
+}
+
+/** A diagnosis: written by the machine, under the id of the person whose computer ran it. */
+export const isDiagnosis = (fm: Pick<IFlowMessage, 'kind' | 'attachment'> | null | undefined): boolean =>
+  !!fm && messageKind(fm) === FlowMessageKind.DIAGNOSIS;
+
+/** What the newest diagnosis among `messages` found (its text), in whatever order they come. */
+export function diagnosisFoundIn(
+  messages: Iterable<Pick<IFlowMessage, 'kind' | 'attachment' | 'text' | 'created_date'>>,
+): string | null {
+  let found: string | null = null;
+  let at = -Infinity;
+  for (const fm of messages) {
+    const text = fm.text?.trim();
+    const written = fm.created_date ? new Date(fm.created_date).getTime() : 0;
+    if (text && written >= at && isDiagnosis(fm)) [found, at] = [text, written];
+  }
+  return found;
+}
+
+/** The message a conversation's request for help is: the request, else the first diagnosis (one only received). */
+export function helpRequestOf<M extends Pick<IFlowMessage, 'kind' | 'attachment'>>(messages: readonly M[]): M | null {
+  const first = (kind: FlowMessageKind) => messages.find((m) => messageKind(m) === kind);
+  return first(FlowMessageKind.HELP_REQUEST) ?? first(FlowMessageKind.DIAGNOSIS) ?? null;
+}
+
 /** Read the backend's missing-asset result; pending downloads are not warnings. */
 export function isAttachmentMissing(
   fm: Pick<IFlowMessage, 'body_downloaded' | 'body_missing_attachments'>,
@@ -272,6 +339,9 @@ export function isAttachmentMissing(
  *  - delivered: recipient's client pulled it (✓✓)
  *  - received:  recipient read it (✓✓ blue) */
 export type DeliveryStatus = 'draft' | 'pending_send' | 'created' | 'sent' | 'delivered' | 'received';
+
+/** How far the agent a message is for has come: its machine starts, it works, or its machine could not start. */
+export type HandlingState = 'starting' | 'working' | 'failed';
 
 /** What a draft remembers beyond the message itself: its composer's thread and its send choices. */
 export interface MessageDraftOptions {
@@ -308,6 +378,8 @@ export interface IMessageInvite {
   target_name?: string | null;
   roles?: string[];
   resolved_at?: string | null;
+  /** What was shared, when it is an asset of the target project (an agent). */
+  opens?: { type: string; id: string; name?: string | null } | null;
 }
 
 export interface MessageTagAssignment {
@@ -329,7 +401,8 @@ export interface MessageAutomationEntry {
   queued_at?: string;
 }
 export interface MessageProcessing {
-  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+  /** `blocked`: the sender is not trusted, so nothing runs on the message until the user lets it. */
+  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'blocked';
   classification_error?: string;
   assignments: Record<string, MessageTagAssignment>;
   queue: MessageAutomationEntry[];
@@ -422,6 +495,13 @@ export interface IFlowMessage extends IEntity {
   received_at?: string | null;
   /** Set by the hub while the recipient agent works on an answer: the sender's "working…". */
   handling_at?: string | null;
+  /** Hub-written, beside `handling_at`: how far that agent is. Absent = working, with nothing more to say. */
+  handling_state?: HandlingState | null;
+  /** The agent's name, as this conversation shows it. */
+  handling_by?: string | null;
+  /** What it is doing now: a transcript operation (`file_read`, `shell_command`, …) and, for a file, its name. */
+  handling_doing?: string | null;
+  handling_detail?: string | null;
   /** EVENT time — when the human sent this on its original channel. Written
    *  only by the backend stream inbox projection (from SourceItem.occurred_at);
    *  None for authored and hub-synced messages, whose event time is their
@@ -487,8 +567,12 @@ export interface IFlowMessage extends IEntity {
   guest_message?: GuestMessageMeta | null;
   /** A steer's delivery status: the hub's `metadata.steer` (kept locally as `steer`). */
   steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
+  /** What this machine wrote the message about: a value with its `spec_kind`. Local only; read it as `carried`. */
+  value?: Record<string, unknown> | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
   metadata?: Record<string, unknown> | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -509,6 +593,8 @@ export interface IFlowMessage extends IEntity {
   source_item_id?: string | null;
   /** Who reacted with what on a channel message — projection-owned. */
   reactions?: IMessageReaction[];
+  /** Our answer to the calendar invite this message carries: accepted / declined / tentative, '' when none. */
+  rsvp?: string;
   /** What the channel message did (approved, merged) — projection-owned; null when it only says something. */
   mark?: IMessageMark | null;
 }
@@ -558,6 +644,16 @@ export function steerOf(metadata: Record<string, unknown> | null | undefined): S
     : null;
 }
 
+/** The act a ticket event's `metadata.ticket_event` names (a line from before `event` names only its `status`). */
+export function ticketEventOf(metadata: Record<string, unknown> | null | undefined): TicketEventMeta | null {
+  const raw = metadata?.ticket_event as { event?: unknown; status?: unknown; by?: unknown } | undefined;
+  if (!raw || typeof raw !== 'object') return null;
+  const event = raw.event ?? (raw.status === 'open' ? 'reopened' : raw.status);
+  const known: TicketEventMeta['event'][] = ['picked_up', 'returned', 'closed', 'reopened', 'solved', 'viewed'];
+  const act = known.find((k) => k === event);
+  return act ? { event: act, by: typeof raw.by === 'string' ? raw.by : 'desk' } : null;
+}
+
 /** The Issue a Monitoring message's `metadata.issue` carries (it names `issue_typeid`), else null. */
 export function issueReplyOf(metadata: Record<string, unknown> | null | undefined): IssueReplyMeta | null {
   const issue = metadata?.issue as Record<string, unknown> | undefined;
@@ -593,6 +689,8 @@ export function itRequestOf(metadata: Record<string, unknown> | null | undefined
   };
 }
 
+const HANDLING_FIELDS = ['handling_at', 'handling_state', 'handling_by', 'handling_doing', 'handling_detail'] as const;
+
 @registerEntity
 export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage {
   sender?: IMessageSender | null;
@@ -603,6 +701,10 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   received_at?: string | null;
   /** Set by the hub while the recipient agent works on an answer: the sender's "working…". */
   handling_at?: string | null;
+  handling_state?: HandlingState | null;
+  handling_by?: string | null;
+  handling_doing?: string | null;
+  handling_detail?: string | null;
   sent_at?: string | null;
   draft_options?: MessageDraftOptions | null;
   kind?: FlowMessageKind;
@@ -624,8 +726,12 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   issue_reply?: IssueReplyMeta | null;
   guest_message?: GuestMessageMeta | null;
   steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
   /** An app message: its status and its app's header slot as text. Local only. */
   app?: MessageApp | null;
+  /** What this machine wrote the message about: a value with its `spec_kind`. Local only; read it as `carried`. */
+  value?: Record<string, unknown> | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
   envelope?: IMessageEnvelope | null;
   thread_id?: string | null;
@@ -634,6 +740,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   mentions?: string[] | null;
   source_item_id?: string | null;
   reactions?: IMessageReaction[];
+  rsvp?: string;
   mark?: IMessageMark | null;
   static type: string = 'flow_message';
 
@@ -682,27 +789,6 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     return (await dataManager.callAction(action))!;
   }
 
-  /** The state key an app message's nano-app is opened with: it names the message, so the app reads what it
-   *  was opened on through the key. Only the app shell may ask; the same message answers the same key. */
-  static async appKey(id: string): Promise<string> {
-    const action = new ActionInfo('app-key', FlowMessage.type, id, 'POST');
-    action.bodyParameters = {};
-    return (await dataManager.callAction<unknown, { key: string }>(action))!.key;
-  }
-
-  /** For a nano-app: what the message its state key names carries for it — `input` (a `{spec_kind, …}`
-   *  value) and `saved` (what the app kept). Both null when the key names no message. */
-  static async appData(): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
-    return (await dataManager.callAction(new ActionInfo('app-data', FlowMessage.type, null, 'GET')))!;
-  }
-
-  /** For a nano-app: keep `saved` (plain JSON) on the message its state key names. */
-  static async saveAppData(saved: unknown): Promise<void> {
-    const action = new ActionInfo('app-data', FlowMessage.type, null, 'POST');
-    action.bodyParameters = { saved };
-    await dataManager.callAction(action);
-  }
-
   /** The ground truth so far: each labelled message's confirmed tag ('' = no tag fits) and its dataset. */
   static async classificationTruth(): Promise<{ dataset_id: string | null; tags: Record<string, string> }> {
     const action = new ActionInfo('classification-truth', FlowMessage.type, null, 'GET');
@@ -714,13 +800,13 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   }
 
   /** Classify this message now — whatever the classifier's switch says, and again after a failure. */
-  async classifyNow(runAutomations = false): Promise<void> {
-    await this.tagAction('classify-now', { run_automations: runAutomations });
+  async classifyNow(): Promise<void> {
+    await this.tagAction('classify-now', {});
   }
 
-  /** Make `tag` this message's classification; its automations start only with `runAutomations`. */
-  async applyClassification(tag: string, runAutomations = false): Promise<void> {
-    await this.tagAction('apply-classification', { tag, run_automations: runAutomations });
+  /** Make `tag` this message's classification. Its automations do not start. */
+  async applyClassification(tag: string): Promise<void> {
+    await this.tagAction('apply-classification', { tag });
   }
 
   /** Run one automation on this message's tags that never ran (`trigger` is its rule's id). Once. */
@@ -728,9 +814,24 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     await this.tagAction('run-automation', { trigger });
   }
 
-  /** Run one failed or interrupted automation of this message's queue again (`entry` is its id). */
+  /** Run one ended automation of this message's queue (done, failed or interrupted) again (`entry` is its id). */
   async rerunAutomation(entry: string): Promise<void> {
     await this.tagAction('rerun-automation', { entry });
+  }
+
+  /** Whether the message waits for the user's approval of its sender: not classified, no automation ran. */
+  get automationBlocked(): boolean {
+    return this.message_processing?.classification === 'blocked';
+  }
+
+  /** Let this held message run. Its sender stays untrusted. */
+  async runOnce(): Promise<void> {
+    await this.tagAction('run-once', {});
+  }
+
+  /** Trust whoever wrote this message (added to the contacts when new): everything held from them runs. */
+  async runAlways(): Promise<void> {
+    await this.tagAction('run-always', {});
   }
 
   private async tagAction(name: string, body: Record<string, unknown>): Promise<void> {
@@ -767,6 +868,10 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.delivered_at = entity.delivered_at ?? null;
     this.received_at = entity.received_at ?? null;
     this.handling_at = entity.handling_at ?? null;
+    this.handling_state = entity.handling_state ?? null;
+    this.handling_by = entity.handling_by ?? null;
+    this.handling_doing = entity.handling_doing ?? null;
+    this.handling_detail = entity.handling_detail ?? null;
     this.sent_at = entity.sent_at ?? null;
     this.draft_options = entity.draft_options ?? null;
     this.kind = entity.kind ?? FlowMessageKind.USER;
@@ -790,7 +895,9 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     // Likewise the hub keeps `metadata.guest_message` / `metadata.steer` current as screening and delivery end.
     this.guest_message = guestMessageOf(entity.metadata) ?? entity.guest_message ?? null;
     this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
+    this.ticket_event = entity.ticket_event ?? ticketEventOf(entity.metadata);
     this.app = entity.app ?? null;
+    this.value = entity.value ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;
     this.reply_to_id = entity.reply_to_id ?? null;
@@ -798,7 +905,23 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.mentions = entity.mentions ?? [];
     this.source_item_id = entity.source_item_id ?? null;
     this.reactions = entity.reactions ?? [];
+    this.rsvp = entity.rsvp ?? '';
     this.mark = entity.mark ?? null;
+  }
+
+  /** A whole message that arrives without the mark says it was taken off: a row's empty fields are not sent. */
+  protected onEntityUpdate(data: Partial<IFlowMessage>): void {
+    if (!('sender_id' in data || 'delivery_status' in data)) return;
+    for (const field of HANDLING_FIELDS) if (!(field in data)) data[field] = null;
+  }
+
+  /** Answer the calendar invite this channel message carries. A channel's refusal throws, saying why. */
+  async answerInvite(answer: InviteAnswer): Promise<void> {
+    if (!this.id) throw new Error('answerInvite requires this.id');
+    const action = new ActionInfo('answer_invite', FlowMessage.type, this.id, 'POST');
+    action.bodyParameters = { answer };
+    await dataManager.callAction<unknown, unknown>(action);
+    this.rsvp = answer;
   }
 
   /**
@@ -811,6 +934,15 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     const data = await this.post<{ reactions?: IMessageReaction[] }>('react', { emoji, remove });
     this.reactions = data?.reactions ?? [];
     return this.reactions;
+  }
+
+  /** What it carries as data, and the kind that says what that is: what this machine wrote it about, else what the hub
+   *  wrote on it (kept here under the hub's names). It is all a conversation's app needs to know. */
+  get carried(): { kind: string; value: unknown } | null {
+    if (this.value?.spec_kind) return readValue(this.value);
+    if (this.it_reply) return { kind: 'it.reply', value: this.it_reply };
+    if (this.it_request) return { kind: 'it.request', value: this.it_request };
+    return this.issue_reply ? { kind: 'monitoring.issue', value: this.issue_reply } : null;
   }
 
   /** Written here and not sent yet — the first state of `delivery_status`. */

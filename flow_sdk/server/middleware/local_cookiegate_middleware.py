@@ -19,10 +19,14 @@ Two more pass because the cookie cannot reach them: a page that is not served by
 this backend (a nano-app opened as a ``file://`` in a browser) is cross-site to
 it, so the browser withholds the ``SameSite=Lax`` cookie from everything it asks
 for. Such a page presents the state key its opener minted
-(``flow_sdk/server/page_state.py``) -- a key this backend knows is admitted, on
+(``flow_sdk/core/webapp/page_key.py``) -- a key this backend knows is admitted, on
 HTTP and WebSocket alike -- and it loads the browser SDK from ``/sdk/``, the one
-path exemption: public code, read by anyone (its own chunks and stylesheet carry
-no key).
+path exemption for reads: public code, read by anyone (its own chunks and
+stylesheet carry no key).
+
+And a page that has neither may ask the user for a key and wait for the answer
+(``flow_sdk/core/webapp/page_access.py``), which decides by the browser's ``Origin``
+who may ask.
 """
 
 from __future__ import annotations
@@ -30,8 +34,8 @@ from __future__ import annotations
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from flow_sdk.core.webapp import page_access, page_key
 from flow_sdk.instance_settings import cookie_gate
-from flow_sdk.server import page_state
 from flow_sdk.utils.networking import is_loopback
 
 from .cookie_gate_middleware import deny
@@ -43,7 +47,12 @@ class LocalCookieGateMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         conn = HTTPConnection(scope)
-        if _reads_the_sdk(scope) or cookie_gate.verify_cookie(conn) or page_state.lookup(page_state.presented_key(conn)):
+        if (
+            _reads_the_sdk(scope)
+            or cookie_gate.verify_cookie(conn)
+            or page_key.lookup(page_key.presented_key(conn))
+            or page_access.needs_no_key(scope, conn)
+        ):
             await self.app(scope, receive, send)
             return
 
@@ -77,13 +86,17 @@ def _is_cors_preflight(scope: Scope, conn: HTTPConnection) -> bool:
 
 
 def _is_direct_open(scope: Scope, conn: HTTPConnection) -> bool:
-    """A top-level page load the user started themselves, on a loopback host.
+    """A top-level page load the user started themselves, on a loopback host, from this machine.
 
     ``Sec-Fetch-*`` are set by the browser and cannot be set by a page, and
     ``Sec-Fetch-Site: none`` is what a typed URL, a bookmark or an OS launch
     sends — never a page's own navigation or fetch. Missing headers (curl, old
     browsers) never qualify. The Host check keeps a DNS-rebound name such as
     ``evil.example`` (resolving to 127.0.0.1) from being handed the cookie.
+
+    Headers and Host are whatever the caller wrote, so the connection itself must
+    come from this machine too: a backend that listens beyond loopback would
+    otherwise hand the cookie to any network peer that names ``localhost``.
     """
     headers = conn.headers
     return (
@@ -93,6 +106,8 @@ def _is_direct_open(scope: Scope, conn: HTTPConnection) -> bool:
         and headers.get("sec-fetch-mode") == "navigate"
         and headers.get("sec-fetch-dest") == "document"
         and is_loopback(conn.url.hostname)
+        and conn.client is not None
+        and is_loopback(conn.client.host)
     )
 
 

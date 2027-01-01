@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { formatBytes } from '@src/utils/format-bytes';
 import { FSEntry, TypeId, VFSPath, fsStore } from '@sdk';
-import { File, Folder } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { DockPointer, normalizeRel } from '@src/navigation/DockPointer';
 import { dockPointerForFile } from '@src/navigation/local-file-pointer';
@@ -9,6 +9,7 @@ import type { ScopeFilter } from '@sdk/utils/scope-filter';
 import type { Browseable, BrowseableDragData, BrowseableRoot } from '@src/components/browseable-tree/types';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { RagFolderIcon } from '@src/components/browseable-tree/RagFolderIcon';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import {
   onFsFoldersChanged,
   relFor,
@@ -227,13 +228,19 @@ function FileTooltip({ label, entry }: { label: string; entry: FSEntry }) {
   );
 }
 
+/** A file's glyph, or the icon of what the file is shown as (a document with statements). A component: the row is kept. */
+function FileIcon({ path }: { path: string }) {
+  const Icon = useThingIcon()('file', { path });
+  return <Icon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />;
+}
+
 function fileNode(ctx: FsNodeCtx, rel: string, label: string, entry?: FSEntry): Browseable {
   const id = `fs-file:${ctx.typeId.toString()}:${normalizeRel(rel)}`;
   const node: Browseable = {
     id,
     kind: 'file',
     label,
-    icon: <File className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />,
+    icon: <FileIcon path={vfsForRel(ctx, rel).machinePath} />,
     hasChildren: false,
     pointer: (ctx.filePointerFor ?? ctx.pointerFor)(vfsForRel(ctx, rel)),
     tooltip: entry ? <FileTooltip label={label} entry={entry} /> : undefined,

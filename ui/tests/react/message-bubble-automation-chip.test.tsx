@@ -1,10 +1,10 @@
 /**
- * The automation chip on a message and the quick door beside the star (docs/snippets/stream-inbox-automations.md).
+ * The automation chip on a message (docs/snippets/stream-inbox-automations.md).
  *
- * The chip is ⚡ + who, a link to the session an automation started; the quick ⚡ in the header starts a
- * rule on messages like this one. Both are plain callbacks here — the real bubble, the real header row.
+ * The chip is ⚡ + who, a link to the session an automation started. A rule on messages like this one
+ * starts from the Vibe button beside the tags, or from the message menu.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 
@@ -46,24 +46,13 @@ describe('an automation on a message', () => {
     expect(screen.getByTestId('message-automation-chip').className).toContain('border-dashed');
   });
 
-  it('the quick ⚡ sits in the header row and starts a rule; without it the row is unchanged', () => {
-    const onAutomate = vi.fn();
+  it('the header row carries no ⚡ of its own: a rule starts from the Vibe button', () => {
     render(
       <MemoryRouter>
-        <MessageBubble message={message} flowMessageId="m-1" senderName="Dana Levi" onAutomate={onAutomate} />
+        <MessageBubble message={message} flowMessageId="m-1" senderName="Dana Levi" automate={{ title: 'Automate messages like this', about: [], task: '' }} />
       </MemoryRouter>,
     );
-    const row = screen.getByText('Dana Levi').parentElement!;
-    const quick = within(row).getByTestId('message-automate-quick-m-1');
-    fireEvent.click(quick);
-    expect(onAutomate).toHaveBeenCalledTimes(1);
-    cleanup();
-    render(
-      <MemoryRouter>
-        <MessageBubble message={message} flowMessageId="m-1" senderName="Dana Levi" />
-      </MemoryRouter>,
-    );
-    expect(screen.queryByTestId('message-automate-quick-m-1')).toBeNull();
+    expect(screen.getByTestId('message-automate-button').getAttribute('aria-label')).toBe('Automate messages like this');
     expect(screen.queryByTestId('message-automation-chip')).toBeNull();
   });
 });

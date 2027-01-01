@@ -15,7 +15,6 @@ const KeychainApproval = () => {
   const [params] = useSearchParams();
   const { t } = useLingui();
   const apiKey = params.get('flowpad-api-key') ?? '';
-  const next = params.get('next') ?? '';
   const [state, setState] = useState<'requesting' | 'canceled'>('requesting');
   const requestedRef = useRef(false);
 
@@ -23,15 +22,13 @@ const KeychainApproval = () => {
     setState('requesting');
     void secretApprovalGate.request().then((approved) => {
       if (approved) {
-        const qs = new URLSearchParams();
-        if (apiKey) qs.set('flowpad-api-key', apiKey);
-        if (next) qs.set('next', next);
-        window.location.href = `/auth/login_callback?${qs.toString()}`;
+        // Everything the callback was first called with, its proof of who started the sign-in included.
+        window.location.href = `/auth/login_callback?${params.toString()}`;
       } else {
         setState('canceled');
       }
     });
-  }, [apiKey, next]);
+  }, [params]);
 
   useEffect(() => {
     if (requestedRef.current) return;

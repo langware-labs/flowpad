@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
@@ -34,6 +35,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import
     copilot_transcript_path_for_process,
     find_copilot_session_jsonl,
     find_latest_copilot_session_jsonl,
+    session_covers_stream,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import (
     load_session_history as _copilot_load_session_history,
@@ -43,12 +45,12 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import (
     user_turn_count as _user_turn_count,
-    session_covers_stream,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_error_detail, copilot_tail_status
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.stream_worker import (
     CopilotCLIStreamWorker,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import latest_model, observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
@@ -70,7 +72,7 @@ from flow_sdk.transcript_analyzer import (
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 VENDOR = vendor_for("copilot")
 
@@ -114,6 +116,20 @@ _HOOK_CAPABILITIES: "HookCapabilities" = {
     HookScope.PROCESS: process_capability(),
 }
 
+def _session_model(event: dict) -> str | None:
+    data = event.get("data")
+    if not isinstance(data, dict) or data.get("agentId"):
+        return None
+    key = {
+        "session.model_change": "newModel",
+        "session.shutdown": "currentModel",
+        "session.tools_updated": "model",
+        "assistant.message": "model",
+        "assistant.usage": "model",
+    }.get(event.get("type"))
+    return data.get(key) if key else None
+
+
 class CopilotDriver:
     """Vendor glue for GitHub Copilot CLI."""
 
@@ -127,7 +143,7 @@ class CopilotDriver:
     process_hooks_use_assets = True
     preassign_interactive_session_id = True
     # Copilot's TUI treats a pasted prompt ending in \r as literal text — needs
-    # a discrete Enter after the paste settles (Shell.write_then_submit).
+    # a discrete Enter after the paste settles (Shell.paste_then_submit).
     pty_submits_on_paste = False
     # Real Copilot CLI 1.0.70 PTY captures show the ``Session: <n> AIC used``
     # status only on the main composer screen, never on folder trust. It is a
@@ -156,6 +172,21 @@ class CopilotDriver:
     def pty_turn_complete(entry: "Any", *, active_turn_id: str | None) -> bool:  # noqa: ARG004
         """Copilot records ``assistant.turn_end`` at the close of a turn."""
         return getattr(entry, "subtype", "") == "assistant.turn_end"
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        from flow_sdk.instance_settings import get_instance_settings
+        from flow_sdk.instances.atomic import read_json
+
+        def configured():
+            env = (process.cli_config or {}).get("env_vars") or {}
+            return env.get("COPILOT_MODEL", os.environ.get("COPILOT_MODEL")) or read_json(
+                get_instance_settings().copilot_config_path
+            ).get("model")
+
+        return await observe_model(
+            process, lambda: latest_model(find_copilot_session_jsonl(process.session_id), _session_model, process=process),
+            configured,
+        )
 
     def cli_options(self, process: "AgenticProcess") -> CopilotAgentOptions:
         cmd = CopilotAgentOptions.from_json(process.cli_config)
@@ -326,12 +357,10 @@ class CopilotDriver:
             setup_error = None
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
-        context = AgenticContext(
+        context = AgenticContext.from_cli_config(
+            cli_cfg,
             workdir=process.workdir,
             env_vars=env_vars,
-            model=cli_cfg.get("model"),
-            permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
-            effort=cli_cfg.get("effort"),
             add_dirs=list(process.resolved_add_dirs or []),
             session_id=process.session_id if not resumable else None,
             resume_session_id=process.session_id if resumable else None,
@@ -506,6 +535,10 @@ class CopilotDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return copilot_tail_status(transcript_path)
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """The CLI's own words for the turn that failed."""
+        return copilot_error_detail(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return self._has_session(process)

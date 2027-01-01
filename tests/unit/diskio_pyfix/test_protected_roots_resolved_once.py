@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from flow_sdk.fs_store import path_utils
-from flow_sdk.fs_store.path_utils import _root_key, _same_flavour_key, is_protected_path, is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import _root_key, _same_flavour_key, is_protected_path, is_indexable_project_folder, is_valid_project_folder
 
 
 def _settings(base: Path) -> SimpleNamespace:
@@ -50,7 +50,7 @@ def _verdicts(settings: SimpleNamespace) -> dict[str, bool]:
         "a record": is_protected_path(settings.records_root / "task" / "x"),
         "legacy records": is_protected_path(home / "flow" / "records" / "y"),
         "a project": is_protected_path(home / "code" / "proj"),
-        "a project is a valid cwd": is_valid_project_cwd(home / "code" / "proj", include_temp=True),
+        "a project is a valid cwd": is_valid_project_folder(home / "code" / "proj"),
     }
 
 
@@ -73,7 +73,7 @@ def test_a_warm_call_resolves_only_the_candidate(tmp_path: Path, use_settings, m
     assert resolved == [str(project)]
     del resolved[:]
     # The cwd gate needs the candidate's key too, and takes it from the same resolution.
-    assert is_valid_project_cwd(project, include_temp=True) is True
+    assert is_valid_project_folder(project) is True
     assert resolved == [str(project)]
 
 
@@ -97,7 +97,7 @@ def test_temp_roots_follow_the_environment(tmp_path: Path, use_settings, monkeyp
         scratch.mkdir()
         monkeypatch.setenv("TMPDIR", str(scratch))
         assert is_protected_path(scratch) is True
-        assert is_valid_project_cwd(scratch / "work") is False
+        assert is_indexable_project_folder(scratch / "work") is False
     monkeypatch.delenv("TMPDIR")
     assert is_protected_path(tmp_path / "one") is False
 

@@ -1,10 +1,15 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypeId } from '@sdk';
 import { MembersAvatarStack } from '@src/components/conversation/MembersAvatarStack';
 
+/** The members popover sits in the app's router: a team in its address bar links to the team's page. */
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
+
 const addMembers = vi.fn();
 let myRole = 'owner';
+let ariRole = 'admin';
 
 vi.mock('@sdk/react/hooks', () => ({
   useAuth: () => ({ cloudUser: { id: 'me-id', email: 'me@example.com' }, currentUser: null }),
@@ -17,7 +22,7 @@ vi.mock('@src/hooks/use-members', () => ({
     members: [
       { user_id: 'me-id', email: 'me@example.com', name: 'Me', roles: [myRole] },
       { user_id: 'dana-id', email: 'dana@example.com', name: 'Dana', roles: ['reader'] },
-      { user_id: 'ari-id', email: 'ari@example.com', name: 'Ari', roles: ['admin'] },
+      { user_id: 'ari-id', email: 'ari@example.com', name: 'Ari', roles: [ariRole] },
     ],
     addMembers,
     removeMember: vi.fn(),
@@ -85,7 +90,6 @@ const rowRole = (key: string) => screen.getByTestId(`members-invite-role-${key}`
 // The roles picker: a button carrying its chosen roles (`data-value`) and its offer (`data-roles`).
 const options = (picker: HTMLElement) => (picker.dataset.roles ?? '').split(',').filter(Boolean);
 const roleValue = (picker: HTMLElement) => picker.dataset.value ?? '';
-const addButton = () => screen.getByTestId('members-invite-add');
 const applyButton = () => screen.getByTestId('members-invite-submit');
 
 function type(text: string) {
@@ -105,11 +109,16 @@ function setRole(picker: () => HTMLElement, role: string) {
 function chooseRole(role: string) {
   setRole(addRole, role);
 }
+/** Enter in the address bar: lists a full email, or the one contact the text names. */
 function add() {
-  fireEvent.click(addButton());
+  fireEvent.keyDown(input(), { key: 'Enter' });
+}
+/** Pick a contact from the address bar's list. */
+function pick(contactId: string) {
+  fireEvent.click(screen.getByTestId(`contact-option-${contactId}`));
 }
 
-describe('invite form — type, pick a role, Add to the list, Apply', () => {
+describe('invite form — pick a role, pick who from the address bar, Apply', () => {
   beforeEach(() => {
     addMembers.mockReset();
     myRole = 'owner';
@@ -144,6 +153,25 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       expect(screen.queryByTestId('members-invite-form')).toBeNull();
     });
 
+    it('tells the owner, and nobody else, what whoever edits the project can do, once somebody does', () => {
+      const told = () => screen.queryByTestId('members-editor-access') !== null;
+      ariRole = 'reader';
+      openInvite(PROJECT_ROLES);
+      const seen = [told()];
+      chooseRole('admin');
+      seen.push(told());
+      cleanup();
+
+      ariRole = 'admin'; // on the roster already
+      openInvite(PROJECT_ROLES);
+      seen.push(told());
+      cleanup();
+
+      myRole = 'admin';
+      openInvite(PROJECT_ROLES);
+      expect([...seen, told()]).toEqual([false, true, true, false]);
+    });
+
     it('renders no role selector when the surface passes no roles', () => {
       openInvite();
       type('noa@example.com');
@@ -162,7 +190,7 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       chooseRole('admin');
       add();
 
-      expect(roleValue(rowRole('new@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:new@example.com'))).toBe('admin');
       expect(input().value).toBe('');
       expect(addMembers).not.toHaveBeenCalled();
     });
@@ -174,47 +202,19 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       type('new@example.com');
       add();
 
-      expect(roleValue(rowRole('new@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:new@example.com'))).toBe('admin');
     });
 
-    it('resolves a typed name to the contact it names', () => {
+    it('lists the contact picked from the address bar, which shows each one with their email', () => {
       openInvite(PROJECT_ROLES);
 
-      // "Bob" also matches "Bob Stone" — the exact name wins.
+      // "Bob" names two contacts: the list tells them apart, and the pick decides.
       type('Bob');
-      add();
+      expect(screen.getByTestId('contact-option-u-bob').textContent).toContain('bob@example.com');
+      pick('u-bob');
 
-      expect(roleValue(rowRole('bob@example.com'))).toBe('reader');
-    });
-
-    it('adds the contact picked from the suggestions', () => {
-      openInvite(PROJECT_ROLES);
-
-      type('no');
-      fireEvent.click(screen.getByTestId('members-invite-suggestion-u-noa'));
-      expect(input().value).toBe('Noa');
-      add();
-
-      expect(rowRole('noa@example.com')).toBeTruthy();
-    });
-
-    it('shows a suggestion its email beneath the name, and none for a hub-only contact', () => {
-      openInvite(PROJECT_ROLES);
-
-      type('bob');
-      const bob = screen.getByTestId('members-invite-suggestion-u-bob');
-      expect(within(bob).getByTestId('member-subtitle').textContent).toBe('bob@example.com');
-      const stone = screen.getByTestId('members-invite-suggestion-u-stone');
-      expect(within(stone).queryByTestId('member-subtitle')).toBeNull();
-    });
-
-    it('adds on Enter, like the button', () => {
-      openInvite(PROJECT_ROLES);
-
-      type('new@example.com');
-      fireEvent.keyDown(input(), { key: 'Enter' });
-
-      expect(rowRole('new@example.com')).toBeTruthy();
+      expect(roleValue(rowRole('email:bob@example.com'))).toBe('reader');
+      expect(addMembers).not.toHaveBeenCalled();
     });
 
     it('keeps each added person on their own row at their own role', () => {
@@ -225,10 +225,10 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       add();
       type('Bob');
       chooseRole('reader');
-      add();
+      pick('u-bob');
 
-      expect(roleValue(rowRole('noa@example.com'))).toBe('admin');
-      expect(roleValue(rowRole('bob@example.com'))).toBe('reader');
+      expect(roleValue(rowRole('email:noa@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:bob@example.com'))).toBe('reader');
       expect(screen.getByTestId('members-invite-count').textContent).toBe('2 to invite');
     });
 
@@ -242,17 +242,17 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       add();
 
       expect(screen.getAllByTestId(/^members-invite-row-/)).toHaveLength(1);
-      expect(roleValue(rowRole('noa@example.com'))).toBe('admin');
+      expect(roleValue(rowRole('email:noa@example.com'))).toBe('admin');
     });
 
-    it('refuses text that names no one', () => {
+    it('lists nobody for text that names no one', () => {
       openInvite(PROJECT_ROLES);
 
       type('nobody');
       add();
 
-      expect(screen.getByRole('alert').textContent).toMatch(/enter a full email/);
       expect(screen.queryByTestId('members-invite-list')).toBeNull();
+      expect(input().value).toBe('nobody');
     });
 
     it('refuses someone already on the roster', () => {
@@ -265,21 +265,13 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       expect(screen.queryByTestId('members-invite-list')).toBeNull();
     });
 
-    it('is disabled until something is typed', () => {
-      openInvite(PROJECT_ROLES);
-
-      expect(addButton().disabled).toBe(true);
-      type('n');
-      expect(addButton().disabled).toBe(false);
-    });
-
     it('lists an address-book pick at the add row role', () => {
       openInvite(PROJECT_ROLES);
 
       chooseRole('admin');
       fireEvent.click(screen.getByTestId('address-book-tick-stone'));
 
-      expect(roleValue(rowRole('hub-id-only'))).toBe('admin');
+      expect(roleValue(rowRole('flowpad:hub-id-only'))).toBe('admin');
     });
 
     it('drops a row with its remove button', () => {
@@ -287,7 +279,7 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
 
       type('Noa');
       add();
-      fireEvent.click(screen.getByTestId('members-invite-remove-noa@example.com'));
+      fireEvent.click(screen.getByTestId('members-invite-remove-email:noa@example.com'));
 
       expect(screen.queryByTestId('members-invite-list')).toBeNull();
     });
@@ -307,9 +299,9 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       type('Noa');
       add();
       type('Bob');
-      add();
-      // A row's role can still change after Add.
-      setRole(() => rowRole('noa@example.com'), 'admin');
+      pick('u-bob');
+      // A row's role can still change after it is listed.
+      setRole(() => rowRole('email:noa@example.com'), 'admin');
       fireEvent.click(applyButton());
 
       await waitFor(() =>
@@ -329,7 +321,7 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
 
       type('stone');
       add();
-      setRole(() => rowRole('hub-id-only'), 'admin');
+      setRole(() => rowRole('flowpad:hub-id-only'), 'admin');
       fireEvent.click(applyButton());
 
       await waitFor(() => expect(addMembers).toHaveBeenCalledWith([{ idOrEmail: 'hub-id-only', roles: ['admin'] }]));
@@ -361,7 +353,7 @@ describe('invite form — type, pick a role, Add to the list, Apply', () => {
       fireEvent.click(applyButton());
 
       expect((await screen.findByRole('alert')).textContent).toBe('Hub said no');
-      expect(rowRole('noa@example.com')).toBeTruthy();
+      expect(rowRole('email:noa@example.com')).toBeTruthy();
     });
   });
 });
@@ -422,8 +414,7 @@ describe('roster — remove (✕) follows the hub ladder', () => {
 describe('roster — change-role dropdown offers the backend share roles', () => {
   /** The backend's `share-roles` answer, as ProjectHome passes it. */
   const SHARE_ROLES = ['editor', 'reader', 'admin'];
-  const rowOptions = (name: string) =>
-    options(screen.getByLabelText(`Change role of ${name}`));
+  const rowOptions = (name: string) => options(screen.getByLabelText(`Change role of ${name}`));
 
   function openRoster(inviteRoles?: readonly string[]) {
     render(<MembersAvatarStack typeId={PROJECT} inviteRoles={inviteRoles} />);

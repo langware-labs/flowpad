@@ -1,4 +1,5 @@
-import { SessionAnchor } from '@src/components/terminal/interactive-terminal/SessionAnchor';
+import { useWorkspacePanes } from '@src/components/phone-shell/use-workspace-panes';
+import { useLingui } from '@lingui/react';
 import type { ShowTarget } from '@sdk';
 import { dataContext, fsStore, TypeId, VFSPath } from '@sdk';
 import { useAgentContext } from '@src/contexts/agent-context';
@@ -11,10 +12,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
 import { WorkspaceChildStrip } from './workspace-child-strip';
-import { useProcessSurface } from '@src/components/terminal/interactive-terminal/use-process-surface';
 import { VibeChatPane } from './vibe-chat-pane';
+import { WorkspaceSessionPane } from './workspace-session-pane';
+import { useNewBuild } from './use-new-build';
 import { VibeNoProcessPane } from './vibe-no-process-pane';
-import { type VibeWorkspaceSession, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
+import { type VibeWorkspaceSession, useContentEpoch, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
 import { assetWorkContextForDock } from './asset-work-context';
 
 interface AssetVibeWorkspaceProps {
@@ -28,6 +30,7 @@ interface AssetVibeWorkspaceProps {
  */
 export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspaceProps) {
   const { computeNode, project } = useAgentContext();
+  const { i18n } = useLingui();
   const { currentDock, navigation } = useDockNavigation();
   const currentDockRef = useRef(currentDock);
   const navigationRef = useRef(navigation);
@@ -46,6 +49,9 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   // The session resolves synchronously from the URL plus the tab store, so there
   // is no unknown-host window to paper over and one process identity throughout.
   const process = useVibeWorkspaceSessionHost(session, chatBeside);
+  // The session bar's New: held while it creates the build (see `useNewBuild`).
+  const [newSessionPending, setNewSessionPending] = useState(false);
+  const startNewBuild = useNewBuild(process, newSessionPending, setNewSessionPending);
   // Kept in a ref because `openShownTarget` is deliberately stable (see below):
   // re-creating it would open a cleanup/re-subscribe gap against the process
   // save that lands immediately before `on_show`.
@@ -54,12 +60,6 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   // silently matches no tab and the URL-carried host does nothing.
   hostProcessIdRef.current = session?.processDock.pointer ?? null;
   projectIdRef.current = project?.id ?? null;
-  // Vibe has no InteractiveTerminal, so this is where the session's transport
-  // is kept aligned with the view mode while the workspace is on screen. It also
-  // hands back the REACTIVE entity — which is what the display chrome reads for
-  // the history stack, so the popover stays in step with `context_data` broadcasts
-  // instead of whatever `context_data` happened to be when the session resolved.
-  const persistedProcess = useProcessSurface({ process });
 
   const resolvedAsset = dataContext.activeEntity as {
     typeId?: TypeId | null;
@@ -81,7 +81,8 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
       currentDock && isContentAssetDock(currentDock)
         ? assetWorkContextForDock(currentDock, resolvedTypeId, resolvedLabel)
         : null,
-    [currentDock, resolvedLabel, resolvedTypeId],
+    // i18n.locale: the context carries translated text.
+    [currentDock, i18n.locale, resolvedLabel, resolvedTypeId],
   );
 
   useLayoutEffect(() => {
@@ -120,13 +121,13 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   //  - it is the cache-buster. A re-show of the SAME target is a no-op
   //    navigation, yet the file behind it may have been rebuilt, and the iframe
   //    registry keys by `src`.
-  const [showNonce, setShowNonce] = useState(0);
+  const [contentEpoch, contentChanged] = useContentEpoch(session?.processId ?? null);
   // The newest show's payload and the first-show push flag, per session.
   const { latestShown, setLatestShown, hasPushedDisplayRef } = useSessionShowState(session?.processId ?? null);
 
   const openShownTarget = useCallback((target: ShowTarget) => {
     try {
-      setShowNonce((n) => n + 1);
+      contentChanged();
       setLatestShown(target);
       const pushed = hasPushedDisplayRef.current;
       const committed = openActiveDisplay({
@@ -141,7 +142,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
     } catch (error) {
       console.error('[asset-vibe] failed to open show target', target, error);
     }
-  }, [hasPushedDisplayRef, setLatestShown]);
+  }, [hasPushedDisplayRef, setLatestShown, contentChanged]);
 
   // On a child URL, the parent process remains authoritative. A new asset/file
   // `flow show` is focused by URL and the destination loader materializes it.
@@ -161,7 +162,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   // job it was written for: restore is the loader's (`routeProcessPointer`),
   // and the `process.onShow` subscription above is — in that note's words — the
   // only channel left. Reviving it would have added a duplicate handler that
-  // double-bumps `showNonce`, reloading the iframe an extra time per show.
+  // double-bumps the epoch, reloading the iframe an extra time per show.
 
   // The durable `last_shown` replay that used to live here is GONE, along with the
   // `useEntityOps` channel and the mount-time baseline that arbitrated between them.
@@ -199,18 +200,19 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
     ? 'transition-[flex-grow] [transition-duration:280ms] ease-out motion-reduce:transition-none'
     : '';
 
-  return (
-    <ResizablePanelGroup ref={panelGroupRef} direction="horizontal" className="h-full w-full">
+  const panes = useWorkspacePanes(chatBeside, false);
+  const workspace = (
+    <ResizablePanelGroup ref={panelGroupRef} direction="horizontal" className="h-full w-full" style={panes?.style}>
       <ResizablePanel
         ref={chatPanelRef}
         id="asset-vibe-chat"
         order={1}
         defaultSize={chatBeside ? 36 : 0}
         minSize={24}
-        maxSize={55}
+        maxSize={75}
         collapsible
         collapsedSize={0}
-        className={transitionClass}
+        className={panes?.chat ?? transitionClass}
       >
         <div
           aria-hidden={!chatBeside}
@@ -223,29 +225,38 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
           ].join(' ')}
         >
           {chatBeside ? (
-            session ? <VibeChatPane process={process} workContext={workContext} /> : <VibeNoProcessPane />
+            session ? (
+              <WorkspaceSessionPane
+                process={process}
+                tabKey={session.processDock.tabHash}
+                chat={
+                  <VibeChatPane process={process} workContext={workContext} newSessionPending={newSessionPending} />
+                }
+                onNewBuild={startNewBuild}
+                newBuildPending={newSessionPending}
+              />
+            ) : (
+              <VibeNoProcessPane />
+            )
           ) : null}
         </div>
       </ResizablePanel>
       <ResizableHandle
         withHandle
-        disabled={!chatBeside}
+        disabled={!chatBeside || !!panes}
         tabIndex={chatBeside ? 0 : -1}
         aria-hidden={!chatBeside}
         className={[
+          panes ? 'hidden' : '',
           transitionsReady ? 'transition-opacity [transition-duration:280ms] motion-reduce:transition-none' : '',
           chatBeside ? 'opacity-100' : 'pointer-events-none opacity-0',
         ].join(' ')}
       />
-      <ResizablePanel id="asset-vibe-content" order={2} defaultSize={chatBeside ? 64 : 100} minSize={45}>
+      <ResizablePanel id="asset-vibe-content" order={2} defaultSize={chatBeside ? 64 : 100} minSize={25} className={panes?.display}>
         <div className="flex h-full flex-col">
           <div className={chatBeside ? 'block' : 'hidden'}>
             {session && (
-              <WorkspaceChildStrip
-                processTab={session.processTab}
-                processDock={session.processDock}
-                trailing={process && <SessionAnchor process={process} />}
-              />
+              <WorkspaceChildStrip processTab={session.processTab} processDock={session.processDock} />
             )}
           </div>
           <div className="min-h-0 flex-1">
@@ -255,12 +266,18 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
             {/* Unconditional: ContentPanel's ancestry must not change across a
                 mode toggle, or the dirty editor beneath it remounts and loses its
                 buffer. The chrome hides itself instead. */}
-            <DisplayChrome process={persistedProcess ?? process} latestShown={latestShown} active={chatBeside && !!session}>
-              <ContentPanel minimalChrome={chatBeside} contentEpoch={showNonce} />
+            <DisplayChrome process={process} latestShown={latestShown} active={chatBeside && !!session}>
+              <ContentPanel minimalChrome={chatBeside} contentEpoch={contentEpoch} />
             </DisplayChrome>
           </div>
         </div>
       </ResizablePanel>
     </ResizablePanelGroup>
+  );
+  return (
+    <>
+      {panes?.control}
+      {workspace}
+    </>
   );
 }

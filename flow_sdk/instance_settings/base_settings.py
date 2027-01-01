@@ -84,6 +84,23 @@ def _canonical_lexical_path(path: str | os.PathLike[str]) -> Path:
     return Path(os.path.abspath(os.path.expanduser(os.fspath(path))))
 
 
+def pinned_claude_config_dir(claude_home: Path, worker_override: str | None = None) -> Path | None:
+    """The ``CLAUDE_CONFIG_DIR`` a Claude worker starts with, or ``None`` to leave it unset.
+
+    Pinned only for a genuinely NON-default Claude root: one set explicitly (``FLOWPAD_CLAUDE_HOME``,
+    ``CLAUDE_CONFIG_DIR``, or the worker's own ``worker_override``) that is not the native ``~/.claude``. When the
+    root is the native one, even set explicitly, it must stay UNSET: Claude keeps its account and config in
+    ``~/.claude.json`` *beside* the default ``~/.claude/`` dir, and ``CLAUDE_CONFIG_DIR=~/.claude`` makes it read
+    ``~/.claude/.claude.json`` (a different, usually stale file), lose the OAuth account and fall back to the
+    "Select login method" picker, which silently breaks every real-Claude worker turn. So a pinned worker reads
+    ``<claude_home>/.claude.json`` and an unpinned one ``~/.claude.json``.
+    """
+    explicit = bool(
+        os.environ.get(ENV_FLOWPAD_CLAUDE_HOME) or os.environ.get(ENV_CLAUDE_CONFIG_DIR) or worker_override is not None
+    )
+    return claude_home if explicit and claude_home != _canonical_lexical_path(Path.home() / ".claude") else None
+
+
 # Phase B additions — instance identity + sod accessor.
 INSTANCE_NAME_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 SOD_KEY_KEYCHAIN_SERVICE = "Flowpad.ai.sod_key"
@@ -169,6 +186,7 @@ class BaseInstanceSettings:
     claude_history_path: Path
     claude_mcp_json_path: Path
     claude_settings_json_path: Path
+    claude_managed_settings_path: Path
 
     # Codex (~/.codex). User-level — shared across instances unless overridden.
     codex_home: Path
@@ -339,6 +357,7 @@ class BaseInstanceSettings:
             claude_history_path=claude_home / "history.jsonl",
             claude_mcp_json_path=claude_home / "mcp.json",
             claude_settings_json_path=claude_home / "settings.json",
+            claude_managed_settings_path=claude_home / "managed-settings.json",
             codex_home=codex_home,
             codex_sessions_dir=codex_home / "sessions",
             codex_config_path=codex_home / "config.toml",
@@ -474,6 +493,11 @@ class BaseInstanceSettings:
         """
         env = os.environ.get(ENV_MINIHUB_HOST)
         return env if env is not None else DEFAULT_MINIHUB_HOST
+
+    def child_env(self) -> dict[str, str]:
+        """What a child process inherits to reach this same instance: without
+        ``FLOW_INSTANCE`` it would resolve to ``prod``."""
+        return {"FLOW_INSTANCE": self.instance_name}
 
     # -----------------------------------------------------------------
     # Cross-instance shared paths (computed; not per-instance prefixed)

@@ -19,11 +19,10 @@ export class MessageTagsCoverage {
       await expect(page.getByTestId('tag-view-messages')).toBeVisible();
       const graph = page.locator('.graph-view-root');
       await expect(graph).toHaveAttribute('data-node-count', /^[1-9]\d*$/);
-      const labels = graph.locator('canvas.sigma-labels');
-      await expect(labels).toHaveCount(1);
-      // Sigma hides labels while its initial camera fit is moving. A painted
-      // local-root label proves the canvas is ready, without an arbitrary delay.
-      await expect.poll(() => labels.evaluate((canvas: HTMLCanvasElement) => {
+      const drawing = graph.locator('canvas.worldview-atlas-canvas');
+      await expect(drawing).toHaveCount(1);
+      // The tag graph opens in Atlas. A painted canvas proves it is ready, without an arbitrary delay.
+      await expect.poll(() => drawing.evaluate((canvas: HTMLCanvasElement) => {
         const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
         for (let alpha = 3; alpha < pixels.length; alpha += 4) if (pixels[alpha] > 0) return true;
         return false;

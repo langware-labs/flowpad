@@ -36,8 +36,9 @@ async def open_in_os(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> Api
     #         status_code=404,
     #     )
 
-    if request_info.method != "get":
-        return ApiFailResponse(message="Open action requires GET method")
+    # POST only: a GET is what a clicked link or another site's page can send with no key.
+    if request_info.method != "post":
+        return ApiFailResponse(message="Open action requires POST method", status_code=405)
 
     if not fs_info.vpath.typeid:
         return ApiFailResponse(message="Open action requires typeid")

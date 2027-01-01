@@ -85,7 +85,7 @@ export enum ViewType {
   // The org WORLDVIEW is the same data as a graph and stays the advanced view —
   // this is the one a school administrator opens to add a class or change a role.
   ORGANIZATION = 'organization', // /dock/hub/organization[/<type>/<id>]
-  TAG = 'tag', // Tag taxonomy graph/tree - /dock/tag/graph[/<dot.name>]?view=tree
+  TAG = 'tag', // /dock/tag/browse[/<dot.name>] or /dock/tag/graph[/<dot.name>]
   SUBGRAPH = 'subgraph', // Generic entity-subgraph - /dock/subgraph/<projection>[/<focusKey>]
   K_BROWSER = 'k-browser', // Docs knowledge browser - /dock/k-browser/<vfs|typeid>/<value>
   LENS = 'lens', // Lens viewer for specialized content (e.g., transcripts)
@@ -110,12 +110,14 @@ export enum ViewType {
   SCHEMA_TREE = 'schema-tree', // A project's data schemas, top to bottom — /dock/schema-tree[/<kind>…], scoped to a project
   ASSET_LIST = 'asset-list', // One home counter's assets as a table — /dock/asset-list?group=<g>&counter=<c>
   PROCESS_RUNS = 'process-runs', // AgenticProcess execution history — /dock/process-runs[/<processId>]
+  ICON_BUILDER = 'icon-builder', // The page beside an Icon Builder chat — /dock/icon-builder?for=<typeid>[&tab=1]
   PLAN = 'plan', // Plan viewer with Milkdown editor
   CRON = 'cron', // Retired → automations (was: scheduled cron jobs manager)
   ASSETS = 'assets', // Assets - unified docs/skills/workflows tree
   PROJECT = 'project', // Collaboration on a project — meet, share tabs/docs/plans
   AGENT = 'agent', // Agent-owned surfaces — /dock/agent/<agent-id>/stream_inbox
   STREAM_INBOX = 'stream_inbox', // Stream Inbox — received FlowMessages from hub
+  CALENDAR = 'calendar', // Calendar — the entries of the person's calendar sources — /dock/calendar[/<entry id>]
   CONVERSATION = 'conversation', // Single Conversation viewer (avatar bubbles + composer)
   SPEC = 'spec', // Single Spec viewer (shows spec metadata, plan link, generated tasks)
   GRAPH_CONTEXT = 'graph_context', // Frozen-context viewer - /dock/graph_context/<id>
@@ -155,6 +157,8 @@ export enum ViewType {
   INBOUND = 'inbound', // /dock/<hub|desk>/inbound
   // The hub's machines: cloud sandboxes and connected computers, with + Add machine. No pointer.
   MACHINES = 'machines', // /dock/hub/machines
+  // What waits on me and what I track (the help button's two lists), full size, one row per task.
+  MY_TASKS = 'my-tasks', // /dock/<hub|desk>/my-tasks[/open]
 }
 
 /**

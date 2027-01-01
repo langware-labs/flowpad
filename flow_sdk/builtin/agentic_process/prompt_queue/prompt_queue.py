@@ -38,6 +38,10 @@ def _default_state() -> dict:
     return {"enabled": True, "entries": []}
 
 
+#: The ``source`` of an entry a callback (a trigger) queued, as opposed to one a person queued.
+CALLBACK_SOURCE = "trigger"
+
+
 class PromptQueue:
     """File-backed FIFO prompt queue. Construct with the ``prompt_queue.json`` FSRef."""
 
@@ -67,6 +71,11 @@ class PromptQueue:
     @property
     def entries(self) -> list[dict]:
         return self.read()["entries"]
+
+    @property
+    def prompts(self) -> list[str]:
+        """The prompts waiting, oldest first — what the session has been handed and not taken yet."""
+        return [str(entry.get("prompt", "")) for entry in self.entries]
 
     @property
     def enabled(self) -> bool:
@@ -104,6 +113,22 @@ class PromptQueue:
         self._write(q)
         self.log("pop", source, entry_id=head.get("id"), remaining=len(q["entries"]))
         return head
+
+    def pop_turn(self, source: str = "drain") -> dict | None:
+        """The next turn's entry: the head, and — when it is a callback — every callback queued right
+        behind it, as one prompt. One wake-up per idle moment, removed in one write."""
+        q = self.read()
+        ents = q["entries"]
+        if not ents:
+            return None
+        run = 1
+        while ents[0].get("source") == CALLBACK_SOURCE and run < len(ents) and ents[run].get("source") == CALLBACK_SOURCE:
+            run += 1
+        taken, q["entries"] = ents[:run], ents[run:]
+        self._write(q)
+        for entry in taken:
+            self.log("pop", source, entry_id=entry.get("id"), remaining=len(q["entries"]))
+        return {**taken[0], "prompt": "\n\n".join(str(e.get("prompt", "")) for e in taken)}
 
     def dequeue(self, ident: str | int, source: str = "ui") -> bool:
         q = self.read()

@@ -1,7 +1,7 @@
 """The agent transport's manifest declares every ``config`` key its driver
 reads. The form is built from the manifest, so an undeclared key is one an
 author can only set by hand and never see — six were missing when this was
-written (deadline, send persona overrides, the legacy segment aliases)."""
+written (send persona overrides, the legacy segment aliases)."""
 from __future__ import annotations
 
 import json
@@ -27,10 +27,12 @@ def test_every_key_the_driver_reads_is_declared():
     assert read <= declared, f"config keys the driver reads but the manifest does not declare: {sorted(read - declared)}"
 
 
-def test_the_declared_defaults_are_the_drivers():
+def test_overrides_are_advanced_and_time_is_the_engines():
     spec = DataDriverSpec.model_validate(json.loads(MANIFEST.read_text()))
-    fields = agent_source.AgentConfig.model_fields
-    assert fields["deadline_seconds"].default == agent_driver.DEFAULT_DEADLINE_SECONDS
-    assert fields["send_deadline_seconds"].default == agent_driver.DEFAULT_SEND_DEADLINE_SECONDS
-    for key in ("deadline_seconds", "send_agent", "send_subagent", "send_deadline_seconds"):
+    for key in ("send_agent", "send_subagent"):
         assert spec.config[key].advanced, f"{key} is an override, not the form's first screen"
+    # How long a run may take is the manifest's `limits`, enforced by the engine — never a config key the driver reads.
+    assert (spec.limits.read_seconds, spec.limits.send_seconds) == (120, 120)
+    assert not {k for k in agent_source.AgentConfig.model_fields if "deadline" in k}
+    # A source saved with the old keys still loads: they are dropped, not refused.
+    assert "deadline_seconds" not in agent_source.AgentConfig.best_match({"connector": "gmail", "deadline_seconds": 300})

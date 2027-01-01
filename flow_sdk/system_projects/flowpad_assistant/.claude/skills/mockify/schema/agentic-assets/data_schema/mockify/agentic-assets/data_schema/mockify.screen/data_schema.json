@@ -3,7 +3,7 @@
   "fields": {
     "id": {
       "shape": "string",
-      "description": "The step id: the screen's data-step attribute and its #id deep link."
+      "description": "The screen's id: its data-screen attribute and its capture file."
     },
     "app": {
       "shape": "string",
@@ -19,11 +19,11 @@
     },
     "device": {
       "shape": "?enum:desktop|iphone|android",
-      "description": "The screen this step is shown on: desktop (default), iphone (390x844) or android (412x915). A phone step is laid out at its device width, inside a device frame. This step's screen; absent = the mock's device."
+      "description": "What this screen is on: desktop (default), iphone (390x844) or android (412x915). A phone screen is laid out at its device width, inside a device frame. Absent = the mock's device."
     },
     "tag": {
       "shape": "?enum:existing|new",
-      "description": "existing (default): the product today, its changes drawn as a diff. new: a screen only the suggestion has, drawn with no marks. The tag never decides whether Next reaches the screen -- the tree does."
+      "description": "existing (default): the product today, its changes drawn as a diff. new: a screen only the suggestion has, drawn with no marks. The tag never decides whether the walk reaches the screen -- the tree does."
     },
     "scenario": {
       "shape": "?string",
@@ -37,13 +37,13 @@
       "shape": "?string",
       "description": "The detail the reviewer should react to."
     },
-    "actions": {
-      "shape": "?[mockify.action]",
-      "description": "Every clickable thing on the screen the reviewer will try, in order. The ones with `to` are the tree's edges."
+    "buttons": {
+      "shape": "?[mockify.button]",
+      "description": "Every clickable thing on the screen the reviewer will try. The ones with `opens` lead to a screen, and a node may highlight them."
     },
     "state": {
       "shape": "?[string]",
-      "description": "What must be true here, as `var=value` -- an assertion checked against the state the way here produces."
+      "description": "What must be true here, as `var=value` -- checked at every node that shows the screen, against the state the way there produces."
     },
     "changes": {
       "shape": "?[mockify.change]",
@@ -59,15 +59,7 @@
     },
     "url": {
       "shape": "?string",
-      "description": "Test mode: the app route the test navigates to on this screen (the path after {APP_URL}); required on the first step."
-    },
-    "do": {
-      "shape": "?string",
-      "description": "Guide only: the instruction the reader follows on this screen, in their language and their words (\"Press the Claude row\"). The guide bar's title and the callout beside the control."
-    },
-    "skip": {
-      "shape": "?string",
-      "description": "Guide only: this step does not always apply -- the question that says when it does not (\"Already signed in?\"). The guide bar then offers to skip to the next step without one."
+      "description": "Test mode: the app route the test navigates to on this screen (the path after {APP_URL}); required on the first one."
     }
   }
 }

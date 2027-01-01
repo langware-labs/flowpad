@@ -13,8 +13,8 @@ from typing import ClassVar
 from pydantic import ConfigDict, Field, field_validator
 
 from flow_sdk.schema.data_spec.credential_contract import is_valid_env_var
+from flow_sdk.schema.data_spec.secret_store_ref_spec import SecretStoreRef
 from flow_sdk.schema.data_spec.spec import DataSpec
-from flow_sdk.secrets.store import SecretStoreRef
 
 #: A value kept in the scope's env file — the default store.
 ENV_FILE = SecretStoreRef(type="env_file")

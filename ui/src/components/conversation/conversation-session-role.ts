@@ -28,6 +28,10 @@ export const PLAN_ROLE = { role: 'plan' } as const;
  *  rather than was started on: the `--on-reply` wait reads it, no chip shows for it. Mirrors Python `SENT_ROLE`. */
 export const SENT_ROLE = { role: 'sent' } as const;
 
+/** The sidecar on a session's `flow_message-` entry for the message it was asked to automate ("Automate messages
+ *  like this"): it has its own chip, and never takes the place of the worker started on the message. */
+export const AUTOMATE_ROLE = { role: 'automate' } as const;
+
 /** The conversation's plan sessions: process id → the message it implements. */
 export function planSessionEntries(
   conversation: Pick<Conversation, 'getContextEntryData' | 'contextOfType'>,

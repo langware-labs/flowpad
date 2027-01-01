@@ -34,6 +34,17 @@ def is_hub_mirror(value: Any) -> bool:
     return isinstance(value, dict) and _MARKER in value
 
 
+def mirrors_another_name(value: Any, hub_name: str) -> bool:
+    """Whether ``value`` is a copy of a token the hub no longer keeps under ``hub_name`` (it renamed the
+    connection): its refresh would find nothing, so only a new sign-in makes it work — "Needs reconnect".
+    One account's own name (``<name>__ACCT_<hash>``) is still that name."""
+    if not is_hub_mirror(value) or not hub_name:
+        return False
+    source = value[_MARKER]
+    held = str(source.get("credential_name") or "") if isinstance(source, dict) else ""
+    return bool(held) and held.split("__ACCT_")[0] != hub_name
+
+
 async def resolve_hub_mirror(value: Any) -> tuple[Any, Any]:
     """Return (usable token, updated storage value), refusing stale copies.
 

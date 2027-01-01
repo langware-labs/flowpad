@@ -1,6 +1,8 @@
+import { useIsMobile } from '@src/hooks/use-mobile';
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Button } from '@src/components/ui/button';
 import { ExternalLink, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
 import { cn } from '@src/lib/utils';
@@ -10,8 +12,17 @@ import { useFloatingChat, type TriggerRect } from './floating-chat-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import type { DockPointer } from '@src/navigation/DockPointer';
-import { AssistantChat, loadPtyChatExperiment } from './AssistantChat';
 import { Trans, useLingui } from '@lingui/react/macro';
+
+const AssistantChat = lazy(() => import('./AssistantChat').then((m) => ({ default: m.AssistantChat })));
+
+function readPtyChatExperiment(): boolean {
+  try {
+    return localStorage.getItem('flowpad.experiment.ptyChat') === '1';
+  } catch {
+    return false;
+  }
+}
 
 interface Bounds {
   x: number;
@@ -98,11 +109,14 @@ export function FloatingChatWindow() {
 }
 
 function FloatingChatWindowInner() {
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const { open, closeChat, triggerRect, restoredFromStorage, pendingAsk, consumeAsk, popOut, publishDock } =
     useFloatingChat();
   const { currentDock, windowMode } = useDockNavigation();
-  const [ptyExperiment] = useState<boolean>(() => loadPtyChatExperiment());
+  const [ptyExperiment] = useState<boolean>(() => readPtyChatExperiment());
+  const hasEverOpenedRef = useRef(open);
+  if (open) hasEverOpenedRef.current = true;
   // The page whose chat is showing — a popout opens on that same chat.
   const boundUrlRef = useRef<string | null>(null);
   const onBoundChange = useCallback((dock: DockPointer | null) => {
@@ -153,21 +167,22 @@ function FloatingChatWindowInner() {
 
   // Re-clamp into the viewport when the window is opened or the browser resized.
   useEffect(() => {
-    if (phase === 'closed') return;
+    if (mobile || phase === 'closed') return;
     setBounds((prev) => clampToViewport(prev));
     const onResize = () => setBounds((prev) => clampToViewport(prev));
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [phase]);
+  }, [phase, mobile]);
 
   // Persist whenever bounds settle.
   useEffect(() => {
+    if (mobile) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(bounds));
     } catch {
       // ignore quota / private mode
     }
-  }, [bounds]);
+  }, [bounds, mobile]);
 
   // Drag handling on the header.
   const dragStateRef = useRef<{ pointerId: number; offX: number; offY: number } | null>(null);
@@ -205,7 +220,7 @@ function FloatingChatWindowInner() {
   // so the entrance animation doesn't fight the observer.
   const containerRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    if (phase !== 'open') return;
+    if (mobile || phase !== 'open') return;
     const el = containerRef.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
@@ -223,7 +238,7 @@ function FloatingChatWindowInner() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [phase]);
+  }, [phase, mobile]);
 
   if (typeof document === 'undefined') return null;
   // Note: the dialog stays mounted in the closed phase too (with `display: none`)
@@ -265,13 +280,14 @@ function FloatingChatWindowInner() {
       }}
       className={cn(topmost, 'overflow-hidden')}
       style={{
-        left: bounds.x,
-        top: bounds.y,
-        width: bounds.width,
-        height: bounds.height,
-        minWidth: MIN_W,
-        minHeight: MIN_H,
-        resize: isAtRest ? 'both' : 'none',
+        left: mobile ? 0 : bounds.x,
+        top: mobile ? 'var(--vvt)' : bounds.y,
+        width: mobile ? '100%' : bounds.width,
+        height: mobile ? 'var(--vvh)' : bounds.height,
+        minWidth: mobile ? 0 : MIN_W,
+        minHeight: mobile ? 0 : MIN_H,
+        paddingBlock: mobile ? 'var(--sat) var(--sab)' : undefined,
+        resize: !mobile && isAtRest ? 'both' : 'none',
         transformOrigin: 'center center',
         transform: isAtRest ? 'translate(0, 0) scale(1)' : startTransform,
         opacity: isAtRest ? 1 : GENIE_SMALL_OPACITY,
@@ -286,7 +302,7 @@ function FloatingChatWindowInner() {
     >
       <div
         className="flex flex-shrink-0 cursor-move select-none items-center gap-2 border-b bg-muted/40 px-2 py-1.5"
-        onPointerDown={onHeaderPointerDown}
+        onPointerDown={mobile ? undefined : onHeaderPointerDown}
         onPointerMove={onHeaderPointerMove}
         onPointerUp={onHeaderPointerUp}
         onPointerCancel={onHeaderPointerUp}
@@ -310,7 +326,7 @@ function FloatingChatWindowInner() {
           type="button"
           variant="default"
           size="sm"
-          className="h-7 gap-1.5 px-2.5 text-xs font-medium"
+          className={mobile ? 'hidden' : 'h-7 gap-1.5 px-2.5 text-xs font-medium'}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => popOut(boundUrlRef.current)}
           title={t`Open the assistant in its own window, beside Flowpad`}
@@ -323,7 +339,7 @@ function FloatingChatWindowInner() {
           type="button"
           variant="ghost"
           size="icon"
-          className="h-6 w-6"
+          className={mobile ? 'size-11' : 'h-6 w-6'}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={closeChat}
           title={t`Close`}
@@ -333,13 +349,17 @@ function FloatingChatWindowInner() {
         </Button>
       </div>
 
-      <AssistantChat
-        followedDock={currentDock}
-        visible={!isClosed && open}
-        pendingAsk={pendingAsk}
-        onAskConsumed={consumeAsk}
-        onBoundChange={onBoundChange}
-      />
+      {hasEverOpenedRef.current && (
+        <Suspense fallback={<ScreenLoading />}>
+          <AssistantChat
+            followedDock={currentDock}
+            visible={!isClosed && open}
+            pendingAsk={pendingAsk}
+            onAskConsumed={consumeAsk}
+            onBoundChange={onBoundChange}
+          />
+        </Suspense>
+      )}
     </div>,
     document.body,
   );

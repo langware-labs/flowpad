@@ -11,13 +11,25 @@ from __future__ import annotations
 import asyncio
 import re
 import shutil
+import time
 from pathlib import Path
 
 from flow_sdk.diagnose import DiagnosisFinding, DiagnosisSpec, DiagnosisStatus, FlowContextSpec, progress
+from flow_sdk.diagnose.app_freezes import MAX_FAILURES, unanswered, window_failures
 from flow_sdk.diagnose.baseline import newest_boot_log, tail
 
 #: Below this much free disk under ~/.flow the DB and logs start failing to write.
 LOW_DISK_BYTES = 1 << 30
+#: Below this much available memory (or this share of it) the machine pages and the window freezes.
+#: The amount counts only up to half the machine: a 2 GB cloud box with most of it free is not low.
+LOW_MEMORY_BYTES = 1536 << 20
+LOW_MEMORY_SHARE = 0.10
+#: A page file / swap this full means the machine is already paging hard.
+HIGH_SWAP_PERCENT = 90
+#: Renderer hangs within one hour that make a restart loop, not a one-off.
+HANG_LOOP_PER_HOUR = 3
+#: The different errors one finding quotes, newest last.
+MAX_ERRORS = 5
 _ERROR_LINE = re.compile(r"\b(ERROR|CRITICAL)\b|Traceback \(most recent call last\)")
 
 
@@ -89,6 +101,98 @@ def check_disk(settings) -> list[DiagnosisFinding]:
     ]
 
 
+def memory_verdict(available: int, total: int, swap_percent: float = 0.0) -> str | None:
+    """The finding severity for this much available memory and swap use, or None when it is enough."""
+    if total <= 0:
+        return None
+    if available < min(LOW_MEMORY_BYTES, total // 2) or available / total < LOW_MEMORY_SHARE:
+        return "error"
+    if swap_percent >= HIGH_SWAP_PERCENT:
+        return "warning"
+    return None
+
+
+def check_resources(_settings) -> list[DiagnosisFinding]:
+    """Memory, page file and what holds it: a machine out of memory freezes the window (2026-12-01)."""
+
+    import psutil
+
+    progress("checking memory")
+    vm = psutil.virtual_memory()
+    sw = psutil.swap_memory()  # on Windows: the page file, not Electron's commit numbers
+    severity = memory_verdict(vm.available, vm.total, sw.percent if sw.total else 0.0)
+    procs = []
+    for p in psutil.process_iter(["name", "memory_info"]):
+        mem = p.info.get("memory_info")
+        if mem is not None:
+            procs.append((mem.rss, p.info.get("name") or "?"))
+    procs.sort(reverse=True)
+    gb = lambda n: f"{n / (1 << 30):.1f} GB"  # noqa: E731
+    top = ", ".join(f"{name} {gb(rss)}" for rss, name in procs[:5])
+    uptime_h = (time.time() - psutil.boot_time()) / 3600
+    detail = (
+        f"Available {gb(vm.available)} of {gb(vm.total)}; page file/swap used {gb(sw.used)} of {gb(sw.total)}; "
+        f"machine up {uptime_h:.0f} h. Biggest processes: {top}."
+    )
+    if severity is None:
+        return [
+            DiagnosisFinding(id="A5.memory", severity="info", title="Memory is sufficient right now", detail=detail)
+        ]
+    return [
+        DiagnosisFinding(
+            id="A5.memory_low",
+            severity=severity,
+            title="The computer is low on memory",
+            detail=detail + " Close apps that are not in use; the Flowpad window freezes when memory runs out.",
+        )
+    ]
+
+
+def check_renderer_failures(settings) -> list[DiagnosisFinding]:
+    """The window freezing and being restarted is invisible to the server log, so read what the desktop app
+    recorded: how often, at which times, and what the page was doing each time."""
+    progress("reading window freeze reports")
+    hangs = [f for f in window_failures(settings) if f.report.get("kind") == "hang"]
+    if not hangs:
+        return []
+    times = [f.at for f in hangs]
+    worst_hour = max(sum(1 for t in times if 0 <= t - start < 3600) for start in times)
+    free = [(f.report.get("systemMemory") or {}).get("free") for f in hangs]
+    free = [f for f in free if isinstance(f, (int, float))]
+    hidden = sum(1 for f in hangs if (f.report.get("visibility") or {}).get("page") == "hidden")
+    detail = f"{len(hangs)} freeze(s), up to {worst_hour} within one hour."
+    if free:
+        detail += f" Lowest free memory at a freeze: {round(min(free) / 1024)} MB."  # systemMemory is in KB
+    if hidden:
+        detail += f" {hidden} happened while the page was hidden (window covered)."
+    if swapped := sum(1 for f in hangs if f.mostly_out_of_ram):
+        detail += (
+            f" At {swapped} of them most of the window's memory was out of RAM:"
+            " free memory at that moment does not rule memory out."
+        )
+    if doubtful := sum(1 for f in hangs if f.doubtful):
+        detail += (
+            f" In {doubtful} the person was not using the window and nothing shows that the page was stuck: probably "
+            "not a freeze, but Flowpad closing a window that was only in the background."
+        )
+    if asked := unanswered(settings):
+        detail += " How often the page did not answer the app's regular check, all week: " + "; ".join(
+            f"{silent} of {total} while {seen}" for seen, (silent, total) in sorted(asked.items(), reverse=True)
+        )
+        detail += "."
+    severity = "error" if worst_hour >= HANG_LOOP_PER_HOUR else "warning"
+    return [
+        DiagnosisFinding(
+            id="G18.renderer_hangs",
+            # Older freezes are told, for the person who asks a day later; they are not what is wrong now.
+            severity=severity if time.time() - times[-1] <= 24 * 3600 else "info",
+            title=f"The Flowpad window froze and was restarted {len(hangs)} time(s) in the last 7 days",
+            detail="\n".join([detail, *(f.describe() for f in hangs[-MAX_FAILURES:])]),
+            evidence=str(hangs[-1].path.parent),
+        )
+    ]
+
+
 def check_ui_bundle(_settings) -> list[DiagnosisFinding]:
     import flow_sdk
 
@@ -135,30 +239,44 @@ async def check_hub() -> list[DiagnosisFinding]:
     return out
 
 
+def errors_in(lines: list[str]) -> list[str]:
+    """The different errors in ``lines``, oldest first; a traceback is said by the exception that ends it."""
+    out: list[str] = []
+    in_traceback = False
+    for line in lines:
+        if "Traceback (most recent call last)" in line:
+            in_traceback = True
+        elif in_traceback:
+            if line.strip() and not line[0].isspace():
+                in_traceback = False
+                out.append(line)
+        elif _ERROR_LINE.search(line):
+            out.append(line)
+    return list(dict.fromkeys(out))
+
+
 def check_logs(settings) -> list[DiagnosisFinding]:
     progress("reading recent errors")
     newest = newest_boot_log(settings.logs_dir / "server")
     if newest is None:
         return []
-    errors = [line for line in tail(newest, 400) if _ERROR_LINE.search(line)]  # tail() redacts
+    errors = errors_in(tail(newest, 400))  # tail() redacts
     if not errors:
         return []
     return [
         DiagnosisFinding(
             id="log.errors",
             severity="warning",
-            title=f"{len(errors)} error line(s) in the recent server log",
-            detail=errors[-1][:500],
+            title=f"{len(errors)} different error(s) in the recent server log",
+            detail="\n".join(e[:500] for e in errors[-MAX_ERRORS:]),
             evidence=str(newest),
         )
     ]
 
 
 def check_network_errors(settings) -> list[DiagnosisFinding]:
-    """The hub calls the running backend saw fail, with how often and when -- a fact for the reader,
-    not a problem by itself (the rules in ``cloud_client/network_error_rules`` decide what alarms)."""
+    """The hub calls the running backend saw fail, with how often and when."""
     import json
-    import time
     import urllib.request
 
     progress("reading failed hub calls")
@@ -168,8 +286,16 @@ def check_network_errors(settings) -> list[DiagnosisFinding]:
             entries = json.load(answer)["data"]["entries"]
     except Exception:  # noqa: BLE001 — no backend to ask is check_backend's finding, not this one's
         return []
+    return failed_calls_finding(entries, url)
+
+
+def failed_calls_finding(entries: list[dict], url: str) -> list[DiagnosisFinding]:
+    """One finding for the failed hub calls: a fact for the reader, and a problem once the rules in
+    ``cloud_client/network_error_rules`` showed one to the user -- that call is what they are reporting."""
+
     if not entries:
         return []
+    shown = next((e for e in reversed(entries) if e.get("shown")), None)
     calls: dict[str, tuple[int, float]] = {}  # the call -> (times, last failed at)
     for e in entries:
         call = f"{e['method']} {e['path']} {e['status']}"
@@ -181,8 +307,12 @@ def check_network_errors(settings) -> list[DiagnosisFinding]:
     return [
         DiagnosisFinding(
             id="hub.failed_calls",
-            severity="info",
-            title=f"{len(entries)} hub call(s) failed since Flowpad started",
+            severity="warning" if shown else "info",
+            title=(
+                f"A cloud request failed: {shown['method']} {shown['path']} {shown['status']}"
+                if shown
+                else f"{len(entries)} hub call(s) failed since Flowpad started"
+            ),
             detail="\n".join(lines),
             evidence=url,
         )
@@ -207,7 +337,16 @@ async def diagnose(ctx: FlowContextSpec) -> DiagnosisSpec:
     from flow_sdk.instance_settings import get_instance_settings
 
     settings = get_instance_settings()
-    local = (check_backend, check_lock, check_disk, check_ui_bundle, check_logs, check_network_errors)
+    local = (
+        check_backend,
+        check_lock,
+        check_disk,
+        check_resources,
+        check_ui_bundle,
+        check_logs,
+        check_renderer_failures,
+        check_network_errors,
+    )
     # The hub's answer and the backend's are both waits on the network: take them together.
     hub, *rest = await asyncio.gather(check_hub(), *(asyncio.to_thread(check, settings) for check in local))
     findings = [f for found in (*rest, hub) for f in found]

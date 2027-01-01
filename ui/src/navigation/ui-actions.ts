@@ -15,9 +15,11 @@
 
 import { useEffect, useRef } from 'react';
 
-import { dataContext } from '@sdk';
+import { dataContext, WorkerMode } from '@sdk';
+import { askTransport } from '@sdk/process/transport/transport-controller';
 import { openSetupWizard } from '@src/components/setup-incomplete/open-setup-wizard';
-import { ViewMode } from '@src/contexts/view-mode-context';
+import { sessionIdForDock, ViewMode } from '@src/contexts/view-mode-context';
+import { vibeSessionIdForDock } from './tab-hosts';
 import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
 import { tryParseDock } from '@src/navigation/try-parse-dock';
@@ -80,19 +82,23 @@ const hosted =
     const dock = address ? tryParseDock(address) : null;
     if (dock) {
       const leave = notInVibe && h.navigation.here.viewMode === ViewMode.Vibe;
-      h.navigation.openDock(leave ? dock.withViewMode(ViewMode.Standard) : dock);
+      // Its own tab: the Vibe tab it is opened from is not touched.
+      if (leave) h.navigation.openDock(dock.withViewMode(ViewMode.Standard), undefined, { topLevel: true });
+      else h.navigation.openDock(dock);
     }
     requestUiAction(id);
   };
 
-/** Switch the view mode the way the footer toggle does (URL-first). ``ViewMode`` is read when the
+/** Switch to the terminal mode (URL-first; Vibe goes through `enterVibeHere`). ``ViewMode`` is read when the
  *  action runs -- this module loads inside an import cycle with the view-mode context. */
-const switchMode = (h: UiActionHost, mode: 'vibe' | 'advanced') =>
-  h.navigation.openDock(
-    h.navigation.here.withViewMode(mode === 'vibe' ? ViewMode.Vibe : ViewMode.Advanced),
-    undefined,
-    { viewModeSwitch: true },
-  );
+const switchToTerminal = (h: UiActionHost) => {
+  const dock = h.navigation.here;
+  const host = vibeSessionIdForDock(dock);
+  if (host) return askTransport(host, WorkerMode.Interactive);
+  const processId = sessionIdForDock(dock);
+  if (processId) return h.navigation.switchSessionSurface(processId, ViewMode.Advanced);
+  h.navigation.openDock(dock.withViewMode(ViewMode.Advanced), undefined, { viewModeSwitch: true });
+};
 
 /** Actions whose dialog or menu lives in a mounted component: `{id: the screen hosting it}`. */
 const HOSTS: Record<string, string | null> = {
@@ -145,16 +151,16 @@ export const UI_ACTIONS: Record<string, Handler> = {
   'new-terminal': (h) => h.navigation.openNewShell(),
   'restart-session': () => dataContext.agenticProcess?.restart(),
   'fork-session': async (h) => {
-    const forked = await dataContext.agenticProcess?.fork(true);
-    if (forked) await h.navigation.openShellProcess(forked.id);
+    const session = dataContext.agenticProcess;
+    if (session) await h.navigation.forkSession(session);
   },
   ...Object.fromEntries(Object.entries(HOSTS).map(([id, address]) => [id, hosted(id, address)])),
   ...Object.fromEntries(
     ON_PROJECT_HOME.map((id) => [id, hosted(id, '/dock/assets/project-home', { notInVibe: true })]),
   ),
   'setup-wizard': () => openSetupWizard(),
-  'view-mode-vibe': (h) => switchMode(h, 'vibe'),
-  'view-mode-advanced': (h) => switchMode(h, 'advanced'),
+  'view-mode-vibe': (h) => h.navigation.enterVibeHere(),
+  'view-mode-advanced': switchToTerminal,
   logout: () => dataContext.cloudLogout(),
   // The ask-for-help button lives in the top bar, on every screen.
   'ask-for-help-dialog': () => requestUiAction('ask-for-help-dialog'),

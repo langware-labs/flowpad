@@ -1,0 +1,9 @@
+{
+  "name": "find-pull-requests",
+  "label": "Find the pull request",
+  "description": "The GitHub pull requests the message is about, as their links, for the prompts after it ({{PULL_REQUESTS}}).",
+  "subkind": "python",
+  "output": "string",
+  "exe_data": {},
+  "id": "9380d2a2-f3dd-4645-aec3-2246a169c030"
+}

@@ -77,3 +77,15 @@ async def test_empty_name_is_rejected(bootstrapped_client):
     )
 
     assert r.json()["status"] == "FAIL"
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_name_with_spaces_is_available_on_a_fresh_box(bootstrapped_client):
+    """The folder a clone takes is the name with spaces turned to dashes; that
+    rewrite is not a clash (issue: "Movie Studio Agent" already exists on a new box)."""
+    bootstrap = await bootstrapped_client.get("/api/v1/graph/bootstrap")
+    data = await _validate(bootstrapped_client, _cn_id(bootstrap.json()), "Spaced Unused Name")
+
+    assert data == {"available": True, "suggested": "Spaced-Unused-Name"}

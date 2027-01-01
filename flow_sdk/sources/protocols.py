@@ -11,7 +11,14 @@ from typing import Any, AsyncIterator, ClassVar, Mapping, Optional, Protocol, ru
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
-from flow_sdk.sources.values.items import FileItem, MessageData, MessageItem, SourceItemSpec, UserProfile
+from flow_sdk.sources.values.items import (
+    CalendarAnswer,
+    FileItem,
+    MessageData,
+    MessageItem,
+    SourceItemSpec,
+    UserProfile,
+)
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import DataPage
 
@@ -104,6 +111,29 @@ class ReadMarking(Protocol):
 
 
 @runtime_checkable
+class InviteAnswering(Protocol):
+    """Answer a calendar invite (``flow_sdk.sources.calendar``) that arrived as ``target``: send its
+    ``organizer`` the ``METHOD:REPLY`` body ``ics`` with ``subject``, as the account owner, and answer the
+    message sent. Only the transport is the driver's; the reply's content is the generic iTIP one."""
+
+    async def answer_invite(self, target: CloudOrigin, ics: str, subject: str, organizer: str) -> MessageItem: ...
+
+
+@runtime_checkable
+class EntryAnswering(Protocol):
+    """Answer a calendar entry the account owner is invited to, at the provider itself (no reply mail, unlike
+    ``InviteAnswering``). ``target`` is the entry; only the owner's own answer changes. Answers the entry as it
+    now is. One the owner is not invited to is refused (``Rejected``).
+
+    ``whole_series``: the answer is for the repeating event ``target`` is an occurrence of (its ``series``), so
+    for every occurrence. On an entry that does not repeat it changes nothing."""
+
+    async def answer_entry(
+        self, target: CloudOrigin, answer: CalendarAnswer, *, whole_series: bool = False
+    ) -> SourceItemSpec: ...
+
+
+@runtime_checkable
 class Acting(Protocol):
     """Act on a whole conversation (approve, close, merge) — the channel's ``actions`` say which.
     ``conversation`` is the conversation's origin on this source (``kind``/``namespace`` of its
@@ -128,6 +158,27 @@ class Drafting(Protocol):
     """Compose without sending: a draft is a resource with its own origin, never a send state."""
 
     async def draft(self, data: MessageData) -> MessageItem: ...
+
+
+@runtime_checkable
+class Pushed(Protocol):
+    """A source the provider delivers to: one webhook payload becomes its events."""
+
+    def events_from_webhook(self, payload: Any) -> list: ...
+
+
+@runtime_checkable
+class RequestAnswering(Protocol):
+    """A channel an HTTP request is a message on, answered in the response."""
+
+    def events_from_request(self, payload: Any) -> list: ...
+
+
+@runtime_checkable
+class ReplyFinding(Protocol):
+    """A transport that can look one response up by what it answers (mail's In-Reply-To)."""
+
+    async def find_reply(self, message_id: str) -> Optional[MessageItem]: ...
 
 
 # ── beyond the contract: what the sync runtime asks ────────────────────────────
@@ -165,7 +216,9 @@ class StableHandle(Protocol):
 @runtime_checkable
 class CallSession(Protocol):
     """One call on the line. The provider carries the audio; this is the call's control channel —
-    what was said, what the voice asks the agent, and the few things we can tell the call to do."""
+    what was said, what the voice asks the agent, and the few things we can tell the call to do. What
+    ``say`` had it say does not come back as an event: whoever said it keeps it. A live call also has
+    ``finish()``: hang up, once what it was given is said and nobody is talking."""
 
     def events(self) -> AsyncIterator[CallEvent]: ...
     async def resolve(self, ask_id: str, answer: str) -> None: ...
@@ -179,10 +232,13 @@ class Calling(Protocol):
     (``calls_from_webhook``) or is started from our side (``start_call``: a browser's offer, a sound
     file, a number to dial); either way the runtime ``accept``s it and holds the ``CallSession``.
 
-    ``start_call`` answers the starter (an SDP answer, a call id) and the call when it is on the line
-    now — or ``None`` when the provider will ring back through the webhook (a dialled phone)."""
+    ``start_call`` answers the starter (an SDP answer, a dial) and the call when it is on the line
+    now — or ``None`` when the provider will ring back through the webhook (a dialled phone).
 
-    async def start_call(self, offer: Mapping[str, Any]) -> "tuple[dict, Optional[IncomingCall]]": ...
+    ``instructions`` are what the voice is told. Both take them: a provider may fix them when the call is
+    created (``start_call``) or when it is taken (``accept``), and a source uses the one that is its own."""
+
+    async def start_call(self, offer: Mapping[str, Any], *, instructions: str) -> "tuple[dict, Optional[IncomingCall]]": ...
     async def accept(self, call: IncomingCall, *, instructions: str) -> CallSession: ...
     async def reject(self, call: IncomingCall) -> None: ...
 
@@ -212,6 +268,8 @@ CAPABILITIES: dict[str, type] = {
     "drafting": Drafting,
     "reacting": Reacting,
     "read_marking": ReadMarking,
+    "invite_answering": InviteAnswering,
+    "entry_answering": EntryAnswering,
     "acting": Acting,
     "verifiable": Verifiable,
     "choosing": Choosing,
@@ -234,7 +292,9 @@ __all__ = [
     "ByteStore",
     "Choosing",
     "Drafting",
+    "EntryAnswering",
     "Identified",
+    "InviteAnswering",
     "Listable",
     "Messaging",
     "Mutable",

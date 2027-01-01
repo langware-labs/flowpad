@@ -91,6 +91,7 @@ class OAuthMessage(BaseMessage):
     # Optional: older senders omit them and older clients ignore them.
     provider: Optional[str] = None
     identity: Optional[str] = None
+    account_key: Optional[str] = None
     code: Optional[str] = None
 
 

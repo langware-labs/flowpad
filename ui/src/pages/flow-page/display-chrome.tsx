@@ -3,10 +3,13 @@ import { type ReactNode, useCallback, useMemo } from 'react';
 import { t } from '@lingui/core/macro';
 import { AgenticProcess } from '@sdk';
 import { DisplayToolbar } from '@src/components/display-toolbar';
+import { useDocPath } from '@src/hooks/use-doc-path';
+import { useLastViewed } from '@src/hooks/use-last-viewed';
 import { notify } from '@src/notifications/notify';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import { DisplayHistoryButton } from './display-history-button';
+import { DocTimes } from './doc-times';
 import { displayHistory, historyEntryDock, projectIdFromDock } from './display-stack';
 import {displayAnnotationContextForDock} from './display-annotation';
 
@@ -31,6 +34,9 @@ import { submitDisplayAnnotation } from './display-annotation-submit';
  * - **annotate** uploads into the chat's input dir and prompts the process, which is
  *   exactly why it cannot live inside a viewer.
  *
+ * A shown document's times (`DocTimes`) sit on the strip's left, and every document that
+ * passes through here is noted as viewed, with or without the strip.
+ *
  * Rendering only: the history merge and the promotion address live in
  * `display-stack.ts`, the annotation pipeline in `display-annotation-submit.ts`.
  */
@@ -51,6 +57,9 @@ export interface DisplayChromeProps {
 
 export function DisplayChrome({ process, latestShown, active = true, children }: DisplayChromeProps) {
   const { currentDock, navigation } = useDockNavigation();
+  const docPath = useDocPath(currentDock);
+  // Here, not in the strip: a document read without the strip was viewed too.
+  const viewed = useLastViewed(docPath);
 
   const stack = useMemo(() => displayHistory(process?.displayStack ?? [], latestShown), [process, latestShown]);
 
@@ -87,6 +96,7 @@ export function DisplayChrome({ process, latestShown, active = true, children }:
       hideStrip={!active}
       // A web page and an app draw their own address bar; the actions join it.
       viewerOwnsBar={currentDock?.viewType === ViewType.WEB_APP || currentDock?.viewType === ViewType.APP}
+      infoSlot={docPath && <DocTimes key={docPath} path={docPath} viewed={viewed} />}
       onAnnotate={(target) => void annotate(target)}
       historySlot={historySlot}
     >

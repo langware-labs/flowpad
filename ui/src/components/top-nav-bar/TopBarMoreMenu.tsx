@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Cast, Menu } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { Cast, History, Menu } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GraphContext, type TypeId } from '@sdk';
-import {
-  attentionEntityActionClassName,
-  chromeEntityActionClassName,
-} from '@src/components/entity-actions/action-button-styles';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
+import { chromeEntityActionClassName, wideClusterButtonAttrs } from '@src/components/entity-actions/action-button-styles';
 import { ContextMenuButton, contextMenuAvailable } from '@src/components/entity-actions/ContextMenuButton';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import {
+  isArmed,
   RemoteControlPanel,
   RemoteControlTimeLeft,
   useRemoteControl,
@@ -24,53 +23,32 @@ import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popov
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { REMOTE_CONTROL_ASSERTION_PARAM, REMOTE_CONTROL_PARAM } from '@src/navigation/DockPointer';
 import { isHubOnly } from '@src/navigation/hub-runtime';
-import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useCurrentDock, useNavigationActions } from '@src/navigation/useDockNavigation';
 import { RecordScreenMenuItem } from './RecordScreenButton';
+import { TabHistoryPanel } from './TabHistoryPanel';
 
 const DETAIL = 'shrink-0 text-[11px] text-muted-foreground';
 
+/** What a menu row opens under the menu button. One at a time. */
+type PanelId = 'context' | 'history' | 'remote-control';
+
 /**
- * The bar's last button: the actions that do not earn a button of their own — Record screen,
- * Context (when the bar addresses something that has one) and Remote control.
+ * A link that asks for the panel (`remote-control=open`), with or without the fingerprint answer that turns
+ * remote control on (`remote-control-assertion`): act once, and take both options off the address with ONE
+ * history replace — Back, a reload or a restored tab must not hand the answer in again.
  *
- * Context opens the SAME list the entity headers' Context button opens, hung off this button.
- * Remote control opens its panel (`RemoteControlPanel`) the same way, under this button; a dock
- * carrying `remote-control=open` opens it on arrival, and one carrying `remote-control-assertion`
- * (the fingerprint answer the hub page hands back) is given to the machine first — that is what
- * turns remote control on. It is a machine setting, absent on the hub.
+ * Its own component so that only it, not the menu, re-renders on a route change.
  */
-export function TopBarMoreMenu({
-  contextTypeId,
-  contextTitle,
+function RemoteControlQueryBridge({
+  showRemoteControl,
+  confirm,
+  onOpen,
 }: {
-  contextTypeId: TypeId | null;
-  contextTitle?: string;
+  showRemoteControl: boolean;
+  confirm: (assertion: string) => Promise<unknown>;
+  onOpen: () => void;
 }) {
-  const { t } = useLingui();
-  const { navigation } = useDockNavigation();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [contextOpen, setContextOpen] = useState(false);
-  const [remoteControlOpen, setRemoteControlOpen] = useState(false);
-  // Set by a row that opens a popover. The popover opens only AFTER the menu has closed (`onCloseAutoFocus`):
-  // opened while the menu is still closing, the menu's own dismissal reads as a click outside the popover and
-  // closes it at once.
-  const openingPopover = useRef<'context' | 'remote-control' | null>(null);
-  const showContext = !!contextTypeId && contextMenuAvailable();
-  const ContextIcon = iconForType(GraphContext.type);
-  const label = t`More`;
-
-  const showRemoteControl = !isHubOnly();
-  const remoteControl = useRemoteControl();
-  const { status, reload } = remoteControl;
-  // The menu row and the bar's icon say "on" / "off" from the machine's own state (a local call, never the hub):
-  // read here when the bar mounts, and again by the menu's `onOpenChange` each time it opens.
-  useEffect(() => {
-    if (showRemoteControl) void reload();
-  }, [showRemoteControl, reload]);
-
-  // A link that asks for the panel (`remote-control=open`), with or without the fingerprint answer that turns
-  // remote control on (`remote-control-assertion`): act once, and take both options off the address with ONE
-  // history replace — Back, a reload or a restored tab must not hand the answer in again.
+  const navigation = useNavigationActions();
   const dock = useCurrentDock();
   const asked = dock?.remoteControlOpen === true;
   const assertion = dock?.remoteControlAssertion ?? null;
@@ -81,9 +59,9 @@ export function TopBarMoreMenu({
       if (assertion && handedIn.current !== assertion) {
         handedIn.current = assertion;
         // The panel opens once the machine answered: opening reads the status, and that read must come after.
-        void remoteControl.confirm(assertion).finally(() => setRemoteControlOpen(true));
+        void confirm(assertion).finally(onOpen);
       } else if (!assertion) {
-        setRemoteControlOpen(true);
+        onOpen();
       }
     }
     navigation.replaceDock(
@@ -92,37 +70,107 @@ export function TopBarMoreMenu({
     // On arrival only — not on every new `navigation` / `remoteControl` identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, assertion]);
+  return null;
+}
+
+/**
+ * The bar's last button: the actions that do not earn a button of their own — Record screen,
+ * Context (when the bar addresses something that has one), History (the tabs last used,
+ * `TabHistoryPanel`) and Remote control.
+ *
+ * Context opens the SAME list the entity headers' Context button opens, hung off this button.
+ * Remote control opens its panel (`RemoteControlPanel`) the same way, under this button; a dock
+ * carrying `remote-control=open` opens it on arrival, and one carrying `remote-control-assertion`
+ * (the fingerprint answer the hub page hands back) is given to the machine first — that is what
+ * turns remote control on. It is a machine setting, absent on the hub. While the machine is open the bar
+ * also carries the "Being controlled" chip.
+ */
+export function TopBarMoreMenu({
+  contextTypeId,
+  contextTitle,
+}: {
+  contextTypeId: TypeId | null;
+  contextTitle?: string;
+}) {
+  const { t } = useLingui();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  // A panel that closes late must not close the one opened after it.
+  const panelProps = (id: PanelId) => ({
+    open: panel === id,
+    onOpenChange: (open: boolean) => setPanel((now) => (open ? id : now === id ? null : now)),
+  });
+  // Set by a row that opens a popover. The popover opens only AFTER the menu has closed (`onCloseAutoFocus`):
+  // opened while the menu is still closing, the menu's own dismissal reads as a click outside the popover and
+  // closes it at once.
+  const openingPopover = useRef<PanelId | null>(null);
+  const showContext = !!contextTypeId && contextMenuAvailable();
+  const ContextIcon = iconForType(GraphContext.type);
+  const label = t`More`;
+
+  // Both are the machine's: the hub stores no tabs, and remote control is a machine setting.
+  const showHistory = !isHubOnly();
+  const showRemoteControl = showHistory;
+  const primaryReady = useAfterPrimaryContent();
+  const remoteControl = useRemoteControl();
+  const { status, reload } = remoteControl;
+  // The menu row and the bar's icon say "on" / "off" from the machine's own state (a local call, never the hub):
+  // read here once primary content has painted, and again by the menu's `onOpenChange` each time it opens.
+  const loadedRemoteControlRef = useRef(false);
+  useEffect(() => {
+    if (showRemoteControl && primaryReady && !loadedRemoteControlRef.current) {
+      loadedRemoteControlRef.current = true;
+      void reload();
+    }
+  }, [showRemoteControl, primaryReady, reload]);
+
+  const openRemoteControl = useCallback(() => setPanel('remote-control'), []);
 
   return (
     <>
-      {/* While this machine can be controlled remotely, the bar says so: a glowing icon, first in the row.
-          A click opens the panel (the time left, Lock now). Gone the moment it is off again. */}
+      <RemoteControlQueryBridge
+        showRemoteControl={showRemoteControl}
+        confirm={remoteControl.confirm}
+        onOpen={openRemoteControl}
+      />
+      {/* While this machine is open to remote control, the bar says so: a glowing chip, first in the row, with
+          the time left and Lock now. A click on its text opens the panel. Gone the moment it is locked again.
+          `me-2`: the ring and the glow reach outside the chip, and must not lie on the next icon. */}
       {showRemoteControl && status?.available && status.on && (
-        <Tooltip delayDuration={600}>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className={`order-first ${attentionEntityActionClassName} h-8 w-8 [&_svg]:size-[18px]`}
-              aria-label={t`Remote control is on`}
-              onClick={() => setRemoteControlOpen(true)}
-              data-testid="top-nav-remote-control"
-              data-attention="true"
-            >
-              <Cast />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" className="text-xs" data-testid="top-nav-remote-control-tooltip">
-            {status.open_until ? (
-              <Trans>
-                Remote control is on · <RemoteControlTimeLeft until={status.open_until} />
-              </Trans>
-            ) : (
-              t`Remote control is on`
-            )}
-          </TooltipContent>
-        </Tooltip>
+        <span
+          className="order-first me-2 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-amber-500/20 px-2 text-xs font-medium text-amber-800 shadow-[0_0_12px_rgba(245,158,11,0.55)] ring-2 ring-amber-500/60 dark:text-amber-400"
+          data-testid="top-nav-remote-control"
+          data-attention="true"
+        >
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap"
+            onClick={openRemoteControl}
+            data-testid="top-nav-remote-control-open"
+            {...wideClusterButtonAttrs}
+          >
+            <Cast className="size-4 shrink-0" aria-hidden />
+            <span>
+              {status.open_until ? (
+                <Trans>
+                  Being controlled · <RemoteControlTimeLeft until={status.open_until} />
+                </Trans>
+              ) : (
+                <Trans>Being controlled</Trans>
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="whitespace-nowrap rounded border border-amber-600/70 px-1.5 py-0.5 hover:bg-amber-500/20 disabled:opacity-50"
+            onClick={() => void remoteControl.lock()}
+            disabled={remoteControl.busy}
+            data-testid="top-nav-remote-control-lock"
+            {...wideClusterButtonAttrs}
+          >
+            <Trans>Lock now</Trans>
+          </button>
+        </span>
       )}
       <DropdownMenu
         onOpenChange={(open) => {
@@ -158,7 +206,7 @@ export function TopBarMoreMenu({
             openingPopover.current = null;
             // The menu must not take focus back to its button either: that too would close the popover.
             e.preventDefault();
-            requestAnimationFrame(() => (which === 'context' ? setContextOpen(true) : setRemoteControlOpen(true)));
+            requestAnimationFrame(() => setPanel(which));
           }}
         >
           <RecordScreenMenuItem />
@@ -174,6 +222,18 @@ export function TopBarMoreMenu({
               <span className="min-w-0 flex-1 truncate">{t`Context`}</span>
             </DropdownMenuItem>
           )}
+          {showHistory && (
+            <DropdownMenuItem
+              className="gap-2"
+              onSelect={() => {
+                openingPopover.current = 'history';
+              }}
+              data-testid="top-nav-more-history"
+            >
+              <History className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{t`History`}</span>
+            </DropdownMenuItem>
+          )}
           {showRemoteControl && (
             <DropdownMenuItem
               className="gap-2"
@@ -186,7 +246,11 @@ export function TopBarMoreMenu({
               <span className="min-w-0 flex-1 truncate">{t`Remote control`}</span>
               {status?.available && (
                 <span className={DETAIL} data-testid="top-nav-more-remote-control-state">
-                  {status.on ? t`on` : t`off`}
+                  {status.on
+                    ? t`on`
+                    : isArmed(status)
+                      ? t`on · locked`
+                      : t`off`}
                 </span>
               )}
             </DropdownMenuItem>
@@ -197,13 +261,20 @@ export function TopBarMoreMenu({
         <ContextMenuButton
           typeId={contextTypeId}
           title={contextTitle}
-          open={contextOpen}
-          onOpenChange={setContextOpen}
+          {...panelProps('context')}
           anchorRef={triggerRef}
         />
       )}
+      {showHistory && (
+        <Popover {...panelProps('history')}>
+          <PopoverAnchor virtualRef={triggerRef as RefObject<HTMLElement>} />
+          <PopoverContent align="end" className="w-[24rem] p-1 text-xs" data-testid="top-nav-history-panel">
+            <TabHistoryPanel onOpened={() => setPanel(null)} />
+          </PopoverContent>
+        </Popover>
+      )}
       {showRemoteControl && (
-        <Popover open={remoteControlOpen} onOpenChange={setRemoteControlOpen}>
+        <Popover {...panelProps('remote-control')}>
           <PopoverAnchor virtualRef={triggerRef as RefObject<HTMLElement>} />
           <PopoverContent align="end" className="w-[22rem] p-2 text-xs" data-testid="top-nav-remote-control-panel">
             <RemoteControlPanel control={remoteControl} />

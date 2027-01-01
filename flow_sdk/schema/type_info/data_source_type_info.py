@@ -23,6 +23,7 @@ async def _cascade_data_source(entity_id: str) -> None:
 DATA_SOURCE = TypeInfo(
     type_name=EntityType.DATA_SOURCE,
     icon="Database",
+    icon_field="icon",
     display_name="Data sources",
     api_visible=True,
     creatable=True,
@@ -34,6 +35,7 @@ DATA_SOURCE = TypeInfo(
     index_fields=["name", "provider", "kind", "status", "health"],
     asset_class="repo",
     family="data_source",
+    runs_when_installed="flowpad",
     asset_spec=DataSourceSpec,
     # The entity is the authoring surface: an edit re-renders the document. Identical bytes are not
     # rewritten, and runtime fields are not spec fields, so a poll never touches the file.

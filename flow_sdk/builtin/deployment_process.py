@@ -15,16 +15,18 @@ mistakes a recycled pid for it. The typed command names the deployment (``python
 a loop still importing — before it takes the lock — is found by its command line. The shell stays when the loop ends: its output is the record of
 what ran, and ↑ Enter runs it again.
 """
+
 from __future__ import annotations
 
 import asyncio
 import os
 import shlex
 import sys
+import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import IO, Optional
+from typing import IO, NamedTuple, Optional
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import quote_powershell_literal
 
@@ -49,7 +51,11 @@ def stock(deployment_id: str) -> str:
     the line that runs it for *deployment_id* — what the app runs by default, as editable code."""
     from flow_sdk.builtin import deployment_loop  # noqa: PLC0415
 
-    return Path(deployment_loop.__file__).read_text(encoding="utf-8").rstrip("\n") + "\n" + RUN.format(deployment_id=deployment_id)
+    return (
+        Path(deployment_loop.__file__).read_text(encoding="utf-8").rstrip("\n")
+        + "\n"
+        + RUN.format(deployment_id=deployment_id)
+    )
 
 
 def _home() -> Path:
@@ -147,21 +153,77 @@ def pid_of(deployment) -> Optional[int]:
     return _starting(deployment)
 
 
+#: A standby nobody ended (whoever asked for it died) is over after this long, so an agent never stays silent.
+STANDBY_SECONDS = 1800
+
+
+def _standby_path(deployment_id: str) -> Path:
+    return _home() / f"{deployment_id}.standby"
+
+
+def enter_standby(deployment_id: str) -> None:
+    """Have the deployment answer nobody while its code is changed: its loop ends after the answer it is giving and is
+    not started again. Messages wait in their channels, and are answered once the standby ends."""
+    path = _standby_path(deployment_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+
+
+def leave_standby(deployment_id: str) -> None:
+    _standby_path(deployment_id).unlink(missing_ok=True)
+
+
+def in_standby(deployment_id: str) -> bool:
+    try:
+        return time.time() - _standby_path(deployment_id).stat().st_mtime < STANDBY_SECONDS
+    except FileNotFoundError:
+        return False
+
+
+class ProcessKey(NamedTuple):
+    """A process's last two argv words — ``<file> <deployment id>`` for a deployment's loop."""
+
+    file: str
+    deployment_id: str
+
+
 def _starting(deployment) -> Optional[int]:
     """The process typed for *deployment* (``… <file> <id>``), still importing. Exactly that tail:
     anything else naming the id — a ``grep``, a script driving the deployment — is not it, and taking
     it for the loop left the deployment dead with nobody starting it."""
-    table = _table.get()
-    return (table if table is not None else _scan()).get((str(file_of(deployment)), str(deployment.id)))
+    active_pass = _table.get()
+    table = active_pass.current() if active_pass is not None else None
+    return (table if table is not None else _scan()).get(ProcessKey(str(file_of(deployment)), str(deployment.id)))
+
+
+class _TablePass:
+    """One ``process_table()`` snapshot, valid only while its pass is open and only for the task that opened it.
+    A task spawned inside the pass inherits ``_table``, so without this it would reuse a pre-start snapshot."""
+
+    __slots__ = ("table", "owner", "active")
+
+    def __init__(self, table: dict[ProcessKey, int], owner: Optional[asyncio.Task]) -> None:
+        self.table = table
+        self.owner = owner
+        self.active = True
+
+    def current(self) -> Optional[dict[ProcessKey, int]]:
+        if not self.active:
+            return None
+        try:
+            task = asyncio.current_task()
+        except RuntimeError:
+            return self.table
+        return self.table if task is self.owner else None
 
 
 # Reading the process list asks the kernel for every process's command line: ~20ms for 750 processes
 # on a calm Mac, seconds under swap. Done once per deployment on the loop, a reconcile over 124
 # deployments held prod's loop 2.9s every 10s and every terminal froze with it.
-_table: ContextVar[Optional[dict[tuple[str, str], int]]] = ContextVar("deployment_process_table", default=None)
+_table: ContextVar[Optional[_TablePass]] = ContextVar("deployment_process_table", default=None)
 
 
-def _scan() -> dict[tuple[str, str], int]:
+def _scan() -> dict[ProcessKey, int]:
     """Every process's last two argv words → its pid (the first one wins), this process excluded."""
     import psutil  # noqa: PLC0415
 
@@ -169,21 +231,24 @@ def _scan() -> dict[tuple[str, str], int]:
     for proc in psutil.process_iter(["pid", "cmdline"]):
         cmdline = proc.info.get("cmdline") or []
         if len(cmdline) >= 2 and proc.info["pid"] != me:
-            table.setdefault((cmdline[-2], cmdline[-1]), proc.info["pid"])
+            table.setdefault(ProcessKey(cmdline[-2], cmdline[-1]), proc.info["pid"])
     return table
 
 
 @asynccontextmanager
 async def process_table():
     """One read of the process list, off the loop, for every ``alive``/``pid_of`` inside the block —
-    a pass over many deployments. Nested blocks share the outer read."""
-    if _table.get() is not None:
+    a pass over many deployments. Nested blocks in the same task share the outer read."""
+    existing = _table.get()
+    if existing is not None and existing.current() is not None:
         yield
         return
-    token = _table.set(await asyncio.to_thread(_scan))
+    opened = _TablePass(await asyncio.to_thread(_scan), asyncio.current_task())
+    token = _table.set(opened)
     try:
         yield
     finally:
+        opened.active = False
         _table.reset(token)
 
 
@@ -196,6 +261,8 @@ def loop_state(deployment) -> tuple[str, str]:
             if not _try_lock(fh):
                 return "alive", ""
             _unlock(fh)
+    if in_standby(str(deployment.id)):
+        return "starting", "the agent is being upgraded"
     if _starting(deployment) is not None:
         return "starting", "the loop's process is starting"
     return "failing", "no process runs this deployment's loop"
@@ -287,6 +354,15 @@ def stop(deployment) -> bool:
 
 
 __all__ = [
-    "DEPLOYMENT_ENV", "SHELL_LABEL", "alive", "command_of", "file_of", "hold", "pid_of", "process_table",
-    "shell_id_of", "start", "stop",
+    "DEPLOYMENT_ENV",
+    "SHELL_LABEL",
+    "alive",
+    "command_of",
+    "file_of",
+    "hold",
+    "pid_of",
+    "process_table",
+    "shell_id_of",
+    "start",
+    "stop",
 ]

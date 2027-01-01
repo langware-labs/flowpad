@@ -1,5 +1,6 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { AgenticProcess, dataContext, isBusy, UserWarning, WARNING_IDS, type WarningColor } from '@sdk';
+import { AgenticProcess, dataContext, isWorking, UserWarning, WARNING_IDS, type WarningColor } from '@sdk';
 import { ProcessRunLine } from '@src/components/agentic-progress/shared/process-run-line';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel/hooks/useProcessesForTarget';
 import { mostRecentProcess } from '@sdk';
@@ -29,7 +30,6 @@ import {
   AlertTriangle,
   Check,
   CloudOff,
-  Copy,
   FolderX,
   Info,
   Key,
@@ -100,37 +100,6 @@ const ITEM_CLASS = 'group flex w-full items-start gap-2 rounded-md border p-3 tr
 const ICON_BTN_CLASS =
   'flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 pointer-coarse:opacity-100';
 
-/** Copy-to-clipboard affordance, shared by derived warnings and logged alerts. */
-function CopyButton({ text }: { text: string }) {
-  const { t } = useLingui();
-  const [copied, setCopied] = useState(false);
-
-  const copy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // clipboard write can reject under restrictive permissions; fail silently
-    }
-  }, [text]);
-
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        void copy();
-      }}
-      className={ICON_BTN_CLASS}
-      title={copied ? t`Copied!` : t`Copy warning text`}
-      aria-label={copied ? t`Copied` : t`Copy warning text`}
-    >
-      {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
-    </button>
-  );
-}
-
 /** A dismissed warning is hidden until it says something else — another project, another count —
  *  so the key is its text, not only its id. */
 const dismissKey = (w: UserWarning) => `${w.id}\n${w.message}\n${w.description ?? ''}`;
@@ -151,7 +120,7 @@ const useDismissedWarnings = create<{ keys: ReadonlyMap<string, string>; dismiss
  *  like the request line in the conversation does. */
 function DiagnosisStatusLine({ conversationId }: { conversationId: string }) {
   const { t } = useLingui();
-  const [state] = useHelpRequestDiagnosis(conversationId);
+  const state = useHelpRequestDiagnosis(conversationId);
 
   const d = state?.diagnosis;
   let status: 'diagnosing' | 'replied' | 'reported' | 'fixed' | 'report' | 'diagnosed' | 'failed';
@@ -328,7 +297,7 @@ function WarningItem({ warning, onClick, onAction, onDiagnose, onDismiss }: Warn
   const run = useMemo(() => mostRecentProcess(processes), [processes]);
   // One run at a time: the button is off while it is being started and while it is working.
   const [starting, setStarting] = useState(false);
-  const actionBusy = starting || (!!run && isBusy(run));
+  const actionBusy = starting || (!!run && isWorking(run.status));
 
   return (
     <div className={`${ITEM_CLASS} ${colors.border}`} data-testid="warnings-popover-warning">
@@ -382,7 +351,7 @@ function WarningItem({ warning, onClick, onAction, onDiagnose, onDismiss }: Warn
         )}
       </div>
       <div className="flex shrink-0 items-start gap-0.5">
-        <CopyButton text={detail} />
+        <CopyButton value={detail} title={t`Copy warning text`} className={ICON_BTN_CLASS} iconClassName="h-3.5 w-3.5" stopPropagation />
         <button
           type="button"
           onClick={onDismiss}
@@ -459,7 +428,13 @@ function AlertItem({
         </div>
       </div>
       <div className="flex shrink-0 items-start gap-0.5">
-        <CopyButton text={notificationText(alert)} />
+        <CopyButton
+          value={notificationText(alert)}
+          title={t`Copy warning text`}
+          className={ICON_BTN_CLASS}
+          iconClassName="h-3.5 w-3.5"
+          stopPropagation
+        />
         <button
           type="button"
           onClick={onDismiss}

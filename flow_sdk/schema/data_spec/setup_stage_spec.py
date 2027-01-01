@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from flow_sdk.schema.data_spec._types import NonBlank
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -104,3 +104,9 @@ class SetupNeedSpec(DataSpec):
     detail: str = ""
     #: What the sign-in lets the source do, in the driver's own words (its permission's ``why``).
     why: str = ""
+    #: A connection's scope group (Google's ``gmail``) and the scopes its grant lacks — what Reconnect asks for.
+    group: str = ""
+    scopes: list[str] = Field(default_factory=list)
+    #: ``state == "choose_account"``: the accounts signed in where the source reads, as a person reads them
+    #: (addresses) — it is tied to none, so the person says which.
+    accounts: list[str] = Field(default_factory=list)

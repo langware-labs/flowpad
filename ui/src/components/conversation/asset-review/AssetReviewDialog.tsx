@@ -24,6 +24,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { notify } from '@src/notifications';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { AssetInstallActions } from './AssetInstallActions';
 import { isCloudOnlyProject, ProjectInstallAction } from './ProjectInstallAction';
 import { ProjectPreview } from './ProjectPreview';
@@ -205,7 +206,6 @@ interface AssetReviewDialogProps {
  */
 function ProjectReviewDialog({ open, onClose, project }: AssetReviewDialogProps & { project: ProjectReviewRef }) {
   const { t } = useLingui();
-  const Icon = iconForType(Project.type);
   const row = project.entityRow ?? null;
   return (
     <Dialog
@@ -239,7 +239,7 @@ function ProjectReviewDialog({ open, onClose, project }: AssetReviewDialogProps 
         />
         <div className="flex flex-col gap-3 border-t border-border pt-3">
           <div className="flex items-center gap-2">
-            <Icon className="h-4 w-4 shrink-0 text-primary" />
+            <ProjectIcon projectId={project.typeId.id} className="h-4 w-4 text-primary" />
             <span className="truncate font-semibold">{row?.name || project.name || t`Project`}</span>
             <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
               {typeWordOf(Project.type)}
@@ -513,7 +513,7 @@ function AttachmentReviewDialog({
         const r = resolve(a);
         return {
           id: a.id,
-          name: r.name ?? typeWordOf(r.asset_type),
+          name: r.label ?? typeWordOf(r.asset_type),
           Icon: iconFor(r),
           depth,
           marked: r.effectiveScope != null ? t`Installed` : null,
@@ -523,7 +523,7 @@ function AttachmentReviewDialog({
       onSelect={setSelectedId}
       selected={{
         Icon: SelectedIcon,
-        name: selected.name ?? typeWordOf(selected.asset_type),
+        name: selected.label ?? typeWordOf(selected.asset_type),
         typeWord: typeWordOf(selected.asset_type),
         description: selected.description,
         source: <SourceRow ma={selected} />,
@@ -634,7 +634,7 @@ function AttachmentReviewDialog({
     >
       {selected.asset_type === Project.type ? (
         // A project has no staged files: it previews from its row.
-        <ProjectPreview project={selectedProjectRow} fallbackName={selected.name} />
+        <ProjectPreview project={selectedProjectRow} fallbackName={selected.label} />
       ) : selectedIsGit ? (
         // A git share stages a POINTER, not files: say what it opens.
         <GitPointerPreview ma={selected} />

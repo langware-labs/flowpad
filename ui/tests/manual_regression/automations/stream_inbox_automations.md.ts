@@ -2,7 +2,7 @@
  * Stream stream inbox automations, walked in a browser (docs/snippets/stream-inbox-automations.md, the v4 mock):
  *
  *   1. a message arrives on a channel (a loopback double) and is in the stream inbox;
- *   2. its quick ⚡ opens the two-box screen, prefilled with the channel;
+ *   2. its ⋮ menu opens the two-box screen, prefilled with the channel;
  *   3. the sentence, the agent and the prompt are typed; the fast test answers "would catch";
  *      Try fills the list; Save turns the rule on;
  *   4. a second message arrives; the rule catches it; the chip "⚡ <agent>" appears on the
@@ -40,8 +40,10 @@ let api: APIRequestContext;
 let doubles: ChildProcessWithoutNullStreams | undefined;
 let control = '';
 let agentId = '';
+let agentName = '';
 let sourceId = '';
 let ruleId = '';
+let senderTrusted = false;
 const pageErrors: string[] = [];
 const consoleErrors: string[] = [];
 const failedResponses: string[] = [];
@@ -70,15 +72,62 @@ async function deliverAndSync(text: string) {
  *  double stamps one time on every delivery, so a row's preview may show an earlier message). */
 async function conversationOfSource(): Promise<string> {
   // The sync answers once the items are stored; the projection into a conversation follows on the bus.
-  let found: { id: string } | undefined;
+  let found: string | undefined;
   await expect
-    .poll(async () => {
-      const rows = await graph<Array<{ id: string; channel_source_id?: string | null }>>('get', '/graph/conversation');
-      found = rows.find((c) => c.channel_source_id === sourceId);
-      return found?.id;
-    }, { message: 'no conversation for the source' })
+    .poll(async () => (found = await findSourceConversationId()), { message: 'no conversation for the source' })
     .toBeTruthy();
-  return found!.id;
+  return found!;
+}
+
+async function findSourceConversationId(): Promise<string | undefined> {
+  const rows = await graph<Array<{ id: string; channel_source_id?: string | null }>>('get', '/graph/conversation');
+  return rows.find((c) => c.channel_source_id === sourceId)?.id;
+}
+
+/** Ensure the source has a conversation with a trusted sender so tests 2 and 3 can run standalone. */
+async function ensureTrustedConversation(): Promise<string> {
+  let conversationId = await findSourceConversationId();
+  if (!conversationId) {
+    const nonce = Math.random().toString(36).slice(2, 8);
+    await deliverAndSync(`I was charged twice for October, please refund one ${nonce}`);
+    conversationId = await conversationOfSource();
+  }
+  if (!senderTrusted) {
+    let messageId: string | undefined;
+    const filter = encodeURIComponent(JSON.stringify({ conversation_id: conversationId }));
+    await expect
+      .poll(async () => {
+        const msgs = await graph<Array<{ id: string }>>('get', `/graph/flow_message?filter=${filter}`);
+        messageId = msgs[0]?.id;
+        return messageId;
+      }, { message: 'no message projected for the conversation' })
+      .toBeTruthy();
+    await graph('post', `/graph/flow_message/${messageId}/run-always`, {});
+    senderTrusted = true;
+  }
+  return conversationId;
+}
+
+/** Ensure the enabled refund rule exists so test 3 can run standalone without test 2. */
+async function ensureMessageRule(): Promise<void> {
+  if (ruleId) return;
+  const created = await graph<{ id: string }>('post', '/graph/trigger/create', {
+    name: `Asks for a refund or disputes a charge → ${agentName}`,
+    trigger_type: 'tag',
+    tag_pattern: 'stream_inbox.*.message.projected',
+    tag_scope: [`data_source:${sourceId}`],
+    gate: { sentence: 'asks for a refund or disputes a charge' },
+    then: {
+      run_agent: {
+        agent: `agent-${agentId}`,
+        prompt: 'Draft the reply in the conversation. Do not send it.',
+      },
+    },
+    report_to: 'conversation',
+    enabled: true,
+    project_id: null,
+  });
+  ruleId = created.id;
 }
 
 async function open(page: Page, route: string) {
@@ -127,8 +176,9 @@ test.beforeAll(async () => {
   const entry = channels[CHANNEL];
   expect(entry, `the doubles host no ${CHANNEL}`).toBeTruthy();
 
+  agentName = `Billing helper ${Date.now().toString(36)}`;
   const agent = await graph<{ id: string }>('post', '/graph/agent', {
-    name: `Billing helper ${Date.now().toString(36)}`,
+    name: agentName,
     worker_type: 'claude',
     system_prompt: 'You handle refunds.',
   });
@@ -175,7 +225,7 @@ test.afterEach(async () => {
   });
 });
 
-test('1. a message arrives; its quick ⚡ opens the two-box screen prefilled', async ({ page }) => {
+test('1. a message arrives; its menu opens a new automation beside a chat', async ({ page }) => {
   const nonce = Math.random().toString(36).slice(2, 8);
   await deliverAndSync(`I was charged twice for October, please refund one ${nonce}`);
   const conversationId = await conversationOfSource();
@@ -185,15 +235,21 @@ test('1. a message arrives; its quick ⚡ opens the two-box screen prefilled', a
   await row.click();
   const bubble = page.locator('[data-testid^="message-bubble-"]').filter({ hasText: nonce });
   await expect(bubble).toBeVisible();
-  await bubble.hover();
-  await bubble.locator('[data-testid^="message-automate-quick-"]').click();
-  await expect(page).toHaveURL(/\/dock\/automations\?creating=message&source=/);
+  // A stranger's messages are held, and start no rule, until the person trusts them (d4e5d6a0e):
+  // trust this sender, so test 3's message reaches the rule.
+  const messageId = (await bubble.getAttribute('data-testid'))!.replace('message-bubble-', '');
+  await graph('post', `/graph/flow_message/${messageId}/run-always`, {});
+  senderTrusted = true;
+  await bubble.getByTestId('message-actions-menu').click();
+  await page.getByTestId('message-automate').click();
+  await expect(page).toHaveURL(/\/dock\/automations\?creating=message.*host=agentic_process-/);
   await expect(page.getByTestId('message-rule-page')).toBeVisible();
-  await expect(page.getByTestId('message-rule-sources')).toHaveAttribute('data-sources', sourceId);
+  await expect(page.getByTestId('entity-execution-panel')).toContainText('What should happen with messages like this?');
   await shot(page, 'stream-inbox-rule-new');
 });
 
 test('2. sentence, agent, prompt; the fast test and Try answer; Save turns it on', async ({ page }) => {
+  await ensureTrustedConversation();
   await open(page, `/dock/automations?creating=message&source=${sourceId}`);
   await page.getByTestId('message-rule-catch-text').fill('asks for a refund or disputes a charge');
   await page.getByTestId('message-rule-agent').selectOption(`agent-${agentId}`);
@@ -222,7 +278,8 @@ test('2. sentence, agent, prompt; the fast test and Try answer; Save turns it on
 
 test('3. a second message is caught: the chip on the message and the row, the lifecycle, the session', async ({ page }) => {
   const nonce = Math.random().toString(36).slice(2, 8);
-  const conversationId = await conversationOfSource();
+  const conversationId = await ensureTrustedConversation();
+  await ensureMessageRule();
   await open(page, '/dock/stream_inbox');
   const row = page.locator(`[data-testid="stream-inbox-conversation-row"][data-conversation-id="${conversationId}"]`);
   await expect(row).toHaveCount(1);
@@ -245,7 +302,9 @@ test('3. a second message is caught: the chip on the message and the row, the li
   await expect(chip).toBeVisible();
   await expect(chip).toContainText('Billing helper');
   // The mock worker answers at once; the line settles on replied, or handling on the way there.
-  await expect(page.getByTestId('message-lifecycle').first()).toHaveAttribute('data-state', /handling|replied/);
+  // The caught message's own line, drawn after its bubble (test 1's message, never caught, has one too).
+  const lifecycle = bubble.locator('xpath=following::*[@data-testid="message-lifecycle"][1]');
+  await expect(lifecycle).toHaveAttribute('data-state', /handling|replied/);
   await shot(page, 'stream-inbox-caught');
 
   await chip.click();
@@ -257,6 +316,8 @@ test('3. a second message is caught: the chip on the message and the row, the li
 
   // The current compact list opens the rule; execution details live in Runs.
   await open(page, '/dock/automations');
+  // The list opens on the project's automations; this rule is the user's.
+  await page.getByRole('banner').getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByTestId(`automation-row-${ruleId}`)).toBeVisible();
   await shot(page, 'stream-inbox-list');
   await open(page, `/dock/automations/runs?trigger=${ruleId}`);

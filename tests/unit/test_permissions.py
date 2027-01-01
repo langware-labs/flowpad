@@ -18,6 +18,8 @@ pytestmark = pytest.mark.timeout(10)  # do not increase timeout without approval
 
 def test_the_ontology_walks_by_provider():
     assert permissions.kinds_under("permission.google") == [
+        "permission.google.calendar.read",
+        "permission.google.calendar.write",
         "permission.google.drive.read",
         "permission.google.drive.write",
         "permission.google.secret_manager.access",
@@ -31,12 +33,13 @@ def test_the_ontology_walks_by_provider():
 
 
 def test_an_api_key_permission_names_the_variable_that_grants_it():
-    realtime = permissions.mapping("permission.openai.realtime")
-    assert (realtime.mechanism, realtime.api_key) == ("api_key", "OPENAI_API_KEY")
+    voice = permissions.mapping("permission.openai.voice")
+    assert (voice.mechanism, voice.api_key) == ("api_key", "OPENAI_API_KEY")
 
 
 def test_a_drivers_needs_come_from_its_own_manifest():
     assert [n.permission for n in permissions.needs_of_driver("teams")] == [
+        "permission.microsoft.teams.channels.read",
         "permission.microsoft.teams.messages.read",
         "permission.microsoft.teams.messages.send",
     ]

@@ -12,7 +12,8 @@ running:
   channel added, removed, re-pointed or re-gated restarts the loop over the new set, between turns.
 * **A loop that fails is started again**, after ``RESTART_SECONDS`` — a crash is logged, never the
   end of the deployment.
-* **It ends when the deployment does**: deleted, no longer ``serving``, or its agent disabled there.
+* **It ends when the deployment does**: deleted, no longer ``serving``, its agent disabled there, or in
+  standby (``deployment_process.enter_standby``: an upgrade is changing its code).
   SIGTERM ends it between turns.
 * **It polls what it answers.** The app polls none of these channels while this process runs
   (``agent_serve.polled_by_a_deployment``), so the heartbeat for them beats here, every
@@ -30,7 +31,8 @@ import signal
 import sys
 from typing import Any, NamedTuple, Optional
 
-from flow_sdk.builtin.deployment_process import DEPLOYMENT_ENV
+from flow_sdk.builtin.deployment_process import DEPLOYMENT_ENV, in_standby
+from flow_sdk.builtin.readiness import declared_tools
 
 logger = logging.getLogger("agent_loop")
 
@@ -48,6 +50,8 @@ class _State(NamedTuple):
     sources: list
     #: What the loop depends on — a change to it restarts the loop over the new sources.
     key: frozenset
+    #: The command-line tools the agent declares.
+    tools: frozenset = frozenset()
 
 
 async def _state(deployment_id: str) -> Optional[_State]:
@@ -55,6 +59,8 @@ async def _state(deployment_id: str) -> Optional[_State]:
     from flow_sdk.builtin.agent_serve import answered_sources, serving_key  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
 
+    if in_standby(deployment_id):
+        return None
     deployment = await Deployment.get_by_id(deployment_id)
     if deployment is None or not deployment.serving:
         return None
@@ -62,7 +68,8 @@ async def _state(deployment_id: str) -> Optional[_State]:
     if agent is None or not agent.enabled:
         return None
     sources = await answered_sources(agent, deployment)
-    return _State(agent, deployment, sources, frozenset(serving_key(s) for s in sources))
+    tools = frozenset(declared_tools(agent))
+    return _State(agent, deployment, sources, frozenset(serving_key(s) for s in sources), tools)
 
 
 async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=None) -> None:
@@ -70,16 +77,22 @@ async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=
 
     The deployment's turns run in THIS process, so the app's keep-alive cannot see them: this
     process reports its own, or a hub sandbox pauses under an agent working with nobody watching."""
+    from flow_sdk.builtin.project_setup import prepare_tools  # noqa: PLC0415
     from flow_sdk.compute.keep_alive import run_keep_alive_loop  # noqa: PLC0415
 
     stop = stop or asyncio.Event()
     keep_alive = asyncio.create_task(run_keep_alive_loop(), name="keep-alive")
+    prepared: Optional[frozenset] = None  # the first generation always prepares: it clears what no longer holds
     try:
         while not stop.is_set():
             state = await _state(deployment_id)
             if state is None:
                 logger.info("deployment %s: no longer runs here — the loop ends", deployment_id)
                 return
+            if state.tools != prepared:  # before it answers: a turn must find what the agent declares
+                await prepare_tools(state.agent, str(state.deployment.id))
+                prepared = state.tools
+                continue  # an install takes minutes: serve what holds now
             await _serve_until_changed(deployment_id, state, stop, loop)
     finally:
         keep_alive.cancel()
@@ -120,7 +133,7 @@ async def _serve_until_changed(deployment_id: str, state: _State, stop: asyncio.
             if stopping in done:
                 return
             now = await _state(deployment_id)
-            if now is None or now.key != state.key:
+            if now is None or (now.key, now.tools) != (state.key, state.tools):
                 return
     finally:
         stopping.cancel()

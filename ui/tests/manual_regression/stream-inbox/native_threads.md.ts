@@ -2,8 +2,9 @@
  * Threads on Flowpad's own chat, between two users on two instances — the runbook is `native_threads.md`.
  *
  * A (THREADS_A_* ports) starts a conversation with B (THREADS_B_*) through the hub. B answers A's
- * message with Reply; A sees the thread pack, opens it, and sees the quote; A writes into the open
- * thread; B sees the thread grow and A's message unquoted. Both sides are sender AND receiver.
+ * message with Reply — a quote that stays in the timeline and opens no thread (35d187603). A writes
+ * into the thread rooted at its message (`thread_root_id`), which opens it; A opens it, writes into it
+ * from the composer; B sees the thread grow and A's message unquoted. Both sides are sender AND receiver.
  * The hub must mirror `reply_to_id` / `thread_root_id` (FlowPad 9e28d65fc).
  */
 import { expect, request, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
@@ -82,7 +83,7 @@ test.afterAll(async () => {
   await apiB?.dispose();
 });
 
-test("B answers A's message with Reply; A sees the thread and the quote; A writes into it; B sees it grow", async ({ browser }) => {
+test("B answers A's message with Reply (a quote, no thread); a thread opens when A writes into one; both see it grow", async ({ browser }) => {
   test.setTimeout(adjusted(120_000));
   const shots = process.env.SHOT_DIR;
   const b = await page(browser, B.ui);
@@ -97,34 +98,45 @@ test("B answers A's message with Reply; A sees the thread and the quote; A write
   await expect(b.getByTestId('composer-reply-banner')).toContainText(`root ${nonce}`);
   await b.getByRole('textbox').last().fill(`which home ${nonce}?`);
   await sendButton(b).click();
-  // B's own view: the root and its reply pack into one thread.
-  await expect(b.getByTestId('thread-stack-open')).toContainText('1 earlier in this thread', { timeout: adjusted(20_000) });
+  // A reply only quotes: it stays in the timeline beside the root, and no thread opens.
+  await expect(bubble(b, `which home ${nonce}?`).getByTestId('message-quote')).toContainText(`root ${nonce}`, {
+    timeout: adjusted(20_000),
+  });
+  await expect(bubble(b, `root ${nonce}`)).toBeVisible();
+  await expect(b.getByTestId('thread-stack-open')).toHaveCount(0);
   if (shots) await b.screenshot({ path: `${shots}/native-1-b-replied.png`, fullPage: true });
 
-  // ── A: the reply arrives packed with the root; the thread opens by URL, the quote names the root ──
+  // ── A: the quoted reply arrives in the timeline; then A writes INTO the thread rooted at the root ──
   await openConversation(a);
-  await expect(a.getByTestId('thread-stack-open')).toContainText('1 earlier in this thread', { timeout: adjusted(30_000) });
+  await expect(bubble(a, `which home ${nonce}?`).getByTestId('message-quote')).toContainText(`root ${nonce}`, {
+    timeout: adjusted(30_000),
+  });
+  await expect(a.getByTestId('thread-stack-open')).toHaveCount(0);
+  // Writing into a thread is what opens one (`send(in_thread=<message>)` on the wire: `thread_root_id`).
+  await call(apiA, 'post', `/graph/conversation/${conversationId}/add_message`, {
+    text: `43 or 51 ${nonce}`,
+    thread_root_id: rootId,
+  });
+  await expect(a.getByTestId('thread-stack-open')).toContainText('1 earlier in this thread', { timeout: adjusted(20_000) });
   await a.getByTestId('thread-stack-open').click();
   await expect(a).toHaveURL(/[?&]thread=/);
   await expect(a.getByTestId('thread-header-title')).toContainText(`root ${nonce}`);
   await expect(a.getByTestId('thread-header-count')).toContainText('2 messages');
-  await expect(a.getByTestId('message-quote').filter({ hasText: `root ${nonce}` })).toBeVisible();
   if (shots) await a.screenshot({ path: `${shots}/native-2-a-thread.png`, fullPage: true });
 
-  // ── A: write into the open thread (no quote) ──
+  // ── A: write into the open thread from the composer (no quote) ──
   await expect(a.getByTestId('composer-thread-banner')).toContainText(`root ${nonce}`);
   await a.getByRole('textbox').last().fill(`43 ${nonce}`);
   await sendButton(a).click();
   await expect(a.getByTestId('thread-header-count')).toContainText('3 messages', { timeout: adjusted(20_000) });
   await expect(bubble(a, `43 ${nonce}`).getByTestId('message-quote')).toHaveCount(0);
 
-  // ── B: the thread grew to three; A's message is in it, unquoted ──
+  // ── B: the thread arrived and grew to three; A's message is in it, unquoted ──
   await expect(b.getByTestId('thread-stack-open')).toContainText('2 earlier in this thread', { timeout: adjusted(30_000) });
   await b.getByTestId('thread-stack-open').click();
   await expect(b.getByTestId('thread-header-count')).toContainText('3 messages');
   await expect(bubble(b, `43 ${nonce}`)).toBeVisible();
   await expect(bubble(b, `43 ${nonce}`).getByTestId('message-quote')).toHaveCount(0);
-  await expect(b.getByTestId('message-quote').filter({ hasText: `root ${nonce}` })).toBeVisible();
   if (shots) await b.screenshot({ path: `${shots}/native-3-b-thread.png`, fullPage: true });
 
   // Back to every message on both.

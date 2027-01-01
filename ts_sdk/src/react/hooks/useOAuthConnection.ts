@@ -1,4 +1,3 @@
-import { dataManager } from '../../APIEntity';
 import { dataContext } from '../../FlowSync/context';
 import { TypeId } from '../../models/TypeId';
 import {
@@ -10,17 +9,18 @@ import {
 } from '../../models/env_var';
 import {
   ConnectionStatus,
-  OAuthEventType,
   OAuthStatus,
   oauthService,
+  type OAuthConnectOptions,
   type OAuthDetachResult,
-  type OAuthFlowCompletePayload,
   type OAuthProvider,
   type OAuthTestResult,
 } from '../../services/oauth/oauth-service';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { lazyAssets, LazyAsset } from '../../lazy';
 import { iconAssetUrl, isIconPath } from '../../utils/icon-asset';
+import { useOAuthFlowComplete } from './useOAuthFlowComplete';
 import { entityEnvQueryKey, entityEnvQueryKeyRoot, useEntityEnv } from './useEntityEnv';
 
 interface UseOAuthConnectionOptions {
@@ -52,7 +52,7 @@ interface UseOAuthConnectionReturn {
     connectionId: string,
     provider: string,
     sharedEntityVarName?: string,
-    options?: { reauthorize?: boolean },
+    options?: OAuthConnectOptions,
   ) => Promise<void>;
   /** `targetEntity` defaults to the hook's project. Pass it to attach a project
    *  that is NOT the selected one — the usage popover grants access without
@@ -66,8 +66,8 @@ interface UseOAuthConnectionReturn {
   detach: (connectionId: string, provider: string, targetEntity?: TypeId) => Promise<void>;
   /** Call the provider with the stored token — the only way to tell a live
    *  connection from one revoked at the provider. */
-  testConnection: (provider: string) => Promise<OAuthTestResult>;
-  disconnect: (connectionId: string, provider: string) => Promise<void>;
+  testConnection: (provider: string, group?: string, account?: string) => Promise<OAuthTestResult>;
+  disconnect: (connectionId: string, provider: string, group?: string, account?: string) => Promise<void>;
   getConnectionStatus: (provider: string) => Promise<ConnectionStatus>;
   getProviderName: (provider: string) => string;
 }
@@ -176,6 +176,16 @@ export const useOAuthConnection = ({
   const [currentOAuthFlow, setCurrentOAuthFlow] = useState<{ connectionId: string; provider: string } | null>(null);
   const queryClient = useQueryClient();
 
+  /** A sign-in came or went. Every project's env table and the connection list (a row per account) say so. */
+  const refreshGrants = useCallback(
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot }),
+        lazyAssets.invalidate(LazyAsset.Connections),
+      ]),
+    [queryClient],
+  );
+
   // Use the unified hook to get user's env vars table data ONCE to determine available providers
   const userTypeId = dataContext.userTypeId;
   const { table: userTable } = useEntityEnv({
@@ -241,46 +251,36 @@ export const useOAuthConnection = ({
     [userTable, availableProviders],
   );
 
-  // Listen for OAuth flow completion (auth + attach) via custom event
-  useEffect(() => {
-    const handleOAuthFlowComplete = (data: OAuthFlowCompletePayload) => {
-      if (data.status === OAuthStatus.SUCCESS && currentOAuthFlow) {
-        // Store connection ID before clearing the flow
-        const connectionId = currentOAuthFlow.connectionId;
-
-        // Clear the current OAuth flow
-        setCurrentOAuthFlow(null);
-        setConnectingConnectionId(null);
-
-        // The grant lands on the USER's table, which every status here is
-        // derived from — invalidating only the project key left it cached, so a
-        // provider read "Not connected" until a reload, and with no project
-        // selected the key holds nothing at all and the refresh was a no-op.
-        void queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot });
-
-        // Call the appropriate callback based on the operation result
-        if (data.attachSuccess === true) {
-          onAttachSuccess?.(connectionId);
-        } else if (data.attachSuccess === false) {
-          onOAuthAuthSuccess?.(connectionId);
-        } else {
-          onConnectionConnect?.(connectionId);
-        }
-      } else if (data.status !== OAuthStatus.SUCCESS && currentOAuthFlow) {
+  useOAuthFlowComplete(
+    currentOAuthFlow?.provider ?? '',
+    (data) => {
+      if (!currentOAuthFlow) return;
+      const { connectionId } = currentOAuthFlow;
+      // Success, denial, failure and correlated cancellation all terminate the flow.
+      setCurrentOAuthFlow(null);
+      setConnectingConnectionId(null);
+      if (data.status !== OAuthStatus.SUCCESS) {
         if (data.status === OAuthStatus.ERROR) console.error('[useOAuthConnection] OAuth error:', data);
-        // Denial, failure and correlated cancellation all terminate the flow.
-        setCurrentOAuthFlow(null);
-        setConnectingConnectionId(null);
+        return;
       }
-    };
 
-    // Listen to dataManager OAuth flow complete events
-    dataManager.on(OAuthEventType.OAUTH_FLOW_COMPLETE, handleOAuthFlowComplete);
+      // The grant lands on the USER's table, which every status here is
+      // derived from — invalidating only the project key left it cached, so a
+      // provider read "Not connected" until a reload, and with no project
+      // selected the key holds nothing at all and the refresh was a no-op.
+      void refreshGrants();
 
-    return () => {
-      dataManager.off(OAuthEventType.OAUTH_FLOW_COMPLETE, handleOAuthFlowComplete);
-    };
-  }, [currentOAuthFlow, onConnectionConnect, onOAuthAuthSuccess, onAttachSuccess, queryClient, projectTypeId]);
+      // Call the appropriate callback based on the operation result
+      if (data.attachSuccess === true) {
+        onAttachSuccess?.(connectionId);
+      } else if (data.attachSuccess === false) {
+        onOAuthAuthSuccess?.(connectionId);
+      } else {
+        onConnectionConnect?.(connectionId);
+      }
+    },
+    !!currentOAuthFlow,
+  );
 
   const getProviderName = useCallback(
     (provider: string): string => {
@@ -295,7 +295,7 @@ export const useOAuthConnection = ({
       connectionId: string,
       provider: string,
       sharedEntityVarName?: string,
-      options: { reauthorize?: boolean } = {},
+      options: OAuthConnectOptions = {},
     ) => {
       try {
         setConnectingConnectionId(connectionId);
@@ -304,7 +304,7 @@ export const useOAuthConnection = ({
         const providerName = getProviderName(provider);
 
         // Set the current OAuth flow before starting
-        setCurrentOAuthFlow({ connectionId, provider });
+        setCurrentOAuthFlow({ connectionId, provider: providerName });
 
         // Use OAuth service to connect - this starts the OAuth flow
         await oauthService.connect(providerName, projectTypeId, sharedEntityVarName, options);
@@ -322,7 +322,8 @@ export const useOAuthConnection = ({
   );
 
   const testConnection = useCallback(
-    async (provider: string) => oauthService.test(getProviderName(provider), projectTypeId),
+    async (provider: string, group?: string, account?: string) =>
+      oauthService.test(getProviderName(provider), projectTypeId, group, account),
     [projectTypeId, getProviderName],
   );
 
@@ -400,18 +401,18 @@ export const useOAuthConnection = ({
   );
 
   const disconnect = useCallback(
-    async (connectionId: string, provider: string) => {
+    async (connectionId: string, provider: string, group?: string, account?: string) => {
       try {
         // Find the provider in available providers to get the correct name
         const providerName = getProviderName(provider);
 
-        // Use OAuth service to disconnect (remove OAuth token completely)
-        const disconnectResult = await oauthService.disconnect(providerName);
+        // Remove the OAuth token completely; with a group, only that group's (Gmail's, Drive's stays).
+        const disconnectResult = await oauthService.disconnect(providerName, group, account);
 
         // Every project that borrowed this credential now resolves differently,
         // and the caller does not know which those are — invalidate the whole
         // env-table family by prefix rather than the two keys we happen to hold.
-        await queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot });
+        await refreshGrants();
 
         // Call the callback to update the connection status
         // Disconnect always results in 0 remaining attachments
@@ -421,7 +422,7 @@ export const useOAuthConnection = ({
         throw error;
       }
     },
-    [getProviderName, onConnectionDisconnect, queryClient],
+    [getProviderName, onConnectionDisconnect, refreshGrants],
   );
 
   const getConnectionStatus = useCallback(

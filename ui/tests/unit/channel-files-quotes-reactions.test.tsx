@@ -38,6 +38,18 @@ describe('channel composer', () => {
     expect((document.querySelector('input[type="file"]') as HTMLInputElement).disabled).toBe(false);
   });
 
+  it('a pasted image into a channel that takes no files is refused with why, and nothing is sent', async () => {
+    render(<MessageComposer conversationId={CONV} channel="tasks" />);
+    const box = screen.getByPlaceholderText('Reply to sender…');
+    const image = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' });
+    fireEvent.paste(box, {
+      clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => image }], files: [image], getData: () => '' },
+    });
+    await waitFor(() => expect(screen.getByText(/doesn't take files/)).toBeTruthy());
+    expect(screen.queryByText('shot.png')).toBeNull();
+    expect(sendToChannel).not.toHaveBeenCalled();
+  });
+
   it('a reply banner names the quoted message, and the send carries its id and the files', async () => {
     const onClearReply = vi.fn();
     render(

@@ -19,11 +19,11 @@ per-record sync, which imports under the import lock.
 """
 from __future__ import annotations
 
-import hashlib
 import inspect
 import json
 import logging
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Iterator, Optional
@@ -31,11 +31,13 @@ from typing import TYPE_CHECKING, Iterator, Optional
 from flow_sdk._driver_package import driver_package
 from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.assets.project_manifest import asset_namespace
-from flow_sdk.assets.python_module import load_package_module
+from flow_sdk.assets.python_module import forget_package, load_package_module
 from flow_sdk.schema.data_spec._namespace import loading as loading_ns
 from flow_sdk.schema.data_spec.data_driver_spec import SOURCE_FILE, DataDriverSpec, ReflectMode
 from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.families import Channel, MessageChannel, capability_problems
 from flow_sdk.sources.protocols import Messaging
+from flow_sdk.utils.hashing import folder_code_hash
 
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.data_driver import DataDriver
@@ -67,11 +69,7 @@ def read_manifest(folder: Path) -> DataDriverSpec:
 
 def content_hash(folder: Path) -> str:
     """The folder's code, hashed: every top-level module, by name and bytes."""
-    digest = hashlib.sha256()
-    for path in sorted(folder.glob("*.py")):
-        digest.update(path.name.encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
+    return folder_code_hash(folder)
 
 
 def load_module(folder: Path, module: str = "source", *, digest: str = "") -> ModuleType:
@@ -80,7 +78,8 @@ def load_module(folder: Path, module: str = "source", *, digest: str = "") -> Mo
     folder = folder.resolve()
     package = driver_package(folder.name, digest or content_hash(folder))
     try:
-        return load_package_module(folder, module, package)
+        # Only a shipped one keeps compiled files: beside an authored one they would lie in the person's own folder.
+        return load_package_module(folder, module, package, fresh_source=not folder.is_relative_to(SHIPPED_ROOT))
     except DriverLoadError:
         raise
     except Exception as exc:  # noqa: BLE001 — an author's import error is a load error, not a crash
@@ -146,18 +145,23 @@ def load_driver(folder: Path) -> "DataDriver":
 def check_family(cls: type[Source], manifest: DataDriverSpec) -> None:
     """A driver extends one family, and its manifest's ``reflect`` modes are that family's.
 
-    The family is the class's base (``ObjectSource`` / ``RecordSource`` / ``MessageSource``). A file source
-    lands on disk, so its modes are filesystem modes; every other source lands as records, so ``record``.
-    A message source answers on its channel: it is ``Messaging`` and says how a send is addressed.
+    The family is the class's base (``ObjectSource`` / ``RecordSource`` / ``EventChannel`` / ``MessageChannel``).
+    A file source lands on disk, so its modes are filesystem modes; every other source lands as records, so
+    ``record``. A channel's ``capabilities`` agree with its code; a message channel answers on it: it is
+    ``Messaging`` and says how a send is addressed.
     """
     family = getattr(cls, "family", None)
     if family is None:
         raise DriverLoadError(
-            f"{cls.__name__} extends Source directly: extend ObjectSource (files), RecordSource (records) "
-            "or MessageSource (messages) from flow_sdk.sources"
+            f"{cls.__name__} extends Source directly: extend ObjectSource (files), RecordSource (records), "
+            "EventChannel (a calendar) or MessageChannel (messages) from flow_sdk.sources"
         )
-    if family is Family.MESSAGE and not (issubclass(cls, Messaging) and callable(getattr(cls, "message_for", None))):
-        raise DriverLoadError(f"{cls.__name__} is a MessageSource: it must send and reply (Messaging) and define message_for")
+    if family is Family.MESSAGE and not (issubclass(cls, Messaging) and cls.message_for is not MessageChannel.message_for):
+        raise DriverLoadError(f"{cls.__name__} is a message channel: it must send and reply (Messaging) and define message_for")
+    if issubclass(cls, Channel):
+        problems = capability_problems(cls)
+        if problems:
+            raise DriverLoadError("; ".join(problems))
     modes = set(manifest.reflect)
     if family is Family.OBJECT and ReflectMode.RECORD.value in modes:
         raise DriverLoadError(f"{manifest.name}: a file source (ObjectSource) cannot offer reflect `record`; name its filesystem modes")
@@ -265,18 +269,36 @@ def register_shipped(registry: "KindRegistry[DataDriver]") -> None:
     _register_folders(registry, SHIPPED_ROOT, "shipped")
 
 
+def forget_removed() -> None:
+    """An authored driver whose folder was deleted is no driver any more: nothing runs its code, and its kinds are
+    free for the next one that names them."""
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    for name, driver in DRIVERS.items():
+        if driver.folder is None or driver.shipped or (driver.folder / MANIFEST_FILE).is_file():
+            continue
+        DRIVERS.unregister(name)
+        package = driver_package(driver.folder.name, driver.content_hash)
+        SchemaRegistry.unregister_kinds_of(package)
+        forget_package(package)
+
+
 async def resolve(name: str) -> "Optional[DataDriver]":
-    """``DataDriver.get``: registered, or an authored folder loaded now from its indexed row. An
-    authored folder whose code changed since it loaded is loaded again."""
+    """``DataDriver.get``: registered, or an authored folder loaded now from its indexed row — once a
+    person let it run here (``a_person_asked``). An authored folder whose code changed since it loaded
+    is loaded again; one that was deleted is gone."""
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
     known = DRIVERS.get_or_none(name or "")
     if known is not None and (known.folder is None or known.shipped):
         return known
     folder = await _authored_folder(name)
-    if folder is None:
+    if folder is not None and known is not None and known.folder == folder and known.content_hash == content_hash(folder):
         return known
-    if known is not None and known.folder == folder and known.content_hash == content_hash(folder):
+    forget_removed()
+    known = DRIVERS.get_or_none(name or "")
+    if folder is None or not await _may_run(name, folder):
         return known
     try:
         loaded = load_driver(folder)
@@ -303,6 +325,50 @@ async def _authored_folder(name: str) -> Optional[Path]:
     if folder.is_relative_to(SHIPPED_ROOT):
         return None
     return folder if (folder / MANIFEST_FILE).is_file() else None
+
+
+#: Set while a person's own act (Verify, Install, turning a source on, adding one) reaches the loader.
+_ASKED: ContextVar[bool] = ContextVar("driver_first_run_asked", default=False)
+#: The driver record's own note, on this machine only, of the folder a person let run here.
+RAN_HERE = "ran_here"
+
+
+@contextmanager
+def a_person_asked() -> "Iterator[None]":
+    """A project's own driver may run for the first time inside this block: a person asked for it."""
+    token = _ASKED.set(True)
+    try:
+        yield
+    finally:
+        _ASKED.reset(token)
+
+
+async def _may_run(name: str, folder: Path) -> bool:
+    """Whether the project's driver in ``folder`` may be imported. Importing it runs its author's code
+    inside Flowpad, so its first run here takes a person's act; that yes is kept beside the driver's
+    record, never in the project, and later loads (a restart, a tick) go by it."""
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+    from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
+
+    row = await DataDriver.get_one({"name": name})
+    record = FSRecord.load_or_none(DataDriver.get_type(), str(row.id)) if row is not None else None
+    note = record.shadow_dir / "metadata.json" if record is not None else None
+    try:
+        if note is not None and json.loads(note.read_text(encoding="utf-8")).get(RAN_HERE) == str(folder):
+            return True
+    except (OSError, ValueError):
+        pass
+    if _ASKED.get() and record is not None:
+        record.save_metadata_field(RAN_HERE, str(folder))
+    return _ASKED.get()
+
+
+async def waits_for_a_person(name: str) -> bool:
+    """Whether ``name`` is a project's own driver that is not loaded and that nobody let run here yet."""
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    folder = None if DRIVERS.get_or_none(name or "") is not None else await _authored_folder(name)
+    return folder is not None and not await _may_run(name, folder)
 
 
 def load_error_for(name: str) -> str:

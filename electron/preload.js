@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Open a URL in the system browser
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
+  // First-launch EULA screen: true = "I Agree", false = "Decline"
+  eulaDecision: (agreed) => ipcRenderer.send('eula-decision', !!agreed),
+
   // Capture a viewport-relative rectangle from the active BrowserWindow.
   captureRegion: (region) => ipcRenderer.invoke('capture-region', region),
 
@@ -128,8 +131,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Bring the window forward: the hub asked this desktop to open something (a message from its email).
   focusWindow: () => ipcRenderer.send('focus-window'),
+
+  // The page was blocked this long (over a second): one line in the desktop log (ui/src/lib/page-health.ts).
+  reportLongTask: (ms) => ipcRenderer.send('renderer-long-task', ms, location.href),
 });
 
 // Heartbeat for the hung-renderer watchdog (renderer-watchdog.js): a timer on this page's main
 // thread. A render loop or any other busy main thread silences it, and main restarts the window clean.
 setInterval(() => ipcRenderer.send('renderer-heartbeat'), 1000);
+// The page's own visibility for the same watchdog: a covered window is still "visible" to Electron, but
+// Chromium marks its page hidden and throttles the timer above to about once a minute.
+const sendVisibility = () => ipcRenderer.send('renderer-visibility', document.visibilityState);
+sendVisibility();
+document.addEventListener('visibilitychange', sendVisibility);

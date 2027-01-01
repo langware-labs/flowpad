@@ -7,6 +7,7 @@ exists for. Sites that walk something other than a user project tree (a
 sessions dir under ~/.codex, a temp extraction dir, a mount already pruned by
 the caller) are allowed with the reason recorded beside them.
 """
+
 from __future__ import annotations
 
 import re
@@ -18,17 +19,27 @@ PATTERN = re.compile(r"os\.walk\(|\.rglob\(|\.walk\(\)")
 
 #: file → why a raw recursive walk is acceptable there.
 ALLOWED: dict[str, str] = {
+    "flow_sdk/cards/tree.py": (
+        "lists the .md files under one docs folder to report the ones the root index does not reach; "
+        "reads nothing, skips dot-folders"
+    ),
+    "flow_sdk/system_projects/flowpad_assistant/.claude/skills/docit/scripts/fetch_item.py": (
+        "a skill script: hashes and copies the one original it is fetching into notes/; not product code"
+    ),
+    "flow_sdk/sources/email.py": "`Message.walk()` walks one email's MIME parts, not the filesystem",
     "flow_sdk/assets/projection.py": "checks ONE pushed asset folder for symlinks that leave the checkout; reads no file",
+    "flow_sdk/plugins/session.py": "ONE plugin's copy that Flowpad wrote for a session, to drop what the plugin no longer has",
+    "flow_sdk/plugins/listing.py": "reads ONE release's files that Flowpad wrote into its own instance folder",
     "flow_sdk/core/webapp/stamps.py": (
         "walks ONE app's folder for its newest mtime, pruning generated dirs, dot dirs and the app's "
         "own build output on every level, and gives up past WALK_LIMIT files"
     ),
+    "flow_sdk/core/compute/project_versions.py": "lists ONE project's .git folder to keep it in a version; its files come from git",
     "flow_sdk/datasets/stores.py": "walks ONE dataset's rows/ folder (its store folder or working copy), never a project tree",
     "flow_sdk/assets/hub_repo_sync.py": (
         "pull-back mirrors ONE asset folder from its hub checkout: every file of the checkout in, and the "
         "target's own files out, skipping what ignored_under keeps (the person's git-ignored files)"
     ),
-    "flow_sdk/fs_store/operations/markdown_dirs.py": "prunes with is_ignored on every level",
     "flow_sdk/schema/data_spec/layout.py": "row_version walks ONE example folder (a dataset row's own files)",
     "flow_sdk/core/compute_op/python.py": "hashes ONE Python compute op's own folder (its .py files) to key its module",
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/mockify/scripts/mock_project.py": (
@@ -47,6 +58,9 @@ ALLOWED: dict[str, str] = {
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/flowmap/scripts/trace.py": (
         "walks a transcript's spawn tree in memory (entry.walk()), never the filesystem"
     ),
+    "flow_sdk/system_projects/flowpad_assistant/.claude/skills/attack-surface-map/scripts/inventory.py": (
+        "lists the repo's own *.py through git ls-files; rglob is only the fallback for a folder with no git"
+    ),
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/cred-scan/scripts/cred_scan.py": (
         "prunes dependency/build/cache dirs and nested repos on every level; must read the "
         "gitignored .env files (keys only), so gitignore_walk cannot serve it"
@@ -58,9 +72,9 @@ ALLOWED: dict[str, str] = {
     "flow_sdk/assets/types/deck_template.py": "walks one asset's inner dir",
     "flow_sdk/builtin/flow_message_bundle.py": "walks a temp bundle extraction",
     "flow_sdk/app/actions/message_attachment_action.py": "walks one attachment entry dir",
+    "flow_sdk/builtin/message_attachment.py": "walks one attachment's staged dir",
     "flow_sdk/actions/fs/fs_actions.py": "copies one asset root",
     "flow_sdk/server/routes/artifacts.py": "lists one artifact dir",
-    "flow_sdk/server/app.py": "claude transcript jsonl under ~/.claude",
     "flow_sdk/server/routes/bootstrap.py": "bundled docs under the package",
     "flow_sdk/graph_workflow_manager/manager.py": "one workflow run's output dir",
     "flow_sdk/fs_store/operations/record_retention.py": "one record's execution/output dir, for its newest mtime",

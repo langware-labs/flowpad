@@ -14,7 +14,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
+from flow_sdk.log_writer import mask_keys
 from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisEnvironment
 from flow_sdk.schema.data_spec.logs_spec import LogTail
 
@@ -38,14 +40,49 @@ _REDACTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+_URL = re.compile(r"(?:https?|flowpad)://[^\s\"'<>)]+")
+# Starts only where a word does: tried from every letter of a long token, it would take minutes.
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
+# The name in a home folder, also as it is spelled in a folder named after a path (``-Users-dana-work``). This
+# computer's own name is matched first: it may hold a space or a dash.
+_HOME = re.compile(
+    r"((?:/|\b[A-Za-z]:[\\/]+)Users[\\/]+|(?<!\w)/home/|-(?:Users|home)-)"
+    rf"(?:{re.escape(Path.home().name)}(?![\w.])|[^\\/\s\"':,;)-]+)"
+)
+
+
 def redact(line: str) -> str:
+    line = mask_keys(line)
     for pattern, replacement in _REDACTIONS:
         line = pattern.sub(replacement, line)
     return line
 
 
+def hide_personal(line: str) -> str:
+    """``line`` without what says who the person is or what they had open: every address is cut to the kind of
+    screen it was, an email to ``[email]``, and a home folder loses its name."""
+    line = _URL.sub(lambda m: _screen(m.group(0)), line)
+    return _HOME.sub(r"\1[user]", _EMAIL.sub("[email]", line))
+
+
+def _screen(url: str) -> str:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "…"
+    if parts.hostname not in ("localhost", "127.0.0.1"):
+        return f"{parts.scheme}://{parts.hostname or ''}/…"
+    path = [p for p in parts.path.split("/") if p]
+    if path[:1] == ["dock"]:
+        # /dock/project/<id>/<view>/... names its screen after the id.
+        path = ["dock", "project", path[3]] if path[1:2] == ["project"] and len(path) > 3 else path[:2]
+    elif path[:1] not in (["assets"], ["api"], ["health"]):
+        path = path and ["…"]
+    return f"{parts.scheme}://{parts.netloc}/{'/'.join(path)}"
+
+
 def tail(path: Path, lines: int = TAIL_LINES) -> list[str]:
-    """The last ``lines`` lines of ``path``, redacted; reads at most the file's last 256 KB."""
+    """The last ``lines`` lines of ``path``, without secrets or personal details; reads at most the file's last 256 KB."""
     try:
         with path.open("rb") as fh:
             fh.seek(0, 2)
@@ -54,7 +91,7 @@ def tail(path: Path, lines: int = TAIL_LINES) -> list[str]:
             text = fh.read().decode("utf-8", errors="replace")
     except OSError:
         return []
-    return [redact(line) for line in text.splitlines()[-lines:]]
+    return [hide_personal(redact(line)) for line in text.splitlines()[-lines:]]
 
 
 def newest_boot_log(folder: Path) -> Optional[Path]:
@@ -68,11 +105,13 @@ def newest_boot_log(folder: Path) -> Optional[Path]:
 
 
 def log_tails() -> list[LogTail]:
-    """This instance's newest server log, newest monitor log and the CLI log -- whichever exist."""
+    """This instance's newest server log, newest monitor log and the CLI log -- whichever exist -- and what was
+    recorded around the times the window froze or crashed."""
     try:
         from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-        logs = get_instance_settings().logs_dir
+        settings = get_instance_settings()
+        logs = settings.logs_dir
     except Exception as exc:  # noqa: BLE001
         logger.warning("[diagnose] no logs dir: %s", exc)
         return []
@@ -81,7 +120,13 @@ def log_tails() -> list[LogTail]:
         if path is not None and path.is_file():
             lines = tail(path, TAIL_LINES if path.suffix != ".jsonl" else 20)
             if lines:
-                out.append(LogTail(file=str(path), lines=lines))
+                out.append(LogTail(file=hide_personal(str(path)), lines=lines))
+    try:
+        from flow_sdk.diagnose.app_freezes import failure_logs  # noqa: PLC0415
+
+        out += failure_logs(settings)
+    except Exception:  # noqa: BLE001
+        logger.warning("[diagnose] reading the window's failures failed", exc_info=True)
     return out
 
 

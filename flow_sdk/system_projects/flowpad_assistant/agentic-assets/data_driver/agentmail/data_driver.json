@@ -6,9 +6,25 @@
   "description": "A hosted mailbox over its HTTP API — reads the inbox and really sends. Not offered in the picker: people get Agent Email, which the cloud allocates.",
   "kind": "datasource.api.agentmail",
   "listed": false,
-  "auth": {
-    "secrets": {
-      "api_key": "ingest_api.agentmail"
+  "dependencies": {
+    "agentmail-secrets": {
+      "credential": {
+        "name": "agentmail-secrets",
+        "title": "agentmail-secrets",
+        "schema": 2,
+        "vars": {
+          "INGEST_API_AGENTMAIL": {
+            "label": "ingest_api.agentmail",
+            "secret_ref": {
+              "vault": "machine",
+              "key": "ingest_api.agentmail"
+            }
+          }
+        }
+      },
+      "vars": {
+        "api_key": "INGEST_API_AGENTMAIL"
+      }
     }
   },
   "config": {

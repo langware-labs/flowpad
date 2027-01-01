@@ -21,6 +21,10 @@ export interface ShowPlacement {
   host: boolean;
   /** The calling process's project (null: a global process). */
   project_id: string | null;
+  /** That tab is on Vibe `auto`: it becomes a Vibe tab now, and the target is presented inside it. */
+  enter?: boolean;
+  /** Live only. Answer this request once tab placement completes. */
+  request_id?: string;
 }
 
 /**
@@ -33,6 +37,8 @@ export interface ShowTarget {
   kind?: 'entity' | 'vfs' | 'app' | 'shell' | string;
   /** entity: canonical `<type>-<id>` string. */
   typeid?: string;
+  /** The ranked web editor that opens this entity as its subject. */
+  editor_typeid?: string;
   type?: string;
   id?: string;
   /** entity (when shown by path) | vfs: the resolved absolute path. */
@@ -70,6 +76,19 @@ export interface ShowTarget {
   pointer?: string | null;
   options?: Record<string, string> | null;
   page?: string;
+}
+
+/** Mirrors python `FileChoice` (flow_sdk/schema/data_spec/file_choices_spec.py). */
+export interface FileChoice {
+  path: string;
+  /** What tells it from the others: its folder, from the searched one down. */
+  folder: string;
+}
+
+/** The answer to a clicked file name that several files have, newest first — the person picks one. */
+export interface FileChoices {
+  kind: 'files';
+  files: FileChoice[];
 }
 
 /**

@@ -2,6 +2,7 @@
 
 Pure functions over a ``credentials_status`` answer: names and variables come out, a value never does.
 """
+
 from types import SimpleNamespace
 
 from flow_sdk.builtin.agent_cloud_deploy import credential_warnings, funding_warnings
@@ -27,8 +28,12 @@ def _status() -> dict:
     return {
         "credentials": [
             {"name": "xhostd", "scope": "user", "state": "missing", "vars": [{"env_var": "XHOSTD_TOKEN"}]},
-            {"name": "xhostd", "scope": "project", "state": "connected",
-             "vars": [{"env_var": "XHOSTD_TOKEN", "present": True, "value": SECRET}]},
+            {
+                "name": "xhostd",
+                "scope": "project",
+                "state": "connected",
+                "vars": [{"env_var": "XHOSTD_TOKEN", "present": True, "value": SECRET}],
+            },
             {"name": "openai", "scope": "user", "state": "missing", "vars": [{"env_var": "OPENAI_API_KEY"}]},
         ]
     }
@@ -67,19 +72,25 @@ def test_prompt_block_skipped_when_the_project_has_none():
 
 
 def _missing(kind: str, name: str) -> ReadinessItemSpec:
-    return ReadinessItemSpec(requirement=RequirementSpec(kind=kind, name=name), status=STATUS_MISSING,
-                             vars=[name.upper()], missing=[name.upper()], fix="set it")
+    return ReadinessItemSpec(
+        requirement=RequirementSpec(kind=kind, name=name),
+        status=STATUS_MISSING,
+        vars=[name.upper()],
+        missing=[name.upper()],
+        fix="set it",
+    )
 
 
 def test_a_missing_credential_or_variable_warns_and_never_blocks():
     items = [_missing(REQUIREMENT_CREDENTIAL, "xhostd"), _missing(REQUIREMENT_VARIABLE, "EXTRA_VAR")]
-    ready = ReadinessSpec(agent_id="a", deployment_id="d", environment="development",
-                          ready=not any(i.blocks for i in items), items=items)
+    ready = ReadinessSpec(
+        agent_id="a", deployment_id="d", environment="development", ready=not any(i.blocks for i in items), items=items
+    )
     assert ready.ready
     assert [i.requirement.name for i in ready.advisories()] == ["xhostd", "EXTRA_VAR"]
     assert credential_warnings(ready) == [
-        "Secret xhostd missing: set it on the agent's Env tab; machines get it then",
-        "Secret EXTRA_VAR missing: set it on the agent's Env tab; machines get it then",
+        "Secret xhostd missing: set it in the agent's Settings, under Environment; machines get it then",
+        "Secret EXTRA_VAR missing: set it in the agent's Settings, under Environment; machines get it then",
     ]
     assert funding_warnings(SimpleNamespace(name="Game Builder", id="a"), ready) == []
 

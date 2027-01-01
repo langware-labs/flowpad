@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+from typing import AsyncIterator
+
+import pytest
 
 from flow_sdk.db.drivers.sqlite import connection as conn_mod
 from tests.pytest_plugin import async_context
@@ -31,6 +34,42 @@ async def test_a_save_is_one_writer_acquisition(monkeypatch):
     process.name = "renamed"
     await process.update()
     assert len(taken) == 1, f"an update took the writer lock {len(taken)} times"
+
+
+@async_context
+async def test_a_schedule_tick_and_an_opening_leave_no_write_transaction_open(monkeypatch):
+    """Each writes in one statement. With a transaction, an event loop that froze between its statements
+    kept the lock for the whole freeze, and the other writes failed "database is locked" (2026-12-26)."""
+    from flow_sdk.builtin import trigger_callbacks
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.trigger import Trigger, _fire_schedule_job
+    from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
+    from flow_sdk.schema.data_spec.trigger_types import TriggerType
+
+    ran: list[int] = []
+    monkeypatch.setattr(trigger_callbacks, "_handlers", {})
+    trigger_callbacks.register("tick")(lambda _trigger, _changes: ran.append(1))
+    action = TriggerAction(action_type=ActionType.CALLBACK, callback_name="tick")
+    rule = await Trigger(name="tick", trigger_type=TriggerType.SCHEDULE, expr="* * * * *", actions=[action]).save()
+    process = await AgenticProcess(name="opened", visible=False).save()
+    taken: list[int] = []
+    real = conn_mod._begin_immediate
+    monkeypatch.setattr(conn_mod, "_begin_immediate", lambda conn: (taken.append(1), real(conn))[1])
+
+    await _fire_schedule_job(rule.id)
+    assert taken == []
+    opened, stamped = await process._db.stamp_last_active_at(process.id, 7)
+    assert taken == []
+
+    fired = await Trigger.get_by_id(rule.id)
+    assert (fired.counter, stamped, opened.last_active_at) == (1, True, 7)
+    record = await fired.get_record()
+    assert fired.last_run and record.counter == 1  # an index rebuild reads it there
+
+    # The row counted the run: a record that cannot be written must not keep it from running.
+    (record.shadow_dir / "metadata.json").write_text("{damaged")
+    await _fire_schedule_job(rule.id)
+    assert ((await Trigger.get_by_id(rule.id)).counter, len(ran)) == (2, 2)
 
 
 @async_context
@@ -62,6 +101,28 @@ async def test_the_announcement_comes_after_the_commit(monkeypatch):
     process = await AgenticProcess(name="announced", visible=False).save()
 
     assert seen and seen[0] is not None and seen[0].id == process.id, "the row was announced before it existed"
+
+
+@pytest.mark.parametrize("by_id", [False, True])
+@async_context
+async def test_a_delete_is_announced_after_the_commit(monkeypatch, by_id):
+    """A list that reads again on the announcement must not still find the row."""
+    from flow_sdk.builtin.tag import Tag
+    from flow_sdk.db import db_entity, session
+
+    tag = await Tag(name="gone.soon").save()
+    found: list[object] = []
+
+    async def read():
+        async with session(write=False):
+            found.append(await Tag.get_by_id(tag.id))
+
+    async def announce(op_message, notify_immediately=False):
+        await asyncio.create_task(read(), context=contextvars.Context())  # it sees only what is committed
+
+    monkeypatch.setattr(db_entity.DBEntity, "add_entity_op_notification", staticmethod(announce))
+    await (Tag.delete_by_id(tag.id) if by_id else tag.delete())
+    assert found == [None]
 
 
 @async_context
@@ -146,6 +207,27 @@ async def test_a_row_the_batch_proved_absent_is_created_without_reading_for_it()
 
 
 @async_context
+async def test_a_row_mirrored_in_a_batch_is_found_by_search_after_the_batch():
+    """Inside a batch a new row's FTS entry is buffered, then written with the others in one insert when the
+    batch exits. The test above can only show that no FTS delete ran; this one shows the entries landed."""
+    import uuid
+
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.db import get_db_driver
+
+    word = f"zq{uuid.uuid4().hex[:12]}"  # a token no other row carries
+    ids = [str(uuid.uuid4()) for _ in range(3)]
+    async with Conversation.mirror_batch(ids) as found:
+        assert found == {}
+        for n, conv_id in enumerate(ids):
+            await Conversation.mirror_from_hub({"id": conv_id, "title": f"{word} batched {n}"},
+                                               existing=None, notify=False)
+
+    hits = await get_db_driver().fts_search(word, limit=10)
+    assert {str(hit.id) for hit in hits} == set(ids), f"search after the batch found {[str(h.id) for h in hits]}"
+
+
+@async_context
 async def test_a_mirror_batch_still_keeps_links_on_a_create_over_an_existing_row():
     """Only ids the batch itself read as absent skip the read-back. A fresh instance saved over a row
     the batch found — or a second fresh instance for an id it just created — still merges the stored
@@ -172,3 +254,58 @@ async def test_a_mirror_batch_still_keeps_links_on_a_create_over_an_existing_row
     for conv_id in (held_id, new_id):
         stored = await Conversation.get_by_id(conv_id)
         assert [str(t) for t in stored.shared_context_entities or []] == [str(link)], conv_id
+
+
+async def _stop_hook() -> AsyncIterator[None]:
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+
+    process = await AgenticProcess(name="stop-hook", visible=False).save()
+    yield
+    await process._note_background_tasks({"background_tasks": [{"id": "a", "type": "subagent", "status": "running"}]})
+    assert (await AgenticProcess.get_by_id(process.id)).background_tasks()
+
+
+async def _question_hook() -> AsyncIterator[None]:
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+
+    process = await AgenticProcess(name="question-hook", visible=False, pty_mode=True, status="running.working").save()
+    yield
+    await process._note_pending_user_input({"tool_name": "AskUserQuestion", "tool_use_id": "t1", "tool_input": {}})
+    assert (await AgenticProcess.get_by_id(process.id)).status != "running.working"
+
+
+async def _refresh() -> AsyncIterator[None]:
+    import uuid
+
+    from flow_sdk.builtin.data_source import DataSource
+
+    source = DataSource(provider="rss", name=uuid.uuid4().hex, config={"feed_url": "http://127.0.0.1:1/feed"})
+    source.schedule_next()
+    await source.save()
+    yield
+    await source.request_poll_action()
+    assert (await DataSource.get_by_id(str(source.id))).next_poll_at is None
+
+
+@pytest.mark.parametrize("scenario", [_stop_hook, _question_hook, _refresh])
+@async_context
+async def test_a_small_write_never_holds_the_writer_while_it_waits_for_the_loop(scenario):
+    """A transaction holds the writer until the loop has given each of its statements a turn: on a busy loop a
+    ``Stop`` hook held it for 12 s to change one key, and a source's refresh failed with "database is locked"."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    held: list[str] = []
+
+    def record(conn, cursor, statement, params, context, executemany):
+        if conn.connection.driver_connection.in_transaction:
+            held.append(" ".join(statement.split())[:60])
+
+    steps = scenario()
+    await anext(steps)
+    event.listen(Engine, "after_cursor_execute", record)
+    try:
+        await anext(steps, None)
+    finally:
+        event.remove(Engine, "after_cursor_execute", record)
+    assert not held, f"still in a transaction after: {held}"

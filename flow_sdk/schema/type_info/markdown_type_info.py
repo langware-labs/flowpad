@@ -13,6 +13,7 @@ MARKDOWN = TypeInfo(
     template={"body": "# {name}\n\n"},
     editor="markdown",
     icon="FileText",
+    icon_field="icon",
     display_name="Documents",
     browseable_by=ViewMode.STANDARD,
     creatable=True,

@@ -4,7 +4,7 @@ import { openableValue } from '@src/components/conversation/ConversationAutomati
 import { automationState, latestSession, returnedValue } from '@src/hooks/conversation/useMessageAutomationSessions';
 
 const session = (over: Record<string, unknown>) =>
-  ({ id: 'p', status: 'running', busy: false, created_date: '2026-10-14T10:00:00Z', context_data: {}, ...over }) as unknown as AgenticProcess;
+  ({ id: 'p', status: 'ready', created_date: '2026-10-14T10:00:00Z', context_data: {}, ...over }) as unknown as AgenticProcess;
 
 describe('an automation run on a conversation', () => {
   it('offers what the run returned, labelled by its kind, and opens that file', () => {
@@ -20,9 +20,9 @@ describe('an automation run on a conversation', () => {
   });
 
   it('is working only while a turn is in flight — an open session whose turn ended is done', () => {
-    expect(automationState(session({ busy: true }))).toBe('working');
-    expect(automationState(session({ busy: false }))).toBe('done');
-    expect(automationState(session({ status: 'failed' }))).toBe('failed');
+    expect(automationState(session({ status: 'working' }))).toBe('working');
+    expect(automationState(session({ status: 'ready.done' }))).toBe('done');
+    expect(automationState(session({ status: 'error.crashed' }))).toBe('failed');
   });
 
   it('the header follows the newest run', () => {

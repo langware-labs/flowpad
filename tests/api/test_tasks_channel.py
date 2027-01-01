@@ -20,11 +20,11 @@ from flow_sdk.builtin.comment import Comment
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.builtin.task import Task
-from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.stream_inbox import outbound
 from flow_sdk.stream_inbox.projection import project_source_item, reconcile_source
 from flow_sdk.tasks import runtime
 from flow_sdk.tasks.cos import ensure_user_tasks_channel
+from tests.api._session_helpers import make_conversation
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -36,7 +36,12 @@ BOB = "bob@x.com"
 @pytest.fixture
 async def channel(bootstrapped_client, hub_faked, monkeypatch):
     import flow_sdk.cli.app_config as app_config  # noqa: PLC0415
+    from flow_sdk.cli.auth.credentials import load_credentials  # noqa: PLC0415
 
+    # The DB is session-scoped. Each channel must ingest only its own tests'
+    # tasks, without re-projecting every earlier assignment in the suite.
+    monkeypatch.setitem(globals(), "ME", f"owner-{mint_uuid()}@x.com")
+    monkeypatch.setattr(type(load_credentials()), "user", {"email": ME})
     monkeypatch.setattr(app_config, "get_user", lambda: {"email": ME})
     runtime.start(watchdog=False)
     source = await ensure_user_tasks_channel()
@@ -70,11 +75,12 @@ def _bodies(thread) -> list[str]:
     return [row.body or "" for row, _ in thread]
 
 
-async def _task_it(client, text: str) -> Task:
-    """What ``Task.fromMessage`` posts: a plain task, mine, its first line the title, pointing back at the message."""
+async def _task_it(client, text: str, *, conversation_id: str = "") -> Task:
+    """A plain task, mine, its first line the title. Not tied to a conversation: one that is lives in that
+    conversation and has no thread here (``lives_in_conversation``)."""
     resp = await client.post(f"{GRAPH}/task", json={
         "type": "task", "title": text.splitlines()[0], "description": text, "assignee": ME, "reporter": ME,
-        "origin_conversation": f"conv-{mint_uuid()[:8]}", "origin_message": f"msg-{mint_uuid()[:8]}",
+        **({"shared_context_entities": [f"conversation-{conversation_id}"]} if conversation_id else {}),
     })
     assert resp.status_code == 200, resp.text
     return await Task.get_one({"id": resp.json()["data"]["id"]})
@@ -195,26 +201,13 @@ async def test_done_reopened_done_is_three_messages(channel, bootstrapped_client
     assert bodies.count("Status: Done") == 2 and bodies.count("Status: In progress") == 1, bodies
 
 
-async def test_reassigning_takes_the_task_back_from_the_previous_assignee(channel, bootstrapped_client, hub_faked, monkeypatch):
-
-    revoked: list[tuple[str, dict]] = []
-
-    faked_call = HubProxy.call  # hub_faked's call: keeps recording the POSTs
-
-    async def fake_hub_call(method, entity_type, entity_id=None, action=None, *a, payload=None, **k):
-        if method.upper() != "DELETE":
-            return await faked_call(method, entity_type, entity_id, action, *a, payload=payload, **k)
-        revoked.append((f"/graph/{getattr(entity_type, 'value', entity_type)}/{entity_id}/{action}", payload))
-        return {}
-
-    monkeypatch.setattr(HubProxy, "call", staticmethod(fake_hub_call))
+async def test_reassigning_keeps_the_previous_assignee_in_the_thread(channel, bootstrapped_client, hub_faked):
     task = await _assigned_to_bob(bootstrapped_client)
-    assert revoked == [], "handing over my own task takes it from no one"
 
     carol = "carol@x.com"
     assert (await bootstrapped_client.post(f"{GRAPH}/task/{task.id}/assign-task", json={"email": carol})).status_code == 200
 
-    assert revoked == [(f"/graph/task/{task.id}/members", {"user_email": BOB})]
+    assert not hub_faked["deletes"]
     assert any(path.endswith("/members") and body.get("recipient_email") == carol for path, body in hub_faked["posts"])
     assert f"Reassigned to {carol}" in _bodies(await _thread(channel, task.id))
 
@@ -284,3 +277,46 @@ async def test_lost_row_is_adopted_from_its_file(channel):
     again = await ensure_user_tasks_channel()
     assert again is not None and str(again.id) == str(channel.id)
     assert again.status == "active"
+
+
+# ── a task that lives in a conversation: one thread, and each change a message there ────────────────
+async def _task_in(client, conversation_id: str) -> Task:
+    """A task made from a message: plain, mine, naming its conversation from its first write."""
+    task = await _task_it(client, f"Refresh the page {mint_uuid()[:6]}", conversation_id=conversation_id)
+    assert (task.kind, task.conversation_id) == ("standard", conversation_id)
+    return task
+
+
+async def _said(conversation_id: str) -> list[str]:
+    return [fm.text for fm in await FlowMessage.get_all({"conversation_id": conversation_id}) or []]
+
+
+async def test_a_task_made_from_a_message_has_one_thread_its_conversation(channel, bootstrapped_client):
+    conversation_id = await make_conversation(bootstrapped_client)
+    task = await _task_in(bootstrapped_client, conversation_id)
+
+    assert await _thread(channel, task.id) == [], "no second thread on the Tasks channel"
+
+
+async def test_each_change_of_it_is_one_message_in_its_conversation(channel, bootstrapped_client):
+    conversation_id = await make_conversation(bootstrapped_client)
+    task = await _task_in(bootstrapped_client, conversation_id)
+    assert await _said(conversation_id) == [], "making the task says nothing more: its message carries it"
+
+    await _set_status(bootstrapped_client, task, "in_progress")
+    assert await _said(conversation_id) == [f"{task.title} · Status: In progress"]
+
+    resp = await bootstrapped_client.put(f"{GRAPH}/task/{task.id}", json={"description": "now with docs"})
+    assert resp.status_code == 200, resp.text
+    assert (await _said(conversation_id))[-1] == f"{task.title} · Description updated"
+
+    await _set_status(bootstrapped_client, task, "done")
+    assert (await _said(conversation_id))[-1] == f"{task.title} · Status: Done"
+    assert len(await _said(conversation_id)) == 3, "one message per change, never two"
+
+
+async def test_a_task_with_no_conversation_says_its_changes_only_in_its_thread(channel, bootstrapped_client):
+    task = await _task_it(bootstrapped_client, f"Plain task {mint_uuid()[:6]}")
+    await _set_status(bootstrapped_client, task, "in_progress")
+
+    assert "Status: In progress" in _bodies(await _thread(channel, task.id))

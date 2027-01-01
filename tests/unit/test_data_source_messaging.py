@@ -143,7 +143,8 @@ class TestDataSourceExpectReply:
         async def get_all(_query):
             return list(rows)
 
-        async def sync(_source, *, now):
+        async def sync(_source, *, now, trigger):
+            assert trigger == "reply"
             rows.append(row)
 
         monkeypatch.setattr(SourceItem, "get_all", get_all)

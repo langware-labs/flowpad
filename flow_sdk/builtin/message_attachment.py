@@ -10,7 +10,10 @@ no indexer involvement (FeedEntry pattern).
 """
 from __future__ import annotations
 
+import asyncio
+import os
 from datetime import datetime
+from pathlib import Path
 from typing import ClassVar, Optional
 
 from flow_sdk._compat import StrEnum
@@ -46,9 +49,15 @@ class MessageAttachment(Entity):
     # an asset keyed on its path (a webapp, a document) is minted from the installed folder.
     # ``asset_id`` stays what the message names; ``local_asset_id`` is what opens here.
     installed_asset_id: str = APIField(default="")
+    #: The asset this one was given as (``asset_exchange_spec``), when that is known by another id: its maker's.
+    stands_for: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: Who published it, when its files came from the hub and not with the message.
+    published_by: str = APIField(default="", sharing=Sharing.PRIVATE)
 
     # Display snapshot taken from the bundle at unpack time.
     name: Optional[str] = APIField(default=None)
+    #: What people read, when the asset has a title beside its name.
+    title: Optional[str] = APIField(default=None)
     description: Optional[str] = APIField(default=None)
     # The kind a ``*.value.json`` file carries (its ``spec_kind``), read once at stage time,
     # so a chip names the value's kind without reading the file.
@@ -82,6 +91,8 @@ class MessageAttachment(Entity):
     # Absolute root the files were copied under — the uninstall anchor.
     installed_root: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE)
     installed_at: Optional[datetime] = APIField(default=None)
+    #: The files (paths under ``installed_root``) that were there, the same, before this install: uninstall leaves them.
+    kept_files: list[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
 
     _api_visible: ClassVar[bool] = True
     _icon: ClassVar[str | None] = "PackageOpen"
@@ -100,6 +111,33 @@ class MessageAttachment(Entity):
     def local_asset_id(self) -> str:
         """The id of the asset's entity on this machine (see ``installed_asset_id``)."""
         return self.installed_asset_id or self.asset_id
+
+    @property
+    def local_typeid(self) -> str:
+        """What the asset is on this machine, once installed."""
+        return f"{self.asset_type}-{self.local_asset_id}"
+
+    async def types_inside(self) -> set[str]:
+        """The types of what this brings: the asset's own, and those of the assets lying in its folder."""
+        from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR  # noqa: PLC0415
+        from flow_sdk.fs_store.operations.flow_message import default_data_dir  # noqa: PLC0415
+        from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+        staged = default_data_dir(self.flow_message_id) / self.unpacked_path
+        families = SchemaRegistry.repo_family_to_info()
+
+        def _found() -> set[str]:
+            holders = (names for folder, names, _ in os.walk(staged) if Path(folder).name == AGENTIC_ASSETS_DIR)
+            return {families[name].type_name for names in holders for name in names if name in families}
+
+        return {self.asset_type} | await asyncio.to_thread(_found)
+
+    async def runs_when_installed(self) -> set[str]:
+        """What would run with nobody starting it once this is installed (``TypeInfo.runs_when_installed``)."""
+        from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+        infos = [SchemaRegistry.get(type_name) for type_name in await self.types_inside()]
+        return {info.runs_when_installed for info in infos if info is not None and info.runs_when_installed}
 
     @staticmethod
     def allocate_deterministic_id(flow_message_id: str, entry_key: str) -> str:

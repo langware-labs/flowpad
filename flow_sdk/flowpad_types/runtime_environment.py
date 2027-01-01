@@ -89,6 +89,11 @@ def get_os_info() -> OSInfo:
     return OSInfo(os_type=os_type, os_name=name or "Unknown", version=version or "Unknown")
 
 
+def current_os_type() -> OSType:
+    """The OS of the machine this process runs on (an unknown system counts as Linux)."""
+    return {"Windows": OSType.WINDOWS, "Darwin": OSType.MACOS}.get(platform.system(), OSType.LINUX)
+
+
 class RuntimeEnvironment(BaseModel):
     """Runtime environment configuration."""
 
@@ -119,6 +124,15 @@ _LEGACY_SIZES = {
     "large": ComputeNodeSize.LARGE,
     "xlarge": ComputeNodeSize.XLARGE,
 }
+
+
+class DeployMachineSize(StrEnum):
+    """The cloud machine sizes a deploy can ask the hub for — the hub's own ``ComputeNodeSize``, which has no ``xl``
+    (it builds its default for a size it does not know)."""
+
+    SMALL = ComputeNodeSize.SMALL.value
+    MEDIUM = ComputeNodeSize.MEDIUM.value
+    LARGE = ComputeNodeSize.LARGE.value
 
 
 class ExecutionEnvironmentStatus(StrEnum):

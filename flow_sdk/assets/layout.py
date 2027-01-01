@@ -9,6 +9,8 @@ precedence order.
 """
 from __future__ import annotations
 
+import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 
@@ -109,8 +111,17 @@ class Folder:
             root, kind = path, LayoutKind.FOLDER
             if verify and not (path.is_dir() and self.main and (path / self.main).is_file()):
                 return NO_LAYOUT
-        body = root / self.main if self.main else None
-        return Layout(kind, root, body)
+        return self.layout_at(kind, root)
+
+    def locate_entry(self, entry: os.DirEntry, has_document: Callable[[str], bool]) -> Layout:
+        """``locate(verify=True)`` for a LISTED directory: the entry already knows it is one, so the only
+        stat is ``has_document`` on the main document's path, which the caller owns (it reports errors)."""
+        if not (entry.is_dir() and self.main and has_document(os.path.join(entry.path, self.main))):
+            return NO_LAYOUT
+        return self.layout_at(LayoutKind.FOLDER, Path(entry.path))
+
+    def layout_at(self, kind: LayoutKind, root: Path) -> Layout:
+        return Layout(kind, root, root / self.main if self.main else None)
 
     def root_of(self, ref: PurePath) -> PurePath:
         """The folder for either ``asset_ref`` spelling — the folder, or the

@@ -121,7 +121,7 @@ async def test_process_call_stamps_the_senders_run_on_the_agent(monkeypatch, tmp
 
     monkeypatch.setattr(process_call, 'launch_step_process', launch)
     run = str(mint_uuid())
-    call = ProcessCall(call_id=str(mint_uuid()), exe=AgentOp(agent='a', prompt='p'), invocation_id=run)
+    call = ProcessCall(call_id=str(mint_uuid()), exe=AgentOp(agent=process_call.PROMPT_AGENT, prompt='p'), invocation_id=run)
     await process_call.run_process_call(call, workdir=tmp_path)
     assert seen == {'invocation_id': run, 'call_id': call.call_id}
     legacy = ProcessCall.model_validate(json.loads(call.model_dump_json(exclude={'invocation_id'})))

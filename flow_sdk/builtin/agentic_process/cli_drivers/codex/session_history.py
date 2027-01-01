@@ -25,6 +25,7 @@ import logging
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
+from typing import Iterable
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import element_type_for_kind
 from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import (
@@ -41,11 +42,16 @@ from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
 from flow_sdk.fs_store.indexer.functions.codex_sessions import is_subagent_rollout, thread_source_of
 from flow_sdk.transcript_analyzer import AgentTranscriptFile, EntryKind
 from flow_sdk.transcript_analyzer.process_entry import ProcessEntry
+from flow_sdk.utils.shared_walk import shared_walk
 
 logger = logging.getLogger(__name__)
 def codex_transcript_path_for_process(process_id: str) -> Path:
     """Process-local JSONL tee path for codex's stdout events."""
     return transcript_path_for_process("codex", process_id)
+
+
+def _rollouts(sessions_root: Path) -> Iterable[Path]:
+    return shared_walk(("codex", sessions_root), lambda: sessions_root.rglob("rollout-*.jsonl"))
 
 
 def find_codex_session_jsonl(thread_id: str) -> Path | None:
@@ -60,7 +66,7 @@ def find_codex_session_jsonl(thread_id: str) -> Path | None:
     if not sessions_root.is_dir():
         return None
     suffix = f"-{thread_id}.jsonl"
-    for p in sessions_root.rglob("rollout-*.jsonl"):
+    for p in _rollouts(sessions_root):
         if p.name.endswith(suffix):
             return p
     return None
@@ -148,7 +154,7 @@ def find_latest_codex_session_jsonl(
 
     launch_dt = parse_iso_datetime(started_at)
     matches: list[tuple[datetime, Path]] = []
-    for path in sessions_root.rglob("rollout-*.jsonl"):
+    for path in _rollouts(sessions_root):
         meta = read_codex_rollout_meta(path)
         if _normalized_cwd(meta.get("cwd")) != normalized_cwd:
             continue

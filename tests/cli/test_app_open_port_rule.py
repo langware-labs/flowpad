@@ -111,7 +111,7 @@ def test_open_brings_the_projects_declared_app_up_through_the_backend(monkeypatc
     port ``required`` whatever ``webapp.json`` said — a busy non-required port was PORT_HELD."""
     calls = _project(monkeypatch, apps=["shop"])
     assert app_cmd._start_declared("shop") == 3390
-    assert ("app-start", {"app": "shop"}) in calls
+    assert ("app-start", {"app": "shop", "asked": True}) in calls
 
 
 def test_a_failed_load_goes_on_to_setup_once_and_follows_it_to_the_verdict(monkeypatch):

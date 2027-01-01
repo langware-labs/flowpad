@@ -95,4 +95,9 @@ def write_scopes_of_driver(name: str) -> dict[str, list[str]]:
     return _oauth_scopes_of_driver(name, lambda m: m.writes)
 
 
-__all__ = ["declared", "kinds_under", "mapping", "needs_of_driver", "oauth_grant", "row_scopes_of_driver", "write_scopes_of_driver"]
+def read_scopes_of_driver(name: str) -> dict[str, list[str]]:
+    """``{connection provider: scopes}`` every source of driver ``name`` needs, read-only or not."""
+    return _oauth_scopes_of_driver(name, lambda m: not m.writes and not m.rows)
+
+
+__all__ = ["declared", "kinds_under", "mapping", "needs_of_driver", "oauth_grant", "read_scopes_of_driver", "row_scopes_of_driver", "write_scopes_of_driver"]

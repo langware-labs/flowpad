@@ -36,7 +36,7 @@ import { useCenterStore } from './center-store';
  * it toasts once in every mode, times out, and never enters the warnings log.
  */
 
-const DEFAULT_DURATION_MS: Record<NotificationLevel, number | null> = {
+export const DEFAULT_DURATION_MS: Record<NotificationLevel, number | null> = {
   info: 6000,
   success: 4000,
   warning: 8000,
@@ -129,9 +129,17 @@ function dispatch(input: NotificationInput): string {
       : data.transient
         ? TRANSIENT_DURATION_MS
         : DEFAULT_DURATION_MS[data.level];
+  drawToast(data, ms ?? Infinity);
+  useToastStackStore.getState().add(id);
+  return id;
+}
+
+/** Draw the toast of `data`; one on screen is drawn again in its place, and its time starts over. */
+function drawToast(data: NotificationData, duration: number): void {
+  const { id } = data;
   sonnerToast.custom((toastId) => renderToast(data, String(toastId)), {
     id,
-    duration: ms === null ? Infinity : ms,
+    duration,
     // However the toast goes — its ×, a swipe, a timer — a question in it is answered "no answer".
     onDismiss: () => {
       useToastStackStore.getState().remove(id);
@@ -139,8 +147,12 @@ function dispatch(input: NotificationInput): string {
     },
     onAutoClose: () => useToastStackStore.getState().remove(id),
   });
-  useToastStackStore.getState().add(id);
-  return id;
+}
+
+/** What is in the toast has another size, and its time is kept elsewhere (`ToastWidget`): sonner measures a toast only
+ *  when it is drawn. One that is gone stays gone. */
+export function resizeToast(data: NotificationData): void {
+  if (useToastStackStore.getState().ids.includes(data.id)) drawToast(data, Infinity);
 }
 
 /** Take `id` off whichever surface shows it (toast or centered dialog) and answer any question in

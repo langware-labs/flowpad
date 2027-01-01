@@ -12,12 +12,14 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+import websockets
 
 from flow_sdk.builtin.service_endpoint import ServiceEndpoint
 from flow_sdk.schema.data_spec.service_endpoint_spec import PROTOCOL_WEB_APP
 from flow_sdk.server import grants
 from flow_sdk.server.audience_listener import AudienceDoor
-from tests.utils.gate import SECRET, armed
+from flow_sdk.server.listener import serve_on_socket, stop_listener
+from tests.utils.gate import SECRET, armed, grant_cookie
 from tests.utils.gate import cookie_value as _cookie_of
 from tests.utils.gate import ticket as _signed
 from tests.utils.service_upstream import ServiceUpstream
@@ -214,6 +216,32 @@ async def test_a_revoked_grant_is_refused_at_the_admin_door(client, upstream):
         assert (await door.get("/echo", cookies={COOKIE: others})).status_code == 200
         grants.revoke(None, [endpoint.id])
         assert (await door.get("/echo", cookies={COOKIE: others})).status_code == 401
+
+
+@pytest.mark.parametrize("audience", ["admin", "app"])
+async def test_a_revocation_closes_the_sockets_its_grant_opened_and_no_other(client, upstream, audience):
+    """On a real server: a tab left open is out the moment its person is removed, not at its next request."""
+    endpoint = await _proxy(upstream, audience)
+    door = await serve_on_socket(AudienceDoor(audience), "127.0.0.1", 0, name="door")
+
+    def opened(caller):
+        cookie = f"{COOKIE}={grant_cookie(audience, caller, endpoint.id)}"
+        return websockets.connect(f"ws://127.0.0.1:{door.port}/ws/echo", additional_headers={"cookie": cookie})
+
+    try:
+        async with opened("user-alice") as alice, opened("user-bob") as bob:
+            await alice.send("hi")
+            assert await alice.recv() == "echo:hi"
+            grants.revoke("user-alice", [endpoint.id])
+            with pytest.raises(websockets.ConnectionClosed) as closed:
+                await alice.send("am I out?")
+                await alice.recv()
+            assert closed.value.rcvd.code == 1008
+            await bob.send("still here")
+            assert await bob.recv() == "echo:still here"
+    finally:
+        await stop_listener(door)
+    assert not grants._sockets, "a socket that ended is not kept"
 
 
 async def test_a_static_route_is_based_at_this_doors_origin(client, upstream, tmp_path):

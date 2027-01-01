@@ -32,7 +32,9 @@ export default mergeConfig(
       testTimeout: adjusted(240000), // 4 min — real Claude subprocess tests
       hookTimeout: adjusted(15000),
       include: ['tests/long_tests/**/*.test.{ts,tsx}', 'tests/api/**/*.test.{ts,tsx}'],
-      exclude: ['**/node_modules/**'],
+      // The launch-card relaunch test needs Claude to stop on its trust prompt; this run's seed trusts the temp
+      // folder it works in, so it runs in the api tier only.
+      exclude: ['**/node_modules/**', '**/tests/api/launch_card_relaunch_restarts_terminal.test.ts'],
       // The include also pulls in `tests/api/**` component tests (e.g.
       // DirectoryTree), which render components using the i18n `useLingui`
       // hook. Load the shared lingui shim (activates the source locale + binds
@@ -45,6 +47,8 @@ export default mergeConfig(
         path.resolve(__dirname, '../_lingui-mock.ts'),
         path.resolve(__dirname, '../api/apiSetup.ts'),
       ],
+      // Answers Claude's launch prompts for the run and puts the developer's Claude config back after it.
+      globalSetup: [path.resolve(__dirname, '_claude_launch_seed.global.ts')],
       pool: 'threads',
       poolOptions: {
         threads: {

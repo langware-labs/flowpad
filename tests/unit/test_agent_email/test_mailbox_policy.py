@@ -294,7 +294,7 @@ async def test_the_descriptor_carries_both_directions_and_an_old_hub_reads_open_
 
 async def test_an_html_only_send_gets_its_plain_text_from_the_html():
     """`flow source send --html-file` alone is a valid email: its plain part is the HTML's text."""
-    from flow_sdk.builtin.data_source import _plain_text_of
+    from flow_sdk.builtin.source_messaging import _plain_text_of
 
     text = _plain_text_of("<style>p{color:red}</style><h2>GTM weekly</h2><p>New visitors 41 &middot; Sign-ups 1</p>")
     assert text.splitlines()[0].strip() == "GTM weekly"

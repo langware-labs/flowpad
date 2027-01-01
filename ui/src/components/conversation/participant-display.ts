@@ -5,8 +5,12 @@ import {
   grantableRoleSet,
   canManageRoles,
   withoutGuest,
+  FlowMessageKind,
+  messageKind,
   type ConversationParticipant,
+  type IFlowMessage,
 } from '@sdk';
+import { translateTypeLabel } from '@src/i18n/type-labels';
 
 /** Same cap as the hub's ``NAME_FROM_EMAIL_MAX``. */
 const NAME_FROM_EMAIL_MAX = 20;
@@ -41,31 +45,20 @@ export function personName(
 
 export const participantLabel = personName;
 
+/** Who a diagnosis is from: Flowpad. The machine that ran it sends it under its person's id, but they did not write
+ *  it. null: any other message. */
+export function diagnosisSenderName(fm: Pick<IFlowMessage, 'kind' | 'attachment'>): string | null {
+  return messageKind(fm) === FlowMessageKind.DIAGNOSIS
+    ? translateTypeLabel('flowpad_diagnosis', 'Flowpad Diagnosis')
+    : null;
+}
+
 /** The second line under a person's name in a list: their email, when known.
  *  The hub never discloses another member's email, so a hub-only contact has none. */
 export function participantSubtitle(
   participant: { name?: string | null; email?: string | null } | null | undefined,
 ): string | null {
   return participant?.email?.trim() || null;
-}
-
-/** Name-only display — the same name {@link personName} builds (never an email). */
-export const participantName = personName;
-
-/** True when a participant row is the given user — matched by hub ``user_id``
- *  or (case-insensitive) email. Either identifier may be absent on one side; an
- *  empty value never matches. Pass the auth user (cloud when logged in, else
- *  local). */
-export function participantIsUser(
-  participant: ConversationParticipant | null | undefined,
-  user: { id?: string | null; email?: string | null } | null | undefined,
-): boolean {
-  if (!participant || !user) return false;
-  const id = (user.id ?? '').trim();
-  if (id && participant.user_id === id) return true;
-  const email = (user.email ?? '').trim().toLowerCase();
-  if (email && (participant.email ?? '').trim().toLowerCase() === email) return true;
-  return false;
 }
 
 export function participantLabelByUserId(

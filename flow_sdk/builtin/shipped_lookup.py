@@ -44,4 +44,30 @@ async def by_name_preferring_this_install(cls: Any, name: str, *, near: str = ""
     raise ValueError(f"{len(rows)} {cls.__name__} rows are named {name!r} and none is this install's: {where}")
 
 
-__all__ = ["by_name_preferring_this_install"]
+def shipped_from_disk(cls: Any, name: str) -> Optional[Any]:
+    """The shipped ``cls`` asset called *name*, read straight off disk: an app that just started (or runs with no
+    server) has not indexed its own assets yet.
+
+    ``Entity.from_fs_ref`` runs the SAME ``from_disk_fn`` the indexer runs and resolves the id through
+    ``TypeInfo``, so the id is the indexed row's. Returned UNSAVED and deliberately so — persisting here
+    would run the ``owns_main_ref`` render and rewrite the shipped file.
+    """
+    from flow_sdk.assets.layout import Folder  # noqa: PLC0415
+    from flow_sdk.config import flowpad_assistant_project_root  # noqa: PLC0415
+    from flow_sdk.fs_store.fs_ref import FSRef  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    info = SchemaRegistry.get(cls.get_type())
+    if info is None or not info.main_subdir or not isinstance(info.shape, Folder) or not info.shape.main:
+        return None
+    # Placement comes off the type, not a literal: family_subdir is the single
+    # seam for the mount rule, so the fallback can't drift from the walk.
+    path = flowpad_assistant_project_root() / info.main_subdir / name / info.shape.main
+    if not path.is_file():
+        return None
+    # read_only: the shipped file is package data — minting must never write to it.
+    found = cls.from_fs_ref(FSRef(path, record_type=cls.get_type(), read_only=True), record_type=cls.get_type())
+    return found if isinstance(found, cls) else None
+
+
+__all__ = ["by_name_preferring_this_install", "shipped_from_disk"]

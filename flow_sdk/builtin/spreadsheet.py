@@ -4,11 +4,12 @@ Unlike the folder-backed ``Deck``, a spreadsheet is a single file discovered
 anywhere in a project (like ``Markdown``):
 
     <project>/**/*.csv     — plain text, editable
-    <project>/**/*.xlsx    — binary (Office Open XML), viewed read-only
+    <project>/**/*.xlsx    — binary (Office Open XML), editable
 
-The file itself is the entity; the frontend grid (RevoGrid) reads/edits the
-bytes. CSV round-trips through the plain text FS write path; XLSX is parsed
-frontend-side (SheetJS) and shown read-only.
+The file itself is the entity; the frontend reads/edits the bytes. CSV is a
+plain grid (RevoGrid) that round-trips through the text FS write path; XLSX
+opens in the workbook editor (Univer over ExcelJS), which writes its edits
+back into the file through the binary upload.
 
 The walker + extractor + id-mint live in
 ``flow_sdk/fs_store/indexer/functions/spreadsheet.py``; the type registration

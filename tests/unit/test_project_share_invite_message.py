@@ -25,6 +25,7 @@ import pytest
 from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.schema.data_spec.share_request_spec import ShareInvitee
+from tests.unit._project_names import unique_project_name
 
 SHARER = "0a0a0a0a-0000-4000-8000-000000000001"
 IVAN = "1b1b1b1b-0000-4000-8000-000000000002"
@@ -132,7 +133,12 @@ def hub(monkeypatch):
 
     async def fake_send(method, url, **kwargs):
         fake = await fake_request(None, method, str(url), **kwargs)
-        return httpx.Response(fake.status_code, text=fake.text, headers={"content-type": "application/json"}, request=httpx.Request(method, str(url)))
+        return httpx.Response(
+            fake.status_code,
+            text=fake.text,
+            headers={"content-type": "application/json"},
+            request=httpx.Request(method, str(url)),
+        )
 
     monkeypatch.setattr(HubProxy, "send", staticmethod(fake_send))
     monkeypatch.setattr(HubProxy, "upload", staticmethod(fake_hub_upload))
@@ -146,7 +152,9 @@ def hub(monkeypatch):
 def _project(hub: _Hub, name: str, roster: list[dict] | None = None) -> Project:
     proj = Project(name=name)
     hub.rosters[f"/graph/project/{proj.id}/members"] = (
-        roster if roster is not None else [_user(SHARER, email="sharer@example.com", name="Sharer") | {"roles": ["owner"]}]
+        roster
+        if roster is not None
+        else [_user(SHARER, email="sharer@example.com", name="Sharer") | {"roles": ["owner"]}]
     )
     return proj
 
@@ -233,13 +241,13 @@ async def test_person_invite_carries_the_conversation_and_a_team_is_one_group_gr
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)
 async def test_the_invite_message_carries_the_project_reference_and_the_note(hub):
-    proj = _project(hub, "Course Project")
+    proj = _project(hub, unique_project_name("course"))  # sharing saves it, and the tests share one database
 
     await proj.share(teams=[f"team-{INITECH}"], note="See you there")
     await _body_uploads_settled()
 
     (header,) = _message_headers(hub)
-    assert header["text"] == 'I invited you to project "Course Project".\n\nSee you there'
+    assert header["text"] == f'I invited you to project "{proj.name}".\n\nSee you there'
     assert f"project-{proj.id}" in [a.get("data") for a in header["attachment"]]
     assert [p for m, p, _ in hub if m == "HUB_POST"] == ["fs/upload", "set_body_status"]
 
@@ -488,8 +496,85 @@ async def test_share_action_on_a_published_project_invites_without_publishing(hu
     assert dumped["status"] == "SUCCESS", dumped
     assert ("POST", "/graph/project") not in [(m, p) for m, p, _ in hub]
     assert _invited_keys(hub, proj) == [IVAN]
-    assert saved == []
+    # The one save an invite makes is the roster cache (the new member); publication state is not re-stamped.
+    assert proj.hub_published_at is None and all(p is proj for p in saved)
     assert [r["user_id"] for r in dumped["data"]["share_result"]["invited"]] == [IVAN]
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_sharing_through_the_hub_repo_answers_a_version_conflict_as_itself(hub, monkeypatch):
+    """``via=hub_repo`` publishes the project's files: what that refuses keeps its code and data, which the version
+    choice is offered from, and is not a hub that is down (502)."""
+    from flow_sdk.app.actions import share_action
+    from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError
+
+    proj = _project(hub, "share-action-conflict")
+    conflict = {"project_id": proj.id, "files": ["a.md"]}
+
+    async def fake_get_one(cls, query):
+        return proj
+
+    async def fake_publishable(entity, someone):
+        return None
+
+    async def both_changed(self, **kwargs):
+        raise AssetPublishError(AssetPublishCode.ASSET_CONFLICT, "Someone else changed a.md", data=conflict)
+
+    class _Req:
+        target_entity_typeid = SimpleNamespace(type="project", id=proj.id)
+        someone_typeid = "user-local"
+
+        async def get_post_data(self):
+            return {"via": "hub_repo"}
+
+    monkeypatch.setattr(share_action, "_local_mode_share_blocked", lambda: False)
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: _Req())
+    monkeypatch.setattr(Project, "get_one", classmethod(fake_get_one))
+    monkeypatch.setattr(Project, "publish_files_to_hub", both_changed)
+    monkeypatch.setattr("flow_sdk.app.actions.project_publish.assert_project_publishable", fake_publishable)
+
+    resp = await share_action.share_entity()
+
+    assert resp.status_code == 409 and resp.data == {"code": "asset_conflict", **conflict}
+    assert "Someone else changed a.md" in resp.message
+
+
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_share_action_admits_a_team_to_a_conversation_as_one_principal(monkeypatch):
+    """A team shared into a conversation joins as ONE principal, never expanded into its people."""
+    from flow_sdk.app.actions import share_action
+    from flow_sdk.builtin.conversation import Conversation
+
+    conv = Conversation(id="7a1c2f3e-4d5b-4c6a-8e9f-0a1b2c3d4e5f", title="t")
+    shared: list[dict] = []
+
+    async def fake_get_one(cls, query):
+        return conv
+
+    async def fake_share(self, recipients=None, recipient_user_ids=None, **kwargs):
+        shared.append({"recipients": recipients, "recipient_user_ids": recipient_user_ids, **kwargs})
+        return self
+
+    class _Req:
+        target_entity_typeid = SimpleNamespace(type="conversation", id=conv.id)
+        someone_typeid = "user-local"
+
+        async def get_post_data(self):
+            return {"teams": [f"team-{INITECH}"]}
+
+    monkeypatch.setattr(share_action, "_local_mode_share_blocked", lambda: False)
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: _Req())
+    monkeypatch.setattr(Conversation, "get_one", classmethod(fake_get_one))
+    monkeypatch.setattr(Conversation, "share", fake_share)
+
+    resp = await share_action.share_entity()
+
+    assert resp.model_dump()["status"] == "SUCCESS", resp.model_dump()
+    assert shared == [{"recipients": None, "recipient_user_ids": None, "principals": [f"team-{INITECH}"]}]
 
 
 async def _noop():

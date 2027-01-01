@@ -1,9 +1,8 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
   ChevronsDownUp,
   ChevronsUpDown,
-  Copy,
   FileText,
   Info,
   Loader2,
@@ -22,7 +21,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTranscript, TranscriptFetchError, type WorkerType } from '@src/hooks/use-transcript';
 import { useSyncTranscriptTabName } from '@src/tabs/use-tab-manager';
 
-import { ContextWorkerToolbar, WORKER_ICON_BUTTON_CLASS } from '@src/components/workers/ContextWorkerToolbar';
+import { ContextWorkerToolbar, ResumeSessionButton } from '@src/components/workers/ContextWorkerToolbar';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { ViewModeToggle } from '../ViewModeToggle';
 import { AnalysisSidePanel, useAnalysisControls } from './AnalysisControls';
@@ -41,7 +40,6 @@ import {
   formatDuration,
   operationFilterKey,
   resolveEntryTimestamp,
-  workerIcon,
   workerLabel,
 } from './transcript-utils';
 import type { UnifiedEntry } from './types';
@@ -112,12 +110,9 @@ export function TranscriptViewer({
   // worker that loads + summarises it via transcript_analyzer.
   const received = data?.received ?? false;
   const transcriptSession = useTranscriptSession(workerType, received ? sessionId : null);
-  // Vendor icon for the worker backing this transcript — used by the "open in
-  // terminal" affordance so it matches the ContextWorkerToolbar icon-row.
-  const VendorIcon = workerIcon(workerType);
 
   // ── Live process / worker status for the session backing this transcript ──
-  // Resolve the AgenticProcess by worker id, watch it for live ProcessStatus
+  // Resolve the AgenticProcess by worker id, watch it for its live session status
   // patches, and derive the mid-turn WorkerStatus off its FlowData stream. The
   // busy spinner is the canonical `config.animate` flag inside
   // ProcessStatusIndicator (same source EntityExecutionPanel uses) — no
@@ -164,7 +159,6 @@ export function TranscriptViewer({
   const [infoEntry, setInfoEntry] = useState<UnifiedEntry | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const infoHoverTimerRef = useRef<number | null>(null);
-  const [copiedPath, setCopiedPath] = useState(false);
 
   // ── Scroll sync refs ──────────────────────────────────────────────────────
   const internalTimestampRef = useRef<string | null>(null);
@@ -234,13 +228,6 @@ export function TranscriptViewer({
   // Resolve a copyable path string. When opened by session_id only, fall back
   // to the parsed transcript's path (server populates it on the response).
   const copyablePath = path ?? data?.path ?? '';
-  const handleCopyPath = useCallback(() => {
-    if (!copyablePath) return;
-    void navigator.clipboard.writeText(copyablePath).then(() => {
-      setCopiedPath(true);
-      setTimeout(() => setCopiedPath(false), 1500);
-    });
-  }, [copyablePath]);
 
   // ── Resolved entry for URL-param highlight ────────────────────────────────
   const resolvedEntryId = useMemo(() => {
@@ -581,40 +568,32 @@ export function TranscriptViewer({
         {infoEntry && (
           <div className="space-y-3 text-xs">
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
+              <CopyButton
+                value={() => JSON.stringify(infoEntry, null, 2)}
                 className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
-                onClick={() => {
-                  void navigator.clipboard.writeText(JSON.stringify(infoEntry, null, 2));
-                }}
-              >
-                <Trans>Copy entry</Trans>
-              </button>
-              <button
-                type="button"
-                className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
-                onClick={() => {
-                  void navigator.clipboard.writeText(
-                    JSON.stringify(
-                      {
-                        path,
-                        session_id: sessionId,
-                        entry: infoEntry,
-                        filters: {
-                          show_user: showUser,
-                          show_assistant: showAssistant,
-                          tool_filters: toolFilters,
-                          search_query: searchQuery,
-                        },
+                label={<Trans>Copy entry</Trans>}
+              />
+              <CopyButton
+                value={() =>
+                  JSON.stringify(
+                    {
+                      path,
+                      session_id: sessionId,
+                      entry: infoEntry,
+                      filters: {
+                        show_user: showUser,
+                        show_assistant: showAssistant,
+                        tool_filters: toolFilters,
+                        search_query: searchQuery,
                       },
-                      null,
-                      2,
-                    ),
-                  );
-                }}
-              >
-                <Trans>Copy all</Trans>
-              </button>
+                    },
+                    null,
+                    2,
+                  )
+                }
+                className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+                label={<Trans>Copy all</Trans>}
+              />
             </div>
             <pre className="whitespace-pre-wrap break-all rounded border border-border bg-muted/30 p-3 font-mono text-[11px]">
               {JSON.stringify(infoEntry, null, 2)}
@@ -712,18 +691,12 @@ export function TranscriptViewer({
                   testIdPrefix="transcript-analyze"
                 />
               ) : (
-                // Own (resumable) session: open its live terminal. Presented as the
-                // worker's vendor icon — matching the ContextWorkerToolbar icon-row on the
-                // received branch — rather than a dedicated labelled button.
-                <button
-                  type="button"
-                  onClick={handleOpenInTerminal}
-                  className={WORKER_ICON_BUTTON_CLASS}
-                  title={`Open ${workerLabel(workerType)} in terminal`}
-                  data-testid="transcript-open-in-terminal"
-                >
-                  <VendorIcon className="h-3.5 w-3.5" />
-                </button>
+                // Own (resumable) session: open its live terminal.
+                <ResumeSessionButton
+                  workerType={workerType}
+                  onResume={handleOpenInTerminal}
+                  testId="transcript-open-in-terminal"
+                />
               )}
             </div>
           )}
@@ -816,13 +789,12 @@ export function TranscriptViewer({
               <span className="truncate font-mono text-[10px] text-muted-foreground" title={path}>
                 {path}
               </span>
-              <button
+              <CopyButton
+                value={copyablePath}
+                disabled={!copyablePath}
                 className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={handleCopyPath}
                 title={t`Copy transcript path`}
-              >
-                {copiedPath ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
-              </button>
+              />
             </div>
 
             <div className="flex shrink-0 items-center border-b border-border bg-card px-3 py-2">

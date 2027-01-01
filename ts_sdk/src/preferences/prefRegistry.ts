@@ -9,6 +9,7 @@
  * ({@link InstancePreferences}) persists these as a flat JSON object keyed by PrefKey.
  */
 
+import { NATIVE_MODEL } from '../process/agentic-types';
 import { TerminalType } from '../services/shell/builtInShells';
 
 /** The four value shapes a preference can hold. Drives control rendering + (de)serialization. */
@@ -39,6 +40,8 @@ export enum PrefKey {
   /** Signed out, a search-line request asks whether to sign in for smart navigation: 'ask' | 'skip'.
    *  The prompt's "Don't ask again" writes 'skip' (ui/src/navigation/smart-ask.ts). */
   SMART_NAVIGATION_SIGNIN = 'preferences.notifications.smart_navigation_signin',
+  /** Hours a live-session invitation we send waits for Approve (flow_sdk/preferences.py reads it). */
+  LIVE_SESSION_INVITE_HOURS = 'preferences.notifications.live_session_invite_hours',
   SCROLLBACK_LINES = 'preferences.advanced.scrollback_lines',
   EXPERIMENTAL_FLAGS = 'preferences.advanced.experimental_flags',
   DISKIO_BACKEND = 'preferences.advanced.diskio_backend',
@@ -62,6 +65,9 @@ export enum PrefKey {
   PROJECT_LOCALES = 'preferences.i18n.project_locales',
   VIEW_MODE = 'preferences.ui.view_mode',
   DEV_MODE = 'preferences.ui.dev_mode',
+  RELATED_DRAFT_CLOSED = 'preferences.ui.related_draft_closed',
+  RELATED_DRAFT_HIDDEN = 'preferences.ui.related_draft_hidden',
+  RELATED_TASK_HIDDEN = 'preferences.ui.related_task_hidden',
   VIBE_MODEL_TIER = 'preferences.ui.vibe_model_tier',
   // Mirrored in flow_sdk/preferences.py: which size a worker runs, and which token source funds it.
   LLM_DEFAULT_SIZE = 'preferences.llm.default_size',
@@ -85,8 +91,8 @@ export enum PrefKey {
   HISTORY_ALL_PROJECTS = 'preferences.terminal.history_all_projects',
   LAST_OPENER = 'preferences.terminal.last_opener',
   LAST_OPENER_MODE = 'preferences.terminal.last_opener_mode',
-  /** Pages the user chose to always allow to run in Flowpad (`PageAllowGate`): one `<view>|<pointer>` each. */
-  PAGE_TRUST = 'preferences.pages.trusted',
+  /** Chat (`standard`) or Terminal (`advanced`), as last picked on a session: what a new chat opens in. */
+  NEW_SESSION_MODE = 'preferences.terminal.new_session_mode',
   PINNED_OPENERS = 'preferences.terminal.pinned_openers',
   COMMAND_LINK_MODE = 'preferences.terminal.command_link_mode',
   COMMAND_LINK_BROWSER = 'preferences.terminal.command_link_browser',
@@ -346,6 +352,15 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
       { value: 'skip', label: "Don't ask" },
     ],
   },
+  [PrefKey.LIVE_SESSION_INVITE_HOURS]: {
+    key: PrefKey.LIVE_SESSION_INVITE_HOURS,
+    surfaced: true,
+    category: 'notifications',
+    label: 'Live session invitation validity (hours)',
+    description: 'How long a live session invitation you send waits for approval.',
+    dataType: PrefDataType.NUMBER,
+    defaultValue: 24,
+  },
   [PrefKey.SMART_NAVIGATION_LOG]: {
     key: PrefKey.SMART_NAVIGATION_LOG,
     surfaced: true,
@@ -363,7 +378,7 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     label: 'Terminal scrollback lines',
     description: 'How many lines of terminal output to retain in the scrollback buffer.',
     dataType: PrefDataType.NUMBER,
-    defaultValue: 1000,
+    defaultValue: 10000,
   },
   [PrefKey.EXPERIMENTAL_FLAGS]: {
     key: PrefKey.EXPERIMENTAL_FLAGS,
@@ -477,10 +492,11 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     surfaced: true,
     category: 'llm',
     label: 'Default model size',
-    description: 'The size a worker runs when none is named. Each token source decides which model that size is.',
+    description: 'Let each worker choose its own model, or use a saved size mapping for device logins.',
     dataType: PrefDataType.STRING,
-    defaultValue: 'md',
+    defaultValue: NATIVE_MODEL,
     options: [
+      { value: NATIVE_MODEL, label: 'Default' },
       { value: 'sm', label: 'Small (sm)' },
       { value: 'md', label: 'Medium (md)' },
       { value: 'lg', label: 'Large (lg)' },
@@ -513,6 +529,33 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     dataType: PrefDataType.STRING,
     // Balanced — the tier a Vibe session used before the composer could pick one.
     defaultValue: 'md',
+  },
+  [PrefKey.RELATED_DRAFT_CLOSED]: {
+    key: PrefKey.RELATED_DRAFT_CLOSED,
+    // A boot key: a panel the person closed must not flash open beside a draft.
+    boot: true,
+    category: 'ui',
+    label: 'Related panel closed on private drafts',
+    dataType: PrefDataType.BOOL,
+    defaultValue: false,
+  },
+  // What a Related list leaves out; null until the person chooses. Boot keys: the list must not repaint.
+  [PrefKey.RELATED_DRAFT_HIDDEN]: {
+    key: PrefKey.RELATED_DRAFT_HIDDEN,
+    boot: true,
+    category: 'ui',
+    label: 'Hidden in Related on private drafts',
+    dataType: PrefDataType.JSON,
+    defaultValue: null,
+  },
+  [PrefKey.RELATED_TASK_HIDDEN]: {
+    key: PrefKey.RELATED_TASK_HIDDEN,
+    boot: true,
+    legacyLocalStorageKey: 'flowpad.related.task.hidden',
+    category: 'ui',
+    label: 'Hidden in Related on a task',
+    dataType: PrefDataType.JSON,
+    defaultValue: null,
   },
   [PrefKey.VIEW_MODE]: {
     key: PrefKey.VIEW_MODE,
@@ -662,19 +705,19 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     dataType: PrefDataType.JSON,
     defaultValue: null,
   },
-  [PrefKey.PAGE_TRUST]: {
-    key: PrefKey.PAGE_TRUST,
-    category: 'general',
-    label: 'Pages always allowed to run',
-    dataType: PrefDataType.JSON,
-    defaultValue: [],
-  },
   [PrefKey.LAST_OPENER_MODE]: {
     key: PrefKey.LAST_OPENER_MODE,
     category: 'terminal',
     label: 'View mode of the last launched session',
     dataType: PrefDataType.JSON,
     defaultValue: null,
+  },
+  [PrefKey.NEW_SESSION_MODE]: {
+    key: PrefKey.NEW_SESSION_MODE,
+    category: 'terminal',
+    label: 'Mode a new chat opens in',
+    dataType: PrefDataType.STRING,
+    defaultValue: 'advanced',
   },
   [PrefKey.COMMAND_LINK_MODE]: {
     key: PrefKey.COMMAND_LINK_MODE,

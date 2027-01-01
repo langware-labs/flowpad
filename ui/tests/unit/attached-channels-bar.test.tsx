@@ -21,6 +21,7 @@ vi.mock('@src/components/data-sources/DataSourceDialog', () => ({
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 import { AttachedChannelsBar, groupChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
+import { BUILT_IN_CHANNELS } from '@src/components/stream-inbox-view/channel-owner';
 import { channelOffers, onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-store';
@@ -29,9 +30,9 @@ import { useSourceSetupStore } from '@src/components/setup-wizard/source-setup-s
 const channelMarks = () =>
   screen
     .getAllByTestId('attached-channel')
-    .filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
+    .filter((e) => !BUILT_IN_CHANNELS.includes(e.dataset.provider ?? ''));
 
-function mount(rows: DataSource[], selected = new Set<string>()) {
+function mount(rows: DataSource[], selected = new Set<string>(), delivered?: ReadonlySet<string>) {
   const onSelectedChange = vi.fn();
   render(
     <AttachedChannelsBar
@@ -40,6 +41,7 @@ function mount(rows: DataSource[], selected = new Set<string>()) {
       specFor={specFor}
       selected={selected}
       onSelectedChange={onSelectedChange}
+      delivered={delivered}
     />,
   );
   return onSelectedChange;
@@ -59,7 +61,19 @@ describe('AttachedChannelsBar', () => {
     expect(screen.getByTestId('channel-warnings-chip').textContent).toBe('1');
     expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
     expect(screen.getByTestId('attached-channels-details')).toBeTruthy();
-    expect(screen.queryByTestId('attached-channels-clear')).toBeNull();
+  });
+
+  it('draws only the built-in channels it is given: a new user with no conversation sees none', () => {
+    const builtIn = () =>
+      screen
+        .queryAllByTestId('attached-channel')
+        .filter((e) => BUILT_IN_CHANNELS.includes(e.dataset.provider ?? ''));
+    const { rerender } = render(
+      <AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={[]} />,
+    );
+    expect(builtIn()).toEqual([]);
+    rerender(<AttachedChannelsBar owner={new TypeId(LOCAL)} rows={[]} specFor={specFor} builtIns={['diagnosis', 'app_access']} />);
+    expect(builtIn().map((e) => e.dataset.provider)).toEqual(['diagnosis', 'app_access']);
   });
 
   it('with onMarkPress a mark press goes to the caller and never touches the filter', () => {
@@ -96,10 +110,31 @@ describe('AttachedChannelsBar', () => {
     expect(screen.getAllByTestId('attached-channel-verify')).toHaveLength(2);
   });
 
-  it("an empty channel is not drawn, except a help desk's: turning the desk on is what makes it listen", () => {
+  it('a source that needs a person keeps its mark, badged, once it holds a conversation — and is still in the chip', () => {
+    const gmail = fake('g', 'setup', 'gmail');
+    mount([fake('b'), gmail], new Set(), new Set([gmail.id]));
+    expect(channelMarks().map((e) => [e.dataset.provider, e.dataset.state])).toEqual([
+      ['gmail', 'parked'],
+      ['slack', 'on'],
+    ]);
+    expect(screen.getAllByTestId('attached-channel-warning')).toHaveLength(1);
+    expect(screen.getByTestId('channel-warnings-chip').textContent).toBe('1');
+  });
+
+  it('the channel the list is narrowed to always has its mark, so its filter can be turned off', () => {
+    // No conversation is known for it, and it needs a person: the pick alone keeps the mark.
+    const onSelectedChange = mount([fake('b'), fake('g', 'setup', 'gmail')], new Set(['gmail|gmail']));
+    const gmail = channelMarks().find((e) => e.dataset.provider === 'gmail') as HTMLElement;
+    expect(gmail.dataset.state).toBe('parked');
+    fireEvent.click(gmail);
+    expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
+  });
+
+  it("an empty channel is not drawn, except a help desk's and a line's that takes calls: each is started from here", () => {
     expect(onChannelLine({ hub_desk: null } as never, false)).toBe(false);
     expect(onChannelLine({ hub_desk: null } as never, true)).toBe(true);
     expect(onChannelLine({ hub_desk: 'desk_project_id' } as never, false)).toBe(true);
+    expect(onChannelLine({ calls: 'webrtc' } as never, false)).toBe(true);
   });
 
   it('no chip when nothing needs a person', () => {
@@ -136,12 +171,14 @@ describe('AttachedChannelsBar', () => {
     const state = (rows: DataSource[]) => groupChannels(rows)[0].state;
     expect(state([fake('a'), fake('b', 'disabled')])).toBe('on');
     expect(state([fake('a', 'disabled'), fake('b', 'disabled')])).toBe('off');
+    expect(state([fake('a', 'setup'), fake('b', 'disabled')])).toBe('parked');
   });
 
   it('while filtering: a click on the only one shows all, ⌘/Ctrl-click adds or removes, the last removed shows all', () => {
     const onSelectedChange = mount([fake('a', 'active', 'gmail'), fake('b')], new Set(['gmail|gmail']));
     const [gmail, slack] = channelMarks();
     expect([gmail, slack].map((e) => e.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
     fireEvent.click(slack, { ctrlKey: true });
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set(['gmail|gmail', 'slack|slack']));
     fireEvent.click(slack);
@@ -150,14 +187,6 @@ describe('AttachedChannelsBar', () => {
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
     fireEvent.click(gmail);
     expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
-  });
-
-  it('while filtering, a chip says what is shown and its × shows everything again; the + stays', () => {
-    const onSelectedChange = mount([fake('a', 'active', 'gmail'), fake('b')], new Set(['gmail|gmail']));
-    expect(screen.getByTestId('attached-channels-add')).toBeTruthy();
-    expect(screen.getByTestId('attached-channels-showing').textContent).toContain('Showing:');
-    fireEvent.click(screen.getByTestId('attached-channels-clear'));
-    expect(onSelectedChange).toHaveBeenCalledWith(new Set());
   });
 
   it('a channel row that is not listening says why — "Setup required", or the error that parked it', () => {

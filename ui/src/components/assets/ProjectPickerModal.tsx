@@ -10,6 +10,7 @@ import {
   DialogDescription,
 } from '@src/components/ui/dialog';
 import { Input } from '@src/components/ui/input';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { useProjectList, getProjectDisplayName } from '@src/hooks/use-claude-projects';
 import { projectRecencyMs } from '@src/lib/project-recency';
 import { formatAgeCoarse } from '@src/utils/format-time-ago';
@@ -62,6 +63,7 @@ function renderRow(
         onChange={() => toggle(r.pid)}
         className={`h-4 w-4 shrink-0 border-input ${singleSelect ? 'rounded-full' : 'rounded'}`}
       />
+      <ProjectIcon projectId={r.pid} />
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{r.label}</div>
         {r.cwd && <div className="truncate font-mono text-xs text-muted-foreground">{r.cwd}</div>}

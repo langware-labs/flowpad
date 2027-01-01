@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "name": "flow_calendar",
+  "title": "Flowpad",
+  "icon_name": "Flowpad",
+  "listed": false,
+  "description": "Your own Flowpad events: the ones you make on the Calendar page and the ones another Flowpad person invites you to. Created by itself, one per person; other calendars you connect show beside it.",
+  "kind": "datasource.calendar.flow_calendar",
+  "config": {
+    "principal": {
+      "type": "text",
+      "label": "Principal",
+      "placeholder": "user:local",
+      "hint": "Whose events this calendar holds — the local person (user:local)."
+    }
+  }
+}

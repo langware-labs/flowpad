@@ -23,6 +23,7 @@ vi.mock('@src/pages/flow-page/content-panel/unified-tab-strip', () => ({ Unified
 vi.mock('@src/pages/flow-page/content-panel/user-dropdown/user-dropdown', () => ({ UserDropdown: () => null }));
 vi.mock('@src/navigation/NavigatorSlot', () => ({ NavigatorSlot: () => null }));
 vi.mock('@src/components/terminal', () => ({ TabbedTerminal: () => null }));
+vi.mock('@src/components/automations/AutomationsView', () => ({ AutomationsView: () => <input data-testid="being-edited" /> }));
 vi.mock('@src/components/code-editor/CodeEditor', () => ({ default: () => null }));
 vi.mock('@src/components/code-editor/DiffViewer', () => ({ default: () => null }));
 
@@ -77,11 +78,11 @@ const FILE_URL =
   `/dock/project/${PROJECT_ID}/process/agentic_process-${PROCESS_ID}` +
   '/display/editor/html/vfs/compute_node-%40local/Users/me/proj/rca.html?viewMode=vibe';
 
-function panel(epoch: number) {
+function panel(epoch: number, url = FILE_URL) {
   return (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TooltipProvider>
-        <MemoryRouter initialEntries={[FILE_URL]}>
+        <MemoryRouter initialEntries={[url]}>
           <Routes>
             <Route path="dock/:viewType/*" element={<ContentPanel minimalChrome contentEpoch={epoch} />} />
           </Routes>
@@ -93,9 +94,9 @@ function panel(epoch: number) {
 
 it("reloads the shown HTML page's frame when the host's content epoch advances (an agent turn wrote)", async () => {
   const view = render(panel(0));
-  await act(async () => {});
+  // The content panel's editors are lazy chunks: wait for the page's frame to be parked.
+  await vi.waitFor(() => expect(pageFrames()).toHaveLength(1));
   const [frame] = pageFrames();
-  expect(frame).toBeDefined();
   const navigations = vi.spyOn(frame, 'src', 'set');
 
   // The agent's turn ended after writing: the host re-keys its body with a new epoch.
@@ -106,4 +107,14 @@ it("reloads the shown HTML page's frame when the host's content epoch advances (
   // again to show the edit.
   expect(pageFrames()).toEqual([frame]);
   expect(navigations).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a page that updates itself, with the edits in it, when the epoch advances', async () => {
+  const url = `/dock/automations?creating=message&host=agentic_process-${PROCESS_ID}&viewMode=vibe`;
+  const view = render(panel(0, url));
+  const edit = await view.findByTestId<HTMLInputElement>('being-edited');
+  edit.value = 'half a sentence';
+  view.rerender(panel(1, url));
+  await act(async () => {});
+  expect(view.getByTestId('being-edited')).toBe(edit);
 });

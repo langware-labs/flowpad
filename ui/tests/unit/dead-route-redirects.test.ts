@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { markdownRedirectTarget, skillsRedirectTarget } from '@src/navigation/dead-route-redirects';
+import { canonicalizeDockUrl } from '@src/routes/loaders/canonicalize';
 
 // Valid v4-shaped UUID (TypeId enforces the entity-id policy: v4/v5 only).
 const U = (h: string) => `${h.padEnd(8, '0').slice(0, 8)}-0000-4000-8000-000000000000`;
@@ -36,5 +37,14 @@ describe('markdownRedirectTarget', () => {
   it('returns null for an unparseable / empty id', () => {
     expect(markdownRedirectTarget('not-a-valid-id')).toBeNull();
     expect(markdownRedirectTarget(undefined)).toBeNull();
+  });
+});
+
+describe('the dock loader rewrite of /dock/markdown/<id>', () => {
+  it('redirects to the asset editor and keeps the query', () => {
+    const id = U('bb22');
+    expect(canonicalizeDockUrl(`/dock/markdown/${id}`, '?a=1')).toBe(
+      `/dock/assets/editor/markdown/typeid/markdown-${id}?a=1`,
+    );
   });
 });

@@ -1,5 +1,5 @@
 import '@src/i18n-init';
-import { setLaunchSurface, toplog } from '@sdk';
+import { connectionManager, offlineTagFollows, setLaunchSurface, toplog } from '@sdk';
 import { sdkConfig } from '@sdk/config/index';
 import { initDesktopBackend } from '@sdk/config/desktop';
 import '@src/styles/index.css';
@@ -12,11 +12,17 @@ import { initLocale } from '@src/contexts/locale-context';
 import { LocaleProviders } from '@src/contexts/LocaleProviders';
 import { ErrorDetailsDialog } from '@src/notifications';
 import { AskForHelpHost } from '@src/components/help/AskForHelpHost';
+import { VersionChoiceHost } from '@src/components/version-choice/VersionChoiceHost';
 import '@src/tabs/agentic-process-tab-adapter';
 import { router } from './router';
 import { NavigationActions } from '@src/navigation/NavigationActions';
+import { skipSubFrameLoading } from '@src/navigation/skip-sub-frame-loading';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { hearEscapeFromFrames } from '@src/lib/frame-escape';
+import { installPageHealth } from '@src/lib/page-health';
+import { installMacLineKeys } from '@src/lib/mac-line-keys';
 import { reportError, startSentryReaction } from '@src/telemetry/sentry';
+import { desktopShell } from './hooks/use-mobile';
 import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
 import './styles/highlightjs.css';
 
@@ -25,6 +31,7 @@ function defineGlobals() {
     (window as any).AgenticProcess = sdk.AgenticProcess;
     (window as any).Shell = sdk.Shell;
   });
+  (window as any).__flowpadRouter = router;
 }
 
 // NOTE: the renderer deliberately does NOT bind the X1/X2 mouse buttons.
@@ -82,8 +89,13 @@ async function init() {
   defineGlobals();
   bindNavigationTrace();
   bindUncaughtErrorTrace();
+  hearEscapeFromFrames();
+  installPageHealth();
+  installMacLineKeys();
+  offlineTagFollows(connectionManager);
   // Follows the bootstrap `initSdk` stores (and every later write) — it never fetches anything.
   startSentryReaction();
+  document.documentElement.toggleAttribute('data-desktop-shell', desktopShell);
   await initDesktopBackend(sdkConfig);
   // Seed toplog state + subscribe to live tag toggles. Without this the
   // frontend `toplog.log(...)` calls (incl. the `navigation` tag) are no-ops
@@ -95,12 +107,17 @@ async function init() {
   await initLocale();
   trackKeyboardInset();
 
+  const viewRouter = skipSubFrameLoading(router);
+
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
         <LocaleProviders>
           <RouterProvider
-            router={router}
+            router={viewRouter}
+            // A navigation commits at once. As a React transition it kept the page being left on screen, and
+            // clickable, for up to half a second after the URL had moved.
+            unstable_useTransitions={false}
             onError={(error) => {
               console.error('Error loading session:', error);
               reportError(error, 'router');
@@ -113,6 +130,7 @@ async function init() {
               when the error screen's stethoscope needs this host. One instance
               here serves both the app and every error boundary. */}
           <AskForHelpHost />
+          <VersionChoiceHost />
           <ErrorDetailsDialog />
         </LocaleProviders>
       </ThemeProvider>

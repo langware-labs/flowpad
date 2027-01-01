@@ -1,6 +1,7 @@
 import {
   Agent,
   Conversation,
+  ConversationKind,
   type DataSource,
   EVERY_ROW,
   ExpressionNode,
@@ -62,9 +63,17 @@ export const allOf = (clauses: ExpressionNode[]): ExpressionNode | undefined =>
 
 function ownerMatch(owner: TypeId): ExpressionNode {
   const owned = new ExpressionNode({ op: '$EQ', operands: ['owner', owner.toString()] });
-  return owner.type === Agent.type
-    ? owned
-    : new ExpressionNode({ op: '$OR', operands: [owned, new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] })] });
+  if (owner.type === Agent.type) return owned;
+  // The user's also holds the tickets of the help desks on this machine: an agent of the desk may own the ticket it
+  // answers, and the desk's owner still has to see it arrive.
+  return new ExpressionNode({
+    op: '$OR',
+    operands: [
+      owned,
+      new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] }),
+      new ExpressionNode({ op: '$EQ', operands: ['kind', ConversationKind.HELPDESK] }),
+    ],
+  });
 }
 
 function sourceMatch(sourceId: string): ExpressionNode {
@@ -78,13 +87,19 @@ export function sourceConversationsRequest(sourceId: string): QueryRequest {
   return new QueryRequest({ type: Conversation.type, query: new QueryFilter({ match: sourceMatch(sourceId) }) });
 }
 
-/** Whether ONE source has delivered any conversation: a single row is enough to know. */
+/** Whether ONE source has a live (not archived, not deleted) conversation: a single row is enough to know. */
 export function sourceHasConversationRequest(sourceId: string): QueryRequest {
   return new QueryRequest({
     type: Conversation.type,
     name: `stream-inbox:source-has:${sourceId}`,
-    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), notDeleted()]), limit: 1 }),
+    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), ...listed(), notDeleted()]), limit: 1 }),
   });
+}
+
+/** Whether the owner has a live conversation on ONE built-in channel (Flowpad, Diagnosis, Automations). */
+export function channelHasConversationRequest(owner: TypeId, channel: string): QueryRequest {
+  const clauses = [...scopeClauses({ owner, channels: [channel] }), ...listed(), notDeleted()];
+  return recentConversationsRequest(clauses, 1, `stream-inbox:channel-has:${owner.toString()}:${channel}`);
 }
 
 /** `invites` lists every invite the user received (shares of machines, teams, projects, conversations),
@@ -108,7 +123,9 @@ export const DIAGNOSIS_CHANNEL = 'diagnosis';
 export const FLOWPAD_CHANNEL = 'flowpad';
 /** What Flowpad's automations answer (``conversation_channel.AUTOMATIONS``): one conversation per automation. */
 export const AUTOMATIONS_CHANNEL = 'automations';
-export const BUILT_IN_CHANNELS: readonly string[] = [FLOWPAD_CHANNEL, DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL];
+/** The pages on this computer that asked to use Flowpad (``conversation_channel.APP_ACCESS``): one conversation. */
+export const APP_ACCESS_CHANNEL = 'app_access';
+export const BUILT_IN_CHANNELS: readonly string[] = [FLOWPAD_CHANNEL, DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL, APP_ACCESS_CHANNEL];
 
 /** A scope as a string: what keys a memo or a request on it. */
 export const scopeKey = (scope: ConversationScope) =>
@@ -147,15 +164,18 @@ const scopeClauses = (scope: ConversationScope): ExpressionNode[] => {
   return clauses;
 };
 
-const notArchived = () =>
+/** The stored flag is off, or the row was written before the flag existed. */
+const notSet = (field: string) =>
   new ExpressionNode({
     op: '$OR',
     operands: [
-      new ExpressionNode({ op: '$EQ', operands: ['archived', false] }),
-      // A row the recompute has not stamped yet (written before `archived` existed).
-      new ExpressionNode({ op: '$IS_NULL', operands: ['archived'] }),
+      new ExpressionNode({ op: '$EQ', operands: [field, false] }),
+      new ExpressionNode({ op: '$IS_NULL', operands: [field] }),
     ],
   });
+
+/** A live row: not archived, and not one only blocked contacts wrote in (`Conversation.is_listed`). */
+const listed = () => [notSet('archived'), notSet('blocked')];
 
 const notDeleted = () => new ExpressionNode({ op: '$IS_NULL', operands: ['deleted_at'] });
 
@@ -166,11 +186,11 @@ function viewClauses(view: StreamInboxViewMode, among?: readonly string[]): Expr
   // query. Archived rows included — a star outlives the archive, as a search hit does.
   // A search's hits are a list of ids too, and span every view the same way.
   if (among || view === 'starred') return [new ExpressionNode({ op: '$IN', operands: ['id', [...(among ?? [])]] })];
-  if (view === 'archived') return [new ExpressionNode({ op: '$EQ', operands: ['archived', true] })];
-  if (view === 'unread') return [notArchived(), new ExpressionNode({ op: '$EQ', operands: ['is_unread', true] })];
+  if (view === 'archived') return [notSet('blocked'), new ExpressionNode({ op: '$EQ', operands: ['archived', true] })];
+  if (view === 'unread') return [...listed(), new ExpressionNode({ op: '$EQ', operands: ['is_unread', true] })];
   // Every conversation that carries a share, archived or not — the record of what was shared with you.
   if (view === 'invites') return [new ExpressionNode({ op: '$EQ', operands: ['carries_invite', true] })];
-  return [notArchived()];
+  return listed();
 }
 
 /** The scope's conversations matching `clauses`, in recency order — the ONE ordering every page and

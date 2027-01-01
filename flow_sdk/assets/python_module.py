@@ -40,4 +40,14 @@ def load_package_module(folder: Path, module: str, package: str, *, fresh_source
         spec = importlib.machinery.ModuleSpec(package, None, is_package=True)
         spec.submodule_search_locations = [str(folder)]
         sys.modules[package] = importlib.util.module_from_spec(spec)
-    return importlib.import_module(f"{package}.{module}")
+    try:
+        return importlib.import_module(f"{package}.{module}")
+    except SystemExit as exc:  # an asset that exits when imported is one that did not load, never this process's end
+        raise ImportError(f"{module}.py exits when it is imported") from exc
+
+
+def forget_package(package: str) -> None:
+    """Its next import runs the code again: what it defines is defined again."""
+    _SOURCE_FINDER.packages.discard(package)
+    for name in [n for n in sys.modules if n.partition(".")[0] == package]:
+        del sys.modules[name]

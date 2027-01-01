@@ -514,9 +514,8 @@ describe('C. forward a message', () => {
   it('C2 forward — dev-1 forwards the message via the bubble UI', async () => {
     await openConversation(p1, srcConvId);
     await waitForMessageText(p1, `forward me ${ts}`);
-    // Forward lives in the bubble's ⋮ menu.
-    await p1.page.getByTestId('message-actions-menu').first().click({ timeout: adjusted(15_000) });
-    await p1.page.getByTestId('message-forward').click({ timeout: adjusted(15_000) });
+    // Forward is a labelled action on the bubble itself (the ⋮ menu has no copy of it).
+    await p1.page.getByTestId('message-forward').first().click({ timeout: adjusted(15_000) });
     await driveShareDialog(p1.page, {
       recipientEmail: dev2.email,
       title: fwdDstTitle,

@@ -15,7 +15,7 @@ import { setDev } from '@src/contexts/view-mode-context';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
 
-const nav = vi.hoisted(() => ({ openDock: vi.fn(), openTab: vi.fn(), openCredentials: vi.fn() }));
+const nav = vi.hoisted(() => ({ openDock: vi.fn(), openTab: vi.fn() }));
 /** Mutable so a test can put the rail on a given dock URL (active-state input). */
 const dock = vi.hoisted(() => ({ current: null as { viewType: ViewType; pointer?: string } | null }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
@@ -26,6 +26,7 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
     isDockUrl: !!dock.current,
     windowMode: false,
   }),
+  useNavigationActions: () => nav,
 }));
 
 // The cluster at the foot of the rail — it carries `data-testid`, not
@@ -61,18 +62,17 @@ beforeEach(() => {
 afterEach(() => {
   nav.openDock.mockClear();
   nav.openTab.mockClear();
-  nav.openCredentials.mockClear();
 });
 
 describe('rail', () => {
-  it('shows the stream inbox, automations and connections, in that order', () => {
+  it('shows chats, the stream inbox and calendar, in that order', () => {
     // Every other screen is opened by asking for it in the top bar.
-    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'automations', 'credentials']);
+    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar']);
   });
 
   it('developer mode adds nothing to the rail', () => {
     setDev(true);
-    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'automations', 'credentials']);
+    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar']);
     setDev(false);
   });
 
@@ -80,16 +80,14 @@ describe('rail', () => {
     const rail = renderRail();
     fireEvent.click(rail.item('stream_inbox')!);
     expect(nav.openTab).toHaveBeenCalledWith(ViewType.STREAM_INBOX);
-    fireEvent.click(rail.item('automations')!);
-    expect(nav.openDock).toHaveBeenCalledWith(DockPointer.forAutomations());
-    fireEvent.click(rail.item('credentials')!);
-    expect(nav.openCredentials).toHaveBeenCalled();
+    fireEvent.click(rail.item('calendar')!);
+    expect(nav.openDock).toHaveBeenCalledWith(DockPointer.forCalendar());
   });
 
   it('the entry whose screen is the current view renders active', () => {
-    dock.current = { viewType: ViewType.CREDENTIALS };
+    dock.current = { viewType: ViewType.CALENDAR };
     const rail = renderRail();
-    expect(rail.item('credentials')!.getAttribute('data-active')).toBe('true');
+    expect(rail.item('calendar')!.getAttribute('data-active')).toBe('true');
     expect(rail.item('stream_inbox')!.getAttribute('data-active')).not.toBe('true');
   });
 

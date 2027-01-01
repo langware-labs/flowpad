@@ -28,24 +28,26 @@ export function mostRecentProcess(processes: readonly AgenticProcess[]): Agentic
 /** The latest real Chat that was opened in this project.
  *  `target` narrows it to one entity's chats — an agent's sessions carry the
  *  agent's TypeId as `target_typeid_str` (`Deployment.use`).
+ *  `keyed: false` leaves out the chats a button opened for one thing (`context_key`): that button finds them again.
  *  `openedOnly` (default) keeps only chats that were opened; Discuss on an asset
  *  passes false — a chat made by Discuss is the asset's even before its first turn. */
 export function lastChatQuery(
   /** Null = a project-less chat (the chat-scratch folder): matches `project_id` unset. */
   projectId: string | null,
   target?: string,
-  { openedOnly = true }: { openedOnly?: boolean } = {},
+  { openedOnly = true, keyed = true }: { openedOnly?: boolean; keyed?: boolean } = {},
 ): QueryRequest {
   const operands: Partial<ExpressionNode>[] = [
     projectId ? { op: '$EQ', operands: ['project_id', projectId] } : { op: '$IS_NULL', operands: ['project_id'] },
     { op: '$EQ', operands: ['process_type', ProcessKind.Chat] },
   ];
   if (openedOnly) operands.push({ op: '$IS_NOT_NULL', operands: ['last_active_at'] });
+  if (!keyed) operands.push({ op: '$IS_NULL', operands: ['context_key'] });
   if (target) operands.push({ op: '$EQ', operands: ['target_typeid_str', target] });
   return new QueryRequest({
     type: 'agentic_process',
     scope: [],
-    name: `lastVibeChat:${projectId ?? 'scratch'}${target ? `:${target}` : ''}${openedOnly ? '' : ':any'}`,
+    name: `lastVibeChat:${projectId ?? 'scratch'}${target ? `:${target}` : ''}${openedOnly ? '' : ':any'}${keyed ? '' : ':own'}`,
     query: new QueryFilter({ match: { op: '$AND', operands } }),
   });
 }

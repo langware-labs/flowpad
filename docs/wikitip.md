@@ -118,7 +118,7 @@ view (`DockPointer.forGraph(..., {selected})` → `currentDock.options.selected`
 (pushState + popstate), so the home loader re-runs and the feed re-renders.
 
 **Why two readers for one key.** Home is the **root route `/`**
-(`router.tsx` — `<Route index element={<FlowPage/>}/>`), *not* a `/dock/...` URL,
+(`router.tsx` — `<Route index>` under the shared `AgentLayout` / `FlowPage` parent), *not* a `/dock/...` URL,
 so `useDockNavigation().currentDock` is `null` there and dock *options* can't be
 read. `useHighlight()` reads the raw search param via `useSearchParams()`, which
 works on any route. On dock surfaces the same value is also reachable through

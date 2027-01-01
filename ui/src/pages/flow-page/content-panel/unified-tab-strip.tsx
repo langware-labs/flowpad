@@ -17,31 +17,32 @@
  * opener toolbar, the new-tab menu, spawn modals, and the close-shortcut label.
  */
 import { setTabFullScreen } from '@src/tabs/tab-full-screen';
-import { AgenticProcess, dataManager, Project, tabKey, tabManager, Tab, TypeId } from '@sdk';
+import { AgenticProcess, Conversation, Project, tabKey, Tab } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { TabStrip } from '@src/components/tabs/TabStrip';
-import { isTypeIdLikeName } from '@src/components/terminal/rename-rules';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { globalHomeDock, resumeDock } from '@src/tabs/project-entry';
-import { useTabCloser } from '@src/tabs/tab-close-request';
+import { landAfterClose } from '@src/tabs/project-entry';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { useStripTabs, useTabStripItems } from '@src/tabs/tab-row-item';
+import { useNeedsYouSessions } from '@src/store/session-queries';
+import { useStripTabs } from '@src/tabs/tab-row-item';
 import { EntityBatchHydrator } from '@src/components/entity-batch/EntityBatchHydrator';
-import { closeTabsWithLifecycle, closeTabWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 import { useSyncContentTabNames } from '@src/tabs/use-tab-manager';
+import { useTabStripActions } from '@src/tabs/use-tab-strip-actions';
 import { useTerminalStripController } from '@src/tabs/useTerminalStripController';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigation } from 'react-router';
 
 export interface UnifiedTabStripProps {
   /** `'project'` (default) shows the active project's tabs; `'all'` shows every
    *  project's and Global's tabs (the developer sessions view). */
   scope?: 'project' | 'all';
+  /** Off while the strip is kept mounted but not shown: its keys belong to what is on screen. */
+  shortcuts?: boolean;
 }
 
-export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'project' }) => {
-  const { navigation, currentDock } = useDockNavigation();
+export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'project', shortcuts = true }) => {
+  const { navigation } = useDockNavigation();
   const { t } = useLingui();
   const controller = useTerminalStripController({ addTabButton: true });
 
@@ -49,56 +50,53 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
   // One source: the global `tab` list, filtered to the strip's scope. `'project'`
   // = the active project's exact scope (the backend `filter_for_project` rule),
   // in the backend's global order (preserved by the filter).
-  const { tabs, allTabs, tabByKey, items: baseItems, urlActiveKey, activeKey, ancestor, select: handleSelect } =
-    useStripTabs(scope);
+  const {
+    tabs,
+    allTabs,
+    tabByKey,
+    items: baseItems,
+    urlActiveKey,
+    activeKey,
+    select: handleSelect,
+  } = useStripTabs(scope);
   // Keep content-tab chip labels in step with their backing entities (generic
   // entity → tab name mirror; process tabs are projected by the backend FSM).
   useSyncContentTabNames();
-  // The child's own chip, built by the SAME mapper so it carries the live
-  // overlay — a scope-keyed assets child would otherwise read as its frozen
-  // "<project>'s Assets" name. Only its icon/title are borrowed, below.
-  const ancestorChildTabs = useMemo(() => (ancestor ? [ancestor.child] : []), [ancestor]);
-  const ancestorChildItem = useTabStripItems(ancestorChildTabs)[0];
-  // Every process chip reads its process (the shown-target badge): load them in
-  // one batch instead of one GET per chip.
-  const processIds = useMemo(
-    () => [
-      ...new Set(
-        [...tabs, ...ancestorChildTabs]
-          .filter((tab) => tab.target_type === AgenticProcess.type && tab.target_id)
-          .map((tab) => tab.target_id as string),
-      ),
-    ],
-    [tabs, ancestorChildTabs],
+  // Every process chip reads its process (the shown-target badge), and a conversation's its conversation (the app's
+  // icon): load them in one batch per type instead of one GET per chip.
+  const [processIds, conversationIds] = useMemo(
+    () =>
+      [AgenticProcess.type, Conversation.type].map((type) => [
+        ...new Set(tabs.filter((tab) => tab.target_type === type && tab.target_id).map((tab) => tab.target_id as string)),
+      ]),
+    [tabs],
   );
+
+  // The same list the rail's "Needs you" badge counts, so a chip's dot comes and goes with it.
+  const needsYouSessions = useNeedsYouSessions();
+  const needsYouIds = useMemo(() => new Set(needsYouSessions.map((p) => String(p.id))), [needsYouSessions]);
 
   // "Open Project" — the footer's project-name shortcut surfaced on the chip
   // menu as a distinguished (emphasized) header entry. Owner-injected so the
   // mapper stays a pure display layer and other strips (e.g. the vibe
   // workspace child strip) don't inherit it. Navigates to the TAB's own
   // project home, URL-first; global (projectless) tabs skip it.
+  const thingIcon = useThingIcon();
   const items = useMemo(() => {
     const openProjectLabel = t`Open Project`;
-    const ProjectIcon = iconForType(Project.type);
     return baseItems.map((base) => {
-      // The ancestor chip DISPLAYS the child filling the panel. `standsFor` is
-      // display-only, so this chip's key and title — hence select, close and
-      // rename — stay pointed at the process row it actually is.
-      // Not when the child renders INSIDE its host workspace (the URL names the
-      // host): the host tab is on screen with its own nested strip showing the
-      // child, so its chip keeps its own name — it is the Vibe tab.
-      const item =
-        ancestorChildItem && base.key === activeKey && !currentDock?.hostProcessId
-          ? { ...base, standsFor: { icon: ancestorChildItem.icon, title: ancestorChildItem.title } }
-          : base;
-      const projectId = tabByKey.get(item.key)?.project_id;
+      // A child URL can highlight its parent. The label and actions belong to the same row.
+      const tab = tabByKey.get(base.key);
+      const needsYou = tab?.target_type === AgenticProcess.type && needsYouIds.has(tab.target_id ?? '');
+      const item = { ...base, needsYou };
+      const projectId = tab?.project_id;
       if (!projectId) return item;
       return {
         ...item,
         contextMenuItems: [
           {
             label: openProjectLabel,
-            Icon: ProjectIcon,
+            Icon: thingIcon(Project.type, { id: projectId }),
             emphasized: true,
             onSelect: () => navigation.openDock(DockPointer.forProject(projectId)),
           },
@@ -106,7 +104,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
         ],
       };
     });
-  }, [baseItems, tabByKey, navigation, t, ancestorChildItem, activeKey, currentDock]);
+  }, [baseItems, tabByKey, navigation, t, needsYouIds, thingIcon]);
 
   // A tab click navigates URL-first (click → navigate → loader → context). Under
   // load the target route's loader can still be resolving when the user closes
@@ -157,97 +155,33 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     [tabByKey, navigation],
   );
 
-  // Where to go when the active tab(s) close: another of THIS STRIP'S OWN chips;
-  // when the project's last tab closed, the project's HOME — its home agent when
-  // one is configured, else the tabless home (`goHome({ homePage: true })`, the
-  // Home button's own path; closing the home agent's own chat lands on the plain
-  // home rather than reopening it). Never a project-page chip.
-  //
-  // Candidates come from `tabs`, not `allTabs`: it already carries the scope rule,
-  // so the landing spot tracks it for free, and it cannot offer a tab that has no
-  // chip here. `allTabs` can — a workspace child, which `topLevelTabsForProject`
-  // filters out — and then closing a lit ancestor "navigates" to the very child
-  // being orphaned, i.e. nowhere. `resolveNext` won't catch that: it filters on
-  // disabled/target, never on parentage.
   const navigateAfterClose = useCallback(
-    (closing: Tab[]) => {
-      const closingIds = new Set(closing.map((t) => t.id));
-      const remaining = tabs.filter((t) => !closingIds.has(t.id));
-      const next = resumeDock(tabManager.resolveNext(remaining, new Set()), allTabs);
-      if (next) navigation.openDock(next, undefined, { topLevel: true });
-      else if (projectId) navigation.goHome({ homePage: true });
-      else navigation.openDock(globalHomeDock());
-    },
-    [tabs, allTabs, projectId, navigation],
+    (closing: Tab[]) => landAfterClose(navigation, closing, projectId, tabs),
+    [tabs, projectId, navigation],
   );
 
-  const handleClose = useCallback(
-    (key: string) => {
-      const tab = tabByKey.get(key);
-      if (!tab) return;
-      if (isCurrentTab(key)) navigateAfterClose([tab]);
-      void closeTabWithLifecycle(tab).finally(() => void tabManager.refresh());
-    },
-    [tabByKey, isCurrentTab, navigateAfterClose],
-  );
+  const actions = useTabStripActions({ tabByKey, projectId, isCurrent: isCurrentTab, leave: navigateAfterClose });
+  const { onClose: handleClose } = actions;
 
-  const handleCloseMany = useCallback(
-    (keys: string[]) => {
-      const closing = keys.map((k) => tabByKey.get(k)).filter((t): t is Tab => t != null);
-      if (keys.some((k) => isCurrentTab(k))) navigateAfterClose(closing);
-      void closeTabsWithLifecycle(closing, projectId).finally(() => void tabManager.refresh());
-    },
-    [tabByKey, isCurrentTab, navigateAfterClose, projectId],
-  );
-
-  const handleRename = useCallback(
-    (key: string, newName: string) => {
-      const tab = tabByKey.get(key);
-      if (!tab) return;
-      // Confirming a process name also pins it, even when the text is unchanged
-      // or resembles an identifier. Automatic title filtering is backend-owned.
-      if (tab.target_type !== AgenticProcess.type) {
-        if (isTypeIdLikeName(newName)) return;
-        if (newName === tab.name?.trim()) return;
-      }
-      const target = tab.target_type && tab.target_id ? new TypeId(tab.target_type, tab.target_id) : null;
-      void tabManager.rename(tab.id, newName).then(async () => {
-        const entity = target ? await dataManager.getByTypeId(target).catch(() => null) : null;
-        entity?.markEdit();
-        void tabManager.refresh();
-      });
-    },
-    [tabByKey],
-  );
-
-  // Drag-reorder: optimistically predict in the manager; commit through its
-  // reorder command, then refresh back to canonical order.
-  const handleReorderPreview = useCallback(
-    (reorderKey: string, afterKey: string | null, beforeKey: string | null) => {
-      const id = tabByKey.get(reorderKey)?.id;
-      if (!id) return;
-      tabManager.previewReorder(
-        id,
-        afterKey ? (tabByKey.get(afterKey)?.id ?? null) : null,
-        beforeKey ? (tabByKey.get(beforeKey)?.id ?? null) : null,
-      );
-    },
-    [tabByKey],
-  );
-
-  const handleReorderCommit = useCallback(
-    (reorderKey: string, afterKey: string | null, beforeKey: string | null) => {
-      const id = tabByKey.get(reorderKey)?.id;
-      if (!id) return;
-      const afterId = afterKey ? (tabByKey.get(afterKey)?.id ?? null) : null;
-      const beforeId = beforeKey ? (tabByKey.get(beforeKey)?.id ?? null) : null;
-      void tabManager.reorder(id, afterId, beforeId, projectId).finally(() => void tabManager.refresh());
-    },
-    [tabByKey, projectId],
-  );
-
-  // Content asking to close the tab it is shown in closes it the same way the X does.
-  useTabCloser(tabByKey, handleClose);
+  // The on-screen tab closed from OUTSIDE the strip (`flow tab close`, another
+  // window): its chip vanishes while the URL still names it. Land where the X would.
+  // Skip when a navigation away from `prev` is already in flight — e.g. `enterVibeWithDoc`
+  // navigating to the hosted doc and immediately closing the old standalone tab before
+  // `loadAgentApp` commits (or `handleClose` navigating before closing). Check both
+  // React Router's `pendingActiveKey` and `navigation.pendingDock` because the router's
+  // `loading` state arrives a frame late (`skipSubFrameLoading`), so a `tabManager` update
+  // can render while `routerNavigation.state` is still `idle`.
+  const shownBefore = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = shownBefore.current;
+    shownBefore.current = urlActiveKey && tabByKey.has(urlActiveKey) ? urlActiveKey : null;
+    if (!prev || prev !== urlActiveKey) return;
+    if (allTabs.some((t) => tabKey(t) === prev)) return; // moved (e.g. nested), not closed
+    if (pendingActiveKey && pendingActiveKey !== prev) return;
+    const pendingDock = navigation.pendingDock;
+    if (pendingDock && pendingDock.tabHash !== prev) return;
+    navigateAfterClose([]);
+  }, [urlActiveKey, tabByKey, allTabs, pendingActiveKey, navigation, navigateAfterClose]);
 
   // Keyboard shortcuts (the strip owns them): mod+W close active, mod+T new
   // terminal, mod+PgUp/PgDn cycle. Mac=Ctrl, Windows=Meta, Linux=Alt.
@@ -256,6 +190,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
       (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform ??
       navigator.userAgent;
     const modKey = /Mac/i.test(osPlatform) ? 'Ctrl' : /Win/i.test(osPlatform) ? 'Meta' : 'Alt';
+    if (!shortcuts) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const mod = modKey === 'Ctrl' ? e.ctrlKey : modKey === 'Meta' ? e.metaKey : e.altKey;
@@ -284,25 +219,22 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     };
     window.addEventListener('keydown', onKey, { capture: true });
     return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [urlActiveKey, activeKey, tabs, tabByKey, handleClose, handleSelect, controller]);
+  }, [shortcuts, urlActiveKey, activeKey, tabs, tabByKey, handleClose, handleSelect, controller]);
 
   return (
     <>
       <EntityBatchHydrator type={AgenticProcess.type} ids={processIds} />
+      <EntityBatchHydrator type={Conversation.type} ids={conversationIds} />
       {/* One shape on every tab: pin the desk radius (the Vibe skin's is larger). */}
       <div className="contents" style={STRIP_RADIUS}>
         <TabStrip
+          {...actions}
           items={items}
           activeKey={activeKey}
           onSelect={handleSelect}
-          onClose={handleClose}
-          onCloseMany={handleCloseMany}
-          onRename={handleRename}
           onPopout={handlePopout}
           onFullScreen={handleFullScreen}
-          onReorderPreview={handleReorderPreview}
-          onReorderCommit={handleReorderCommit}
-          onReorderCancel={() => void tabManager.refresh()}
+          acceptsDraggedOutTabs
           newTabMenuItems={controller.newTabMenuItems}
           closeShortcutLabel={controller.closeShortcutLabel}
           trailing={controller.trailing}

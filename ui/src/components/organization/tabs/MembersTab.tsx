@@ -6,7 +6,7 @@
  * Built from the reads the page already has: `people` (the org's own, teamless) from the org read
  * and one `teamBudgets` per team, fetched only while this tab is open.
  */
-import { TypeId, budgetsService, canManageRoles, type OrgBudgets, type TeamBudgets } from '@sdk';
+import { TypeId, budgetsService, canManageRoles, type OrgBudgets, type TeamBudgets, isGroupPrincipal, contactFromMember } from '@sdk';
 import { useQueries } from '@tanstack/react-query';
 import { MoreHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -20,7 +20,7 @@ import {
   useInvalidateBudgets,
   useRemoveTeamMember,
 } from '@src/components/organization/budgets/use-budgets';
-import { isGroupMember } from '@src/components/organization/member-roles';
+
 import { Badge } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
@@ -99,7 +99,7 @@ export function mergeOrgMembers(
   return [...rows.values()].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 
-const GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)_7rem_6rem_2rem] items-center gap-3 px-4';
+const GRID = 'org-columns grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)_7rem_6rem_2rem] items-center gap-3 px-4';
 
 /** What the confirm dialog is about to do: leave one team, or leave the whole organization. */
 type Removal = { row: OrgMemberRow; teamId: string; teamName: string } | { row: OrgMemberRow; teamId: null };
@@ -128,7 +128,7 @@ export function MembersTab({ data }: { data: OrgBudgets }) {
   const loading = rosterQueries.some((q) => q.isLoading);
   const orgRoles = useMemo(() => {
     const map = new Map<string, string[]>();
-    for (const m of orgRoster) if (!isGroupMember(m as never) && m.user_id && m.roles?.length) map.set(m.user_id, m.roles);
+    for (const m of orgRoster) if (!isGroupPrincipal(contactFromMember(m)) && m.user_id && m.roles?.length) map.set(m.user_id, m.roles);
     return map;
   }, [orgRoster]);
   const me = orgRoster.find((m) => !!m.user_id && m.user_id === localUser?.id) ?? null;

@@ -77,7 +77,8 @@ async def probe_mcp(spec: McpSpec) -> dict:
         async with client:
             tools = await client.list_tools()
     except Exception as exc:  # noqa: BLE001 — a broken server must not 500 the button
-        logger.info("mcp probe failed for %s: %s", spec.name, exc, exc_info=True)
+        # Only the kind of error: its text and traceback quote the server's address, key included.
+        logger.info("mcp probe failed for %s: %s", spec.name, type(exc).__name__)
         return {"ok": False, "tools": [], "detail": str(exc) or type(exc).__name__}
     finally:
         # REQUIRED, and not what `async with` does: a stdio transport defaults to
@@ -109,6 +110,8 @@ class Mcp(Entity):
     args: list[str] = APIField(default_factory=list)
     env: dict[str, str] = APIField(default_factory=dict)
     url: str = APIField(default="")
+    headers: dict[str, str] = APIField(default_factory=dict, description="Remote headers; ${VAR} stays a reference.")
+    credential: str = APIField(default="", description="The credential whose vars this server's ${VAR}s name.")
     entrypoint: str = APIField(
         default="",
         description="Bundled server: path to the code file, relative to this asset's folder.",
@@ -135,6 +138,8 @@ class Mcp(Entity):
             args=list(self.args or []),
             env=dict(self.env or {}),
             url=self.url or "",
+            headers=dict(self.headers or {}),
+            credential=self.credential or "",
             entrypoint=self.entrypoint or "",
         ), self.folder)
 
@@ -142,15 +147,16 @@ class Mcp(Entity):
     async def test_action(self) -> "ApiSuccessResponse":
         """Connect to this server and list its tools. ``POST /graph/mcp/<id>/test``
 
-        Probes THE PROJECTION, not a second description of it:
-        ``to_mcp_servers_json`` is the same body claude and copilot are handed at
-        spawn, and ``fastmcp.Client`` accepts it directly — so one call path
-        covers stdio, http and sse, and the test cannot drift from the launch.
+        ``check_server``: with the keys a session of this asset's project would
+        get, over the projection a session is handed (``probe_mcp``), so the
+        test cannot drift from the launch.
 
         Never raises: a broken command is an answer (``ok: false``), not a 500 —
         the rule ``DataSource.verify_action`` states as "a driver must not 500
         the button".
         """
+        from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+        from flow_sdk.builtin.mcp_credentials import check_server  # noqa: PLC0415
         from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
         spec = self.to_spec()
@@ -158,7 +164,7 @@ class Mcp(Entity):
             return ApiSuccessResponse(
                 data={"ok": False, "tools": [], "detail": f"{self.entrypoint} is missing from this asset"}
             )
-        return ApiSuccessResponse(data=await probe_mcp(spec))
+        return ApiSuccessResponse(data=await check_server(await owning_project(self), spec))
 
     async def save(self, *args, **kwargs):  # type: ignore[override]
         """Save, then scaffold a bundled server's file if it has none yet.
@@ -173,6 +179,7 @@ class Mcp(Entity):
             ensure_asset_scaffold(self.folder, self.typeid, McpSpec(
                 name=self.name or "mcp", transport=self.transport, command=self.command,
                 args=list(self.args or []), env=dict(self.env or {}), url=self.url,
+                headers=dict(self.headers or {}), credential=self.credential or "",
                 entrypoint=self.entrypoint,
             ))
         return result

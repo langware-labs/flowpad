@@ -8,6 +8,10 @@
  * spawn seed only: it ignores sidebars and side panels, so it must never be
  * asserted on a live PTY — the view's shell.resize(term.cols, term.rows) after
  * fit.fit() is the authoritative size, and every attach asserts that.
+ *
+ * Keep this module free of `@sdk` runtime imports: Playwright browser_render
+ * specs import it directly in Node (see docs/breadcrumbs/terminal_config_no_sdk_import.md).
+ * Preference-backed helpers belong in `./terminalScrollback.ts`.
  */
 
 import { HAS_RTL, RTL } from '@src/lib/rtl';
@@ -45,11 +49,14 @@ export const FONT_SIZE_PX = 14;
  * logical order needs. Don't add a vendor here without a capture from that app
  * on Windows showing pre-reversed bytes.
  *
- * Client platform stays the proxy for the PTY host platform: the desktop
- * provider always spawns PTYs on the machine the UI runs on.
+ * The host is the machine the PTY runs on, never the viewer: Claude Code picks
+ * its order from its own terminal's environment, so a session in a Linux cloud
+ * sandbox emits logical order even when it is watched from Windows. `hostOs`
+ * is that machine's OS as its compute node reports it. The client platform
+ * stands in only when no OS is known (a backend that does not report one yet).
  */
-export function applyRtlGridContract(container: HTMLElement, vendor: WorkerCliVendor): void {
-  const isWindows = navigator.platform.toLowerCase().includes('win');
+export function applyRtlGridContract(container: HTMLElement, vendor: WorkerCliVendor, hostOs?: string | null): void {
+  const isWindows = (hostOs || navigator.platform).toLowerCase().startsWith('win');
   container.classList.toggle('xterm-rtl-grid', isWindows && vendor === 'claude');
 }
 
@@ -132,7 +139,9 @@ export function estimateRows(innerHeight: number): number {
 /** The options every terminal view opens its xterm with; each passes its own `scrollback`. */
 export const XTERM_BASE_OPTIONS = {
   convertEol: true,
-  cursorBlink: true,
+  // A blinking cursor restarts on every key: xterm toggles a class on the terminal, the browser owes a
+  // frame for it, and the echo waits for that frame (key to screen 21 ms; 10 ms steady, as VS Code ships).
+  cursorBlink: false,
   scrollOnUserInput: true,
   disableStdin: false,
   cursorStyle: 'block',

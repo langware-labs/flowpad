@@ -51,7 +51,7 @@ class TestEmailMessageSpec:
         with pytest.raises(Exception):
             r.body = "edited"  # frozen
         with pytest.raises(Exception):
-            EmailMessageSpec(to=["a@b"], body="x", cc=["nope"])  # extra="forbid"
+            EmailMessageSpec(to=["a@b"], body="x", bcc=["nope"])  # extra="forbid"
 
 
 class _StubProcess:

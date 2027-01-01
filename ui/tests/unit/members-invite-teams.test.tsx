@@ -12,8 +12,9 @@
  * `useMembers` runs; only the entity/team queries and `dataManager.callAction`
  * are stubbed.
  */
+import { MemoryRouter } from 'react-router';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionInfo, QueryRequest, ShareResult } from '@sdk';
 
@@ -59,6 +60,9 @@ vi.mock('@src/components/contact-picker/AddressBookButton', () => ({ AddressBook
 
 import { Conversation, dataManager, Project, TypeId } from '@sdk';
 import { MembersAvatarStack } from '@src/components/conversation/MembersAvatarStack';
+
+/** The members popover sits in the app's router: a team in its address bar links to the team's page. */
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 // One instance per id: the SDK registers every entity it constructs.
 const PROJECT = new Project({ type: Project.type, id: PROJECT_ID, name: 'Atlas', remote: true } as Partial<Project>);
@@ -163,7 +167,7 @@ describe('members popover on a Project — teams', () => {
     await openInvite(PROJECT);
 
     type('Noa');
-    fireEvent.click(screen.getByTestId('members-invite-add'));
+    fireEvent.keyDown(input(), { key: 'Enter' });
     type('sand');
     fireEvent.click(teamOption()!);
     fireEvent.click(screen.getByTestId('members-invite-submit'));
@@ -207,7 +211,7 @@ describe('members popover on a Project — teams', () => {
     };
     await openInvite(PROJECT);
     type('Noa');
-    fireEvent.click(screen.getByTestId('members-invite-add'));
+    fireEvent.keyDown(input(), { key: 'Enter' });
     type('sand');
     fireEvent.click(teamOption()!);
     fireEvent.click(screen.getByTestId('members-invite-submit'));
@@ -258,7 +262,7 @@ describe('members popover on a Project — teams', () => {
     };
     await openInvite(PROJECT);
     type('Noa');
-    fireEvent.click(screen.getByTestId('members-invite-add'));
+    fireEvent.keyDown(input(), { key: 'Enter' });
     fireEvent.click(screen.getByTestId('members-invite-submit'));
 
     const row = await screen.findByTestId('members-invite-failed-person');
@@ -345,11 +349,22 @@ describe('members popover on a Project — a granted team on the roster', () => 
 });
 
 describe('members popover on a conversation', () => {
-  it('offers no team', async () => {
+  it('admits a picked team as one principal of the conversation', async () => {
     await openInvite(CONVERSATION);
 
     type('sand');
+    fireEvent.click(teamOption()!);
+    fireEvent.click(screen.getByTestId('members-invite-submit'));
 
-    expect(teamOption()).toBeNull();
+    const admissions = () =>
+      callAction.mock.calls
+        .map(([info]) => info as ActionInfo)
+        .filter((info) => info.name === 'members' && info.method === 'POST');
+    await waitFor(() => expect(admissions()).toHaveLength(1));
+    expect(admissions()[0].bodyParameters).toEqual({
+      principal: `team-${SANDBOX.id}`,
+      invitation_targets: [{ typeid: `conversation-${CONVERSATION_ID}`, roles: ['reader', 'runner'] }],
+    });
+    expect(shareCalls()).toHaveLength(0);
   });
 });

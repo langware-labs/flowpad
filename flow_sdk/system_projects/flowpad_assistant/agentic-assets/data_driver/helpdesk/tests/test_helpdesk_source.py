@@ -388,9 +388,21 @@ class TestHowTheAgentAnswers:
         hub.pool = [{**POOL[0], "picked_up_by": picked_by}]
         assert await DataDriver.loaded("helpdesk").attended(_row(), TICKET) is attended
 
+    @pytest.mark.parametrize("picked_by, enabled", [([], True), ([], False), (["staff-1"], True), (["staff-1"], False)])
+    async def test_the_tickets_assistant_switch_decides_whoever_picked_it_up(self, hub, picked_by, enabled):
+        hub.pool = [{**POOL[0], "picked_up_by": picked_by, "assistant_enabled": enabled}]
+        driver = DataDriver.loaded("helpdesk")
+        assert await driver.attended(_row(), TICKET) is not enabled
+        assert await driver.silenced(_row(), TICKET) is not enabled
+
+    async def test_a_hub_without_the_switch_never_silences_the_agent(self, hub):
+        hub.pool = [{**POOL[0], "picked_up_by": ["staff-1"]}]
+        assert await DataDriver.loaded("helpdesk").silenced(_row(), TICKET) is False
+
     async def test_a_closed_ticket_counts_as_handled_so_nothing_follows_the_close(self, hub):
-        hub.pool = [{**POOL[0], "picked_up_by": [], "status": "closed"}]
+        hub.pool = [{**POOL[0], "picked_up_by": [], "status": "closed", "assistant_enabled": True}]
         assert await DataDriver.loaded("helpdesk").attended(_row(), TICKET) is True
+        assert await DataDriver.loaded("helpdesk").silenced(_row(), TICKET) is False
 
 
 class TestTheAppHub:
@@ -567,6 +579,22 @@ class TestTwoDesksOneName:
         monkeypatch.setattr(projection, "default_owner", default_owner)  # the signed-in staffer, as in the app
         assert await HelpdeskSource.ensure_sources() == 1, "the staffer gets their own source beside the agent's"
         assert await HelpdeskSource.ensure_sources() == 0
+
+        # Both sources read one ticket here; whichever stored a message first does not decide who a reply is from.
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+        from flow_sdk.stream_inbox.outbound import _from_the_sender, _reply_target  # noqa: PLC0415
+
+        mine = await DataSource.find_for_account("helpdesk", "desk_project_id", desk_id, owner=me)
+        asked = SimpleNamespace(name="", thread_key="t-1", external_id="m-1", author_external_id="dana", origin_namespace="")
+        agent = SimpleNamespace(typeid=agent_owned.owner)
+        for stored_by in (agent_owned, mine):
+            target = _reply_target(stored_by, asked, "helpdesk")
+            assert (await _from_the_sender(target, None)).source.id == mine.id, "a person's words, never the agent's"
+            assert (await _from_the_sender(target, agent)).source.id == agent_owned.id
+
+        # The hub says what the desk calls its agent; that name stays on the agent's own copy.
+        said = SimpleNamespace(author_external_id="identity-1", author_display="Acme's assistant")
+        assert (await projection._sender_for(said, agent_owned, "helpdesk", ours=True))[1] == "Acme's assistant"
 
 
 async def test_a_message_the_requester_did_not_write_is_the_teams():

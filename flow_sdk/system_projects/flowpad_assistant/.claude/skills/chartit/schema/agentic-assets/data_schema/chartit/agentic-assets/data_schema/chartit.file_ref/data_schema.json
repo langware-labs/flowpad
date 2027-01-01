@@ -1,0 +1,8 @@
+{
+  "type": "data_schema",
+  "fields": {
+    "path":  {"shape": "string", "description": "Project-relative path of the file."},
+    "line":  {"shape": "?int", "description": "The line the element starts at."},
+    "about": {"shape": "?string", "description": "What this file holds for the element, in a few words (the function, route or setting)."}
+  }
+}

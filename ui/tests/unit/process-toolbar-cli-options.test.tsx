@@ -8,16 +8,18 @@
  * command. A Claude process must keep the exact pre-vendor-split surface. An
  * unknown worker gets no CLI options section at all.
  *
- * Also the bar's one arrangement: the debug menu on the terminal surface only,
- * and every other action in the session actions menu on every surface.
+ * Also the bar's one arrangement: + New on the left, Restart beside the name and
+ * the session actions menu's Debug row on the terminal surface only, and every
+ * other action in the session actions menu on every surface.
  *
  * The toolbar is rendered for real (chrome-only siblings stubbed); the vendor
  * knowledge itself lives in process-cli-presentation.ts and is consumed here
  * through the real gating in ProcessToolbar.
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
-import { dataManager, ProcessStatus, type AgenticProcess, type Shell } from '@sdk';
+import { dataManager, SessionStatus, AgenticProcess, type Shell } from '@sdk';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,9 +59,13 @@ function makeProcess(workerType: string): AgenticProcess {
   return {
     id: 'f3b2a4c1-6d5e-4f7a-8b9c-0d1e2f3a4b5c',
     typeId: `agentic_process:${workerType}-toolbar-test`,
-    status: ProcessStatus.RUNNING,
+    status: SessionStatus.READY,
+    pty_mode: true,
     workerStatus: undefined,
     restart_required: false,
+    restart_changes: [],
+    getCurrentModel: () => Promise.resolve('native-choice'),
+    on: () => () => {},
     session_id: SESSION_ID,
     worker_type: workerType,
     workdir: '/tmp/proj',
@@ -70,7 +76,7 @@ function makeProcess(workerType: string): AgenticProcess {
       debug: false,
       worktree: false,
       permission_mode: 'bypassPermissions',
-      model: null,
+      model: 'previous-launch',
     },
     save: () => Promise.resolve(),
   } as unknown as AgenticProcess;
@@ -99,6 +105,7 @@ function renderToolbar(workerType: string, process = makeProcess(workerType), em
       embedded={embedded}
       shell={null as unknown as Shell}
     />,
+    { wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider> },
   );
 }
 
@@ -107,8 +114,12 @@ afterEach(() => {
   viewMode.current = 'advanced';
 });
 
-const openDebug = () => userEvent.click(screen.getByRole('button', { name: 'Debug' }));
 const openActions = () => userEvent.click(screen.getByRole('button', { name: 'Session actions' }));
+/** Debug is a row of the session actions menu: open the menu, then its submenu. */
+const openDebug = async () => {
+  await openActions();
+  await userEvent.click(screen.getByTestId('session-action-debug'));
+};
 const openSessionInfo = async () => {
   await openActions();
   await userEvent.click(screen.getByRole('menuitem', { name: /Session info/ }));
@@ -163,22 +174,36 @@ describe('ProcessToolbar — one bar for every surface', () => {
     renderToolbar('claude', makeProcess('claude'), false);
   };
 
-  it('terminal: debug menu and Restart on the left, Fork and the session actions menu on the right', () => {
+  it('terminal: + New on the left, Restart beside the name, Debug in the session actions menu', async () => {
     standalone('advanced');
-    expect(screen.getByRole('button', { name: 'Debug' })).toBeTruthy();
-    expect(screen.getByTestId('process-toolbar-restart-button')).toBeTruthy();
+    const bar = screen.getByTestId('process-toolbar');
+    expect(bar.firstElementChild?.contains(screen.getByTestId('entity-execution-new'))).toBe(true);
+    const title = screen.getByTestId('process-header-name').parentElement!;
+    expect(title.contains(screen.getByTestId('process-toolbar-restart-button'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Debug' }), 'no Debug button on the bar').toBeNull();
     expect(screen.getByTestId('process-toolbar-fork')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Session actions' })).toBeTruthy();
+
+    await openActions();
+    expect(screen.getByTestId('session-action-debug')).toBeTruthy();
+  });
+
+  it('a session that needs its person gets no Dismiss on the bar: it is in the tab card', () => {
+    const row = { id: crypto.randomUUID(), name: 'Fix upload test', worker_type: 'claude', status: SessionStatus.READY_DONE };
+    renderToolbar('claude', new AgenticProcess({ ...row, visible: true, needs_you: true } as never), false);
+    expect(screen.getByTestId('entity-execution-new')).toBeTruthy();
+    expect(screen.queryByTestId('needs-you-dismiss')).toBeNull();
   });
 
   it.each(['standard', 'vibe'])(
-    '%s: no debug menu or Restart button, the same Fork and session actions menu',
-    (mode) => {
+    '%s: no Debug row or Restart button, the same + New, Fork and session actions menu',
+    async (mode) => {
       standalone(mode);
-      expect(screen.queryByRole('button', { name: 'Debug' })).toBeNull();
+      expect(screen.getByTestId('entity-execution-new')).toBeTruthy();
       expect(screen.queryByTestId('process-toolbar-restart-button')).toBeNull();
       expect(screen.getByTestId('process-toolbar-fork')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Session actions' })).toBeTruthy();
+
+      await openActions();
+      expect(screen.queryByTestId('session-action-debug')).toBeNull();
     },
   );
 
@@ -191,8 +216,8 @@ describe('ProcessToolbar — one bar for every surface', () => {
         .map((el) => el.getAttribute('data-testid'))
         .filter((id) => ['process-toolbar-fork', 'session-surface-switch', 'process-toolbar-menu'].includes(id!));
       expect(order).toEqual(['process-toolbar-fork', 'session-surface-switch', 'process-toolbar-menu']);
-      // Nothing after the anchor: it is the row's last child.
-      expect(bar.lastElementChild?.getAttribute('data-testid')).toBe('session-anchor');
+      // Nothing after the anchor: it is the last child of the row's right column.
+      expect(bar.lastElementChild?.lastElementChild?.getAttribute('data-testid')).toBe('session-anchor');
     },
   );
 
@@ -230,6 +255,8 @@ describe('ProcessToolbar — one bar for every surface', () => {
       'session-action-assets',
       'process-toolbar-restart',
       'session-action-side-tab-analysis',
+      // An embedded terminal is always a terminal: the Debug row is there.
+      'session-action-debug',
     ]);
   });
 
@@ -259,7 +286,7 @@ describe('ProcessToolbar — one bar for every surface', () => {
     expect(button.getAttribute('data-attention')).toBe('false');
     expect(button.disabled).toBe(false);
     cleanup();
-    renderToolbar('claude', { ...makeProcess('claude'), status: ProcessStatus.STOPPED } as AgenticProcess, false);
+    renderToolbar('claude', { ...makeProcess('claude'), status: SessionStatus.CLOSED } as AgenticProcess, false);
     expect((screen.getByTestId('process-toolbar-restart-button') as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -291,6 +318,7 @@ describe('ProcessToolbar — vendor-gated Session Info popover', () => {
     expect(screen.queryByText('Chrome')).toBeNull();
     expect(screen.queryByText('Debug')).toBeNull();
     expect(screen.queryByText('Worktree')).toBeNull();
+    expect(await screen.findByText('native-choice')).toBeTruthy();
     expect(
       screen.getByText(`cd '/tmp/proj' && codex --dangerously-bypass-approvals-and-sandbox resume ${SESSION_ID}`),
     ).toBeTruthy();

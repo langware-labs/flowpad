@@ -7,6 +7,7 @@ from typing import Any, ClassVar, Dict, Optional, Union
 from pydantic import ValidationError, model_validator
 
 from flow_sdk.schema.data_spec import FrontMatter
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.dataset_spec import DatasetSpec, UnregisteredKind
 from flow_sdk.schema.data_spec.io.native import FreeForm
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 
-class DatasetManifestSpec(FrontMatter):
+class DatasetManifestSpec(OwnIconSpec, FrontMatter):
     """The ``metadata`` section of ``dataset.json`` — the fields a human authors.
     The denormalized counts are NOT here: the indexer computes them from the
     rows, and writing them back would make the manifest lie after an append.

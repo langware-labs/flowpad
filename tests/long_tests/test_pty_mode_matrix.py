@@ -28,7 +28,7 @@ import shutil
 import httpx
 import pytest
 
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import defaults_for
 from tests.test_settings import test_service_config
 
 pytestmark = [
@@ -130,9 +130,7 @@ async def _create(
         "worker_type": worker_type,
         "permission_mode": "bypassPermissions",
     }
-    model = small_model_for(worker_type)
-    if model:
-        context["model"] = model
+    context.update(defaults_for(worker_type).cli_config())
     body = {
         "context": context,
         # headless == !visible; pty_mode seeds visible at launch (see plan).

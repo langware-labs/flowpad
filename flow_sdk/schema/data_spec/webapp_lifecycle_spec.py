@@ -86,6 +86,8 @@ class FailureCode(StrEnum):
     CREDENTIAL_MISSING = "credential_missing"
     #: Its setup waits for first-run setup (``core/wizard/first_run``): the person finishes that wizard first.
     FIRST_RUN_SETUP = "first_run_setup"
+    #: Its commands came with its project and nobody let them run on this machine yet (``commands_allowed``).
+    APPROVAL_NEEDED = "approval_needed"
     UNKNOWN = "unknown"
 
 
@@ -124,6 +126,18 @@ class AttemptCounter(DataSpec):
     last_agent_at: Optional[datetime] = None
 
 
+class PageAllowedSpec(DataSpec):
+    """A person's yes to an app's page using Flowpad on this machine (``core/webapp/page_access``)."""
+
+    spec_kind: ClassVar[str] = "webapp.page_allowed"
+
+    at: datetime
+    #: sha256 of the one file the yes was given to; other content asks again. Empty for an app with a server.
+    content: str = ""
+    #: Where that server answered then (``http://localhost:5099``). Shown to the person, and decides nothing.
+    origin: str = ""
+
+
 class WebappLifecycleSpec(DataSpec):
     """THE record of one web app on this machine. Written only by ``core/webapp/record``."""
 
@@ -152,6 +166,10 @@ class WebappLifecycleSpec(DataSpec):
     agent_call: str = ""
     #: What setup still owes (a declared dependency not set up): shown on a running app.
     setup_owed: str = ""
+    #: A person let this app's own commands (install, build, start) run on this machine. Opening it is not that.
+    commands_allowed: bool = False
+    #: A person let this app's page use Flowpad, until they take it back.
+    page_allowed: Optional[PageAllowedSpec] = None
 
     @property
     def showable(self) -> bool:
@@ -234,5 +252,5 @@ class WebappFixRequest(DataSpec):
 
 __all__ = [
     "AGENT_COOLDOWN", "AttemptCounter", "BUSY", "FailureCode", "FailurePhase", "HandlingAction", "LifecycleState",
-    "SHOWABLE", "WebappFailureSpec", "WebappFixRequest", "WebappHandlingSpec", "WebappHandlingsFile", "WebappLifecycleSpec",
+    "PageAllowedSpec", "SHOWABLE", "WebappFailureSpec", "WebappFixRequest", "WebappHandlingSpec", "WebappHandlingsFile", "WebappLifecycleSpec",
 ]

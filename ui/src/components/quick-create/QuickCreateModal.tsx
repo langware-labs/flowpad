@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useProjects } from '@src/hooks/use-projects';
 import { FolderOpen } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { ADOPTION_SECTIONS, ALL_SECTIONS, QuickCreatePanel, type PanelHandlers, QuickCreateSection } from './QuickCreatePanel';
+import { ADOPTION_SECTIONS, ALL_SECTIONS, QuickCreatePanel, type PanelHandlers, QuickCreateSection, useQuickCreatePick } from './QuickCreatePanel';
 
 interface QuickCreateModalProps {
   open: boolean;
@@ -112,6 +112,33 @@ export function QuickCreateModal({
         onSelect={(id) => void handleProjectSelect(id)}
         isLoading={isLoadingProjects}
       />
+    </>
+  );
+}
+
+/** Self-contained modal + create-dialog host loaded lazily by `QuickCreateNewSection` on first click. */
+export function QuickCreateModalHost({
+  open,
+  onOpenChange,
+  showAddExisting = false,
+  allUserTypes = false,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  showAddExisting?: boolean;
+  allUserTypes?: boolean;
+}) {
+  const { panelProps, dialogs } = useQuickCreatePick();
+  return (
+    <>
+      <QuickCreateModal
+        open={open}
+        onOpenChange={onOpenChange}
+        panelProps={panelProps}
+        showAddExisting={showAddExisting}
+        allUserTypes={allUserTypes}
+      />
+      {dialogs}
     </>
   );
 }

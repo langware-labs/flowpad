@@ -10,27 +10,47 @@ import pytest
 
 from flow_sdk.builtin.agent_serve import admits, answers_here
 from flow_sdk.builtin.data_source import SourceStatus
-from flow_sdk.stream_inbox.projection import stamp_conversation
+from flow_sdk.builtin.user import User
+from flow_sdk.stream_inbox.projection import _mentions_of, stamp_conversation
 
 GROUP = "Y2FwaV9ncm91cDoxMjM0NTY3ODkwMTIzNDU6MTIwMzYzMDAwMDAwMDAwMDAx"
 
 
 def _item(namespace: str, author: str):
-    return SimpleNamespace(provider="whatsapp", origin_namespace=namespace, author_external_id=author,
+    return SimpleNamespace(provider="whatsapp", origin_namespace=namespace, author_external_id=author, author_display="",
                            occurred_at=None, recipients=[])
 
 
 def test_a_group_message_addresses_the_group_not_its_writer():
-    conversation = SimpleNamespace(started_at=None, address=[])
+    conversation = SimpleNamespace(started_at=None, address=[], participants=[], channel="whatsapp", room=None)
     assert stamp_conversation(conversation, _item(f"123/groups/{GROUP}", "972500000001"), ours=False)
     stamp_conversation(conversation, _item(f"123/groups/{GROUP}", "972500000002"), ours=False)
     assert conversation.address == [GROUP]
+    assert conversation.room.is_same("whatsapp", GROUP), "the conversation knows the room it is held in"
+    assert [p.address for p in conversation.participants] == ["972500000001", "972500000002"], "drawn: who wrote there"
 
 
 def test_a_one_to_one_message_still_addresses_its_writer():
-    conversation = SimpleNamespace(started_at=None, address=[])
+    conversation = SimpleNamespace(started_at=None, address=[], participants=[], channel="whatsapp", room=None)
     stamp_conversation(conversation, _item("123/messages/972500000001", "972500000001"), ours=False)
-    assert conversation.address == ["972500000001"]
+    assert conversation.address == ["972500000001"] and conversation.room is None
+
+
+@pytest.mark.parametrize("namespace,body,tagged", [
+    (f"123/groups/{GROUP}", "@972500000009 can you check?", True),
+    (f"123/groups/{GROUP}", "<@972500000009> can you check?", True),
+    (f"123/groups/{GROUP}", "@9725000000091 can you check?", False),
+    (f"123/groups/{GROUP}", "972500000009 called", False),
+    ("123/messages/972500000001", "@972500000009 can you check?", False),
+])
+async def test_a_group_message_that_tags_our_account_mentions_the_user(namespace, body, tagged, monkeypatch):
+    async def local(*_):
+        return SimpleNamespace(id="me-local")
+
+    monkeypatch.setattr(User, "get_local", local)
+    source = SimpleNamespace(account_identities=["+972500000009"], account_key="123")
+    item = SimpleNamespace(**vars(_item(namespace, "972500000001")), body=body)
+    assert await _mentions_of(item, source) == (["me-local"] if tagged else [])
 
 
 def _source(config, allowed=()):

@@ -37,7 +37,7 @@ function renderAt(callback: string) {
     value: { ...original, href: `${HUB}/wrong_account?callback=${encodeURIComponent(callback)}`, origin: HUB },
   });
   const view = render(<WrongAccountPage />);
-  return { view, restore: () => Object.defineProperty(window, 'location', { configurable: true, value: original }) };
+  return { view, restore: () => Object.defineProperty(window, 'location', { configurable: true, writable: true, value: original }) };
 }
 
 afterEach(cleanup);

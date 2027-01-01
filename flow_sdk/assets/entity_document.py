@@ -9,6 +9,7 @@ What the document LOOKS like is not decided here: the text comes from ``render_e
 from ``write_entity_bodies`` (``flow_sdk.assets.serialization``), so a patch and an entity save leave the
 same bytes. This module owns only what is its own — the lock, the revision, and the version bump.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -45,6 +46,13 @@ def _body_path(info: Any, main: Path) -> Optional[Path]:
     return None if info.body_file is None else entity_body_path(main.parent, info.body_file)
 
 
+def document_files(path: str) -> list[str]:
+    """The files the document at ``path`` is kept in: an entity document's body is a second one beside it."""
+    info = entity_info_for(path)
+    body = _body_path(info, Path(path)) if info is not None else None
+    return [path] if body is None else [path, str(body)]
+
+
 def _read(main: Path, info: Any) -> tuple[bytes, bytes]:
     """The two files as they are on disk: raw main bytes, raw body bytes (``b""`` when there is none)."""
     body_path = _body_path(info, main)
@@ -68,7 +76,12 @@ def _parse(raw: bytes, info: Any) -> dict:
 
 def _as_document(raw: bytes, doc: dict, body: bytes) -> AssetDocument:
     fields = {key: value for key, value in doc.items() if key not in IDENTITY_KEYS}
-    return AssetDocument(raw_text=raw.decode("utf-8"), body=body.decode("utf-8"), fields=fields, revision=content_revision(raw + b"\0" + body))
+    return AssetDocument(
+        raw_text=raw.decode("utf-8"),
+        body=body.decode("utf-8"),
+        fields=fields,
+        revision=content_revision(raw + b"\0" + body),
+    )
 
 
 def read_entity_document_bytes(raw: bytes, body: bytes, info: Any) -> AssetDocument:
@@ -77,7 +90,13 @@ def read_entity_document_bytes(raw: bytes, body: bytes, info: Any) -> AssetDocum
 
 
 def patch_entity_document_bytes(
-    raw: bytes, body: bytes, patch: DocumentPatch, *, expected_revision: str | None = None, version_base: str | None = None, info: Any,
+    raw: bytes,
+    body: bytes,
+    patch: DocumentPatch,
+    *,
+    expected_revision: str | None = None,
+    version_base: str | None = None,
+    info: Any,
 ) -> tuple[AssetDocument, bytes, bytes]:
     """Apply ``patch`` to the two halves; returns the document and the bytes each file now holds.
 
@@ -90,6 +109,8 @@ def patch_entity_document_bytes(
     if IDENTITY_KEYS.intersection((*patch.set_fields, *patch.drop_fields)):
         raise ValueError("Document updates cannot change asset identity")
     doc = _parse(raw, info)
+    if not doc and raw.strip() not in (b"", b"{}"):  # reads as empty: writing over it would lose what its author typed
+        raise ValueError(f"{info.shape.main} has a mistake in it, so nothing can be saved in it: fix the file first")
     before = _as_document(raw, doc, body)
     if expected_revision is not None and expected_revision != before.revision:
         raise DocumentConflict(Path(info.shape.main), before.revision)
@@ -108,10 +129,13 @@ def patch_entity_document_bytes(
     # already held invalid, is the author's to fix -- kept as is, never a reason to refuse the save.
     from flow_sdk.assets.serialization import value_fits_field  # noqa: PLC0415
 
-    info.asset_spec.model_validate({
-        key: value for key, value in fields.items()
-        if key in spec_keys and (key in patch.set_fields or value_fits_field(info.asset_spec, key, value))
-    })
+    info.asset_spec.model_validate(
+        {
+            key: value
+            for key, value in fields.items()
+            if key in spec_keys and (key in patch.set_fields or value_fits_field(info.asset_spec, key, value))
+        }
+    )
     identity = {key: doc[key] for key in ("type", "id") if key in doc}
     # A flat manifest carries no ``type`` of its own; only an entity document gets one stamped.
     document = ({"type": info.type_name} if info.is_entity_document else {}) | identity | fields
@@ -132,7 +156,12 @@ def read_entity_document(path: str | Path, info: Any = None) -> AssetDocument:
 
 
 def patch_entity_document(
-    path: str | Path, patch: DocumentPatch, *, expected_revision: str | None = None, version_base: str | None = None, info: Any = None,
+    path: str | Path,
+    patch: DocumentPatch,
+    *,
+    expected_revision: str | None = None,
+    version_base: str | None = None,
+    info: Any = None,
 ) -> AssetDocument:
     """Apply ``patch`` under the document's writer lock; the returned document is what is now on disk."""
     from flow_sdk.capsules.atomic import atomic_write, capsule_lock  # noqa: PLC0415

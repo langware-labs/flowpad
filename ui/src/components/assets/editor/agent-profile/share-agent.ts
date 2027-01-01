@@ -1,64 +1,74 @@
 /**
- * Sharing an agent by email — `agent.inviteMember(email, reader)`, i.e.
- * `POST /graph/agent/<id>/members`, hub-reflected. The hub mints the Invitation, provisions a
- * shadow account for an unknown address, sends the mail and writes the role edge on the agent.
- *
- * `reader` on the hub's `agent` policy: read the row and download its files — no update, deploy,
- * or re-share. Same shape as `share-endpoint.ts`, which this module mirrors.
+ * Sharing an agent shares its project: an agent is files of its project, so there is no having one without the other.
+ * The people join the project with a role on all of it, and the message they get names the agent and opens it there.
  */
-import { Agent, Role } from '@sdk';
+import { dataContext, roleCapabilities, type Agent, type Project, type TypeId } from '@sdk';
 
-import { errorDetail, errorStatus } from '@src/lib/error-message';
+import { withVersionChoice } from '@src/components/version-choice/version-choice';
 
-export const AGENT_SHARE_ROLE = Role.READER;
+import { isAlreadyMember } from './share-deployment';
 
-export interface ShareAgentFailure {
-  email: string;
-  reason: string;
+/** What the people get, on the agent and on the rest of its project. */
+export enum AgentAccess {
+  View = 'reader',
+  Edit = 'editor',
 }
 
 export interface ShareAgentOutcome {
-  granted: string[];
-  failed: ShareAgentFailure[];
+  /** An email, a user id or a team typeid, as given. */
+  shared: string[];
+  failed: { who: string; error: unknown }[];
 }
 
-/** Where the invitation email lands: the hub's own agent page. */
-export function agentShareLandingPath(agentId: string): string {
-  return `/${Agent.type}/${encodeURIComponent(agentId)}`;
+/** Where the invitation lands (`ProjectShareLanding`): the project, which the desktop then opens on the agent. */
+export const agentShareLandingPath = (projectId: string, agent: TypeId) =>
+  `/project/${projectId}?opens=${agent.toString()}`;
+
+type Shared = Pick<Project, 'id' | 'inviteMember' | 'addGroupMember' | 'fetchMembers' | 'setMemberRole'>;
+
+/** What is sent to people is the project as it is on this computer now. On the hub it is the published one already. */
+export async function publishForSharing(agent: Agent, commitChanges: boolean): Promise<void> {
+  if (dataContext.caps.localFiles) await withVersionChoice(() => agent.publishForSharing({ commitChanges }));
 }
 
-/** The hub refuses to re-invite an existing member (400 naming `change_role`) — access is already there. */
-function isAlreadyMember(error: unknown): boolean {
-  return errorStatus(error) === 400 && /change_role/i.test(errorDetail(error));
-}
-
-export function shareAgentFailureText(error: unknown, fallback: string): string {
-  const status = errorStatus(error);
-  const detail = errorDetail(error);
-  if (status === 401) return 'Sign in to share this agent';
-  if (status === 403) return detail || 'Only the agent’s owner can share it';
-  // The role is granted before the mail step, so a 5xx here is a failed email, not a failed share.
-  if (status >= 500) return 'Access granted, but the invitation email failed to send';
-  return detail || fallback;
-}
-
-/** Invite every address independently; one rejection never aborts the rest. */
-export async function shareAgentByEmail(
-  agent: Pick<Agent, 'inviteMember' | 'id'>,
-  emails: string[],
+/** Invite *people* (emails, or hub user ids) and grant *teams*, each on its own: one refusal never stops the rest. */
+export async function shareAgent(
+  project: Shared,
+  agent: TypeId,
+  { people, teams, access }: { people: string[]; teams: TypeId[]; access: AgentAccess },
 ): Promise<ShareAgentOutcome> {
-  const callbackOverride = agentShareLandingPath(agent.id);
-  const results = await Promise.allSettled(
-    emails.map((email) => agent.inviteMember(email, AGENT_SHARE_ROLE, { callbackOverride })),
-  );
-  const outcome: ShareAgentOutcome = { granted: [], failed: [] };
-  results.forEach((result, i) => {
-    const email = emails[i];
-    if (result.status === 'fulfilled' || isAlreadyMember(result.reason)) {
-      outcome.granted.push(email);
-    } else {
-      outcome.failed.push({ email, reason: shareAgentFailureText(result.reason, 'Could not share') });
+  const opts = { opens: agent, callbackOverride: agentShareLandingPath(project.id, agent) };
+
+  /** Someone in the project already is told about this agent too; one who may do less is given *access* first. */
+  const invite = async (person: string) => {
+    try {
+      await project.inviteMember(person, access, opts);
+    } catch (error) {
+      if (!isAlreadyMember(error)) throw error;
+      const members = await project.fetchMembers({ cache: false });
+      const member = members.find((m) => m.user_id === person || m.email?.toLowerCase() === person.toLowerCase());
+      if (!member?.user_id) throw error;
+      await project.setMemberRole(member.user_id, access);
+      await project.inviteMember(person, access, opts);
     }
+  };
+
+  /** A grant replaces what the team held now, so the roster is read afresh: a team that may do more keeps it. */
+  const grant = async (team: TypeId) => {
+    const members = await project.fetchMembers({ cache: false });
+    const held = members.find((m) => m.type === team.type && m.id === team.id)?.roles ?? [];
+    await project.addGroupMember(team, roleCapabilities(held).has(access) ? held : access, opts);
+  };
+
+  const asked = [
+    ...people.map((person) => ({ who: person, run: () => invite(person) })),
+    ...teams.map((team) => ({ who: team.toString(), run: () => grant(team) })),
+  ];
+  const results = await Promise.allSettled(asked.map(({ run }) => run()));
+  const outcome: ShareAgentOutcome = { shared: [], failed: [] };
+  results.forEach((result, i) => {
+    if (result.status === 'fulfilled') outcome.shared.push(asked[i].who);
+    else outcome.failed.push({ who: asked[i].who, error: result.reason });
   });
   return outcome;
 }

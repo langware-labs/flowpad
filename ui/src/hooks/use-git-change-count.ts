@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fsManager, recheckMdSync, type GitConflict } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { getGitFetch, getGitStatus } from '@src/lib/git-status-cache';
 
 export interface UseGitChangeCountResult {
@@ -110,7 +111,10 @@ export function useGitChangeCount(computeNodeId: string | null, workdir: string 
     [fetchStatus, fetchRemote],
   );
 
+  const started = useAfterPrimaryContent();
+
   useEffect(() => {
+    if (!started) return;
     void checkAll(false);
     const interval = setInterval(() => {
       void checkAll(true);
@@ -133,7 +137,7 @@ export function useGitChangeCount(computeNodeId: string | null, workdir: string 
       clearInterval(interval);
       unsubscribeWrites();
     };
-  }, [fetchStatus, checkAll]);
+  }, [fetchStatus, checkAll, started]);
 
   const refresh = useCallback(() => {
     void checkAll(true);

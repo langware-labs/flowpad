@@ -2,14 +2,16 @@
 
 An agent's **requirements** ship with it (``agent.json``): the credentials its data sources read, the
 permissions they need, and any variable nothing declares — derived from what it owns, plus entries a
-person authored. **Readiness** answers one question per requirement: does THIS deployment satisfy it?
+person authored (a command-line tool is always authored). **Readiness** answers one question per requirement: does THIS deployment satisfy it?
 """
+
 from __future__ import annotations
 
 from typing import ClassVar
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
+from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
 from flow_sdk.schema.data_spec.permission_spec import STATUS_MISSING
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -24,13 +26,21 @@ REQUIREMENT_VARIABLE = "variable"
 #: Model turns paid for — a cloud deployment's token allocation or its owner's default. Asked at readiness only,
 #: never written into an agent's requirements.
 REQUIREMENT_FUNDING = "funding"
+#: A command-line tool by name: Flowpad's shipped ``<name>-on-path`` op checks and installs it, and nothing else does.
+REQUIREMENT_TOOL = "tool"
 REQUIREMENT_KINDS = (
-    REQUIREMENT_CREDENTIAL, REQUIREMENT_PERMISSION, REQUIREMENT_CONNECTION, REQUIREMENT_VARIABLE, REQUIREMENT_FUNDING,
+    REQUIREMENT_CREDENTIAL,
+    REQUIREMENT_PERMISSION,
+    REQUIREMENT_CONNECTION,
+    REQUIREMENT_VARIABLE,
+    REQUIREMENT_FUNDING,
+    REQUIREMENT_TOOL,
 )
 #: Kinds a deployment may start without: a missing one is reported, never a reason to refuse it. Funding is
 #: one — a placement whose budget is used up still deploys; its turns are refused until the limit moves.
 #: Credentials and variables are too: a value set later in the project store reaches the machine then.
-ADVISORY_KINDS = frozenset({REQUIREMENT_FUNDING, REQUIREMENT_CREDENTIAL, REQUIREMENT_VARIABLE})
+#: Tools are too: a machine installs them when it starts.
+ADVISORY_KINDS = frozenset({REQUIREMENT_FUNDING, REQUIREMENT_CREDENTIAL, REQUIREMENT_VARIABLE, REQUIREMENT_TOOL})
 
 
 class RequirementSpec(DataSpec):
@@ -40,20 +50,28 @@ class RequirementSpec(DataSpec):
     model_config = ConfigDict(frozen=True)
     spec_kind: ClassVar[str] = "agent.requirement"
 
-    #: ``credential`` / ``permission`` / ``connection`` / ``variable``.
+    #: ``credential`` / ``permission`` / ``connection`` / ``variable`` / ``tool``.
     kind: str
-    #: The credential name, the ``permission.*`` kind, the connection provider or the variable name.
+    #: The credential name, the ``permission.*`` kind, the connection provider, the variable or the tool name.
     name: str
     #: The variables read (a credential), or the variable whose value grants an API-key permission.
     vars: list[str] = Field(default_factory=list)
+    #: Live declaration for setup and readiness. The agent ships only the names it reads.
+    inline: CredentialSpec | None = Field(default=None, exclude=True)
     #: A connection's raw scopes.
     scopes: list[str] = Field(default_factory=list)
+    #: A connection's scope group at its provider (Google's ``calendar``); empty — the default.
+    group: str = ""
     #: The resource a permission is needed on (a bucket, a channel).
     on: str = ""
     why: str = ""
     derived: bool = False
     #: The data sources (by name) that need it.
     used_by: list[str] = Field(default_factory=list)
+    #: The agent works without it: a deploy screen counts it blue ("optional"), never red ("required").
+    optional: bool = False
+    #: The hub can make this value for a deployment at Launch (a read-only cloud key), so the person need not type one.
+    hub_made: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -71,8 +89,8 @@ class RequirementSpec(DataSpec):
         return value
 
     @property
-    def key(self) -> tuple[str, str, str]:
-        return (self.kind, self.name, self.on)
+    def key(self) -> tuple[str, str, str, str]:
+        return (self.kind, self.name, self.on, self.group)
 
 
 class ReadinessItemSpec(DataSpec):
@@ -91,8 +109,11 @@ class ReadinessItemSpec(DataSpec):
     vars: list[str] = Field(default_factory=list)
     #: Which of ``vars`` the store lacks — what "use mine" copies; a value already there is never replaced.
     missing: list[str] = Field(default_factory=list)
-    #: The connection that grants it — what a cloud deployment's owner authorizes for its machine.
+    #: The connection that grants it — what a cloud deployment's owner authorizes for its machine — with its scope
+    #: group at the provider and the scopes a sign-in must cover.
     connection: str = ""
+    group: str = ""
+    scopes: list[str] = Field(default_factory=list)
     #: The one step that fixes a missing item, as a sentence.
     fix: str = ""
     #: The same step as a verb a screen or a CLI acts on: ``use_mine`` (copy this computer's value into
@@ -102,8 +123,13 @@ class ReadinessItemSpec(DataSpec):
 
     @property
     def blocks(self) -> bool:
-        """Missing, and of a kind a deployment cannot start without (not an ``ADVISORY_KINDS`` one)."""
-        return self.status == STATUS_MISSING and self.requirement.kind not in ADVISORY_KINDS
+        """Missing, needed (not marked optional) and of a kind a deployment cannot start without (not an
+        ``ADVISORY_KINDS`` one). An optional need is suggested, never a reason to refuse a deploy."""
+        return (
+            self.status == STATUS_MISSING
+            and not self.requirement.optional
+            and self.requirement.kind not in ADVISORY_KINDS
+        )
 
 
 class ReadinessSpec(DataSpec):
@@ -137,6 +163,7 @@ __all__ = [
     "REQUIREMENT_FUNDING",
     "REQUIREMENT_KINDS",
     "REQUIREMENT_PERMISSION",
+    "REQUIREMENT_TOOL",
     "REQUIREMENT_VARIABLE",
     "ReadinessItemSpec",
     "ReadinessSpec",

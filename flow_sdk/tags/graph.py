@@ -81,9 +81,13 @@ async def build_tag_graph(
             properties.update(
                 {
                     "entity_id": row["id"],
+                    "full": row["full"],
                     "title": row["title"],
                     "description": row["description"],
+                    "color": row["color"],
+                    "icon_key": row["icon_key"],
                     "system": row["system"],
+                    "status": row["status"],
                 }
             )
         nodes.append(
@@ -112,7 +116,8 @@ async def build_tag_graph(
                     item["type"],
                     item["id"],
                     label=item["title"] or item["id"],
-                    properties={"asset_ref": item["asset_ref"], "tags": item["tags"]},
+                    # Everything else the binding says: ``asset_ref``, ``tags``, what the row is shown as.
+                    properties={k: v for k, v in item.items() if k not in ("type", "id", "title")},
                 )
             )
             for tag_name in item["tags"]:

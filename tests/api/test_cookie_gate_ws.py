@@ -20,9 +20,10 @@ from unittest.mock import patch
 import pytest
 
 from flow_sdk.server import grants
-from tests.utils.gate import SECRET
+from tests.utils.gate import CALLER, ENDPOINT, SECRET
 from tests.utils.gate import armed as _stored
 from tests.utils.gate import grant_cookie as _grant
+from tests.utils.gate import ticket as _ticket
 
 COOKIE = grants.COOKIE_NAME
 
@@ -132,3 +133,36 @@ def test_armed_ws_with_header_connects():
     with _armed(), TestClient(app, headers={"X-Cookie-Gate": SECRET}) as tc:
         with tc.websocket_connect(f"/api/v1/connect/ws/{connection_id}") as ws:
             _consume_confirmation(ws)
+
+
+@pytest.mark.parametrize("arrival", ["cookie", "ticket"])
+def test_a_revocation_closes_the_removed_persons_open_socket_and_no_other(arrival):
+    """The gate sees only the handshake: the revoke itself ends what its grant (or its ticket) opened. Another
+    person's socket, and the hub's own hop, stay."""
+    from starlette.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    from flow_sdk.server.app import app
+
+    def opened(tc, *, query="", **headers):
+        return tc.websocket_connect(f"/api/v1/connect/ws/{uuid.uuid4()}{query}", headers=headers)
+
+    def answers(ws) -> bool:
+        ws.send_json({"message_type": "ping", "text": "still-in"})
+        while "still-in" not in ws.receive_text():  # a broadcast to every connection may come first
+            pass
+        return True
+
+    hop = {"X-Cookie-Gate": SECRET}
+    with _armed(), _stored(), TestClient(app) as tc:
+        mine = {"cookie": f"{COOKIE}={_grant()}"} if arrival == "cookie" else {"query": f"?ticket={_ticket()}"}
+        theirs = {"cookie": f"{COOKIE}={_grant(caller='user-bob')}"}
+        with opened(tc, **mine) as removed, opened(tc, **theirs) as other, opened(tc, **hop) as machine:
+            for ws in (removed, other, machine):
+                _consume_confirmation(ws)
+            body = {"caller": CALLER, "endpoints": [ENDPOINT]}
+            assert tc.post("/auth/revoke", json=body, headers=hop).status_code == 200
+            with pytest.raises(WebSocketDisconnect) as closed:
+                answers(removed)
+            assert closed.value.code == 1008
+            assert answers(other) and answers(machine)

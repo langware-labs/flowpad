@@ -19,6 +19,7 @@ export const STATUS_LABELS: Record<string, string> = {
   submitted: 'Submitted',
   working: 'Working',
   input_required: 'Needs input',
+  waiting_reply: 'Waiting for reply',
   failed: 'Failed',
   canceled: 'Canceled',
 };

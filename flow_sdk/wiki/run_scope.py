@@ -15,6 +15,7 @@ earlier in the same run resolves exactly as it would from the database.
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import contextvars
 from typing import TYPE_CHECKING, Any, AsyncIterator
@@ -41,6 +42,14 @@ class LinkLookups:
 
         return await Project.get_by_id(project_id)
 
+    async def namespace_project(self, ns: str) -> "Project | None":
+        """The project on this computer whose manifest claims ``ns``."""
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+        from flow_sdk.fs_store.operations.namespace_roots import root_for  # noqa: PLC0415
+
+        root = root_for(ns)
+        return await Project.find_by_cwd(str(root)) if root else None
+
     async def default_wiki(self, project: "Project") -> "Wiki":
         from .service import ensure_default_wiki  # noqa: PLC0415
 
@@ -60,28 +69,43 @@ class LinkLookups:
         """A record was written. The database already knows."""
 
 
+#: The stored fields a link name is read from — all ``_load_names`` reads of a row.
+_NAME_FIELDS = ("project_id", "uname", "name", "asset_ref")
+#: A stored row's words as ``link_words`` reads them off an entity.
+_NamedRow = collections.namedtuple("_NamedRow", ["uname", "name"])
+#: One asset by its stored type and id; its TypeId is built only when a link resolves to it.
+_AssetKey = collections.namedtuple("_AssetKey", ["type", "id"])
+
+
 class _ProjectNames:
     """Every asset a project owns, by the word a link names it with."""
 
     def __init__(self) -> None:
-        self.by_word: dict[str, dict[str, "TypeId"]] = {}
+        self.by_word: dict[str, dict[str, _AssetKey]] = {}
         self.words_of: dict[str, tuple[str, ...]] = {}
 
     def put(self, entity: Any) -> None:
         from .service import link_words  # noqa: PLC0415
 
-        key = str(entity.typeid)
+        self.put_stored(entity.get_type(), str(entity.id), getattr(entity, "asset_ref", None), link_words(entity))
+
+    def put_stored(self, entity_type: str, entity_id: str, asset_ref: str | None, words: tuple[str, ...]) -> None:
+        """``put`` for a stored row: no entity built, its TypeId string composed, not parsed."""
+        from flow_sdk.fs_store.type_id import type_id_delimiter  # noqa: PLC0415
+
+        key = f"{entity_type}{type_id_delimiter}{entity_id}"
         for word in self.words_of.pop(key, ()):
             self.by_word.get(word, {}).pop(key, None)
-        if not getattr(entity, "asset_ref", None):
+        if not asset_ref:
             return
-        words = link_words(entity)
         for word in words:
-            self.by_word.setdefault(word, {})[key] = entity.typeid
+            self.by_word.setdefault(word, {})[key] = _AssetKey(entity_type, entity_id)
         self.words_of[key] = words
 
     def lookup(self, word: str) -> list["TypeId"]:
-        return list(self.by_word.get(word, {}).values())
+        from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+
+        return [TypeId(type=asset.type, id=asset.id) for asset in self.by_word.get(word, {}).values()]
 
 
 class LinkScope(LinkLookups):
@@ -89,6 +113,7 @@ class LinkScope(LinkLookups):
 
     def __init__(self) -> None:
         self.projects: dict[str, "Project | None"] = {}
+        self.namespaces: dict[str, "Project | None"] = {}
         self.wikis: dict[str, "Wiki"] = {}
         self.entries: dict[str, dict[str, list["WikiEntry"]]] = {}
         self.names: dict[str, _ProjectNames] = {}
@@ -104,6 +129,11 @@ class LinkScope(LinkLookups):
         if project_id not in self.projects:
             self.projects[project_id] = await super().project(project_id)
         return self.projects[project_id]
+
+    async def namespace_project(self, ns: str) -> "Project | None":
+        if ns not in self.namespaces:
+            self.namespaces[ns] = await super().namespace_project(ns)
+        return self.namespaces[ns]
 
     async def default_wiki(self, project: "Project") -> "Wiki":
         key = str(project.id)
@@ -143,17 +173,26 @@ class LinkScope(LinkLookups):
 
 async def _load_names(project: "Project") -> _ProjectNames:
     """The project's assets as ``_implicit_project_assets`` sees them: its children
-    with an asset_ref, and every owned-asset row stamped with its project_id."""
-    from .service import project_owner_classes  # noqa: PLC0415
+    with an asset_ref, and every owned-asset row stamped with its project_id.
+
+    The owned rows are read as their four name fields, never as entities: building an
+    entity per row of a big project (240,800 on the Q box) held the loop for 49 s.
+    """
+    from .service import link_words, project_owner_classes  # noqa: PLC0415
 
     names = _ProjectNames()
     for child_ref in await project.get_children():
         child = getattr(child_ref, "value", child_ref)
         if child is not None:
             names.put(child)
+    project_id = str(project.id)
     for entity_cls in project_owner_classes():
-        for entity in await entity_cls.get_all({"project_id": str(project.id)}):
-            names.put(entity)
+        entity_type = entity_cls.get_type()
+        for row in await entity_cls.get_all_rows(_NAME_FIELDS):
+            if str(row.get("project_id") or "") != project_id:
+                continue
+            words = link_words(_NamedRow(row.get("uname"), row.get("name")))
+            names.put_stored(entity_type, str(row["id"]), row.get("asset_ref"), words)
     return names
 
 

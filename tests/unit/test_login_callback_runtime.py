@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from flow_sdk.models.bootstrap_models import RuntimeKind
 from flow_sdk.server.routes import auth as auth_route
 
-pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
+pytestmark = [pytest.mark.usefixtures("unarmed_box"), pytest.mark.timeout(30)]  # do not increase timeout without approval
 
 
 @pytest.fixture

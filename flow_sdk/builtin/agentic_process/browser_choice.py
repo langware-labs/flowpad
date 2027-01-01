@@ -1,61 +1,81 @@
 """Which browser a session uses — one rule, read at every launch.
 
-Most specific first:
+A choice is a browser's id (``<app>:<profile>``), nothing else. Most specific first:
 
-==========  ==================================================================================
-``session`` the session's own: ``context_data["browser"]`` — what its launch asked for (a message
-            channel names its browser this way), what ``flow browser select`` set, or what the
-            first launch decided and kept (:func:`keep_choice`); then the legacy ``chrome`` flag
-``pick``    the project default on THIS computer (:func:`set_browser_pick`, ``flow browser default``)
-``project`` the ``browser`` the project recommends in ``project_manifest.json``
-``default`` ``agent``
-==========  ==================================================================================
+============  ================================================================================
+``user``      the person ordered it for this session (``flow browser select``)
+``launch``    the launch context named it: a message channel read through a page names its own
+``tab``       the session was given a tab there before anything else named one (``use_tab``)
+``selected``  the ONE browser selected on this computer (the footer menu, ``flow browser use``)
+``none``      no browser: the session gets no browser tools, and is told why (``reason``; nothing for ``control_off``)
+============  ================================================================================
 
-A choice holds a browser driver's name (``agentic-assets/browser_driver/<name>/``) or a browser's
-id (``<app>:<profile>`` — one profile of it); ``browser_drivers.driver_of`` reads the driver off
-either. A choice stored in the old kind form is read as the browser it named (``choice_of``). The manifest names the workers a driver supports: a choice the
-session's worker cannot use falls to the default driver, and the answer keeps what was asked
-(``requested``) so a menu can say why.
+Browser control (:func:`browser_control`, the footer menu's switch) is this computer's on/off for
+the ``selected`` row: off, a session nobody gave a browser gets none and is told nothing about
+browsers (``reason: control_off``). A browser the session was given by name still stands.
+
+The first three are the session's own (``context_data["browser"]`` with ``browser_source``); the
+first launch pins what it decided there (:func:`keep_choice`), so a later change of the selected
+browser never moves a running session to another one.
+
+Nothing falls back to another browser. A browser that is gone from this machine, is not set up,
+or that the session's worker cannot use gives ``none`` — never Flowpad's internal browser, which
+runs only when a person or a launch names it by its id.
 """
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Optional, Sequence
 
-from flow_sdk.core import browser_drivers
-from flow_sdk.schema.data_spec.browser_driver_spec import BrowserAttach, BrowserSpec
+from flow_sdk.core import browser_drivers, own_browsers
+from flow_sdk.schema.data_spec.browser_driver_spec import BrowserAttach, BrowserSpec, browser_id_of
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
-#: The person's pick per project, on this computer only: ``{<project id>: <driver name or browser id>}``.
-PREF_BROWSER_PICK = "preferences.browser.pick"
+#: The browser selected on this computer: one browser id, for every project.
+PREF_SELECTED = "preferences.browser.selected"
+#: Browser control on this computer: off, the selected browser is given to no session. Unset = on.
+PREF_CONTROL = "preferences.browser.control"
+#: Read only — what was kept per project before there was one selected browser.
+_PREF_OLD_PICKS = "preferences.browser.pick"
+
+#: The sources that name a browser on purpose: only they may name one no list shows.
+_NAMED = ("user", "launch", "tab")
+#: A session's choice that is no browser at all: the person removed it from the session.
+NO_BROWSER = "none"
 
 
 class BrowserLaunch(DataSpec):
     """The session's browser for one launch, decided at the agentic-process level. Each worker
     renders it with its own CLI switches (``AgentOptions.EXTENSION_FLAG`` / ``STRICT_MCP_FLAG``)."""
 
-    #: A browser driver's name.
-    kind: str = browser_drivers.DEFAULT
-    #: The choice as it was made — a browser's id when one profile was chosen, else the driver's name.
-    chosen: str = ""
-    #: Which rung decided: ``pick`` | ``session`` | ``project`` | ``default``.
-    source: str = "default"
+    #: The browser's id; "" when the session has none.
+    browser: str = ""
+    #: What the person calls it.
+    name: str = ""
+    #: The driver that reaches it; "" with no browser.
+    kind: str = ""
+    #: Who decided: ``user`` | ``launch`` | ``tab`` | ``selected`` | ``none``.
+    source: str = "none"
     #: The session's worker, by vendor key — a driver reaches each worker its own way.
     worker: str = ""
-    #: The driver that was asked for but cannot serve this worker; "" when the choice stood.
-    requested: str = ""
+    #: With no browser, the one that was asked for; "" when none was.
+    asked: str = ""
+    #: With no browser, why: ``nothing_selected`` | ``not_on_this_computer`` | ``setup_required``
+    #: | ``worker_cannot_use`` | ``control_off`` | ``removed`` (:data:`NO_BROWSER`).
+    reason: str = ""
 
     @property
     def attach(self) -> Optional[BrowserAttach]:
-        return browser_drivers.attach_for(self.kind, self.worker)
+        return browser_drivers.attach_for(self.kind, self.worker) if self.kind else None
 
     @property
     def extension(self) -> bool:
@@ -64,11 +84,7 @@ class BrowserLaunch(DataSpec):
 
     def mcp_spec(self):
         """The MCP server this launch adds to the session, or None when it rides the worker's switch."""
-        return browser_drivers.mcp_spec_for(self.kind) if self.attach is BrowserAttach.MCP_SERVER else None
-
-    def instructions(self) -> str:
-        """What the session is told about its browser — the driver's own text."""
-        return browser_drivers.instructions_for(self.kind)
+        return browser_drivers.mcp_spec_for(self.browser) if self.attach is BrowserAttach.MCP_SERVER else None
 
 
 #: Browser tools a session may carry that are no driver of ours, by tool-name prefix.
@@ -85,67 +101,138 @@ def _family(tool_name: str) -> Optional[str]:
 
 
 def decide(
-    *, override: object, legacy_chrome: bool, project_browser: str, worker: str = "", has_switch: bool = False,
-    pick: object = None,
+    *, session: object = "", session_source: str = "", selected: object = "", worker: str = "",
+    has_switch: bool = False, browsers: Sequence[BrowserSpec] = (), control: bool = True,
 ) -> BrowserLaunch:
-    """The pure rule — see the module docstring. ``worker``: the session's vendor key;
-    ``has_switch``: that worker has a browser switch of its own."""
-    extension = next((name for name in browser_drivers.names() if browser_drivers.uses_switch(name)), "")
-    asked = (
-        (override, "session"),
-        (extension if legacy_chrome else None, "session"),
-        (pick, "pick"),
-        # The manifest is silent on the default, so the default there is no recommendation.
-        (project_browser if project_browser != browser_drivers.DEFAULT else None, "project"),
-    )
-    chosen, kind, source = next(
-        ((browser_drivers.choice_of(name), driver, rung) for name, rung in asked if (driver := browser_drivers.driver_of(name))),
-        (browser_drivers.DEFAULT, browser_drivers.DEFAULT, "default"),
-    )
-    if not browser_drivers.supports(kind, worker, has_switch=has_switch):
-        return BrowserLaunch(worker=worker, requested=kind)
-    return BrowserLaunch(kind=kind, chosen=chosen, source=source, worker=worker)
-
-
-def resolve(**asked: Any) -> str:
-    """:func:`decide`, answering the driver's name alone."""
-    return decide(**asked).kind
-
-
-def browser_pick(project_id: Any) -> str:
-    """The project default on this computer: a browser driver's name or a browser's id, or ""."""
-    from flow_sdk.preferences import read_project_pick  # noqa: PLC0415
-
-    return browser_drivers.choice_of(read_project_pick(PREF_BROWSER_PICK, project_id))
-
-
-def set_browser_pick(project_id: Any, name: str) -> None:
-    """Set the project default on this computer; "" clears it. ``ValueError`` for an unknown browser."""
-    from flow_sdk.preferences import write_project_pick  # noqa: PLC0415
-
-    write_project_pick(PREF_BROWSER_PICK, project_id, known_browser(name))
-
-
-def known_browser(name: object) -> str:
-    """``name`` as a choice holds it, when it is "" or names a driver or a browser. ``ValueError`` otherwise."""
-    value = str(name or "").strip()
-    if value and not browser_drivers.driver_of(value):
-        raise ValueError(f"browser {value!r} is not a browser (`flow browser list`) or one of {', '.join(browser_drivers.names())}")
-    return browser_drivers.choice_of(value)
-
-
-def keep_choice(process: "AgenticProcess", browser: str) -> bool:
-    """Make ``browser`` the session's own (``context_data["browser"]``), which later launches read
-    first; "" gives the choice back to the project. True when it changed. The caller saves."""
-    data = dict(process.context_data or {})
-    if (data.get("browser") or "") == browser:
-        return False
-    if browser:
-        data["browser"] = browser
+    """The pure rule — see the module docstring. ``session`` / ``session_source``: the session's
+    own browser and who named it; ``selected``: this computer's; ``worker``: the session's vendor
+    key; ``has_switch``: that worker has a browser switch of its own; ``browsers``: this machine's
+    browsers, the unlisted ones too; ``control``: browser control is on (off, only a browser the
+    session was given by name stands)."""
+    if session == NO_BROWSER:
+        return BrowserLaunch(worker=worker, reason="removed")
+    mine, chosen = browser_id_of(session), browser_id_of(selected)
+    if not control and not (mine and session_source in _NAMED):
+        return BrowserLaunch(worker=worker, reason="control_off")
+    # A session's browser with no source was pinned before sources were kept: it stands as the
+    # selected one would, so it cannot name a browser no list shows.
+    if mine and (session_source in _NAMED or browser_drivers.listed(mine)):
+        asked, source = mine, session_source or "selected"
+    elif chosen and browser_drivers.listed(chosen):
+        asked, source = chosen, "selected"
     else:
-        data.pop("browser", None)
+        return BrowserLaunch(worker=worker, reason="nothing_selected")
+    row = next((b for b in browsers if b.id == asked), None)
+    if row is None:
+        return BrowserLaunch(worker=worker, asked=asked, reason="not_on_this_computer")
+    if not row.pickable:
+        return BrowserLaunch(worker=worker, asked=asked, name=row.name, reason="setup_required")
+    if not browser_drivers.supports(row.driver, worker, has_switch=has_switch):
+        return BrowserLaunch(worker=worker, asked=asked, name=row.name, reason="worker_cannot_use")
+    return BrowserLaunch(browser=row.id, name=row.name, kind=row.driver, source=source, worker=worker)
+
+
+def selected_browser() -> str:
+    """The browser selected on this computer; "" when none is, or when what is saved names no
+    browser a list shows. Never set here, it reads what was kept per project before: the one
+    browser every project picked, else none."""
+    from flow_sdk.preferences import read_instance_prefs  # noqa: PLC0415
+
+    saved = read_instance_prefs({PREF_SELECTED: None, _PREF_OLD_PICKS: None})
+    now = saved[PREF_SELECTED]
+    if now is None:
+        old = saved[_PREF_OLD_PICKS]
+        picked = {browser_id_of(value) for value in old.values()} if isinstance(old, dict) else set()
+        now = picked.pop() if len(picked) == 1 else ""
+    browser = browser_id_of(now)
+    return browser if browser and browser_drivers.listed(browser) else ""
+
+
+def browser_control() -> bool:
+    """Browser control is on for this computer (never set = on)."""
+    from flow_sdk.preferences import read_instance_pref  # noqa: PLC0415
+
+    return read_instance_pref(PREF_CONTROL, True) is not False
+
+
+def set_browser_control(on: bool) -> bool:
+    """Turn browser control on or off on this computer. Sessions that already launched keep theirs."""
+    browser_drivers.save({PREF_CONTROL: bool(on)})
+    return bool(on)
+
+
+def set_selected_browser(name: object) -> str:
+    """Select ``name`` on this computer; "" selects none. Selecting a browser ends a failure
+    reported on it. ``ValueError`` for what cannot be selected."""
+    browser = known_browser(name)
+    ended = browser_drivers.kept_about(browser, {browser_drivers.PREF_ERRORS: None}) if browser else {}
+    browser_drivers.save({PREF_SELECTED: browser, **ended})
+    return browser
+
+
+def select_if_none(name: object) -> str:
+    """The browser selected on this computer; with none, ``name`` becomes it ("" when it cannot be selected)."""
+    try:
+        return selected_browser() or set_selected_browser(name)
+    except ValueError:
+        return ""
+
+
+def known_browser(name: object, *, unlisted: bool = False) -> str:
+    """``name`` as a choice holds it — a browser's id — or "" for none. ``unlisted``: a browser
+    no list shows may be named, or none at all (:data:`NO_BROWSER`): a person's order for one session.
+    ``ValueError`` otherwise."""
+    value = str(name or "").strip()
+    if not value or (unlisted and value == NO_BROWSER):
+        return value
+    browser = browser_id_of(value)
+    if not browser or not browser_drivers.driver_of(browser):
+        raise ValueError(f"browser {value!r} is not a browser (`flow browser list`)")
+    if browser_drivers.owned_by_flowpad(browser) and own_browsers.find(browser) is None:
+        raise ValueError(f"browser {browser!r} is not on this computer (`flow browser list`)")
+    if not unlisted and not browser_drivers.listed(browser):
+        raise ValueError(f"browser {browser!r} cannot be selected: it is used only when a session is given it")
+    if browser_drivers.needs_name(browser):
+        raise ValueError(f"browser {browser!r} is not set up yet: the user sets it up in the footer's browser menu")
+    return browser
+
+
+def own_browser(process: "AgenticProcess") -> str:
+    """The choice kept on ``process`` (:func:`keep_choice`): a browser's id or :data:`NO_BROWSER`; "" when it has none
+    of its own yet."""
+    kept = (process.context_data or {}).get("browser")
+    return NO_BROWSER if kept == NO_BROWSER else browser_id_of(kept)
+
+
+def keep_choice(process: "AgenticProcess", browser: str, source: str = "") -> bool:
+    """Make ``browser`` the session's own (``context_data["browser"]``, named by ``source``), which
+    later launches read first; "" gives the choice back to the selected browser. True when it
+    changed. The caller saves."""
+    data = dict(process.context_data or {})
+    was = (data.get("browser") or "", data.get("browser_source") or "")
+    if was == (browser, source if browser else ""):
+        return False
+    for key, value in (("browser", browser), ("browser_source", source if browser else "")):
+        if value:
+            data[key] = value
+        else:
+            data.pop(key, None)
+    # What the session proved about its last browser says nothing about this one.
+    data.pop("browser_verified", None)
     process.context_data = data
     return True
+
+
+def mark_launched(process: "AgenticProcess") -> None:
+    """A worker starts now, on the session's choice as it is: what :func:`unapplied` compares with."""
+    process.context_data = {**(process.context_data or {}), "browser_launched": own_browser(process)}
+
+
+def unapplied(process: "AgenticProcess") -> Optional[str]:
+    """The session's choice when its worker started on another one (its browser tools are fixed at launch, so a
+    restart applies it); None when they agree, or when the worker's is not known."""
+    now = own_browser(process)
+    return None if (process.context_data or {}).get("browser_launched", now) == now else now
 
 
 @functools.lru_cache(maxsize=None)
@@ -177,52 +264,112 @@ def worker_key(worker_type: object) -> str:
     return vendor.key if vendor is not None else ""
 
 
-async def resolve_for(process: "AgenticProcess", project_browser: Optional[str] = None) -> BrowserLaunch:
-    """``project_browser``: the project's recommendation when the caller already read it."""
-    if project_browser is None:
-        from flow_sdk.assets.project_manifest import read_browser  # noqa: PLC0415
-        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+@functools.lru_cache(maxsize=1)
+def extension_id() -> str:
+    """The browser extension a worker of ours rides (Claude in Chrome), "" when none has one:
+    which real profiles hold it is what makes them browsers a session can be given."""
+    from flow_sdk.flowpad_types.vendors import VENDORS  # noqa: PLC0415
 
-        project = await Project.get_by_id(process.project_id) if process.project_id else None
-        mount = project.fs_storage_mount_path if project is not None else None
-        root = mount or process.workdir
-        project_browser = read_browser(Path(root)) if root else browser_drivers.DEFAULT
-    return decide(
-        pick=browser_pick(process.project_id),
-        override=(process.context_data or {}).get("browser"),
-        legacy_chrome=bool((process.cli_config or {}).get("chrome")),
-        project_browser=project_browser,
-        worker=worker_key(process.worker_type),
-        has_switch=has_switch(process.worker_type),
-    )
+    return next((found for vendor in VENDORS if (found := worker_options(vendor.worker_type).EXTENSION_ID)), "")
+
+
+def machine_scan():
+    """The real browser profiles on this machine and which hold the extension (``ExtensionScan``);
+    None when no worker rides one. A caller that lists twice reads the disk once."""
+    if not (wanted := extension_id()):
+        return None
+    from flow_sdk.core.browser_profiles import scan_extension  # noqa: PLC0415
+
+    return scan_extension(wanted)
 
 
 def machine_view(
-    worker_type: object, *, in_use: str = "", chosen: str = "", last_use: Optional[dict] = None,
+    *, unlisted: bool = False, proven: tuple[str, str] = ("", ""), scan: Any = None, windows: Optional[dict[str, str]] = None,
 ) -> list[BrowserSpec]:
-    """The browsers this machine offers a session of ``worker_type``, one per profile. Reads files
-    and probes ports; starts nothing. ``in_use``: the driver the session has; ``chosen``: its
-    choice as it was made (a browser's id, when one profile was chosen); ``last_use``: its last
-    browser call."""
-    scan = None
-    if extension_id := worker_options(worker_type).EXTENSION_ID:
-        from flow_sdk.core.browser_profiles import scan_extension  # noqa: PLC0415
+    """This machine's browsers, one per profile — the same for every worker. Reads files and
+    probes ports; starts nothing. ``unlisted``, ``proven`` and ``windows``: :func:`browser_drivers.list_browsers`;
+    ``scan``: :func:`machine_scan` when the caller already ran it."""
+    return browser_drivers.list_browsers(scan=scan if scan is not None else machine_scan(), unlisted=unlisted, proven=proven, windows=windows)
 
-        scan = scan_extension(extension_id)
-    # The session's last call on its own browser worked: a failure reported before it is over.
-    worked = last_use is not None and last_use.get("family") == in_use and not last_use.get("failed")
-    proven = (chosen or in_use, str(last_use.get("at") or "")) if worked and last_use else ("", "")
-    return browser_drivers.list_browsers(
-        worker_key(worker_type), has_switch=has_switch(worker_type), scan=scan, last_use=last_use, proven=proven)
+
+def choices_for(worker_type: object, browsers: Sequence[BrowserSpec]) -> list[str]:
+    """Those of ``browsers`` a person can move a session of ``worker_type`` to: listed, set up, not hidden, and within
+    its worker's reach."""
+    worker, switch = worker_key(worker_type), has_switch(worker_type)
+    return [b.id for b in browsers if b.pickable and not b.hidden and browser_drivers.listed(b.id)
+            and browser_drivers.supports(b.driver, worker, has_switch=switch)]
+
+
+def launch_for(
+    worker_type: object, context_data: Optional[dict] = None, *,
+    browsers: Optional[Sequence[BrowserSpec]] = None, selected: Optional[str] = None,
+    control: Optional[bool] = None,
+) -> BrowserLaunch:
+    """:func:`decide` on this machine as it is now, for a session of ``worker_type`` with
+    ``context_data``. Reads files, unless the caller already has ``browsers`` (the unlisted ones
+    too) and ``selected``."""
+    data = context_data or {}
+    session = data.get("browser")
+    chosen = selected_browser() if selected is None else selected
+    on = browser_control() if control is None else control
+    if browsers is None:
+        # With no browser asked for (removed, or the selected one switched off) there is nothing to look up on this machine.
+        looks = session != NO_BROWSER and (browser_id_of(session) or (chosen and on))
+        browsers = machine_view(unlisted=True) if looks else ()
+    return decide(
+        session=session, session_source=str(data.get("browser_source") or ""), selected=chosen,
+        worker=worker_key(worker_type), has_switch=has_switch(worker_type), browsers=browsers,
+        control=on,
+    )
+
+
+async def resolve_for(process: "AgenticProcess", *, control: Optional[bool] = None) -> BrowserLaunch:
+    """The browser ``process`` launches with. ``control=True``: as if browser control were on — where an order
+    that names no browser (a new tab for this session) opens."""
+    return await asyncio.to_thread(launch_for, process.worker_type, process.context_data, control=control)
+
+
+def record_check(process: "AgenticProcess", launch: BrowserLaunch, found: Optional[str], at: str) -> bool:
+    """The session looked at which browser its tab is in (``found``; None for one never set up
+    here). In its own browser, that is its proof (:func:`proof` reads it); in any other, the
+    mismatch is reported on the browser's row. True when in its own. The caller saves."""
+    match = bool(launch.browser) and found == launch.browser
+    data = dict(process.context_data or {})
+    if match:
+        data["browser_verified"] = {"browser": launch.browser, "at": at}
+    else:
+        data.pop("browser_verified", None)
+    process.context_data = data
+    if match:
+        # Proven now: a failure reported before is over, whatever second it was reported in.
+        browser_drivers.report_error(launch.browser, "")
+    elif launch.browser:
+        where = f"{browser_drivers.name_of(found) or found} ({found})" if found else "a browser that was never set up here"
+        browser_drivers.report_error(launch.browser, f"WRONG_PROFILE: the session's tab is in {where}", checked=True)
+    return match
+
+
+def proof(process: "AgenticProcess", launch: BrowserLaunch, last_use: Optional[dict]) -> tuple[str, str]:
+    """``(browser, at)``: the session proved it is in its browser, and when; two empty strings
+    when it has not. A browser of the person's own is proven only by the session's check of which
+    profile it is in (``browser_verified``); a window of Flowpad's also by a call that worked."""
+    if not launch.browser:
+        return "", ""
+    checked = (process.context_data or {}).get("browser_verified") or {}
+    at = str(checked.get("at") or "") if checked.get("browser") == launch.browser else ""
+    spec = browser_drivers.get(launch.kind)
+    if spec is not None and spec.managed and last_use and last_use.get("family") == launch.kind and not last_use.get("failed"):
+        at = max(at, str(last_use.get("at") or ""))
+    return (launch.browser, at) if at else ("", "")
 
 
 def extension_hint() -> dict:
-    """What Claude Code last recorded about the extension (``~/.claude.json``). A hint:
+    """What Claude Code last recorded about the extension (the workers' ``.claude.json``). A hint:
     the live answer is only known inside a session, on its next browser call."""
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.claude_settings import claude_json_path  # noqa: PLC0415
 
     try:
-        data = json.loads((get_instance_settings().user_home / ".claude.json").read_text())
+        data = json.loads(claude_json_path().read_text())
     except (OSError, ValueError):
         return {"installed": False, "device": ""}
     return {

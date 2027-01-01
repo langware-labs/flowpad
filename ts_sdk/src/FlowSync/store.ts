@@ -30,13 +30,14 @@ import {
   RestApiMessage,
 } from '../websocket';
 import { FlowData, FlowDataAttribute, FlowDataSource } from '../flow_processing';
-import { STATE_HEADER, stateKey } from '../page-state';
+import { STATE_HEADER, stateKey } from '../apps/page-key';
 import { toplog } from '../services/toplog';
 import { getUtmParams } from '../utils/utm';
 import { emitEntityTag } from './entity.onTag';
 import { ExpansionType } from './expand';
 import { EntityFactory } from '../schema/factory';
 import { SubscriptionMap, TypeIdMap, WatchMap, WatchQueryMap } from './map';
+import { readAnew, shareRead } from './shared-reads';
 import { ExpansionRequest, QueryRequest, WatchedQuery } from './query';
 import { ActionType, JSONSchemaParser, TypeInfo } from './schema';
 import { ptyOrphanBuffer } from '../services/shell/ptyOrphanBuffer';
@@ -281,10 +282,10 @@ export class DataManager<T extends Manageable> extends EventEmitter {
   isPopupOpen = false;
   dataOpQueryInvalidation = false;
   private subscriptions: SubscriptionMap<T> = new SubscriptionMap<T>();
-  private _inFlightGets: Map<string, Promise<unknown>> = new Map();
   private watches: WatchMap = new WatchMap();
   /** The `/watch` request open for a key, if any (see `postWatch`). */
   private watchPosts = new TypeIdMap<Promise<void>>();
+  private unwatchPosts = new TypeIdMap<Promise<void>>();
   private readScope: string | undefined;
   private queryEpoch = 0;
 
@@ -688,6 +689,9 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     // Bus wake-up BEFORE the branchy cache handling below: several branches
     // early-return (uncached update, in-flight buffer) and must still emit.
     emitEntityTag(typeId, op, data ?? null);
+    for (const watchedQuery of this.watchedQueries.getWatchCallbacksByType(typeId.type)) {
+      if (watchedQuery.pendingPromise) watchedQuery.missed.set(typeId.toString(), { typeId, op, data });
+    }
     // Handle delete operation by removing from all query results
     if (op === 'delete') {
       this.watchedQueries.removeEntityFromResults(typeId.type, typeId, this.refillPage);
@@ -708,15 +712,11 @@ export class DataManager<T extends Manageable> extends EventEmitter {
           });
         }
       }
-    } else if (op === 'update') {
-      // An update can move an entity OUT of (or INTO) a match-filtered live
-      // query — e.g. a Tab whose `visible` flips false on close must drop out of
-      // the `visible:true` strip query. `create`/`delete` already maintain
-      // membership; updates did not, so a soft-closed entity lingered in stale
-      // results until some unrelated refetch happened to re-run the query (the
-      // intermittent "tab won't close" symptom). Reconcile per query: drop rows
-      // that no longer match (local splice, no network); refetch only when a row
-      // newly matches so the server still applies scope.
+    } else if (op === 'create' || op === 'update') {
+      // A create or update can move an entity into or out of a match-filtered live query, or
+      // change a row a list already holds (delivery is at-least-once; a received row's saves
+      // arrived as creates). Drop rows that no longer match, merge+notify held rows, refetch
+      // only when an UPDATE newly matches — a new create is spliced in by `case 'create'`.
       const watchedQueries = this.watchedQueries.getWatchCallbacksByType(typeId.type);
       for (const watchedQuery of watchedQueries) {
         if (!watchedQuery.results) continue;
@@ -726,7 +726,9 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         if (!matches && inResults) {
           watchedQuery.results.splice(index, 1);
           watchedQuery.notifyCallbacks();
-        } else if (matches && !inResults) {
+        } else if (matches && (watchedQuery.request.query?.asksServer || (!inResults && op === 'update'))) {
+          // Newly matching — or an edge that is not on the row, where only the server knows whether the
+          // row joined, stayed or left.
           void this._query(watchedQuery.request).then((queryResult) => {
             watchedQuery.updateResults(queryResult);
           });
@@ -821,6 +823,31 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       }
     }
     this.resolvePendingRequests();
+  }
+
+  /**
+   * While its answer is on its way a live list has no rows to change, and the answer may be older than what
+   * changed meanwhile. Once it is in, a row that left goes, a created one joins, and for one that joined the list
+   * is asked for again. A scoped or paged list, or one with an edge only the server knows, is the server's to judge.
+   */
+  private applyMissed(watchedQuery: WatchedQuery<T>): void {
+    const { query, scope } = watchedQuery.request;
+    const missed = [...watchedQuery.missed.values()];
+    watchedQuery.missed.clear();
+    if (!missed.length || scope.length || query?.limit != null || query?.asksServer) return;
+    const rows = watchedQuery.results!;
+    let askAgain = false;
+    for (const { typeId, op, data } of missed) {
+      // By id: a change names its row by it, while a row with a uname has `@uname` in its typeId.
+      const index = rows.findIndex((row: any) => row.id === typeId.id);
+      const belongs = op !== 'delete' && (!query || query.validate(data));
+      if (belongs === (index !== -1)) continue;
+      if (!belongs) rows.splice(index, 1);
+      else if (op === 'create') rows.push(this.getByTypeIdFromCache<T>(typeId) ?? this.castAndDeepAssign<T>(data));
+      else askAgain = true;
+    }
+    WatchQueryMap.reorder(watchedQuery);
+    if (askAgain) void this._query(watchedQuery.request).then((answer) => watchedQuery.updateResults(answer));
   }
 
   private bufferPendingUpdate(ref: EntityRef<T>, data: IEntity): void {
@@ -1760,7 +1787,8 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     // this client already targets Hub directly, so reflecting again is neither
     // meaningful nor part of the Hub API contract.
     const headers: Record<string, string> = {};
-    if (actionInfo.hubReflect && !isHubOnly()) headers['Hub-Reflect'] = 'true';
+    if ((actionInfo.hubReflect || actionInfo.hubOnly) && !isHubOnly())
+      headers['Hub-Reflect'] = actionInfo.hubOnly ? 'only' : 'true';
     // Name this tab as the initiator, so the server answers back to it alone
     // (flow_sdk/core/oauth/flows.py). Scoped to the calls that ask for it: a
     // custom header on every request would cost a CORS preflight each time.
@@ -1783,23 +1811,15 @@ export class DataManager<T extends Manageable> extends EventEmitter {
 
     // In-flight dedup for GETs: share a pending request with concurrent callers
     // (e.g. StrictMode double-invoke, or multiple components mounting at once).
-    // Safe because GETs are idempotent. Mutations (POST/PUT/PATCH/DELETE) are never deduped.
+    // Safe because GETs are idempotent. Mutations (POST/PUT/PATCH/DELETE) are never deduped, and end the sharing.
     const method = actionInfo.method ?? 'GET';
     const isDedupable = method === 'GET' && !actionInfo.abortSignal;
     if (isDedupable) {
       const key = actionInfo.keepEnvelope ? `envelope:${endpoint}` : endpoint;
-      const pending = this._inFlightGets.get(key);
-      if (pending) return pending as Promise<Res>;
-      const promise = (async () => {
-        try {
-          const raw = (await apiClient.get<Res>(endpoint, requestConfig)) as unknown as Res;
-          return actionInfo.castResponse ? (this.castAndDeepAssign(raw) as unknown as Res) : raw;
-        } finally {
-          this._inFlightGets.delete(key);
-        }
-      })();
-      this._inFlightGets.set(key, promise);
-      return promise;
+      return shareRead(key, async () => {
+        const raw = (await apiClient.get<Res>(endpoint, requestConfig)) as unknown as Res;
+        return actionInfo.castResponse ? (this.castAndDeepAssign(raw) as unknown as Res) : raw;
+      });
     }
 
     let response: Res;
@@ -1829,6 +1849,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         response = (await apiClient.get<Res>(endpoint, requestConfig)) as unknown as Res;
         break;
     }
+    if (method !== 'GET') readAnew();
     return actionInfo.castResponse ? (this.castAndDeepAssign(response) as unknown as Res) : response;
   }
 
@@ -2161,6 +2182,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         watchedQuery.results = results;
         watchedQuery.setPage(results);
         watchedQuery.pendingPromise = undefined;
+        this.applyMissed(watchedQuery);
       }
       this.watchedQueries.releaseIfUnwatched(request);
       return results;
@@ -2169,6 +2191,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       const watchedQuery = this.watchedQueries.getWatchedQuery(request);
       if (epoch === this.queryEpoch && watchedQuery?.pendingPromise === queryPromise) {
         watchedQuery.pendingPromise = undefined;
+        watchedQuery.missed.clear();
       }
       this.watchedQueries.releaseIfUnwatched(request);
       throw error;
@@ -2225,7 +2248,8 @@ export class DataManager<T extends Manageable> extends EventEmitter {
 
   /**
    * Tell the backend this connection watches the key. One request per key at a time, kept
-   * while it is open so an `/unwatch` for the same key is sent after it, never across it.
+   * while it is open so an `/unwatch` for the same key is sent after it, never across it — and
+   * it is sent after an open `/unwatch`, which would otherwise undo it when it arrives last.
    * Never rejects: a failed registration is repeated on the next reconnect.
    */
   private postWatch(typeId: TypeId): Promise<void> {
@@ -2233,10 +2257,12 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     if (open) return open;
     const connection_manager = ConnectionManager.getInstance();
     if (!connection_manager.connected) return Promise.resolve();
-    const request = apiClient
-      .post<IEntity>(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/watch`, {
+    const send = () =>
+      apiClient.post<IEntity>(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/watch`, {
         connection_id: connection_manager.id,
-      })
+      });
+    const leaving = this.unwatchPosts.get(typeId);
+    const request = (leaving ? leaving.then(send) : send())
       .then(
         () => undefined,
         (e: unknown) => {
@@ -2259,13 +2285,13 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       return;
     }
     const connection_manager = ConnectionManager.getInstance();
-    if (connection_manager.connected) {
-      const connection_id = connection_manager.id;
-      try {
-        await apiClient.post(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/unwatch`, {
-          connection_id: connection_id,
-        });
-      } catch {
+    if (!connection_manager.connected) return;
+    const request = apiClient
+      .post(`${config.API_PREFIXES.graph}/${typeId.type}/${typeId.id}/unwatch`, {
+        connection_id: connection_manager.id,
+      })
+      .then(
+        () => undefined,
         // Best-effort teardown. The cache check above only catches a row this
         // client already dropped; a row deleted SERVER-side is still cached
         // here, so the unwatch 404s. The caller is the unsubscribe function
@@ -2273,8 +2299,13 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         // unhandled rejection that fails the whole run even when every test
         // passed — same shape as the fire-and-forget connect. The watch is
         // gone either way: the row is gone, and the socket drops with it.
-      }
-    }
+        () => undefined,
+      )
+      .finally(() => {
+        if (this.unwatchPosts.get(typeId) === request) this.unwatchPosts.delete(typeId);
+      });
+    this.unwatchPosts.set(typeId, request);
+    await request;
   }
 
   public async delete(typeId: TypeId): Promise<void> {

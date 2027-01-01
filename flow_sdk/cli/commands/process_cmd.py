@@ -28,11 +28,21 @@ the selected harness runs when its CLI is installed, else the builtin
 ``deepagents`` worker, which ships with the wheel — so a box with only
 flow_sdk installed answers with no flags at all.
 
+``flow process open "<prompt>" [--title <title>] [--workdir <folder>]``
+
+Open a NEW interactive session the user can see: its own tab beside the calling session's, with
+the prompt already running in it. ``start`` is the headless twin, which opens no tab.
+
 ``flow process schedule "<prompt>" --at <ISO time> | --in <2h>``
 
 Set a one-time callback into THIS session: at that time the session is started if it is stopped
 and, once idle, receives the prompt. ``flow process schedules`` lists the ones still waiting;
 ``flow process unschedule <id>`` removes one.
+
+``flow process recap [--process <id>] [--json]``
+
+Where a session stands — one line — and up to three suggested next steps, written by a
+small fast model from the end of the session's transcript (any worker).
 
 ``flow process`` is the home for future lifecycle siblings (``stop``,
 ``status``).
@@ -50,11 +60,14 @@ from typing_extensions import Annotated
 from flow_sdk.cli.commands._common import (
     EXIT_CONNECTION_ERROR,
     EXIT_INVALID_ARG,
+    current_process_id,
     quiet_logs,
     run_async,
     safe_echo,
 )
+from flow_sdk.cli.commands._common import _graph_json as _delete_graph_json
 from flow_sdk.cli.commands._common import bad_response_message as _bad_response_message
+from flow_sdk.cli.commands._common import caller_abs_path as _caller_abs_path
 from flow_sdk.cli.commands._common import discover_port as _discover_port
 from flow_sdk.cli.commands._common import fail as _fail
 from flow_sdk.cli.commands._common import get_graph_json as _get_graph_json
@@ -122,6 +135,18 @@ def restart_process(
     )
 
 
+def _worker_type(name: Optional[str]) -> Optional[str]:
+    """The worker type of the harness a person named (``claude`` -> ``claude_code``); None when none was named."""
+    from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
+
+    if not name:
+        return None
+    vendor = vendor_or_none(name)
+    if vendor is None:
+        _fail(EXIT_INVALID_ARG, "UNKNOWN_WORKER", f"No worker named {name!r}.")
+    return vendor.worker_type
+
+
 @process_app.command(
     "start",
     help=(
@@ -156,14 +181,7 @@ def start_process(
         ),
     ] = None,
 ) -> None:
-    worker_type = None
-    if worker:
-        from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
-
-        vendor = vendor_or_none(worker)
-        if vendor is None:
-            _fail(EXIT_INVALID_ARG, "UNKNOWN_WORKER", f"No worker named {worker!r}.")
-        worker_type = vendor.worker_type
+    worker_type = _worker_type(worker)
     endpoint_typeid = None
     if llm:
         from flow_sdk.cli.commands.llm_cmd import _pick, _rows, _status  # noqa: PLC0415
@@ -176,6 +194,58 @@ def start_process(
     # ERROR too: a turn that fails says why through its own verdict, so the log would only repeat it.
     quiet_logs(logging.ERROR)
     raise typer.Exit(run_async(_run_start(request)))
+
+
+@process_app.command(
+    "open",
+    help=(
+        "Open a new session in its own tab beside this one, with PROMPT as its first turn, and return at once "
+        "(the session keeps running; the user can follow it and type in it). One call per session. "
+        "`start` is the headless form: no tab."
+    ),
+)
+def open_process(
+    prompt: Annotated[str, typer.Argument(help="The new session's first prompt. It knows nothing of this session.")],
+    title: Annotated[Optional[str], typer.Option("--title", "-t", help="The tab's title.")] = None,
+    worker: Annotated[
+        Optional[str],
+        typer.Option("--worker", "-w", help="Harness to run (claude, codex, …). Default: the selected one."),
+    ] = None,
+    workdir: Annotated[
+        Optional[str], typer.Option("--workdir", help="Where the session works. Default: the current folder.")
+    ] = None,
+    process: Annotated[
+        Optional[str],
+        typer.Option("--process", "-p", help="Open the tab beside this session. Default: the current one."),
+    ] = None,
+) -> None:
+    if not prompt.strip():
+        _fail(EXIT_INVALID_ARG, "EMPTY_PROMPT", "Give the new session a prompt.")
+    worker_type = _worker_type(worker)
+    beside = _resolve_process_id(process)
+    port = _discover_port()
+    context = {"workdir": _caller_abs_path(workdir or "."), **({"worker_type": worker_type} if worker_type else {})}
+    created = _post_graph_json(
+        _graph_url(port, "compute_node/@local/createProcess"),
+        {"context": context, "visible": True, "pty_mode": True, "launch_prompt": prompt, "title": title or ""},
+        timeout=60,
+        on_error=_action_failed,
+    )
+    typeid = f"agentic_process-{created['id']}"
+
+    def _not_shown(status_code: int, body: dict) -> None:
+        # It IS running: name it, so the caller shows it again instead of opening a second one.
+        _fail(
+            EXIT_ACTION_FAILED,
+            "TAB_NOT_SHOWN",
+            f"{typeid} is running but its tab did not open ({body.get('message') or f'HTTP {status_code}'}). "
+            f"Run: flow show view shell/{typeid}",
+        )
+
+    shown = _post_graph_json(
+        _graph_url(port, f"agentic_process/{beside}/show"), {"view": f"shell/{typeid}"}, on_error=_not_shown
+    )
+    _ok({"process_id": typeid, "delivered": bool(shown.get("delivered")), "detail": shown.get("detail") or ""})
 
 
 _IN_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -193,13 +263,18 @@ def _run_time(at: Optional[str], in_: Optional[str]) -> str:
         else:
             when = datetime.fromisoformat(at).astimezone()
     except (ValueError, KeyError, IndexError):
-        _fail(EXIT_INVALID_ARG, "BAD_TIME", f"Cannot read the time {at or in_!r}. Use --at 2026-01-31T09:00 or --in 2h.")
+        _fail(
+            EXIT_INVALID_ARG, "BAD_TIME", f"Cannot read the time {at or in_!r}. Use --at 2026-01-31T09:00 or --in 2h."
+        )
     return when.isoformat(timespec="seconds")
 
 
 def _action_failed(status_code: int, body: dict) -> None:
-    _fail(EXIT_ACTION_FAILED, str(body.get("error_code") or "ACTION_FAILED"),
-          str(body.get("message") or body.get("error") or f"HTTP {status_code}"))
+    _fail(
+        EXIT_ACTION_FAILED,
+        str(body.get("error_code") or "ACTION_FAILED"),
+        str(body.get("message") or body.get("error") or f"HTTP {status_code}"),
+    )
 
 
 def _seconds(value: str, flag: str) -> float:
@@ -221,11 +296,15 @@ def _seconds(value: str, flag: str) -> float:
 )
 def schedule_prompt(
     prompt: Annotated[str, typer.Argument(help="What the session should do or check at that time.")],
-    at: Annotated[Optional[str], typer.Option("--at", help="When, ISO: 2026-01-31T09:00 (local time unless it has an offset).")] = None,
+    at: Annotated[
+        Optional[str], typer.Option("--at", help="When, ISO: 2026-01-31T09:00 (local time unless it has an offset).")
+    ] = None,
     in_: Annotated[Optional[str], typer.Option("--in", help="How long from now: 30m, 2h, 3d.")] = None,
     every: Annotated[Optional[str], typer.Option("--every", help="Repeat every 30s, 10m, 2h, 1d.")] = None,
     times: Annotated[Optional[int], typer.Option("--times", help="With --every: end after this many runs.")] = None,
-    for_: Annotated[Optional[str], typer.Option("--for", help="With --every: end after this long (8h). Default 1d.")] = None,
+    for_: Annotated[
+        Optional[str], typer.Option("--for", help="With --every: end after this long (8h). Default 1d.")
+    ] = None,
     until: Annotated[Optional[str], typer.Option("--until", help="With --every: end at this ISO time.")] = None,
     process: Annotated[Optional[str], typer.Option("--process", "-p", help="Defaults to the current session.")] = None,
 ) -> None:
@@ -238,8 +317,13 @@ def schedule_prompt(
         if at or in_:
             _fail(EXIT_INVALID_ARG, "BAD_TIME", "Give --every, or --at / --in — not both.")
         _seconds(every, "--every")
-        ends = until or (None if times and not for_ else
-                         (datetime.now().astimezone() + timedelta(seconds=_seconds(for_ or "1d", "--for"))).isoformat(timespec="seconds"))
+        ends = until or (
+            None
+            if times and not for_
+            else (datetime.now().astimezone() + timedelta(seconds=_seconds(for_ or "1d", "--for"))).isoformat(
+                timespec="seconds"
+            )
+        )
         body.update(sched_trigger_type="interval", expr=every.strip().lower())
         if times:
             body["max_runs"] = times
@@ -250,15 +334,31 @@ def schedule_prompt(
             _fail(EXIT_INVALID_ARG, "BAD_TIME", "--times / --for / --until go with --every.")
         body.update(sched_trigger_type="date", expr=_run_time(at, in_))
     port = _discover_port()
-    same = [s for s in _get_graph_json(_graph_url(port, f"agentic_process/{process_id}/scheduled-prompts"),
-                                       on_error=_action_failed) or []
-            if every and s.get("prompt") == prompt and s.get("every")]
+    same = [
+        s
+        for s in _get_graph_json(
+            _graph_url(port, f"agentic_process/{process_id}/scheduled-prompts"), on_error=_action_failed
+        )
+        or []
+        if every and s.get("prompt") == prompt and s.get("every")
+    ]
     if same:  # already repeating: the same automation, not a second one
-        _ok({"trigger_id": same[0]["id"], "already_scheduled": True, **{k: same[0].get(k) for k in ("every", "runs", "max_runs", "until", "status")}})
+        _ok(
+            {
+                "trigger_id": same[0]["id"],
+                "already_scheduled": True,
+                **{k: same[0].get(k) for k in ("every", "runs", "max_runs", "until", "status")},
+            }
+        )
         return
     data = _post_graph_json(_graph_url(port, "trigger"), body, on_error=_action_failed)
-    _ok({"trigger_id": data.get("id"), "process_id": process_id,
-         **({"every": every, "max_runs": times, "until": body.get("expires_at")} if every else {"at": body["expr"]})})
+    _ok(
+        {
+            "trigger_id": data.get("id"),
+            "process_id": process_id,
+            **({"every": every, "max_runs": times, "until": body.get("expires_at")} if every else {"at": body["expr"]}),
+        }
+    )
 
 
 @process_app.command("schedules", help="The callbacks this session has waiting or repeating: status, runs, next, end.")
@@ -270,10 +370,53 @@ def list_scheduled(
     _ok({"process_id": process_id, "scheduled": _get_graph_json(url, on_error=_action_failed)})
 
 
+@process_app.command("recap", help="Where a session stands, and up to 3 suggested next steps.")
+def recap(
+    process: Annotated[Optional[str], typer.Option("--process", "-p", help="Defaults to the current session.")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print the session.recap value as JSON.")] = False,
+) -> None:
+    process_id = _resolve_process_id(process)
+    url = _graph_url(_discover_port(), f"agentic_process/{process_id}/recap")
+    value = _get_graph_json(url, on_error=_action_failed)
+    if as_json:
+        _ok(value)
+        return
+    typer.echo(value["summary"])
+    for number, step in enumerate(value.get("suggestions") or [], start=1):
+        typer.echo(f"{number}. {step['label']} — {step['description']}")
+
+
+@process_app.command("tab", help="The session's browser tab: give it one (an id, or --new [URL]), take it away (--none), or list its browser's tabs (no argument).")
+def process_tab(
+    tab: Annotated[Optional[str], typer.Argument(help="A browser_tab id.")] = None,
+    new: Annotated[Optional[str], typer.Option("--new", help="Open a new tab (on this URL; \"\" for blank) and give it.")] = None,
+    none: Annotated[bool, typer.Option("--none", help="Take the session's tab away.")] = False,
+    process: Annotated[Optional[str], typer.Option("--process", "-p", help="Defaults to the current session.")] = None,
+) -> None:
+    process_id = _resolve_process_id(process)
+    port = _discover_port()
+    if tab is None and new is None and not none:
+        _ok(_get_graph_json(_graph_url(port, f"agentic_process/{process_id}/browser-tabs"), on_error=_action_failed))
+        return
+    body = {} if none else {"new": new} if new is not None else {"tab": tab}
+    data = _post_graph_json(_graph_url(port, f"agentic_process/{process_id}/use-tab"), body, on_error=_action_failed)
+    _ok({"process_id": process_id, **(data or {})})
+
+
 @process_app.command("unschedule", help="End a callback now (its runs stay in Automations).")
 def unschedule_prompt(trigger_id: Annotated[str, typer.Argument(help="The trigger id `schedule` printed.")]) -> None:
-    data = _post_graph_json(_graph_url(_discover_port(), f"trigger/{trigger_id}/cancel"), {}, on_error=_action_failed)
+    # Named so the backend knows the session ended its own callback (anyone else's cancel is said to it).
+    body = {"origin_process": current_process_id() or ""}
+    data = _post_graph_json(_graph_url(_discover_port(), f"trigger/{trigger_id}/cancel"), body, on_error=_action_failed)
     _ok({"trigger_id": trigger_id, "status": (data or {}).get("status", "cancelled")})
+
+
+@process_app.command("delete", help="Delete a session: its row, its transcript and its tabs. Cannot be undone.")
+def delete_process(process_id: Annotated[str, typer.Argument(help="The session's id.")]) -> None:
+    _delete_graph_json(
+        "DELETE", _graph_url(_discover_port(), f"agentic_process/{process_id}"), timeout=60, on_error=_action_failed
+    )
+    _ok({"deleted": process_id})
 
 
 class _Printer:

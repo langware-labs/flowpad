@@ -93,9 +93,8 @@ class CredentialKind(StrEnum):
     """What a credential IS, and so where its value comes from.
 
     ``env``: named environment variables a person (or an agent) provides, kept in ``.env.local`` or the
-    vault per deployment. ``oauth``: a grant a person consents to in a browser for ``provider`` — the
-    token is held by this instance's encrypted store or the hub and refreshed there, never a variable;
-    the credential declares the need (and the scopes), the connection holds the grant.
+    vault per deployment. ``oauth``: from before connections were needs of their own — a sign-in kept as a
+    Credential. Nothing writes one; a file of this kind is refused, and a row of it is never read.
     """
 
     ENV = "env"

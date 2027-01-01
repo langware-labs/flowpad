@@ -26,6 +26,9 @@ const TYPE_ID = /^[a-z_]+-(?:@[\w.-]+|[0-9a-f]{8}-[0-9a-f-]{27})$/i;
 /** A position suffix a file reference may carry: `a.png:3`, `a.png:3:7`, `a.png#L3`. */
 const POSITION_SUFFIX = /(?::\d+(?::\d+)?|#L\d+)$/;
 
+/** The position a file reference carries (`:3`, `:3:7`, `#L3`), or ''. */
+export const positionOf = (link: string): string => POSITION_SUFFIX.exec(link)?.[0] ?? '';
+
 export const isWebUrl = (link: string): boolean => /^https?:\/\//i.test(link);
 
 /** A web address longer than this is shown by a label or its host, never whole. */

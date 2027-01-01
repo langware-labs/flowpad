@@ -54,14 +54,19 @@ def _group(contacts):
     return ContactsGroup.model_validate({"name": "g", "contacts": contacts})
 
 
-def test_group_members_dedupes_normalizes_and_drops_owner():
-    members, failed = _group_members(
+def _email(address, name=None):
+    return {"channel": "email", "address": address, "name": name}
+
+
+@pytest.mark.asyncio
+async def test_group_members_dedupes_normalizes_and_drops_owner():
+    members, failed = await _group_members(
         _group(
             [
-                {"email": "Alice@X.com"},
-                {"email": "alice@x.com"},  # dupe after normalize
-                {"email": "owner@x.com"},  # the owner — dropped
-                {"email": "bob@x.com", "name": "Bob"},
+                _email("Alice@X.com"),
+                _email("alice@x.com"),  # dupe after normalize
+                _email("owner@x.com"),  # the owner — dropped
+                _email("bob@x.com", "Bob"),
             ]
         ),
         owner_email="owner@x.com",
@@ -70,9 +75,15 @@ def test_group_members_dedupes_normalizes_and_drops_owner():
     assert failed == []
 
 
-def test_group_members_reports_email_less_entries():
-    members, failed = _group_members(_group([{"name": "No Email"}, {"email": "a@x.com"}]), None)
-    assert members == ["a@x.com"]
+@pytest.mark.asyncio
+async def test_a_group_member_is_invited_by_their_contacts_email_and_one_without_is_reported():
+    from flow_sdk.builtin.user import User
+    from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
+
+    await User.upsert_contact(email="group-a@x.com", profile=ContactProfile(channel="slack", address="UGROUPA"))
+    members, failed = await _group_members(
+        _group([{"channel": "slack", "address": "UNOBODY", "name": "No Email"}, {"channel": "slack", "address": "UGROUPA"}]), None)
+    assert members == ["group-a@x.com"]
     assert len(failed) == 1 and "No Email" in failed[0]["error"]
 
 
@@ -86,15 +97,15 @@ async def test_resolve_group_builds_transient_group_from_members():
     group = await _resolve_group(
         {
             "members": [
-                {"email": "Alice@X.com", "name": "Alice"},
+                _email("Alice@X.com", "Alice"),
                 "not-a-dict",  # ignored
-                {"email": "bob@x.com"},
+                _email("bob@x.com"),
             ],
         }
     )
-    assert [c.get("email") for c in group.contacts] == ["Alice@X.com", "bob@x.com"]
+    assert [c.address for c in group.contacts] == ["Alice@X.com", "bob@x.com"]
     # The transient group feeds _group_members exactly like a stored one.
-    members, failed = _group_members(group, owner_email="alice@x.com")
+    members, failed = await _group_members(group, owner_email="alice@x.com")
     assert members == ["bob@x.com"]
     assert failed == []
 

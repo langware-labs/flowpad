@@ -13,11 +13,10 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agent import Agent
-from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.deployment import Deployment
 from flow_sdk.builtin.mcp import Mcp
 from flow_sdk.builtin.task import Task
-from flow_sdk.tasks import runtime
+from flow_sdk.tasks import ledger, runtime
 from tests.utils.mock_behaviors import flow_runner
 from tests.utils.mock_worker import mock_driver_for
 
@@ -60,8 +59,8 @@ async def test_a_task_the_cli_hands_to_a_flowpad_agent_runs_with_its_mcp_servers
         assert created["exit_code"] == 0, created
         await runtime.settle()
         task = await Task.get_by_id(created["task"]["id"])
-        assert task.process_id, f"the task runtime dispatched no run: {task.status}"
-        run = await AgenticProcess.get_by_id(task.process_id.split("agentic_process-")[-1])
+        run = await ledger.run_of(task)
+        assert run is not None, f"the task runtime dispatched no run: {task.status}"
     finally:
         await runtime.settle()
         runtime.stop()

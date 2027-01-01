@@ -8,7 +8,11 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { prepareAgentSession, useAgentLauncher } from '@src/components/agents/use-agent-launcher';
+import {
+  prepareAgentSession,
+  startDeploymentSession,
+  useAgentLauncher,
+} from '@src/components/agents/use-agent-launcher';
 import { hasLaunchWatch, releaseLaunchWatch } from '@src/components/agents/launch-watch';
 
 const mocks = vi.hoisted(() => ({
@@ -62,6 +66,7 @@ beforeEach(async () => {
   mocks.query.mockResolvedValue([]);
   mocks.getById.mockResolvedValue({
     id: PROCESS_ID,
+    status: 'ready',
     watch: mocks.watch,
     drainQueue: mocks.drainQueue,
     on: () => () => undefined,
@@ -123,6 +128,17 @@ describe('prepareAgentSession', () => {
   });
 });
 
+describe('startDeploymentSession', () => {
+  it("starts on that deployment's machine with the auto prompt, and answers it once prepared", async () => {
+    const useDeployment = vi.fn().mockResolvedValue({ process_id: PROCESS_ID });
+
+    expect(await startDeploymentSession({ useDeployment } as never, 'dep-1')).toBe(PROCESS_ID);
+
+    expect(useDeployment).toHaveBeenCalledWith('dep-1', true);
+    expect(mocks.drainQueue).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('useAgentLauncher', () => {
   it('with no chat yet: opens a new session with the auto prompt, starts it, then opens it in Vibe', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -133,7 +149,7 @@ describe('useAgentLauncher', () => {
 
     await result.current.launch(agent, 'proj-1');
 
-    expect(use).toHaveBeenCalledWith('proj-1', true);
+    expect(use).toHaveBeenCalledWith('proj-1', true, undefined);
     expect(mocks.drainQueue).toHaveBeenCalledTimes(1);
     expect(mocks.openDock.mock.calls[0][0].pointer).toBe(`agentic_process-${PROCESS_ID}`);
     expect(mocks.openDock.mock.calls[0][0].viewMode).toBe('vibe');

@@ -2,9 +2,9 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { dataContext } from '@sdk';
 import { ChevronDown } from 'lucide-react';
 import { PageId, Project, RuntimeKind } from '@sdk';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
@@ -111,7 +111,7 @@ export interface RuntimeChipProps {
 }
 
 export function RuntimeChip({ kind, project }: RuntimeChipProps) {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const { t } = useLingui();
   const menu = useProjectListMenu({ currentProjectId: project?.id, currentProjectName: project?.displayName });
 
@@ -135,9 +135,6 @@ export function RuntimeChip({ kind, project }: RuntimeChipProps) {
 
   const homeLabel = t`Open project home`;
   const { className: runtimeClass, heading } = RUNTIME_APPEARANCE[kind];
-  // Per-type icon from the backend TypeInfo registry (CLAUDE.md: never hardcode
-  // a glyph for an entity type).
-  const ProjectIcon = iconForType(Project.type);
 
   return (
     <HoverCard
@@ -252,7 +249,7 @@ export function RuntimeChip({ kind, project }: RuntimeChipProps) {
                 <span className="text-muted-foreground">
                   <Trans>Project:</Trans>
                 </span>
-                <ProjectIcon className="h-3 w-3 shrink-0 text-primary" />
+                <ProjectIcon projectId={project?.id} className="h-3 w-3 text-primary" />
                 <span className="max-w-[12rem] truncate font-medium">{menu.scopeLabel}</span>
               </span>
             ) : null}

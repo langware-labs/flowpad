@@ -74,7 +74,7 @@ async def test_index_handler_single_type_writes_to_db(
     from flow_sdk.instance_settings import get_instance_settings
 
     # NOT tmp_path: pytest's tmp_path lives under /var/folders, which
-    # `is_valid_project_cwd` correctly rejects as a temp path, so a tmp cwd is
+    # `is_indexable_project_folder` correctly rejects as a temp path, so a tmp cwd is
     # never discoverable. Use the repo checkout — a real, non-temp directory
     # that exists. Nothing is written to it; only its path is registered.
     known_cwd = pathlib.Path(__file__).resolve().parents[3]

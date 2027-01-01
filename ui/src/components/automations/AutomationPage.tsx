@@ -9,6 +9,7 @@
  * A file-defined automation saves to its trigger.json (the backend routes it);
  * Flowpad's own are read-only here but can still be checked and run.
  */
+import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Trigger, type AutomationKind, type ITrigger } from '@sdk';
 import { ArrowLeft, CheckCircle2, FileJson, FlaskConical, FolderOpen, Lock, Save, Trash2 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
   useAutomation,
   useAutomationRuns,
   useAutomationTrigger,
+  useFollowAutomation,
   useDeleteAutomation,
   useRuleCode,
   useRunnableAgents,
@@ -36,10 +38,14 @@ import { notify } from '@src/notifications';
 import {
   cloudAllowed,
   defaultDraft,
+  draftFromJson,
   draftFromTrigger,
   draftProblems,
   draftToCloudSchedule,
   draftToFields,
+  rebase,
+  scheduleAt,
+  withRunsOn,
   type AutomationDraft,
 } from './automation-draft';
 import { RunsOnPicker } from '@src/components/assets/editor/agent-profile/RunsOnPicker';
@@ -51,6 +57,7 @@ import { useContext } from '@src/hooks/useContext';
 import { ContextEntityChip } from '@src/components/conversation/EntityChip';
 import { canSwitch } from './AutomationRow';
 import { recipeById } from './automation-recipes';
+import { calendarBack, onCalendar } from '@src/components/calendar-view/run-address';
 import { sentenceText, useAutomationWords } from './automation-words';
 import { localZone } from './time-zone';
 import type { AutomationsRoute } from './automations-pointer';
@@ -69,6 +76,8 @@ import { ThenLine, ThenSteps } from './ThenSteps';
 export function AutomationPage({ route }: { route: AutomationsRoute }) {
   const triggerId = route.trigger ?? null;
   const triggerQuery = useAutomationTrigger(triggerId);
+  // Changed from a chat beside it or another window: the page follows, whichever page it is.
+  useFollowAutomation(triggerId);
   // The message classifier is Flowpad's own rule, with a page that only switches it and opens the tag tree.
   if (triggerId && triggerQuery.data?.isMessageClassifier) return <ClassifierPage triggerId={triggerId} />;
   // A rule on messages arriving has its own two-box screen (docs/snippets/stream-inbox-automations.md).
@@ -84,6 +93,7 @@ export function AutomationPage({ route }: { route: AutomationsRoute }) {
 }
 
 function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
+  const mobile = useIsMobile();
   const { t } = useLingui();
   const words = useAutomationWords();
   const { navigation } = useDockNavigation();
@@ -99,25 +109,33 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
   const remove = useDeleteAutomation();
   const setEnabled = useSetAutomationEnabled();
   const open = useAutomationOpen();
+  // A new one started on the calendar: the way back, and where Create lands.
+  const fromCalendar = calendarBack(isNew ? route.back : null);
 
   // The draft is loaded ONCE per automation (or per new kind + starter): the list
   // polls, and re-seeding on every poll would wipe what the person is typing.
-  const loadKey = isNew ? `new:${route.creating}:${route.recipe ?? ''}:${route.tag ?? ''}` : `id:${triggerId}`;
+  const loadKey = isNew ? `new:${route.creating}:${route.recipe ?? ''}:${route.tag ?? ''}:${route.at ?? ''}` : `id:${triggerId}`;
   const [loaded, setLoaded] = useState<{ key: string; base: AutomationDraft; draft: AutomationDraft } | null>(null);
   useEffect(() => {
     if (loaded?.key === loadKey) return;
     let base: AutomationDraft | null = null;
     if (isNew) {
       base = recipeById(route.recipe)?.draft() ?? defaultDraft((route.creating ?? 'schedule') as AutomationKind);
+      // Started from a time pressed on the calendar: the schedule is already on it.
+      if (route.at && base.kind === 'schedule') base = { ...base, schedule: scheduleAt(route.at) };
       // Started from the event bus: the event is already chosen.
       if (route.tag && base.kind === 'event') base = { ...base, event: { ...base.event, pattern: route.tag } };
     } else if (triggerQuery.data && automation)
-      base = {
-        ...draftFromTrigger(triggerQuery.data as ITrigger, automation.when.schedule),
-        ...(onHub ? { runsOn: { kind: 'hub' } as RunsOn } : {}),
-      };
+      base = draftFromTrigger(triggerQuery.data as ITrigger, automation.when.schedule, onHub, automation.then);
     if (base) setLoaded({ key: loadKey, base, draft: base });
-  }, [loadKey, loaded?.key, isNew, route.creating, route.recipe, route.tag, triggerQuery.data, automation, onHub]);
+  }, [loadKey, loaded?.key, isNew, route.creating, route.recipe, route.tag, route.at, triggerQuery.data, automation, onHub]);
+  // Changed elsewhere: what the person is not editing follows.
+  const read = triggerQuery.data;
+  const schedule = automation?.when.schedule;
+  useEffect(() => {
+    if (read && automation) setLoaded((l) => (l?.key === `id:${read.id}` ? rebase(l, draftFromTrigger(read as ITrigger, schedule, onHub, automation.then)) : l));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the list is polled: only what the draft reads of it counts
+  }, [read, !automation, JSON.stringify(schedule), onHub]);
 
   const draft = loaded?.draft ?? null;
   const setDraft = (next: AutomationDraft) => setLoaded((l) => (l ? { ...l, draft: next } : l));
@@ -160,6 +178,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
     path: t`Pick the file or folder to watch.`,
     agent: t`Pick the agent to run.`,
     prompt: t`Write what the agent should do.`,
+    skill: t`Pick the skill to run.`,
     script: t`Pick the script to run.`,
     cron: t`A cron expression has five parts.`,
     events: t`Pick at least one agent activity.`,
@@ -194,7 +213,13 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
       });
       if (moving && triggerId) await remove.mutateAsync(triggerId);
       setLoaded((l) => (l ? { ...l, base: l.draft } : l));
-      if ((isNew || moving) && saved.id) navigation.openDock(DockPointer.forAutomations({ trigger: saved.id }));
+      if (saved.id && (isNew || moving))
+        navigation.openDock(
+          // It is saved either way: a calendar that cannot be asked for its row opens as it was.
+          fromCalendar
+            ? await onCalendar(fromCalendar, saved.id).catch(() => fromCalendar)
+            : DockPointer.forAutomations({ trigger: saved.id }),
+        );
       notify.success({ title: isNew ? t`Automation created` : t`Saved`, message: fields.name });
       return saved.id ?? triggerId;
     } catch (e) {
@@ -218,15 +243,21 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="automation-page" data-automation-id={triggerId ?? 'new'}>
-      <header className="flex flex-col gap-3 border-b border-border px-6 pb-3 pt-4">
+      <header
+        className={cn(
+          'flex flex-col gap-3 border-b border-border px-6 pb-3 pt-4',
+          mobile && 'max-h-[45%] overflow-y-auto',
+          mobile && tab === 'runs' && route.run && 'hidden',
+        )}
+      >
         <button
           type="button"
-          onClick={() => navigation.openDock(DockPointer.forAutomations())}
+          onClick={() => navigation.openDock(fromCalendar ?? DockPointer.forAutomations())}
           className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           data-testid="automation-back"
         >
           <ArrowLeft className="size-3.5" aria-hidden />
-          <Trans>Automations</Trans>
+          {fromCalendar ? <Trans>Calendar</Trans> : <Trans>Automations</Trans>}
         </button>
         <div className="flex flex-wrap items-center gap-3">
           <Switch
@@ -379,7 +410,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
 
       {tab === 'runs' && !isNew ? (
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(16rem,2fr)_3fr]">
-          <div className="min-h-0 overflow-auto border-r border-border">
+          <div className="min-h-0 overflow-auto border-r border-border" hidden={mobile && !!route.run}>
             <RunsList
               runs={runs.data ?? []}
               hideName
@@ -388,7 +419,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
               emptyText={<Trans>It has not run yet. Use Run once now on the Setup tab to try it.</Trans>}
             />
           </div>
-          <div className="min-h-0 overflow-auto">
+          <div className="min-h-0 overflow-auto" hidden={mobile && !route.run}>
             {route.run ? (
               <RunDetail runId={route.run} fallback={runs.data?.find((r) => r.id === route.run)} />
             ) : (
@@ -525,11 +556,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
                             onClick={() => {
                               try {
                                 const parsed = JSON.parse(jsonText) as ITrigger;
-                                const next = draftFromTrigger(parsed, null);
-                                // A schedule's preset comes from the backend's reading; JSON is the raw form.
-                                if (next.kind === 'schedule')
-                                  next.schedule = { ...next.schedule, preset: 'cron', cron: parsed.expr ?? '' };
-                                setDraft(next);
+                                setDraft(draftFromJson(parsed, draft));
                                 setJsonError(null);
                               } catch (e) {
                                 setJsonError(errorMessage(e, t`That is not valid JSON.`));
@@ -565,26 +592,19 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={t`Delete this automation?`}
-        description={
-          automation?.asset_ref
-            ? t`Its folder is removed too. Past runs stay in the history.`
-            : t`Past runs stay in the history.`
-        }
+        description={words.deleteNote(automation)}
         confirmLabel={t`Delete`}
         variant="destructive"
         onConfirm={() =>
-          remove.mutate(
-            triggerId as string,
-            {
-              onSuccess: () => navigation.openDock(DockPointer.forAutomations()),
-              onError: (e) =>
-                notify.error({
-                  title: t`Could not delete`,
-                  message: errorMessage(e, t`Delete failed`),
-                  forceToast: true,
-                }),
-            },
-          )
+          remove.mutate(triggerId as string, {
+            onSuccess: () => navigation.openDock(DockPointer.forAutomations()),
+            onError: (e) =>
+              notify.error({
+                title: t`Could not delete`,
+                message: errorMessage(e, t`Delete failed`),
+                forceToast: true,
+              }),
+          })
         }
       />
     </div>
@@ -704,7 +724,7 @@ function RunsOnBlock({
     >
       <RunsOnPicker
         value={draft.runsOn}
-        onChange={(runsOn) => onChange({ ...draft, runsOn })}
+        onChange={(runsOn) => onChange(withRunsOn(draft, runsOn, places ?? []))}
         places={places ?? []}
         cloudAllowed={cloudAllowed(draft)}
         saved={saved}

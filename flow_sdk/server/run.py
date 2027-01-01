@@ -36,8 +36,9 @@ if sys.platform == "win32":
 # Boot progress before the heavy imports, not after them. stderr is the server
 # log, and the monitor / desktop gate extend their wait for a slow boot only
 # while that log grows — an import phase that logs nothing would look hung.
-from flow_sdk import boot_progress
+from flow_sdk import boot_progress, log_writer
 
+log_writer.install()  # before anything takes hold of sys.stderr
 boot_progress.start(sys.stderr)
 
 import uvicorn
@@ -206,7 +207,10 @@ def main():
     reload_enabled = settings.reload_enabled
     _register_stack_dump(settings.logs_dir / "server" / "stacks.log")
 
-    print(f"Starting Flowpad server at http://{host}:{port}")
+    from flow_sdk._version import __version__  # noqa: PLC0415
+
+    # The version is in the log of every start: a diagnosis dates data by the version that wrote it.
+    print(f"Starting Flowpad server version={__version__} at http://{host}:{port}")
     print(f"Bootstrap endpoint: http://{host}:{port}/api/v1/graph/bootstrap")
     if reload_enabled:
         print("Auto-reload: enabled (watching *.py files)")
@@ -248,8 +252,28 @@ def main():
     # Before uvicorn starts anything, so nothing spawns with the launch PATH. The lifespan's
     # capability sweep reads the login shell again later; that one is a refresh, not this.
     _adopt_terminal_path(terminal_path)
+    _end_open_work_on_exit()
     uvicorn.run(target, **uvicorn_kwargs)
     _release_singleton_lock()
+
+
+def _end_open_work_on_exit() -> None:
+    """On SIGTERM/SIGINT end the running chat turns and the sign-ins that wait for a person first: uvicorn's
+    graceful stop waits for every open response, and theirs stays open until they end (minutes)."""
+    original = uvicorn.Server.handle_exit
+
+    def handle_exit(self, sig, frame):
+        from flow_sdk.builtin.agentic_process.agentic_process import stop_prompt_workers
+        from flow_sdk.builtin.agentic_process.turn_cut import note_shutdown
+        from flow_sdk.core.pending_change import stop_all
+
+        note_shutdown()  # first: what ends from here on was cut by the app closing
+        stop_prompt_workers()
+        stop_all()
+        log_writer.finish()  # uvicorn ends the process by raising the signal again, which skips atexit
+        original(self, sig, frame)
+
+    uvicorn.Server.handle_exit = handle_exit
 
 
 if __name__ == "__main__":

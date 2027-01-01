@@ -6,7 +6,7 @@ import type { ViewMode } from '@src/contexts/view-mode-context';
 
 /**
  * The mode vocabulary every mode control shares — the footer selector and each
- * session's surface switch (`SessionSurfaceSwitch`). One copy, so the two never
+ * session's surface switch (`SessionRunsAsSwitch`). One copy, so the two never
  * drift.
  *
  * Labelled by the SURFACE each mode shows, not by its rank — the selector picks

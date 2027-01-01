@@ -46,15 +46,16 @@ def get_login_url(redirect_url: str) -> str:
 
 def wrap_url_auth_gate(url: str, base_url: str | None = None) -> str:
     """``url`` entered through ``/auth/gate`` on ``base_url`` (this instance by
-    default): the browser presents the token once, gets the gate cookie on that host,
+    default): the browser presents a one-minute pass, gets the gate cookie on that host,
     and is redirected on to ``url``. The login / OAuth return to this host then
-    carries the cookie, even in a browser that never opened Flowpad."""
+    carries the cookie, even in a browser that never opened Flowpad. The link is
+    answered to callers (a page among them), so it never carries the token itself."""
     from starlette.datastructures import URL  # noqa: PLC0415
 
     from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
 
     gate = URL(f"{base_url or _desktop_base_url()}/auth/gate").include_query_params(next=url)
-    return str(cookie_gate.add_query_param(gate))
+    return str(cookie_gate.add_gate_pass(gate))
 
 
 def wrap_url_auth_gate_if_desktop(url: str, base_url: str | None = None) -> str:
@@ -77,9 +78,15 @@ def desktop_login_callback_url() -> str:
     browser-window flow and the UI OAuth flow must build it here so the
     param is never dropped.
     """
+    from flow_sdk.cli.auth import login_ticket  # noqa: PLC0415
     from flow_sdk.utils.machine_id import desktop_instance_id  # noqa: PLC0415
 
-    return f"{_desktop_base_url()}/auth/login_callback?instance={desktop_instance_id()}"
+    query = {"instance": desktop_instance_id()}
+    # The proof the callback asks a signed-out machine for.
+    ticket = login_ticket.mint()
+    if ticket:
+        query[login_ticket.QUERY_NAME] = ticket
+    return f"{_desktop_base_url()}/auth/login_callback?{urlencode(query)}"
 
 
 def get_logout_url(return_url: str) -> str:

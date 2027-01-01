@@ -14,7 +14,7 @@ The round-trip matrix pins it. (A wire spec keeps ``forbid``.)
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Optional
 
 from pydantic import ConfigDict, SerializationInfo, model_serializer, model_validator
 
@@ -26,6 +26,16 @@ class AssetDocumentSpec(DataSpec):
     ``<type>.json``. ``extra="ignore"``: a key the class does not declare is dropped on read."""
 
     model_config = ConfigDict(extra="ignore")
+
+
+class OwnIconSpec(AssetDocumentSpec):
+    """An asset document that can carry an icon of its own. List it before the document's base class."""
+
+    #: A lucide name, an icon's tag or an emoji; absent = the type's icon.
+    icon: Optional[str] = None
+    #: The icon pack ``icon`` comes from (``icon_pack-<id>``), when it is one somebody made: the asset needs it, so it
+    #: comes along when the asset is shared, and can be asked for when it did not (``flow_sdk.asset_exchange``).
+    icon_pack: Optional[str] = None
 
 
 class FrontMatter(AssetDocumentSpec):

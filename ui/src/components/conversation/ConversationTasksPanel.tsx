@@ -1,85 +1,110 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { Task } from '@sdk';
-import { byNewestTask, isOpenTask } from '@src/components/task-bar/task-utils';
-import { ScopeBar } from '@src/components/ui/scope-bar';
+import { isTaskAssignee, type Task, taskAssignee, TaskKind, taskReporter, type TaskViewer } from '@sdk';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
+import { byNewestTask, isDelegatedTask, isOpenTask, taskOwner } from '@src/components/task-bar/task-utils';
+import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { TaskItIcon, TaskOwnerChip, TaskStatusChip } from './task-it';
+import { TaskItIcon, type TaskPeople, TaskStatusSwitch, useTaskAccess } from './task-it';
 
-type TaskFilter = 'open' | 'all';
+/** Every task, once: open ones assigned to me first, then the other open ones, then the closed ones. */
+function orderConversationTasks(tasks: Task[], me: TaskViewer): Task[] {
+  const rank = (task: Task) => (!isOpenTask(task) ? 2 : isTaskAssignee(task, me) ? 0 : 1);
+  return [...tasks].sort((a, b) => rank(a) - rank(b) || byNewestTask(a, b));
+}
 
 /**
- * The conversation drawer's Tasks tab: every task of this conversation, open ones by default, all
- * on request. A row opens its task; "Message" selects the message it was made from.
+ * Every task of one conversation — the header's Tasks dialog. One flat card per task: its title opens
+ * it, its status switch sets it, "Show in conversation" selects the message it was made from.
  */
 export function ConversationTasksPanel({
   tasks,
   onShowMessage,
+  onOpen,
 }: {
   tasks: Task[];
   /** Select a message in the conversation (the one a task was made from). */
-  onShowMessage?: (messageId: string) => void;
+  onShowMessage: (messageId: string) => void;
+  /** The title went to the task (the dialog closes). */
+  onOpen: () => void;
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const [filter, setFilter] = useState<TaskFilter>('open');
+  const { me, name } = useTaskPeople();
+  const shown = useMemo(() => orderConversationTasks(tasks, me), [tasks, me]);
+  const menuPeople = useMemo(() => ({ me: me?.email, cloudUserId: me?.user_id }), [me]);
 
-  const sorted = useMemo(() => [...tasks].sort(byNewestTask), [tasks]);
-  const open = sorted.filter(isOpenTask);
-  const shown = filter === 'all' ? sorted : open;
-
+  if (shown.length === 0) {
+    return (
+      <p className="p-3 text-xs italic text-muted-foreground/70">
+        <Trans>No tasks yet — "Task it" on a message makes one.</Trans>
+      </p>
+    );
+  }
   return (
-    <div className="flex flex-col gap-2 p-2" data-testid="conversation-tasks-panel">
-      <ScopeBar<TaskFilter>
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: 'open', label: t`Open`, count: open.length },
-          { value: 'all', label: t`All`, count: sorted.length },
-        ]}
-      />
-      {shown.length === 0 ? (
-        <p className="px-1 text-xs italic text-muted-foreground/70">
-          {sorted.length === 0 ? (
-            <Trans>No tasks yet — "Task it" on a message makes one.</Trans>
-          ) : (
-            <Trans>No open tasks.</Trans>
-          )}
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {shown.map((task) => (
-            <li key={task.id} className="rounded-md border border-border/60 p-2" data-testid="conversation-task-row">
-              <button
-                type="button"
-                onClick={() => navigation.openDock(task.dockPointer)}
-                className="flex w-full items-start gap-1.5 text-start text-xs font-medium text-foreground hover:underline"
-                title={t`Open task`}
-              >
-                <TaskItIcon className="mt-0.5 h-3 w-3 shrink-0 text-violet-500" />
-                <span className="min-w-0 flex-1 break-words">{task.title || t`Task`}</span>
-              </button>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                <TaskStatusChip status={task.status} />
-                <TaskOwnerChip task={task} />
-                {task.origin_message && onShowMessage && (
-                  <button
-                    type="button"
-                    onClick={() => onShowMessage(task.origin_message!)}
-                    className="ms-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-                    title={t`Show the message it was made from`}
-                    data-testid="conversation-task-message"
-                  >
-                    <MessageSquare className="h-3 w-3" />
-                    <Trans>Message</Trans>
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <ul className="flex flex-col gap-1 p-2" data-testid="conversation-tasks-panel">
+      {shown.map((task) => {
+        const reporter = name(taskReporter(task));
+        const owner = task.kind === TaskKind.GROUP ? taskOwner(task) : name(taskAssignee(task));
+        const people = [reporter && t`Reported by: ${reporter}`, owner && t`Owner: ${owner}`]
+          .filter(Boolean)
+          .join(' · ');
+        return (
+          <li
+            key={task.id}
+            className={cn('flex flex-col gap-2 rounded-md bg-muted/40 p-2', !isOpenTask(task) && 'opacity-60')}
+            data-testid="conversation-task-row"
+          >
+            <div className="flex items-start gap-2">
+              <TaskItIcon className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" />
+              <span className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigation.openDock(task.dockPointer);
+                    onOpen();
+                  }}
+                  className="line-clamp-2 text-start text-sm font-medium text-foreground hover:underline"
+                  title={t`Open task`}
+                  data-testid="conversation-task-open"
+                >
+                  {task.title || t`Task`}
+                </button>
+                {people && <span className="block truncate text-xs text-muted-foreground">{people}</span>}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 ps-6">
+              <TaskStatus task={task} people={menuPeople} />
+              {task.messageId && (
+                <button
+                  type="button"
+                  onClick={() => onShowMessage(task.messageId!)}
+                  className="ms-auto inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
+                  data-testid="conversation-task-show-message"
+                >
+                  <MessageSquare className="h-3 w-3" aria-hidden />
+                  <Trans>Show in conversation</Trans>
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
+}
+
+/** The task's status as the one-click switch. A shared task asks the hub who may edit it, as `TaskMenus` does. */
+function TaskStatus({ task, people }: { task: Task; people: TaskPeople }) {
+  return task.remote && !isDelegatedTask(task) ? (
+    <SharedTaskStatus task={task} people={people} />
+  ) : (
+    <TaskStatusSwitch task={task} />
+  );
+}
+
+function SharedTaskStatus({ task, people }: { task: Task; people: TaskPeople }) {
+  const access = useTaskAccess(task, people);
+  return <TaskStatusSwitch task={task} readOnly={!access.canEdit} />;
 }

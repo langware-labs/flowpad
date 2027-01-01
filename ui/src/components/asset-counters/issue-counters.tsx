@@ -9,12 +9,14 @@ import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { tryParseDock } from '@src/navigation/try-parse-dock';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { issueState } from '@src/components/items/item-state';
 import type { AssetCounterGroup } from './types';
 
 /** Every issue the caller can see; the open ones are picked here so the count and the table agree. */
 const ALL_ISSUES = new QueryRequest({ type: Issue.type, scope: [], query: null, name: 'assetCounters:issues' });
+const EMPTY_ISSUES: Issue[] = [];
 
 type IssueLike = Pick<Issue, 'severity' | 'status'>;
 
@@ -144,8 +146,9 @@ export function IssueFixButton({ issue, className }: { issue: Issue; className?:
 }
 
 export function useIssues(): { issues: Issue[]; isLoading: boolean } {
-  const { data = [], isLoading } = useEntitiesQuery<Issue>(ALL_ISSUES);
-  return { issues: data, isLoading };
+  const { available: enabled } = useMembershipAvailability();
+  const { data = EMPTY_ISSUES, isLoading } = useEntitiesQuery<Issue>(ALL_ISSUES, { enabled });
+  return { issues: enabled ? data : EMPTY_ISSUES, isLoading: enabled ? isLoading : false };
 }
 
 export const hubIssueCounterGroup: AssetCounterGroup<Issue> = {

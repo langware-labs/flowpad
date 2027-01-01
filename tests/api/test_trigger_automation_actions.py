@@ -139,6 +139,15 @@ async def test_create_rejects_a_bad_schedule_with_422(bootstrapped_client):
     assert resp.status_code == 422 and "can't be read" in resp.json()["message"]
 
 
+@pytest.mark.parametrize("every", ["1s", "0s", "-5s"])
+async def test_create_rejects_a_repeat_shorter_than_ten_seconds(bootstrapped_client, every):
+    body = {"name": _name("fast"), "trigger_type": "schedule", "sched_trigger_type": "interval"}
+    ok = await bootstrapped_client.post("/api/v1/graph/trigger/create", json={**body, "expr": "10s"})
+    assert ok.status_code == 200, ok.text  # control: the shortest allowed repeat is saved
+    resp = await bootstrapped_client.post("/api/v1/graph/trigger/create", json={**body, "expr": every})
+    assert resp.status_code == 422 and "shorter than 10 seconds" in resp.json()["message"]
+
+
 async def test_update_replaces_the_steps_and_keeps_action_in_step(bootstrapped_client):
     client = bootstrapped_client
     row = await _create(client, trigger_type="tag", tag_pattern="apiupd.*")
@@ -304,3 +313,16 @@ async def test_decision_preview_uses_wizard_without_accepting_or_executing(
     assert runs.json()["data"] == [] and not marker.exists()
     saved = await bootstrapped_client.get(f"/api/v1/graph/trigger/{row['id']}")
     assert saved.json()["data"]["counter"] == 0
+
+
+async def test_steps_nothing_can_read_are_refused_at_save(bootstrapped_client):
+    client = bootstrapped_client
+    bad = {"run_agent": "x"}
+    resp = await client.post("/api/v1/graph/trigger/create", json={
+        "name": _name("bad-then"), "trigger_type": "tag", "tag_pattern": "apitest.*", "then": bad})
+    assert resp.status_code == 422 and "can't be saved" in resp.json()["message"]
+    row = await _create(client, trigger_type="tag", tag_pattern="apitest.*", then={"run_script": "echo hi"})
+    resp = await client.put(f"/api/v1/graph/trigger/{row['id']}/update", json={"then": bad})
+    assert resp.status_code == 422, resp.text
+    saved = (await client.get(f"/api/v1/graph/trigger/{row['id']}")).json()["data"]
+    assert saved["then"] == {"run_script": "echo hi"}

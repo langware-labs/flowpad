@@ -5,9 +5,14 @@ from __future__ import annotations
 import asyncio
 import re
 
-_PROMPT = re.compile(r"(Yes, I trust this folder|Is this a (?:project|directory) you created or one you trust)|(running in Bypass Permissions mode)"
-                     r'|(Choose the text style that looks best|Select login method|Press Enter to continue)|(❯ (?:Try "|─{3,}))')
-_CODES = ("folder_not_trusted", "bypass_warning", "first_run_setup", "ready")
+_PROMPT = re.compile(
+    r"(Yes, I trust this folder|Is this a (?:project|directory) you created or one you trust)"
+    r"|(running in Bypass Permissions mode)"
+    r"|(Choose the text style that looks best|Select login method|Press Enter to continue)"
+    r"|(Make auto mode your default permission mode|No, keep bypass permissions)"
+    r'|(❯ (?:Try "|─{3,}))'
+)
+_CODES = ("folder_not_trusted", "bypass_warning", "first_run_setup", "auto_mode_suggestions", "ready")
 # Headless only: a stderr line or an error result's text. Never TUI screen text — that is the transcript.
 _AUTH = re.compile(r'(?:API error \(attempt \d+/\d+\): |API Error: )(40[13])\b(?:.*?"message":"([^"]*)"|([^·\n{]*))|(Not logged in)')
 
@@ -40,5 +45,6 @@ async def apply_launch_fix(fix: str, folder: str | None) -> None:
     from flow_sdk.fs_store.operations.claude_settings import write_claude_flags  # noqa: PLC0415
 
     await asyncio.to_thread(write_claude_flags, trust_folders=[folder] if fix == "trust_folder" and folder else [],
-                            onboarding=fix == "finish_setup", bypass=fix == "accept_bypass")
+                            onboarding=fix == "finish_setup", bypass=fix == "accept_bypass",
+                            dismiss_auto_mode_suggestions=fix == "dismiss_auto_mode_suggestions")
 

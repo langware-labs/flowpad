@@ -8,10 +8,13 @@ for the contract.
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import logging
+import os
+import sys
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from enum import Enum
@@ -22,6 +25,7 @@ from flow_sdk.fs_store.asset_occurrences import (
     StoredOccurrenceMap,
     resolve_asset_collisions,
     stored_asset_occurrences,
+    stored_row_paths,
 )
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
@@ -328,11 +332,31 @@ def _read_disk_record_scope(
     / non-dict — caller treats that as "unknown provenance" and refuses to
     match a narrowing filter (safer for DELETE: corrupt metadata can't bleed
     cross-scope).
+
+    A sweep asks this of every record home on the machine, so an unchanged file
+    is answered from memory: metadata.json is only ever replaced whole
+    (``_write_json_atomic``), so inode + mtime + size name one version of it.
     """
+    from flow_sdk.fs_store.record_paths import shadow_dir_for  # noqa: PLC0415
+
+    try:
+        st = os.stat(shadow_dir_for(type_name, eid) / "metadata.json")
+        return _record_scope_of_version(type_name, eid, (st.st_ino, st.st_mtime_ns, st.st_size))
+    except (OSError, LookupError):
+        return _SCOPE_UNREADABLE
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def _record_scope_of_version(
+    type_name: str,
+    eid: str,
+    _version: tuple[int, int, int],
+) -> tuple[str, str]:
+    """``_read_disk_record_scope`` for one version of the file (``_version`` is only the memo key)."""
     data = _read_disk_metadata(type_name, eid)
     if data is None:
-        return _SCOPE_UNREADABLE
-    return (str(data.get("scope") or ""), str(data.get("project_id") or ""))
+        raise LookupError(eid)  # raised, so not remembered: the next sweep reads it again
+    return (sys.intern(str(data.get("scope") or "")), sys.intern(str(data.get("project_id") or "")))
 
 
 def _empty_scope_keeps(type_name: str) -> bool:
@@ -379,8 +403,8 @@ def _scope_filter_keeps(
 class OwnerPreload:
     """What the store already knows about a set of types, read ONCE before a
     walk touches a path: the live row ids per type (skip-fresh's row check),
-    each id's stored path and scope (dedup / freshness), the stored
-    occurrences the collision resolver re-validates, and the path→owner index
+    each id's stored path and scope (dedup / freshness), the rows
+    ``stored_occurrences`` reads for the collision resolver, and the path→owner index
     that keeps a source whose capsule was wiped on its OWN row instead of
     minting a fork. Every consumer of the index pipeline — the walk and the
     resource-browser scan alike — starts from this one preload."""
@@ -388,8 +412,22 @@ class OwnerPreload:
     ids: dict[str, set[str]] = field(default_factory=dict)
     paths: dict[str, dict[str, str]] = field(default_factory=dict)
     scopes: dict[str, dict[str, tuple[str | None, str | None]]] = field(default_factory=dict)
-    occurrences: StoredOccurrenceMap = field(default_factory=StoredOccurrenceMap)
+    rows: dict[str, dict[str, Sequence[object]]] = field(default_factory=dict)
     owners: PathOwnerIndex = field(default_factory=lambda: PathOwnerIndex({}))
+
+    def stored_occurrences(
+        self, wanted: "Callable[[str, str, Sequence[object]], bool] | None" = None
+    ) -> StoredOccurrenceMap:
+        """The stored occurrences of the rows ``wanted(type, id, row)`` keeps (None: every row).
+        Building one resolves its path on disk, so narrow first, and run it off the loop."""
+        out = StoredOccurrenceMap()
+        for type_name, rows in self.rows.items():
+            kept = rows if wanted is None else {rid: row for rid, row in rows.items() if wanted(type_name, rid, row)}
+            occurrences = stored_asset_occurrences(type_name, kept)
+            out.update(occurrences)
+            if isinstance(occurrences, StoredOccurrenceMap):
+                out.synthetic_keys.update(occurrences.synthetic_keys)
+        return out
 
 
 
@@ -407,9 +445,7 @@ async def preload_owners(driver: Any, type_names: "Collection[Any]") -> OwnerPre
             preload.ids[str(rt)] = set(rows.keys())
             preload.paths[str(rt)] = {rid: src[0] for rid, src in rows.items() if src and src[0]}
             preload.scopes[str(rt)] = {rid: (src[1], src[2]) for rid, src in rows.items()}
-            type_occurrences = stored_asset_occurrences(str(rt), rows)
-            preload.occurrences.update(type_occurrences)
-            preload.occurrences.synthetic_keys.update(getattr(type_occurrences, "synthetic_keys", ()))
+            preload.rows[str(rt)] = rows
     except Exception:
         logging.warning(
             "[FSIndexer] could not preload DB ids for skip-fresh row check; "
@@ -572,7 +608,7 @@ def _under_roots(type_name: str, candidates: set[str], db_rows: dict[str, tuple]
 def _scope_filtered_orphans(
     sf: ScopeFilter,
     type_name: str,
-    missing: list[str],
+    missing: Collection[str],
     disk_ids: set[str],
     db_rows: dict[str, tuple],
 ) -> list[str]:
@@ -601,6 +637,32 @@ def _scope_filtered_orphans(
     return [
         eid for eid in missing if (_scope_filter_keeps(sf, type_name, eid) if eid in disk_ids else _db_row_keeps(eid))
     ]
+
+
+def _sweep_orphans(
+    sf: ScopeFilter | None,
+    type_name: str,
+    candidates: set[str],
+    disk_ids: set[str],
+    db_rows: dict[str, tuple],
+) -> set[str]:
+    """The candidates inside ``sf`` whose declared source is gone.
+
+    The store holds every project's records, so nearly every candidate of a
+    project's sweep fails one of the two tests: ask the cheap one first. A row
+    names its source, so one stat settles it. A record home without a row has to
+    be read for its source anyway, and its scope is remembered
+    (``_read_disk_record_scope``), so another project's home costs one stat too.
+    """
+    if sf is None:
+        return _source_gone_orphans(type_name, candidates, db_rows)
+    with_row = candidates & db_rows.keys()
+    gone = _source_gone_orphans(type_name, with_row, db_rows)
+    homes = _scope_filtered_orphans(sf, type_name, candidates - with_row, disk_ids, db_rows)
+    return {
+        *_scope_filtered_orphans(sf, type_name, gone, disk_ids, db_rows),
+        *_source_gone_orphans(type_name, set(homes), db_rows),
+    }
 
 
 class FSIndexer:
@@ -883,7 +945,6 @@ class FSIndexer:
         preload = await preload_owners(driver, per_type_totals)
         existing_db_ids = preload.ids
         existing_db_paths = preload.paths
-        stored_occurrences = preload.occurrences
         path_owners = preload.owners
         parent_typeids: dict[tuple[str, str], str | None] = {}   # ref_typeid memo for this run
 
@@ -1038,7 +1099,7 @@ class FSIndexer:
         # is still pruned). Everything else belongs to some other root's run.
         # An unscoped run keeps the full view: it is the sweep that prunes what
         # no root reaches any more.
-        resolver_occurrences = stored_occurrences
+        in_this_run: Callable[[str, str, Sequence[object]], bool] | None = None
         if opts.roots is not None or opts.scope_filter is not None:
             walk_roots = list(opts.roots) if opts.roots is not None else self._roots
             walk_prefixes = tuple(
@@ -1048,16 +1109,17 @@ class FSIndexer:
                 (str(ref.record_type), ref_id) for ref, _info, ref_id, _probe, _fresh, _canon in all_probed if ref_id
             }
 
-            def _under_walk(path: str) -> bool:
-                return any(path == prefix[:-1] or path.startswith(prefix) for prefix in walk_prefixes)
+            def _walked_or_under_walk(type_name: str, entity_id: str, row: Sequence[object]) -> bool:
+                return (type_name, entity_id) in walked_keys or any(
+                    path == prefix[:-1] or path.startswith(prefix)
+                    for path in stored_row_paths(row)
+                    for prefix in walk_prefixes
+                )
 
-            resolver_occurrences = StoredOccurrenceMap()
-            for key, occurrences in stored_occurrences.items():
-                if key in walked_keys or any(_under_walk(occurrence.path) for occurrence in occurrences):
-                    resolver_occurrences[key] = occurrences
-            resolver_occurrences.synthetic_keys.update(
-                key for key in stored_occurrences.synthetic_keys if key in resolver_occurrences
-            )
+            in_this_run = _walked_or_under_walk
+
+        # In a thread, from the kept rows only: each stored path is resolved on disk.
+        resolver_occurrences = await asyncio.to_thread(preload.stored_occurrences, in_this_run)
 
         def _live_identity(candidate):
             ref, _info, ref_id, _probe, _fresh, canon_path = candidate
@@ -1074,8 +1136,8 @@ class FSIndexer:
             (item.type_name, item.entity_id, item.primary_path)
             for item in collision_decisions
             if item.primary_path is not None
-            and stored_occurrences.get((item.type_name, item.entity_id))
-            and stored_occurrences[(item.type_name, item.entity_id)][0].path != item.primary_path
+            and resolver_occurrences.get((item.type_name, item.entity_id))
+            and resolver_occurrences[(item.type_name, item.entity_id)][0].path != item.primary_path
         }
         for item in collision_decisions:
             if not item.duplicate_paths:
@@ -1154,7 +1216,7 @@ class FSIndexer:
                     # content — not as the user's.
                     try:
                         ref_pid = deepest_project_id_for_path(
-                            canonical_posix_path(str(ref._path)),
+                            canon_path,
                             project_mounts,
                             default=ref_pid,
                         )
@@ -1400,37 +1462,25 @@ class FSIndexer:
             disk_ids = disk_ids_per_type.get(type_name, set())
             db_rows = db_rows_per_type.get(type_name, {})
             seen = seen_ids.get(rt, set())
-            # Unseen is only a candidate; ``_source_gone_orphans`` keeps the
-            # ones whose declared source is gone (strict orphan definition).
-            # Stat-per-candidate work — off the loop with the other disk probes.
+            # Unseen is only a candidate; ``_sweep_orphans`` keeps the ones in
+            # scope whose declared source is gone (strict orphan definition).
+            # Per-candidate file I/O — off the loop with the other disk probes.
             candidates = (disk_ids | db_rows.keys()) - seen
             if opts.orphan_roots:
                 # Narrowed first: the stat below then touches only what lies under those folders.
                 candidates = await asyncio.to_thread(_under_roots, type_name, candidates, db_rows, opts.orphan_roots)
             missing = sorted(
                 await asyncio.to_thread(
-                    _source_gone_orphans,
+                    _sweep_orphans,
+                    opts.scope_filter,
                     type_name,
                     candidates,
+                    disk_ids,
                     db_rows,
                 )
             )
             if not missing:
                 continue
-
-            if opts.scope_filter is not None:
-                # Reads each disk orphan's metadata.json — file I/O, keep
-                # it off the loop.
-                missing = await asyncio.to_thread(
-                    _scope_filtered_orphans,
-                    opts.scope_filter,
-                    type_name,
-                    missing,
-                    disk_ids,
-                    db_rows,
-                )
-                if not missing:
-                    continue
 
             orphan_records[rt] = missing
             if db_rows_known:
@@ -1705,10 +1755,19 @@ class FSIndexer:
         # walk's own pruning cannot be the only gate.
         flowignore = FlowIgnore()
 
+        from flow_sdk.assets.layout import LayoutKind  # noqa: PLC0415
+
+        def _is_dir_hint(child: FSRef) -> bool | None:
+            if child.record_type is RecordType.FOLDER:
+                return True
+            if child.layout is not None:
+                return child.layout.kind is LayoutKind.FOLDER
+            return None
+
         def kept(children: list[FSRef]) -> list[FSRef]:
             return [
                 child for child in children
-                if not flowignore.excludes(child.path, True if child.record_type is RecordType.FOLDER else None)
+                if not flowignore.excludes(child.path, _is_dir_hint(child))
             ]
 
         stack[:] = kept(stack)

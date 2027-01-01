@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
@@ -49,10 +50,14 @@ from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import (
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import (
     load_transcript_history as _codex_load_transcript_history,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import codex_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import (
+    codex_tail,
+    codex_tail_status,
+)
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.stream_worker import (
     CodexCLIStreamWorker,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import latest_model, observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_codex_overrides,
@@ -124,6 +129,36 @@ _HOOK_CAPABILITIES: "HookCapabilities" = {
     HookScope.PROCESS: process_capability(),
 }
 
+
+def _turn_model(event: dict) -> str | None:
+    payload = event.get("payload")
+    if event.get("type") == "turn_context" and isinstance(payload, dict):
+        return payload.get("model")
+    return None
+
+
+def _configured_model(process: "AgenticProcess") -> str | None:
+    """Read trusted project layers nearest first, then profile and user settings."""
+    from flow_sdk.assets.asset_discovery import project_ancestors
+    from flow_sdk.instance_settings import get_instance_settings
+
+    path = get_instance_settings().codex_config_path
+    config = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if process.workdir:
+        directories = project_ancestors(process.workdir)
+        projects = config.get("projects", {})
+        trust = projects.get(str(directories[0]), projects.get(str(directories[-1]), {})).get("trust_level")
+        # The PTY builder supplies explicit project trust only under full access.
+        mode = (process.cli_config or {}).get("permission_mode", "bypassPermissions")
+        if trust == "trusted" or (process.pty_mode and mode == "bypassPermissions"):
+            for directory in directories:
+                local = directory / ".codex" / "config.toml"
+                if local.is_file() and (model := tomllib.loads(local.read_text(encoding="utf-8")).get("model")):
+                    return model
+    profile = config.get("profile")
+    return config.get("profiles", {}).get(profile, {}).get("model") or config.get("model")
+
+
 class CodexDriver:
     """Vendor glue for OpenAI Codex. Implements the ``WorkerDriver`` Protocol."""
 
@@ -136,7 +171,7 @@ class CodexDriver:
     supports_process_hooks = True
     process_hooks_use_assets = False
     # Codex's TUI needs a discrete Enter after the paste settles, not a
-    # trailing \r in the pasted text (Shell.write_then_submit).
+    # trailing \r in the pasted text (Shell.paste_then_submit).
     pty_submits_on_paste = False
     # Composer-ready marker (QA C09b). Empirically grounded on codex-cli
     # 0.144.1 raw PTY captures (tests/unit/fixtures/codex_pty_*.bin): the
@@ -172,6 +207,15 @@ class CodexDriver:
         if not completed_turn_id:
             return True
         return completed_turn_id == active_turn_id
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        def session():
+            # Discovery for launch can fall back to another rollout for the cwd.
+            # A display read must only consult this exact thread.
+            path = find_codex_resumable_session(process.session_id)
+            return latest_model(path, _turn_model, process=process)
+
+        return await observe_model(process, session, lambda: _configured_model(process))
 
     def cli_options(self, process: "AgenticProcess") -> CodexAgentOptions:
         """Build a Codex CLI command for ``process``.
@@ -323,11 +367,10 @@ class CodexDriver:
             setup_error = None
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
-        context = AgenticContext(
+        context = AgenticContext.from_cli_config(
+            cli_cfg,
             workdir=process.workdir,
             env_vars=env_vars,
-            model=cli_cfg.get("model"),
-            permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
             # Resume ONLY when codex actually has a rollout for this id. Codex
             # (unlike claude) mints its own rollout id — a preassigned/PTY
             # ``session_id`` that codex never wrote (e.g. a fresh chat tab, or a
@@ -491,6 +534,14 @@ class CodexDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return codex_tail_status(transcript_path)
+
+    def pending_user_kind(self, transcript_path: Path) -> str | None:
+        """What the worker waits on the person for: ``"question"`` or ``"plan"``."""
+        return codex_tail(transcript_path).asked
+
+    def status_detail(self, transcript_path: Path):
+        """Codex's own sentence for the turn that failed."""
+        return codex_tail(transcript_path).error
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return bool(process.session_id) and find_codex_resumable_session(process.session_id) is not None

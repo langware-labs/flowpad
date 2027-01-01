@@ -621,8 +621,31 @@ export class FSManager {
    * @throws Error if the open fails or environment doesn't support it
    */
   async open(typeid: TypeId, path: string): Promise<string> {
-    const actionInfo = this.createFSAction(typeid, 'open', path, 'GET');
+    const actionInfo = this.createFSAction(typeid, 'open', path, 'POST');
     return await dataManager.callAction<undefined, string>(actionInfo);
+  }
+
+  /**
+   * Get the info (metadata) of a file or folder without downloading content
+   * @param typeid - Entity TypeId
+   * @param path - Its path
+   * @returns FSEntry or null if not found
+   */
+  async getInfo(typeid: TypeId, path: string): Promise<FSEntry | null> {
+    try {
+      // Its folder's listing has it, for a file and a folder alike.
+      const parentPath = path.substring(0, path.lastIndexOf('/')) || '/';
+      const filename = path.substring(path.lastIndexOf('/') + 1);
+
+      if (!filename) {
+        return null;
+      }
+
+      const parentBrowse = await this.listDirectory(typeid, parentPath);
+      return parentBrowse.items.find((item) => item.name === filename) || null;
+    } catch {
+      return null;
+    }
   }
 
   /**

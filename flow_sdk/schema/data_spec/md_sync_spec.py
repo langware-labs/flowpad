@@ -38,12 +38,16 @@ class MdSyncStaleSpec(DataSpec):
     source: str = ""
     #: The files a sync writes, creates or deletes.
     targets: list[str] = Field(default_factory=list)
+    #: The first changed lines, ``-`` the first target's and ``+`` the source's (empty when none is read).
+    preview: list[str] = Field(default_factory=list)
 
 
 class MdSyncUnsyncedSpec(DataSpec):
     """A source with files in the repo that is not synced."""
 
     source: str
+    #: ``unsynced_copy`` (files syncmd can sync, or delete) or ``no_target`` (only the tool's own folder).
+    kind: str = ""
     paths: list[str] = Field(default_factory=list)
 
 
@@ -57,9 +61,31 @@ class MdSyncStatusSpec(DataSpec):
     version: str = ""
     stale: list[MdSyncStaleSpec] = Field(default_factory=list)
     unsynced: list[MdSyncUnsyncedSpec] = Field(default_factory=list)
+    #: The sources the repository syncs now (``claude``, ``agents``, …).
+    active: list[str] = Field(default_factory=list)
     #: Set on the answer to a sync: how many files it wrote.
     written: int | None = None
     #: ``unavailable`` / ``outdated``: the command that installs or updates syncmd.
     install_hint: str = ""
     #: ``error``: what syncmd said.
     detail: str = ""
+
+
+class MdSyncProjectSpec(DataSpec):
+    """One git repository of the list: the open project's, or a package's it uses."""
+
+    name: str
+    #: The repository's folder: what a sync names. syncmd always works on the whole repository.
+    root: str = ""
+    #: A package (a dependency) of the open project, not the project itself.
+    package: bool = False
+    status: MdSyncStatusSpec
+
+
+class MdSyncProjectsSpec(DataSpec):
+    """The open project's markdown sync status, then its packages'."""
+
+    spec_kind: ClassVar[str] = "md_sync.projects"
+
+    #: The open project is always first.
+    projects: list[MdSyncProjectSpec] = Field(default_factory=list)

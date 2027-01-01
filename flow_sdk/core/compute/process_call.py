@@ -1,9 +1,8 @@
-"""Run one ``ProcessCall`` here and answer with a ``ReturnedValue``.
+"""An agent's run that says itself whether it did the work, and one ``ProcessCall`` run that way.
 
-The agent leg of ``compute_op.runner._agent`` (the same result contract, the same
-receipt reader), with two differences a call that came from someone else needs:
-the receipt lives in a private temp folder, never in the project the agent works in,
-and the prompt is not kept on the process row.
+``launch_with_outcome`` is the agent leg of ``compute_op.runner._agent`` (the same result
+contract, the same receipt reader) with the receipt in a private temp folder, never in the
+project the agent works in. A message's prompt call and an automation's agent both use it.
 """
 
 import tempfile
@@ -23,35 +22,40 @@ PROMPT_AGENT = "prompt-runner"
 MISSING_RESULT = "Missing result — the run ended without reporting how it went."
 
 
-async def run_process_call(call: ProcessCall, *, workdir: Path) -> ReturnedValue:
-    """Never raises. good = ``OK``; bad = ``NOT_YET`` + ``reported``; error = ``NOT_YET``, not reported."""
-    exe = call.exe
-    if not isinstance(exe, AgentOp):
-        return ReturnedValue.not_applicable("This kind of call cannot run here yet.")
+async def launch_with_outcome(*, prompt: str, **launch) -> PromptResult:
+    """``launch_step_process``, held to the agent's own account: good = ``OK``; bad = ``NOT_YET`` + ``reported``;
+    error (or no account at all) = ``NOT_YET``, not reported. Never raises."""
     with tempfile.TemporaryDirectory(prefix="process-call-") as tmp:
         path = Path(tmp) / "result.json"  # a fresh folder: no stale receipt to clear
         said = await launch_step_process(
-            agent=exe.agent,
-            prompt=exe.prompt + result_contract(path, OUTCOME_KEY, "<one sentence: what you did>"),
-            # Never the prompt: it is the sender's text, and the process row is indexed and kept.
-            name="Prompt call",
-            workdir=workdir,
-            timeout_seconds=exe.timeout(),
-            remember_prompt=False,
-            # The sender's trace: the agent's own calls join that run, under this call.
-            context_data={"invocation_id": call.invocation_id or call.call_id, "call_id": call.call_id},
-        )
+            prompt=prompt + result_contract(path, OUTCOME_KEY, "<one sentence: what you did>"), **launch)
         if not said.ok:
             return said
         receipt = read_step_result(path, output=OUTCOME_KEY)
     if receipt.ok:
         outcome = receipt.value if isinstance(receipt.value, str) else ""
         return said.model_copy(update={"detail": outcome or receipt.summary or "Done.", "reported": True})
-    if not receipt.reported:
-        return said.model_copy(update={"exit_code": ExitCode.NOT_YET, "detail": MISSING_RESULT, "reported": False})
-    return said.model_copy(
-        # The agent's own sentence first: ``error`` is prefixed with ours ("the agent reported failure: ...").
-        update={"exit_code": ExitCode.NOT_YET, "detail": receipt.summary or receipt.error, "reported": True}
+    # The agent's own sentence first: ``error`` is prefixed with ours ("the agent reported failure: ...").
+    detail = receipt.summary or receipt.error if receipt.reported else MISSING_RESULT
+    return said.model_copy(update={"exit_code": ExitCode.NOT_YET, "detail": detail, "reported": receipt.reported})
+
+
+async def run_process_call(call: ProcessCall, *, workdir: Path) -> ReturnedValue:
+    """The call's run, as ``launch_with_outcome`` answers it. Never raises."""
+    exe = call.exe
+    # The call is the sender's: which agent runs here is never theirs to pick.
+    if not isinstance(exe, AgentOp) or exe.agent != PROMPT_AGENT:
+        return ReturnedValue.not_applicable("This kind of call cannot run here yet.")
+    return await launch_with_outcome(
+        agent=exe.agent,
+        prompt=exe.prompt,
+        # Never the prompt: it is the sender's text, and the process row is indexed and kept.
+        name="Prompt call",
+        workdir=workdir,
+        timeout_seconds=exe.timeout(),
+        remember_prompt=False,
+        # The sender's trace: the agent's own calls join that run, under this call.
+        context_data={"invocation_id": call.invocation_id or call.call_id, "call_id": call.call_id},
     )
 
 

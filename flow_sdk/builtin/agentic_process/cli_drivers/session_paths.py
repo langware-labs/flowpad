@@ -21,17 +21,18 @@ from pathlib import Path
 LAUNCH_LOOKBACK = timedelta(seconds=30)
 
 
-def transcript_path_for_process(vendor_key: str, process_id: str) -> Path:
+def transcript_path_for_process(vendor_key: str, process_id: str, *, create: bool = True) -> Path:
     """The process-local JSONL tee path for *vendor_key*'s stdout events.
 
     ``<shadow dir of the agentic_process>/<vendor_key>_transcript.jsonl``, with
-    the directory created. ``shadow_dir_for`` is imported lazily so importing a
+    the directory created unless a read-only caller opts out. Importing a
     driver does not pull the Record machinery.
     """
     from flow_sdk.fs_store.record_paths import shadow_dir_for  # noqa: PLC0415
 
     directory = shadow_dir_for("agentic_process", process_id)
-    directory.mkdir(parents=True, exist_ok=True)
+    if create:
+        directory.mkdir(parents=True, exist_ok=True)
     return directory / f"{vendor_key}_transcript.jsonl"
 
 

@@ -32,6 +32,8 @@ from flow_sdk.fs_store.record_types import RecordType
 pytestmark = pytest.mark.asyncio
 
 PROJECT_ID = "65daac3b-f3e4-5b1a-af77-6d1451ec5bc4"
+#: The exact-path SELECT, then the containing-folder one.
+EXACT_THEN_CONTAINING = 2
 
 
 def _v5(name: str) -> str:
@@ -132,3 +134,43 @@ async def test_skill_inner_file_maps_to_owning_skill(tmp_path: Path, initialize_
     assert e.id == sid
     # The default keeps the strict exact-match contract for existing callers.
     assert (await Entity.get_by_asset_ref(str(inner.resolve()))) is None
+
+
+async def test_get_by_asset_ref_uses_single_multi_type_query(tmp_path: Path, initialize_test_db):
+    """Asset-ref resolution must run as a single multi-type SELECT, not one query per type."""
+    from sqlalchemy import event
+
+    sid = _v5("skill:user:single-query")
+    folder = _write_skill(tmp_path, "single_query_skill", sid)
+    await _index(tmp_path, "user")
+
+    drv = get_db_driver()
+    selects: list[str] = []
+
+    def _count_selects(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    event.listen(drv.engine.sync_engine, "before_cursor_execute", _count_selects)
+    try:
+        selects.clear()
+        hit = await Entity.get_by_asset_ref(str(folder.resolve()), resolve_containing=True)
+        assert hit is not None and hit.id == sid
+        assert len(selects) == 1, f"exact hit should run 1 SELECT, got {len(selects)}"
+
+        selects.clear()
+        inner_hit = await Entity.get_by_asset_ref(str((folder / "SKILL.md").resolve()), resolve_containing=True)
+        assert inner_hit is not None and inner_hit.id == sid
+        assert len(selects) == EXACT_THEN_CONTAINING, f"containing-folder hit should run 2 SELECTs, got {len(selects)}"
+
+        selects.clear()
+        missing = tmp_path / "does_not_exist" / "deep" / "file.txt"
+        assert await Entity.get_by_asset_ref(str(missing), resolve_containing=True) is None
+        assert len(selects) == EXACT_THEN_CONTAINING, f"miss with resolve_containing=True should run 2 SELECTs, got {len(selects)}"
+
+        selects.clear()
+        assert await Entity.first_across_asset_owners("asset_ref", []) is None
+        assert len(selects) == 0
+    finally:
+        event.remove(drv.engine.sync_engine, "before_cursor_execute", _count_selects)
+

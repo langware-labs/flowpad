@@ -9,10 +9,12 @@
   "group_icon_name": "Telegram",
   "description": "A Telegram bot account over the Bot API — the bot's chats become conversations, and it really sends.",
   "kind": "datasource.api.telegram",
-  "auth": {
-    "credential": "telegram",
-    "vars": {
-      "bot_token": "TELEGRAM_BOT_TOKEN"
+  "dependencies": {
+    "telegram": {
+      "credential": "telegram",
+      "vars": {
+        "bot_token": "TELEGRAM_BOT_TOKEN"
+      }
     }
   },
   "config": {

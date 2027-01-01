@@ -17,6 +17,7 @@ from flow_sdk.core.compute_op.context import CallContext
 from flow_sdk.core.wizard.runner import run_wizard
 from flow_sdk.schema.data_spec.automation_execution_spec import PreparedAutomation
 from flow_sdk.schema.data_spec.returned_value_spec import DecisionVerdict, ExitCode, ReturnedValue, WizardResult
+from flow_sdk.schema.data_spec.spec import DataSpec
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,16 @@ class AutomationCallContext(CallContext):
     preview_text: str | None = None
     preview_message_id: str | None = None
     hook: bool = False
+
+
+def words_of(answer: ReturnedValue) -> str:
+    """What a step said: an agent's reply, a script's output, or nothing."""
+    return (getattr(answer, "text", "") or getattr(answer, "stdout", "") or "").strip()
+
+
+def _said(answer: ReturnedValue) -> bool:
+    """The step answered something to show: words or a typed value."""
+    return isinstance(answer.value, DataSpec) or bool(words_of(answer))
 
 
 @dataclass
@@ -75,9 +86,15 @@ class AutomationExecution:
 
     @property
     def answer(self) -> ReturnedValue | None:
-        """What the work answered: the last step of the ``then``, or None when it ran none."""
+        """What the work answered, or None when it ran none: the last step of the ``then``, or the last one that
+        said something when quick steps (mark as read, archive) close a run whose agent answered before them."""
         then = self.result.steps.get("then")
-        return list(then.steps.values())[-1] if isinstance(then, WizardResult) and then.steps else None
+        if not isinstance(then, WizardResult) or not then.steps:
+            return None
+        *_, last = steps = list(then.steps.values())
+        if last.exit_code is not ExitCode.OK:
+            return last
+        return next((step for step in reversed(steps) if step.exit_code is ExitCode.OK and _said(step)), last)
 
     @property
     def process_id(self) -> str | None:

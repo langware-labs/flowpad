@@ -11,9 +11,10 @@ from pathlib import Path
 from flow_sdk.assets.types.skill import parse_skill_yaml_from_dir
 
 REPO = Path(__file__).resolve().parents[2]
-DOCIT = REPO / ".claude/skills/docit"
+DOCIT = REPO / "flow_sdk/system_projects/flowpad_assistant/.claude/skills/docit"
 SKILL = DOCIT / "SKILL.md"
 MIRRORS = (
+    REPO / ".claude/skills/docit/SKILL.md",
     REPO / ".agents/skills/docit/SKILL.md",
     REPO / ".github/skills/docit/SKILL.md",
 )
@@ -94,14 +95,8 @@ def test_report_script_reuses_the_library():
     assert "from flow_sdk.llm_index import LLMIndexer" in script
 
 
-def test_mirrors_are_byte_identical():
-    """The .agents/ and .github/ copies carry the same SKILL.md bytes.
-
-    Only SKILL.md is mirrored — skill subdirectories are deliberately not copied
-    (the SHARED fan-out declared in placement.py is unimplemented), which is why
-    SKILL.md names its own canonical location.
-    """
-    canonical = SKILL.read_bytes()
-    for mirror in MIRRORS:
-        assert mirror.read_bytes() == canonical, f"mirror desynced: {mirror}"
-    assert ".claude/skills/docit/" in canonical.decode("utf-8")
+def test_repo_entries_point_at_the_shipped_skill():
+    """docit ships in flowpad_assistant; the repo's skill dirs only link to it."""
+    for link in MIRRORS:
+        assert link.parent.is_symlink(), f"not a link to the shipped skill: {link.parent}"
+        assert link.parent.resolve() == DOCIT.resolve()

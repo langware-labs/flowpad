@@ -1,9 +1,17 @@
 """Real reference resolution, without a browser or worker."""
 
+import os
+from pathlib import Path
+
 import pytest
 
 from flow_sdk.builtin.shell import Shell
-from flow_sdk.core.display_target import DisplayTargetNotFound, InvalidDisplayTarget, resolve_display_target
+from flow_sdk.core.display_target import (
+    DisplayTargetNotFound,
+    InvalidDisplayTarget,
+    SeveralFiles,
+    resolve_display_target,
+)
 
 
 @pytest.mark.asyncio
@@ -14,6 +22,9 @@ async def test_local_file_forms_and_positions(tmp_path):
     for link in (str(file), file.as_uri(), "hello world.py"):
         target = await resolve_display_target(link=link, source=source)
         assert target == {"kind": "vfs", "path": str(file.resolve())}
+    dashed = tmp_path / "one-pager.py"  # reads as an entity id with a property too
+    dashed.write_text("")
+    assert (await resolve_display_target(link="one-pager.py", source=source))["path"] == str(dashed.resolve())
     target = await resolve_display_target(link=f"{file}:2:3", source=source)
     assert (target["line"], target["column"], target["path"]) == (2, 3, str(file.resolve()))
 
@@ -97,7 +108,9 @@ async def test_process_source_resolves_where_its_shell_is_then_its_own_folders(t
 @pytest.mark.asyncio
 async def test_process_without_a_shell_uses_its_workdir(tmp_path):
     from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.project import Project
 
+    await Project(name="workdir", fs_storage_mount_path=str(tmp_path)).save()  # a turn in a temp folder mints none
     (tmp_path / "a.py").write_text("print(1)\n")
     target = await resolve_display_target(link="a.py:1", source=AgenticProcess(workdir=str(tmp_path)))
     assert (target["path"], target["line"]) == (str((tmp_path / "a.py").resolve()), 1)
@@ -140,3 +153,54 @@ async def test_missing_file_does_not_use_server_cwd(tmp_path):
         await resolve_display_target(link="pyproject.toml", source=Shell(workdir=str(tmp_path)))
     with pytest.raises(DisplayTargetNotFound):
         await resolve_display_target(link=str(tmp_path / "missing.txt"))
+
+
+def _write(file, modified=None):
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("x\n")
+    if modified:
+        os.utime(file, (modified, modified))
+    return file
+
+
+@pytest.mark.asyncio
+async def test_a_name_from_a_folder_the_agent_moved_to_is_found_below(tmp_path):
+    """Claude `cd`s and prints `brief.pdf`; its process, and so the shell, never left the project folder."""
+    brief = _write(tmp_path / "one-pagers" / "intro" / "brief.pdf")
+    (tmp_path / ".gitignore").write_text("*.pdf\n")  # a generated file is still the file it named
+    _write(tmp_path / "node_modules" / "pkg" / "brief.pdf")
+    source = Shell(workdir=str(tmp_path))
+    for link in ("brief.pdf", "./brief.pdf", "../intro/brief.pdf"):
+        assert (await resolve_display_target(link=link, source=source))["path"] == str(brief.resolve())
+    target = await resolve_display_target(link="brief.pdf:7", source=source)
+    assert (target["path"], target["line"]) == (str(brief.resolve()), 7)
+    # An absolute path names one place: a file of that name elsewhere is another file.
+    with pytest.raises(DisplayTargetNotFound):
+        await resolve_display_target(link=str(tmp_path / "brief.pdf"), source=source)
+
+
+@pytest.mark.asyncio
+async def test_a_name_several_files_have_is_a_choice(tmp_path):
+    root = (tmp_path / "work").resolve()
+    old, new = _write(root / "a" / "index.md", 1000), _write(root / "b" / "docs" / "index.md", 2000)
+    source = Shell(workdir=str(root))
+    with pytest.raises(SeveralFiles) as several:
+        await resolve_display_target(link="index.md:3", source=source)
+    assert several.value.choices.model_dump() == {
+        "kind": "files",
+        "files": [
+            {"path": str(new), "folder": "work/b/docs"},
+            {"path": str(old), "folder": "work/a"},
+        ],
+    }
+    assert (await resolve_display_target(link="docs/index.md", source=source))["path"] == str(new)
+
+
+@pytest.mark.asyncio
+async def test_the_home_folder_is_not_searched():
+    from flow_sdk.instance_settings import get_instance_settings
+
+    home = Path(get_instance_settings().user_home)
+    _write(home / "deep" / "only-here.md")
+    with pytest.raises(DisplayTargetNotFound):
+        await resolve_display_target(link="only-here.md", source=Shell(workdir=str(home)))

@@ -30,9 +30,6 @@ from pathlib import Path
 
 import pytest
 
-# Imported for its side effect: it fills the shared tables for the three types
-# that already had a hand-written round-trip test, and this file defers to them.
-import tests.unit.test_data_spec.test_asset_roundtrip  # noqa: F401
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.schema.data_spec.compute_op_spec import Rung
 from flow_sdk.schema.data_spec.credential_spec import CredentialVarSpec
@@ -89,7 +86,7 @@ VALID: dict[str, dict] = {
     # a permission's key is a `permission.*` dot path and its mechanism a closed set;
     # a webhook's URL is one of the credential's variables
     "data_driver": {
-        "auth": {"credential": "hooked", "vars": {"webhook_url": "HOOKED_WEBHOOK_URL"}},
+        "dependencies": {"hooked": {"credential": "hooked", "vars": {"webhook_url": "HOOKED_WEBHOOK_URL"}}},
         "webhook": {"url_var": "webhook_url"},
         "reflect": ["record"],
         "manifest_schema": 1,
@@ -118,7 +115,9 @@ VALID: dict[str, dict] = {
     # `lm_provider` is a closed set, and an lm_provider credential is one key
     "credential": {"lm_provider": "anthropic", "manifest_schema": 2,
                    # an env credential (it funds an LLM); an oauth one's fields round-trip in test_oauth_credential
-                   "kind": "env", "provider": "", "scopes": [], "optional_scopes": [], "ways": {}},
+                   "kind": "env", "provider": "", "scopes": [], "optional_scopes": [], "ways": {},
+                   # an lm_provider credential is one key: no sign-in methods (round trips in test_credential_spec_methods)
+                   "signin_methods": {}, "recommended": ""},
 }
 
 #: Fields the disk deliberately does not give back, and why. Each entry is a
@@ -191,7 +190,7 @@ def _prepare(name: str, entity: type) -> None:
 
 def test_the_registry_has_the_asset_types_we_think_it_does():
     """A new asset type lands in this list on its own; the count is the notice."""
-    assert len(TYPES) == 32, [n for n, _ in TYPES]
+    assert len(TYPES) == 33, [n for n, _ in TYPES]
 
 
 @pytest.mark.parametrize(("name", "entity"), TYPES, ids=[n for n, _ in TYPES])

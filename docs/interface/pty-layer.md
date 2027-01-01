@@ -68,7 +68,8 @@ Helpers: `next_seq()`, `mark_attached(cid)`, `is_attached`, `connection_id`
 Persists PTY output to a `.pty` JSONL file so a client can faithfully **replay**
 after reattach (refresh / server restart). Frame format: header
 `{"v":1,"cols":C,"rows":R}`, then output frames `["o", "<b64>", seq]` and resize
-frames `["r", [cols, rows]]`. Every winsize change (including the attach-time
+frames `["r", [cols, rows]]`. A time mark `["t", <epoch ms>]` is written before output at most once a second; it
+is not a frame (no reader serves it, and it has no frame number). Every winsize change (including the attach-time
 jiggle) is recorded so replay interprets output at the correct width. Rolling cap
 is **30 MB on-disk** (~22.5 MB raw after base64), truncated **at frame
 boundaries** from the front (never splitting an escape sequence), rewriting the

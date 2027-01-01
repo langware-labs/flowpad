@@ -9,6 +9,7 @@ Real filesystem trees in ``tmp_path`` — no mocks. Fast.
 """
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from flow_sdk.llm_index import LLMIndexer
@@ -145,14 +146,15 @@ def test_plan_py_parity_with_llm_indexer(tmp_path: Path):
     assert plan["total_folders"] == 2 and plan["total_files"] == 3
 
 
-def test_repo_docs_walk_covers_all_non_gitignored_md():
-    """The scan of the real checkout's docs/ must include EVERY non-gitignored
+def test_repo_docs_walk_covers_all_non_gitignored_md(tmp_path: Path):
+    """The scan of the repo's docs/ must include EVERY non-gitignored
     markdown file — verified against the shared gitignore engine's flat walk.
-    Read-only on the repo; never writes."""
+    Walks a copy: a ``.flowignore`` in any folder above the checkout applies to
+    the checkout, by design, and can hide docs/."""
     from flow_sdk.fs_store.operations.markdown_dirs import walk_markdown_files
 
-    docs = Path(__file__).parents[1] / "docs"
-    assert docs.is_dir()
+    docs = tmp_path / "docs"
+    shutil.copytree(Path(__file__).parents[1] / "docs", docs)
 
     root = scan_tree(docs)
     scanned: set[str] = set()

@@ -24,7 +24,8 @@ A carrier posts a form, not JSON; a form body is read as its fields.
 to THIS channel (``webhook/@<provider>`` → claim → this desktop / node). The hub already checked the
 vendor's signature at its edge and cut a batch into one event per message, so the vendor's own signature no
 longer covers what arrives: the hub is the trust here. It reaches this app only over the instance's own hub
-socket (replayed on loopback) or through a box's cookie gate, which exempts no path. A source that is not
+socket (replayed on loopback) or through a box's cookie gate, which exempts no path; both hops present the
+instance's gate secret as the machine header, and any other caller is refused (403). A source that is not
 here answers 404 — the hub counts a misroute, never a delivery.
 
 ``POST /<source id>/call`` starts a call from our side — a browser's SDP offer, a sound file, a
@@ -35,10 +36,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Request
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.sources.errors import Rejected, SourceError
@@ -49,11 +51,42 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/data_source")
 
 
-async def _pushing_type(name: str, verb: str):
+async def _pushing_type(name: str, *, challenge: bool = False):
+    """The LOADED driver ``name`` when a provider can deliver to it (``Pushed``); with ``challenge``, when it
+    answers the provider's handshake. Never ``find``: these doors are public, and a request must not be what
+    imports a project's ``source.py`` for the first time."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+    from flow_sdk.sources.protocols import Pushed  # noqa: PLC0415
 
-    stype = await DataDriver.find(name)
-    return stype if stype is not None and hasattr(stype.cls, verb) else None
+    stype = DataDriver.loaded(name)
+    if stype is None:
+        return None
+    able = stype.cls.webhook_challenge is not None if challenge else issubclass(stype.cls, Pushed)
+    return stype if able else None
+
+
+@router.get("/place")
+async def source_place(name: str = "", project_id: str = ""):
+    """Where a new source named ``name`` would be saved: the project's folder when ``project_id`` is
+    given, else the user scope. The add form shows it before the source exists."""
+    from flow_sdk.assets.creation import destination_in  # noqa: PLC0415
+    from flow_sdk.assets.placement import Scope  # noqa: PLC0415
+    from flow_sdk.builtin.asset_placement import resolve_default_harness, resolve_destination  # noqa: PLC0415
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    mount = None
+    if project_id:
+        project = await Project.get_by_id(project_id)
+        mount = getattr(project, "fs_storage_mount_path", None) if project is not None else None
+        if not mount:
+            return ApiFailResponse(message="The project has no folder")
+    scope = Scope.PROJECT if mount else Scope.USER
+    folder = resolve_destination("data_source", scope, default_worker=await resolve_default_harness(), project_mount=mount)
+    if folder is None:
+        return ApiFailResponse(message="Data sources have no folder in this scope")
+    path = destination_in(folder, SchemaRegistry.get("data_source"), name or "data_source")
+    return ApiSuccessResponse(data={"path": str(path), "folder": str(folder)})
 
 
 async def _rows(name: str) -> list:
@@ -66,7 +99,7 @@ async def _rows(name: str) -> list:
 async def webhook_handshake(name: str, request: Request):
     """The provider's handshake. The class checks the offered token against every row's, in constant
     time: this endpoint is public by construction (a provider cannot carry a session)."""
-    stype = await _pushing_type(name, "webhook_challenge")
+    stype = await _pushing_type(name, challenge=True)
     if stype is None:
         return PlainTextResponse("no webhook for this source", status_code=404)
     rows = await _rows(name)
@@ -84,7 +117,7 @@ async def webhook_handshake(name: str, request: Request):
 
 @router.post("/webhook/{name}")
 async def webhook_delivery(name: str, request: Request):
-    stype = await _pushing_type(name, "events_from_webhook")
+    stype = await _pushing_type(name)
     if stype is None:
         return ApiFailResponse(message=f"{name} takes no webhook deliveries")
     # The raw bytes, not a re-serialisation: a provider signs exactly what it sent.
@@ -95,7 +128,7 @@ async def webhook_delivery(name: str, request: Request):
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.schema.data_spec.webhook_spec import WebhookTargetSpec  # noqa: PLC0415
 
-    targets_of = getattr(stype.cls, "webhook_targets", None)
+    targets_of = stype.cls.webhook_targets
     targets = targets_of(payload) if targets_of is not None else [
         WebhookTargetSpec(account=str(stype.cls.webhook_account(payload) or ""), payload=payload)
     ]
@@ -140,16 +173,17 @@ async def webhook_delivery(name: str, request: Request):
         return ApiSuccessResponse(data={"ingested": 0, "reason": "no source for this account"})
     # Authenticate the ORIGINAL signed body for EVERY target before ingesting any part.
     # No public caller can request the hub's trusted bypass, even by adding a header.
-    authentic = getattr(stype.cls, "webhook_authentic", None)
+    authentic = stype.cls.webhook_authentic
     headers = {str(k).lower(): v for k, v in request.headers.items()}
+    url = called_url(request)
     for row, _target in matched:
         credentials = await stype.credentials_for(row)
-        if authentic is None or not authentic(headers, raw, credentials):
+        if authentic is None or not authentic(headers, raw, credentials, url):
             return PlainTextResponse("signature did not verify", status_code=401)
     results = []
     for row, target in matched:
         try:
-            result = await stype.ingest_pushed(row, target.payload, headers=headers, raw=raw)
+            result = await stype.ingest_pushed(row, target.payload, headers=headers, raw=raw, url=url)
         except Rejected:
             return PlainTextResponse("signature did not verify", status_code=401)
         calls = result.pop("calls", [])
@@ -157,7 +191,7 @@ async def webhook_delivery(name: str, request: Request):
             from flow_sdk.builtin.agent_calls import ring  # noqa: PLC0415
 
             result["rung"] = [call.call_id for call in calls if await ring(row, call)]
-        reply = getattr(stype.cls, "webhook_reply", None)
+        reply = stype.cls.webhook_reply
         answer = reply(target.payload, row.config or {}) if reply is not None else None
         if answer is not None:
             body, media_type = answer
@@ -173,12 +207,24 @@ async def webhook_delivery(name: str, request: Request):
     })
 
 
+def _from_the_hub(request: Request) -> bool:
+    """Whether the hub's hop is calling: it presents this instance's gate secret as the machine header (the
+    relay on a desktop, the hub itself on a box). A page's key and a visitor's grant pass the gates too, and
+    neither may post a message as one the hub verified. With the gate switched off, nothing is held."""
+    from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
+    from flow_sdk.instance_settings.cookie_gate import OFF_SWITCH_ENV  # noqa: PLC0415
+
+    return os.environ.get(OFF_SWITCH_ENV) == "off" or cookie_gate.verify_machine(request)
+
+
 @router.post("/{source_id}/webhook")
 async def channel_delivery(source_id: str, request: Request):
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
+    if not _from_the_hub(request):
+        return PlainTextResponse("only the hub delivers here", status_code=403)
     row = await DataSource.get_by_id(source_id)
-    stype = await _pushing_type(row.provider, "events_from_webhook") if row is not None else None
+    stype = await _pushing_type(row.provider) if row is not None else None
     if row is None or stype is None:
         logger.warning("[webhook] a hub delivery for channel %s, which is not on this instance", source_id)
         return PlainTextResponse("no such channel here", status_code=404)
@@ -227,35 +273,32 @@ async def _place_of(row) -> str:
     return next((p["label"] for p in places if p["key"] == place), "This computer")
 
 
+def _no_call(why: str) -> JSONResponse:
+    """A call that was not started, as the error it is: a page reads a 200 as a call on its way."""
+    return JSONResponse(ApiFailResponse(message=why, status_code=400).model_dump(mode="json"), status_code=400)
+
+
 @router.post("/{source_id}/call")
 async def start_call(source_id: str, request: Request):
     """Start a call on a source from our side. Body ``{"offer": {...}}`` — what the source's
     ``start_call`` reads (``sdp`` from a browser, a sound file, a number to dial)."""
-    from flow_sdk.builtin.agent_calls import ring  # noqa: PLC0415
-    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+    from flow_sdk.builtin.agent_calls import start  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
     row = await DataSource.get_by_id(source_id)
     if row is None:
-        return ApiFailResponse(message=f"no data source {source_id}")
-    driver = DataDriver.loaded(row.provider)
-    if driver is None or not hasattr(driver.cls, "start_call"):
-        return ApiFailResponse(message=f"{row.provider} takes no calls")
+        return _no_call(f"no data source {source_id}")
     try:
         body = json.loads(await request.body() or b"{}")
     except ValueError:
-        return ApiFailResponse(message="Expected a JSON object body")
+        return _no_call("Expected a JSON object body")
     offer = body.get("offer") if isinstance(body, dict) else None
     if not isinstance(offer, dict):
-        return ApiFailResponse(message="Expected {\"offer\": {...}}")
-    source = await driver.open(row)
+        return _no_call("Expected {\"offer\": {...}}")
     try:
-        async with source:
-            answer, call = await source.start_call(offer)  # type: ignore[attr-defined]
+        answer, call = await start(row, offer)
     except (ValueError, SourceError) as exc:
-        return ApiFailResponse(message=str(exc))
-    if call is not None and not await ring(row, call):
-        return ApiFailResponse(message="nothing on this machine answers this source's calls")
+        return _no_call(str(exc))
     return ApiSuccessResponse(data={**answer, "call_id": call.call_id if call is not None else answer.get("call_id", "")})
 
 
@@ -269,6 +312,17 @@ async def hang_up(source_id: str, call_id: str):
     if held is None or held.get("source_id") != source_id:
         return ApiSuccessResponse(data={"hung_up": False, "reason": "no such call on this source here"})
     return ApiSuccessResponse(data={"hung_up": await hangup(call_id)})
+
+
+def called_url(request: Request) -> str:
+    """The address the provider called, as it knows it: behind a tunnel or the hub's relay this machine's own
+    host and path are not what was called. The hub names the whole public path of its webhook as the prefix."""
+    from flow_sdk.builtin.faas.serve_static import _browser_scheme  # noqa: PLC0415
+
+    head = request.headers
+    host = head.get("x-forwarded-host") or head.get("host") or request.url.netloc
+    path = head.get("x-forwarded-prefix") or request.url.path
+    return f"{_browser_scheme(request, None)}://{host}{path}" + (f"?{request.url.query}" if request.url.query else "")
 
 
 def _payload_of(raw: bytes, content_type: str):

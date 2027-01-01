@@ -5,7 +5,8 @@ import { Textarea } from '@src/components/ui/textarea';
 import {
   AttachFilesButton,
   PickedFileList,
-  useAnnotatedImagePaste,
+  useAnnotatedAttach,
+  usePasteAndDrop,
   usePickedFiles,
 } from '@src/components/conversation/FileAttachmentPicker';
 import { cn } from '@src/lib/utils';
@@ -60,7 +61,7 @@ export function SessionInput({
     el.style.height = `${el.scrollHeight}px`;
   }, [message]);
 
-  const picker = usePickedFiles({ enabled: allowAttachments, disabled });
+  const picker = usePickedFiles();
   const files = picker.files;
 
   // files can only be non-empty when allowAttachments is on (every add path is gated).
@@ -84,17 +85,15 @@ export function SessionInput({
     }
   };
 
-  // Image paste: annotated, then chips (uploaded on submit); the caption joins the message.
+  // Image paste and file drop: annotated, then chips (uploaded on submit); the caption joins the message.
   // The parent owns `message` through a plain-string onChange, so the update is applied here;
   // the annotator is modal, so `message` can't change under it.
   const applyToMessage = useCallback(
     (update: (prev: string) => string) => setMessage(update(message)),
     [message, setMessage],
   );
-  const handlePaste = useAnnotatedImagePaste(picker.addFiles, {
-    enabled: allowAttachments && !disabled,
-    setText: applyToMessage,
-  });
+  const attach = useAnnotatedAttach(picker.addFiles, applyToMessage);
+  const { handlePaste, ...drop } = usePasteAndDrop(attach, { enabled: allowAttachments && !disabled });
 
   const hasFooterControls = allowAttachments || Boolean(footerSlot);
   const sendButton = (
@@ -114,10 +113,10 @@ export function SessionInput({
   return (
     <form
       onSubmit={handleSubmit}
-      {...picker.dragProps}
+      {...drop.dropProps}
       className={cn(
         'flex w-full flex-col gap-2 rounded-md border bg-accent/50 p-1 shadow-sm ring-offset-background focus-within:outline-none focus-within:ring-1 focus-within:ring-ring',
-        picker.dragging && 'border-primary ring-1 ring-primary',
+        drop.dragging && 'border-primary ring-1 ring-primary',
       )}
     >
       <PickedFileList
@@ -138,7 +137,7 @@ export function SessionInput({
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          placeholder={picker.dragging ? undefined : placeholder}
+          placeholder={drop.dragging ? undefined : placeholder}
           aria-label={placeholder || 'Session input'}
           className={cn(
             'max-h-[30vh] min-h-[40px] resize-none overflow-y-auto border-none shadow-none focus-visible:ring-0 focus-visible:ring-offset-0',

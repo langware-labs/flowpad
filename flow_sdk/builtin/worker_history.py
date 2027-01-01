@@ -26,9 +26,11 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterable, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.fs_store.indexer.roots import load_project_mounts
+from flow_sdk.utils.loop_locks import SharedReads
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -119,6 +121,8 @@ class WorkerHistoryEntry(BaseModel):
     # transcript CONTENT recency only; clients that sort by "last active OR
     # last opened" take max(last_active_time, last_active_at).
     last_active_at: Optional[int] = None
+    # Where the scan found the transcript: naming reads it there instead of searching every project folder.
+    transcript_path: Optional[Path] = Field(None, exclude=True)
 
 
 ProcessIndex = dict[str, tuple[str, Optional[str], Optional[int]]]
@@ -214,24 +218,6 @@ def _pick_last_prompt(value: Optional[str]) -> Optional[str]:
     return f"{v[:120]}…" if len(v) > 120 else v
 
 
-async def _cwd_to_project_id() -> dict[str, str]:
-    """Canonical project cwd → Project **entity** id.
-
-    Lets history entries carry the real entity id (not the path-derived alias),
-    so they match the entity ids clients send and the per-project cap buckets by
-    one key per project. Best-effort; a cwd with no Project entity is absent.
-    """
-    from flow_sdk.builtin.project import Project  # noqa: PLC0415
-    from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
-
-    out: dict[str, str] = {}
-    for proj in await Project.get_all():
-        mount = getattr(proj, "fs_storage_mount_path", None)
-        if mount:
-            out[canonical_posix_path(mount)] = proj.id
-    return out
-
-
 def _project_id_for(
     cwd: Optional[str],
     encoded: Optional[str],
@@ -319,54 +305,72 @@ def _build_agentic_process_index(processes: list["AgenticProcess"]) -> ProcessIn
     return index
 
 
+# history.jsonl path -> (inode, bytes read, session_id -> latest display). The file is append-only: each call
+# reads only what was appended since; a new inode or a shorter file starts over.
+_HISTORY_INDEX: dict[str, tuple[int, int, dict[str, str]]] = {}
+
+
 def _build_history_latest_prompt_index() -> dict[str, str]:
     """Map ``session_id → most-recent display string`` from ``~/.claude/history.jsonl``.
 
     Used as a fallback for the display name when a session has no ``custom_title``,
-    ``slug`` or ``last_user_message`` of its own.
+    ``slug`` or ``last_user_message`` of its own. Runs on the history lane, the index's
+    only writer; callers only read it.
     """
-    # Read ~/.claude/history.jsonl directly. The ClaudeHistoryEntryFsRecord
-    # subclass was deleted; this inline reader replaces its .discover().
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
-    index: dict[str, str] = {}
     try:
         history_path = get_instance_settings().claude_history_path
-    except Exception as e:
-        logger.debug("[worker_history] cannot resolve claude_history_path: %s", e)
-        return index
-    if not history_path.is_file():
-        return index
-    try:
-        with open(history_path, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    raw = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                sid = raw.get("sessionId", "") or ""
-                disp = raw.get("display", "") or ""
-                if sid and disp:
-                    index[sid] = disp  # newest wins (ascending iteration)
-    except OSError as e:
-        logger.debug("[worker_history] history read failed: %s", e)
+        st = history_path.stat()
+    except Exception as e:  # noqa: BLE001 — no settings or no file: no fallback names
+        logger.debug("[worker_history] no claude history: %s", e)
+        return {}
+    key = str(history_path)
+    cached = _HISTORY_INDEX.get(key)
+    if cached is None or cached[0] != st.st_ino or st.st_size < cached[1]:
+        cached = (st.st_ino, 0, {})
+    inode, offset, index = cached
+    if st.st_size > offset:
+        try:
+            with open(history_path, "rb") as fh:
+                fh.seek(offset)
+                for line in fh:
+                    if not line.endswith(b"\n"):
+                        break  # a half-written last line waits for the next call
+                    offset += len(line)
+                    try:
+                        raw = json.loads(line)
+                    except ValueError:
+                        continue
+                    sid = raw.get("sessionId", "") or ""
+                    disp = raw.get("display", "") or ""
+                    if sid and disp:
+                        index[sid] = disp  # newest wins (ascending iteration)
+        except OSError as e:
+            logger.debug("[worker_history] history read failed: %s", e)
+    _HISTORY_INDEX[key] = (inode, offset, index)
     return index
+
+
+#: Transcript path -> the ``cwd`` in its head, which is written once: a scoped list asks for one per folder.
+_TRANSCRIPT_CWD: dict[Path, str] = {}
 
 
 def _claude_dir_cwd(path: Path) -> Optional[str]:
     """The ``cwd`` recorded in a Claude session's envelope head — cheap (no
     content parse). All sessions in a ``~/.claude/projects/<enc>/`` directory
     share one cwd, so one peek maps the whole directory to a project_id."""
-    from flow_sdk.assets.types.claude_sessions import extract_claude_session_from_path
+    from flow_sdk.assets.types.claude_sessions import _iter_head_json
 
-    try:
-        s = extract_claude_session_from_path(path, include_content=False)
-        return object.__getattribute__(s, "__dict__").get("cwd") or None
-    except Exception:  # noqa: BLE001
-        return None
+    cwd = _TRANSCRIPT_CWD.get(path)
+    if cwd is None:
+        try:
+            cwd = next((raw["cwd"] for raw in _iter_head_json(path) if raw.get("cwd")), None)
+        except Exception:  # noqa: BLE001
+            return None
+        if cwd:
+            _TRANSCRIPT_CWD[path] = cwd
+    return cwd
 
 
 def _open_history_cache():
@@ -432,7 +436,8 @@ def _collect_claude_entries_sync(
     # ``limit`` files. Cost stays bounded: we never parse non-matching dirs.
     candidates: list[_Candidate] = []
     for proj_dir in projects_dir.iterdir():
-        if not proj_dir.is_dir() or _is_scratch_encoded_dir(proj_dir.name):
+        # The name first: thousands of scratch folders need no disk call.
+        if _is_scratch_encoded_dir(proj_dir.name) or not proj_dir.is_dir():
             continue
         dir_files: list[_Candidate] = []
         for jsonl in proj_dir.glob("*.jsonl"):
@@ -465,22 +470,18 @@ def _collect_claude_entries_sync(
     result: list[WorkerHistoryEntry] = []
     seen: set[str] = set()
 
-    from flow_sdk.fs_store.indexer.functions._claude_session_stats import _parse_jsonl_stats  # noqa: PLC0415
+    from flow_sdk.fs_store.indexer.functions._claude_session_stats import read_chat_stats  # noqa: PLC0415
 
     cache = _open_history_cache()
-    cached = _cache_lookup(cache, candidates)
+    stored = cache.stored([str(p) for _, p, _, _ in candidates]) if cache is not None else {}
     pending: list[tuple[str, int, int, str, dict]] = []
 
     for mtime, jsonl_path, mtime_ns, size in candidates:
-        payload = cached.get(str(jsonl_path))
-        if payload is None:
+        validators, payload = stored.get(str(jsonl_path), (None, {}))
+        if validators != (mtime_ns, size):
             try:
-                # include_content=False: worker-history reads only envelope + lazy
-                # stats and never touches `session.content`, so skip the full
-                # per-file transcript parse (worker_summary_log) that otherwise
-                # dominates this endpoint's latency across all candidates.
-                # One read per file: stats, title and last timestamp in one pass.
-                stats = _parse_jsonl_stats(jsonl_path, with_title=True)
+                # A running session's file grew since the last call: read on from where that call stopped.
+                stats = read_chat_stats(jsonl_path, payload.get("resume"))
             except Exception as e:
                 logger.debug("[worker_history] from_jsonl failed for %s: %s", jsonl_path, e)
                 continue
@@ -495,6 +496,7 @@ def _collect_claude_entries_sync(
                 "last_content_ts": (
                     _coerce_datetime(stats.get("last_timestamp")) or _last_content_timestamp(jsonl_path, mtime)
                 ).isoformat(),
+                "resume": stats["resume"],
             }
             # Cached even when the filters below reject the row — the next
             # request then rejects it from the payload instead of re-parsing.
@@ -551,6 +553,7 @@ def _collect_claude_entries_sync(
                 message_count=message_count,
                 agentic_process_id=ap_id,
                 last_active_at=ap_last_active_at,
+                transcript_path=jsonl_path,
             )
         )
 
@@ -890,6 +893,9 @@ def _agentic_process_only_entries(
 ) -> list[WorkerHistoryEntry]:
     """Surface AgenticProcess entities whose session is absent from any worker's history file."""
     extra: list[WorkerHistoryEntry] = []
+    home = Path.home().resolve()
+    # Resolved once per folder: many processes share few folders, and each resolve walks the disk.
+    resolved: dict[str, Optional[Path]] = {}
     for proc in processes:
         sid = proc.session_id
         if not sid:
@@ -916,11 +922,13 @@ def _agentic_process_only_entries(
         if _is_scratch_cwd(workdir):
             continue
         if workdir:
-            try:
-                if Path(workdir).resolve() == Path.home().resolve():
-                    continue
-            except (OSError, ValueError):
-                pass
+            if workdir not in resolved:
+                try:
+                    resolved[workdir] = Path(workdir).resolve()
+                except (OSError, ValueError):
+                    resolved[workdir] = None
+            if resolved[workdir] == home:
+                continue
         if not workdir and not getattr(proc, "project_id", None):
             continue
 
@@ -955,6 +963,11 @@ class _ProcessRow(dict):
     __getattr__ = dict.get
 
 
+#: Every stored field history reads off a process row (the index and the process-only entries) -- read
+#: in SQL, not parsed out of every row's whole JSON. ``id`` and ``updated_date`` come with every row.
+_PROCESS_FIELDS = ("session_id", "name", "last_active_at", "worker_type", "workdir", "project_id")
+
+
 async def _load_agentic_processes() -> list[_ProcessRow]:
     """Every AgenticProcess as its stored fields — not as entities. Returns ``[]`` on failure.
 
@@ -965,11 +978,24 @@ async def _load_agentic_processes() -> list[_ProcessRow]:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
     try:
-        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows()]
+        return [_ProcessRow(row) for row in await AgenticProcess.get_all_rows(_PROCESS_FIELDS)]
     except Exception as e:
         logger.warning("[worker_history] AgenticProcess.get_all_rows failed: %s", e)
         return []
 
+
+#: One title change reloads the history in every open page: ten pages read every process ten times.
+_PROCESS_READS = SharedReads()
+
+
+async def _read_processes() -> tuple[list[_ProcessRow], ProcessIndex]:
+    """Every process and the index of them, read after this was asked; whoever asks meanwhile shares it."""
+
+    async def read() -> tuple[list[_ProcessRow], ProcessIndex]:
+        processes = await _load_agentic_processes()
+        return processes, _build_agentic_process_index(processes)
+
+    return await _PROCESS_READS.get("all", read)
 
 
 async def _load_processes_by_id(ids: set[str]) -> list["AgenticProcess"]:
@@ -983,6 +1009,7 @@ async def _load_processes_by_id(ids: set[str]) -> list["AgenticProcess"]:
     except Exception as e:
         logger.warning("[worker_history] loading named processes failed: %s", e)
         return []
+
 
 async def get_worker_history(
     limit: int = 10, project_ids: ScopeProjectIds = None
@@ -1017,7 +1044,7 @@ async def get_worker_history(
         return entries
     # A joined scan read the processes before this request's latest open (a heal
     # mints the process, `activate` stamps it): re-read the binding for THIS request.
-    return _rebind_processes(entries, _build_agentic_process_index(await _load_agentic_processes()))
+    return _rebind_processes(entries, (await _read_processes())[1])
 
 
 def _rebind_processes(entries: list[WorkerHistoryEntry], index: ProcessIndex) -> list[WorkerHistoryEntry]:
@@ -1055,10 +1082,9 @@ async def _collect_worker_history(
     # buckets one key per project. A cwd with no Project entity falls back to the
     # alias (and simply won't match an entity-id scope — the active scope is
     # always a materialized project).
-    cwd_to_pid = await _cwd_to_project_id()
+    cwd_to_pid = dict(await load_project_mounts())
 
-    processes = await _load_agentic_processes()
-    process_index = _build_agentic_process_index(processes)
+    processes, process_index = await _read_processes()
 
     collected: list[WorkerHistoryEntry] = []
     seen: set[tuple[WorkerType, str]] = set()
@@ -1166,7 +1192,9 @@ async def _project_history_names(entries: list[WorkerHistoryEntry]) -> None:
             unresolved.append(entry)
     if unresolved:
         def resolve_batch() -> list[Optional[str]]:
-            return [_unmanaged_session_name_sync(entry.worker_type, entry.worker_id, prompt_fallback=True)
+            return [_unmanaged_session_name_sync(
+                entry.worker_type, entry.worker_id, jsonl_path=entry.transcript_path, prompt_fallback=True
+            )
                     for entry in unresolved]
 
         titles = await _run_worker_history_blocking(resolve_batch)

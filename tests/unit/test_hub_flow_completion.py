@@ -26,16 +26,16 @@ def hub(monkeypatch):
     import flow_sdk.core.oauth.hub_oauth as hub_oauth
 
     websocket = reset_flow_registry(monkeypatch)
-    state = {"status": "success", "waits": 0, "adopted": [], "adopt_error": None}
+    state = {"reply": {"status": "success"}, "waits": 0, "adopted": [], "adopt_error": None}
 
     async def wait(provider, flow_id):
         state["waits"] += 1
-        return {"status": state["status"]}
+        return state["reply"]
 
     async def credentials_name(provider, group=""):
         return f"{provider}_credentials"
 
-    async def adopt(provider, local_name, hub_name, group=""):
+    async def adopt(provider, local_name, hub_name, group="", account="", further=False):
         if state["adopt_error"]:
             raise state["adopt_error"]
         state["adopted"].append(provider)
@@ -63,8 +63,19 @@ async def test_racing_completions_store_the_local_copy_once(hub):
     assert {result.status for result, _ in results} == {AuthFlowStatus.SUCCESS}
 
 
+@pytest.mark.parametrize("reply", [{"account_key": "unlisted"}, {"credentials_name": "OTHER_TOKEN"}])
+async def test_an_unmatched_grant_never_adopts_the_default_token(hub, reply):
+    flow = flows.start_flow(AuthFlowKind.HUB_CODE, "google", group="gmail")
+    hub["reply"].update(reply)
+
+    result, _ = await oauth_action.complete_hub_flow("google", flow.flow_id)
+
+    assert result.status == AuthFlowStatus.ERROR
+    assert not hub["adopted"]
+
+
 async def test_a_hub_still_waiting_leaves_the_flow_open(hub):
-    hub["status"] = "pending"
+    hub["reply"]["status"] = "pending"
     flow = flows.start_flow(AuthFlowKind.HUB_CODE, "slack")
 
     assert await oauth_action.complete_hub_flow("slack", flow.flow_id) == (None, False)

@@ -12,12 +12,14 @@ from contextvars import ContextVar
 DEFAULT_BROWSE_LIMIT = 20
 import types
 from typing import (
+    TYPE_CHECKING,
     Any,
     AsyncIterator,
     Awaitable,
     Callable,
     ClassVar,
     Dict,
+    Iterable,
     List,
     Literal,
     Optional,
@@ -55,10 +57,11 @@ from pydantic import (
     field_validator,
     model_serializer,
 )
+from sqlalchemy.exc import SQLAlchemyError
 
 import flow_sdk.service_log as service_log
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
-from flow_sdk.api.api_types.identifier import adopt_entity_id, is_valid_entity_id, mint_uuid
+from flow_sdk.api.api_types.identifier import adopt_entity_id, is_valid_entity_id, mint_uuid, parse_named_id
 from flow_sdk.config import StorageProvider
 from flow_sdk.core.entity.projected_fields import derived_field_names
 from flow_sdk.db import DBEntity
@@ -72,8 +75,9 @@ from flow_sdk.fs_store.asset_occurrences import AssetOccurrence, asset_occurrenc
 from flow_sdk.fs_store.exceptions import AssetRefLookupError
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.fs_store.type_id import is_named_id
 from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_VIA_KEY, ContextVia
-from flow_sdk.tags.grammar import tag_is_within, to_tag, to_tags
+from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tag, to_tags
 
 from .blob_index_entity_model import BLOB_INDEX_VFS_PATH, BlobIndexEntity
 from .entity_env.env_types import EntityEnvVars, EnvVar
@@ -105,6 +109,8 @@ def _one_write():
 _SUPPRESS_STORE: "ContextVar[bool]" = ContextVar("_suppress_store", default=False)
 #: ``from_record``'s "no prior row" marker (a fresh create has no tab to reconcile).
 _NO_PRIOR_PROJECT = object()
+#: How a DB read fails: the statement or lock, the file, a closed driver, a bad value.
+DB_READ_ERRORS = (SQLAlchemyError, OSError, RuntimeError, ValueError)
 
 # When set, the DB driver treats the write as a PURE REFLECTION of a hub-origin
 # row: ``apply_create_fields`` / ``apply_update_fields`` preserve ``created_by``,
@@ -134,6 +140,26 @@ def suppress_store():
 # genuine create and ``_merge_stored_context_links`` has nothing to read back. Consumed on use: a
 # second fresh instance for the same id in the batch is create-over-existing again and merges.
 _VERIFIED_ABSENT: "ContextVar[set[str] | None]" = ContextVar("_verified_absent", default=None)
+
+# Proven-new FTS entries buffered inside a ``mirror_batch`` transaction so one multi-row FTS
+# INSERT replaces per-row aiosqlite round trips. Any other FTS write flushes the buffer first, so an
+# update keeps its order; a delete does not see the buffer (a row created and deleted in one batch would
+# keep its FTS entry), and no caller deletes a row in the batch that created it.
+_PENDING_PROVEN_NEW_FTS: "ContextVar[list[FtsEntry] | None]" = ContextVar("_pending_proven_new_fts", default=None)
+
+
+if TYPE_CHECKING:
+    from flow_sdk.db.drivers.db_driver import DBDriver
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
+
+
+async def _flush_pending_fts(driver: "DBDriver", pending: "list[FtsEntry] | None") -> None:
+    """Write the buffered proven-new FTS entries in one multi-row insert and empty the buffer."""
+    if pending:
+        entries = list(pending)
+        pending.clear()
+        await driver.fts_upsert(entries, skip_delete=True)
+
 
 _MIRROR_DELETE: "ContextVar[bool]" = ContextVar("_mirror_delete", default=False)
 
@@ -216,6 +242,20 @@ def _declared_fields(cls: type) -> frozenset[str]:
         | {f.alias for f in fields if f.alias}
         | {f.validation_alias for f in fields if isinstance(f.validation_alias, str)}
     )
+
+
+#: GET-time refreshes that failed, by (type, id) → the source token they failed on. Without it a refresh that
+#: fails the same way (a copied project folder claiming a taken name, 2026-12-01) re-ran with a full
+#: traceback on every poll of the record; it is retried once the source changes.
+_FAILED_REFRESH: dict[tuple[str, str], str] = {}
+
+
+def _refresh_token(record) -> str:
+    """What a refresh was attempted on: the source's freshness token plus where it lives."""
+    try:
+        return f"{record.record_hash}|{record._path_digest()}"
+    except Exception:  # noqa: BLE001 — no token means "always retry", the old behaviour
+        return ""
 
 
 @dataclass
@@ -369,6 +409,22 @@ def _require_tag(name: str) -> str:
     if tag is None:
         raise ValueError(f"{name!r} has nothing a tag can hold (letters, numbers, '_', '-', '.')")
     return tag
+
+
+#: Told after an item got tags it did not have: ``(item, names)``. The layer that defines tags is above this one.
+_tags_attached: list[Callable[["Entity", list[str]], Awaitable[None]]] = []
+
+
+def on_tags_attached(listener):
+    """Register ``listener(item, names)`` for the tags an item just got."""
+    _tags_attached.append(listener)
+    return listener
+
+
+async def tags_attached(item: "Entity", before: Iterable[str]) -> None:
+    if added := [tag for tag in item.tags if tag not in before]:
+        for listener in _tags_attached:
+            await listener(item, added)
 
 
 class Entity(DBEntity):
@@ -671,8 +727,7 @@ class Entity(DBEntity):
     # context lists every entity has. The driver's save mirrors each one that names
     # an entity as a ``context`` relationship row (``sqlite/context_mirror.py``), so
     # the entity it points at can list it. A process declares its ``target``; a field
-    # holding a list of references declares each of them. A field holding a bare id
-    # names the type it points at: ``{"origin_message": "origin:flow_message"}``.
+    # holding a list of references declares each of them.
     context_fields: ClassVar[dict[str, str]] = {}
 
     # Optional per-instance FS storage configuration
@@ -801,9 +856,11 @@ class Entity(DBEntity):
         calibration: "Any | None" = None,
         match: Literal["all", "any"] = "all",
         tags: Sequence[str] | None = None,
+        shown: bool = False,
     ) -> list[Entity]:
         """Full-text search using FTS5 MATCH. Returns Entity objects. ``match="any"`` ranks rows that
-        match any of the words (a sentence) instead of requiring all of them."""
+        match any of the words (a sentence) instead of requiring all of them. ``shown`` reads
+        ``record_type`` as the type a row is shown as (``TypeInfo.view_of``)."""
         if not query:
             return []
         from flow_sdk.db import get_db_driver
@@ -813,7 +870,7 @@ class Entity(DBEntity):
             return []
         return await driver.fts_search(
             query=query, limit=limit, record_type=record_type, status=status, calibration=calibration, match=match,
-            tags=tags,
+            tags=tags, shown=shown,
         )
 
     @classmethod
@@ -995,7 +1052,7 @@ class Entity(DBEntity):
 
         ``asset_ref`` is globally unique (one entity per file path across all
         types), so the first hit is THE entity. Queries every file-backed type
-        (those declaring an ``asset_ref`` field) in parallel — the generic
+        (those declaring an ``asset_ref`` field) at once — the generic
         replacement for the per-type resolution loops the cross-link helpers
         used to carry.
 
@@ -1003,12 +1060,12 @@ class Entity(DBEntity):
         exact-match contract existing callers rely on): when the exact match
         misses, a file INSIDE a folder-backed asset resolves to its owning
         entity — the path's ancestor directories are matched (one
-        ``asset_ref IN (...)`` query per folder-shaped type) and the
+        ``asset_ref IN (...)`` query across the folder-shaped types) and the
         deepest hit wins, e.g. any file under ``.claude/skills/foo/`` resolves
         to the ``foo`` Skill. Exact match always wins over containment.
         Returns ``None`` when no entity owns the path.
 
-        ``strict`` raises :class:`AssetRefLookupError` when any candidate query
+        ``strict`` raises :class:`AssetRefLookupError` when the exact lookup
         ERRORED, instead of reporting the path as unowned. Pass it from every
         caller that WRITES on a miss (minting, deleting) — see ``fs_store/reindex.py``.
         Read-only callers can keep the lenient default.
@@ -1045,31 +1102,57 @@ class Entity(DBEntity):
         candidates: "list[type[Entity]] | None" = None,
     ) -> "Entity | None":
         """First row across every asset-owning type whose ``field`` equals ``value``
-        (or any of them, when a list of spellings is given — one query per type).
+        (or any of them, when a list of spellings is given).
 
-        The fan-out itself, held once: a base-class query does not reach
-        concrete-type rows, so any "which entity does this handle name" question
-        — ``asset_ref``, ``origin_id`` — has to ask each owner. Shared so a
-        second caller cannot re-acquire the swallow-and-return-None behaviour
-        this one deliberately gave up.
+        Uses one multi-type ``WHERE type IN (...) AND <field> ...`` query when the
+        driver supports ``get_all_across_types`` (SQLite), falling back to a
+        per-type fan-out on drivers that do not. Shared so a second caller cannot
+        re-acquire the swallow-and-return-None behaviour this one deliberately gave up.
 
-        ``strict`` raises :class:`AssetRefLookupError` when any candidate query
-        ERRORED, instead of reporting the handle as unowned. Pass it from every
-        caller that WRITES on a miss (minting, deleting).
+        ``strict`` raises :class:`AssetRefLookupError` when the lookup ERRORED,
+        instead of reporting the handle as unowned. Pass it from every caller that
+        WRITES on a miss (minting, deleting).
         """
         import asyncio  # noqa: PLC0415
 
         candidates = cls.asset_owner_classes() if candidates is None else candidates
+        if not candidates:
+            return None
 
-        # `return_exceptions` keeps the per-candidate resilience — one broken type
-        # must not sink the fan-out — while still telling a failed probe apart
-        # from one that genuinely found nothing.
-        def _filter(c: type) -> QueryFilter:
-            op, operand = (QueryOp.EQ, value) if isinstance(value, str) else (QueryOp.IN, list(value))
-            return QueryFilter(type=c.get_type(), match=ExpressionNode(op=op, operands=[field, operand]))
+        if isinstance(value, str):
+            match = ExpressionNode(op=QueryOp.EQ, operands=[field, value])
+        else:
+            values = list(value)
+            if not values:
+                return None
+            match = ExpressionNode(op=QueryOp.IN, operands=[field, values])
 
+        candidate_types = [c.get_type() for c in candidates]
+        try:
+            hits = await cls._db.get_all_across_types(candidate_types, match)
+        except NotImplementedError:
+            hits = None
+        except DB_READ_ERRORS:
+            logging.getLogger(__name__).warning(
+                "%s lookup failed across %d types on %s", field, len(candidate_types), value
+            )
+            if strict:
+                raise AssetRefLookupError(f"{field} lookup incomplete for {value}")
+            return None
+
+        if hits is not None:
+            if not hits:
+                return None
+            order = {t: i for i, t in enumerate(candidate_types)}
+            hit = min(hits, key=lambda e: order.get(e.type, len(order)))
+            await hit.expand_blobs()
+            return hit
+
+        # Fallback for drivers without multi-type queries; `return_exceptions` keeps each candidate
+        # resilient while telling a failed probe apart from one that found nothing.
         results = await asyncio.gather(
-            *[c.get_one(_filter(c)) for c in candidates], return_exceptions=True
+            *[c.get_one(QueryFilter(type=c.get_type(), match=match)) for c in candidates],
+            return_exceptions=True,
         )
         failed = sum(1 for r in results if isinstance(r, BaseException))
         for result in results:
@@ -1077,16 +1160,9 @@ class Entity(DBEntity):
                 return result
 
         if failed:
-            # Once for the whole fan-out. The usual cause is a contended writer,
-            # which fails EVERY candidate at once — ~26 of them — so logging per
-            # candidate turns one locked database into 26 tracebacks per path.
             logging.getLogger(__name__).warning(
                 "%s lookup failed for %d/%d types on %s", field, failed, len(results), value
             )
-            # A partial failure makes "not found" unreliable, so a strict caller
-            # is told rather than handed a None it would act on — and before any
-            # fallback, since a fan-out we could not trust makes a fallback miss
-            # untrustworthy too.
             if strict:
                 raise AssetRefLookupError(f"{field} lookup incomplete for {value}")
         return None
@@ -1094,8 +1170,8 @@ class Entity(DBEntity):
     @classmethod
     async def _get_by_containing_folder(cls, path_str: str, candidates: list[type]) -> "Entity | None":
         """Deepest folder-backed entity whose ``asset_ref`` is an ancestor dir
-        of ``path_str``. Pure DB lookup (indexed ``asset_ref IN`` per type) —
-        no disk access, no discovery."""
+        of ``path_str``. Pure DB lookup (single indexed ``type IN (...) AND
+        asset_ref IN (...)`` query on SQLite) — no disk access, no discovery."""
         import asyncio  # noqa: PLC0415
         from pathlib import Path  # noqa: PLC0415
 
@@ -1115,19 +1191,28 @@ class Entity(DBEntity):
             return info is not None and isinstance(info.shape, Folder)
 
         folder_types = [ecls for ecls in candidates if _folder_shaped(ecls)]
+        if not folder_types:
+            return None
 
-        async def _hits(ecls: type) -> "list[Entity]":
-            try:
-                return await ecls.get_all(
-                    QueryFilter(
-                        type=ecls.get_type(),
-                        match=ExpressionNode(op=QueryOp.IN, operands=["asset_ref", ancestors]),
-                    )
-                )
-            except Exception:
-                return []
+        folder_type_names = [ecls.get_type() for ecls in folder_types]
+        match = ExpressionNode(op=QueryOp.IN, operands=["asset_ref", ancestors])
+        try:
+            all_hits = await cls._db.get_all_across_types(folder_type_names, match)
+        except NotImplementedError:
+            async def _hits(ecls: type) -> "list[Entity]":
+                try:
+                    return await ecls.get_all(QueryFilter(type=ecls.get_type(), match=match))
+                except DB_READ_ERRORS:
+                    return []
 
-        all_hits = [e for hits in await asyncio.gather(*[_hits(t) for t in folder_types]) for e in hits]
+            all_hits = [e for hits in await asyncio.gather(*[_hits(t) for t in folder_types]) for e in hits]
+        except DB_READ_ERRORS:
+            logging.getLogger(__name__).warning(
+                "containing-folder asset_ref lookup failed across %d types on %s",
+                len(folder_type_names),
+                path_str,
+            )
+            return None
         return max(all_hits, key=lambda e: len(getattr(e, "asset_ref", "") or ""), default=None)
 
     @classmethod
@@ -1488,9 +1573,14 @@ class Entity(DBEntity):
         ``from_entity`` for a row-only type."""
         from flow_sdk.db import get_db_driver
 
+        pending = _PENDING_PROVEN_NEW_FTS.get()
+        if pending is not None and PROVEN_NEW_ROW.get() == str(entry.entity_id):
+            if entry.has_content:
+                pending.append(entry)
+            return
         driver = get_db_driver()
-        if hasattr(driver, "fts_upsert"):
-            await driver.fts_upsert(entry)
+        await _flush_pending_fts(driver, pending)
+        await driver.fts_upsert(entry)
 
     async def _fts_upsert(self, type_name: str, record) -> bool:
         """Write the record's four weighted text columns into FTS5.
@@ -1507,6 +1597,9 @@ class Entity(DBEntity):
             return False
         await self._fts_write(entry)
         return True
+
+    async def on_activated(self) -> None:
+        """Called after the person opened this entity (``activate``). Types override; default does nothing."""
 
     async def get_record(self) -> "FSRecord | None":
         """Return the fs-record associated with this entity, or None if none exists."""
@@ -1572,24 +1665,12 @@ class Entity(DBEntity):
         held by a ``ShapeForm`` field lands as its authoring form, a model as
         its JSON. The record writer never has to know what a field holds.
         """
-        from flow_sdk.api.api_types.api_field import Persist, persist_policy
         from flow_sdk.fs_store.schema_registry import SchemaRegistry
         from flow_sdk.schema.type_info.base_meta import BaseMeta
 
         info = SchemaRegistry.get(self.get_type())
         meta_model = (getattr(info, "effective_meta_model", None) if info else None) or BaseMeta
-        model_field_names = set(getattr(meta_model, "model_fields", {}) or {})
-
-        persisted: set[str] = set()
-        for name, field in self.__class__.model_fields.items():
-            if name in ("id", "type") or name.startswith("_"):
-                continue
-            policy = persist_policy(field)
-            if policy == Persist.FALSE:
-                continue
-            if policy == Persist.DEFAULT and name not in model_field_names:
-                continue
-            persisted.add(name)
+        persisted = _metadata_persisted_names(self.__class__, meta_model)
         return self.model_dump(mode="json", include=persisted, exclude_none=True)
 
     def shadow_kept_payload(self) -> dict:
@@ -1750,8 +1831,12 @@ class Entity(DBEntity):
         is computed and no folder is materialized for it. The indexer's orphan
         sweep reads the same fact off the stored row (a row with no
         ``asset_ref`` is not file-backed, so it is never an orphan candidate).
+
+        One published in its project's hub repo is in a file only once that repo
+        brought it here: written from the row alone it is an empty copy that
+        passes for the asset (a skill that says nothing, in the person's own skills).
         """
-        return True
+        return bool(getattr(self, "asset_ref", None)) or not _in_hub_repo(self.origin)
 
     async def _resolve_repo_parent_container(self, info) -> "Path | None":
         """Container for a REPO child = its parent REPO asset's folder, so the
@@ -1797,14 +1882,21 @@ class Entity(DBEntity):
             record.ensure_asset_ref()
             if not record.index_required:
                 return False
+            key = (self.get_type(), str(self.id))
+            token = _refresh_token(record)
+            if token and _FAILED_REFRESH.get(key) == token:
+                return False  # failed on exactly this source already: retried once the source changes
             try:
                 if not await self._reparse_asset(record):
                     await record.sync_to_db()
                 record.write_hash()
+                _FAILED_REFRESH.pop(key, None)
             except Exception:
+                if token:
+                    _FAILED_REFRESH[key] = token
                 logging.getLogger(__name__).warning(
                     "[record-sync] refresh of %s/%s failed; the DB row still reflects "
-                    "the previous index of the asset",
+                    "the previous index of the asset (not retried until the asset changes)",
                     self.get_type(),
                     self.id,
                     exc_info=True,
@@ -1984,6 +2076,10 @@ class Entity(DBEntity):
         """
         return SchemaRegistry.get(self.get_type())
 
+    async def on_installed(self) -> None:
+        """A person installed this received asset here: what its type does at once so it can be used. Nothing starts
+        (that is ``setup_on_receive``, and only when it was asked for)."""
+
     async def setup_on_receive(self, *, project_id: str | None = None, workdir: str | None = None) -> dict:
         """Reception hook: the DisplayTarget to navigate to after this entity is
         installed from a share.
@@ -2001,7 +2097,7 @@ class Entity(DBEntity):
 
         skill = getattr(self.type_info, "setup_skill", None)
         if not skill:
-            return _entity_payload(self)
+            return await _entity_payload(self)
         return await self._spawn_setup_session(skill, project_id=project_id, workdir=workdir)
 
     async def _setup_workdir(self, project_id: str | None) -> str | None:
@@ -2052,12 +2148,12 @@ class Entity(DBEntity):
             )
             await ap.save()
             _schedule_setup_prompt(ap, prompt)
-            return _entity_payload(ap)
+            return await _entity_payload(ap)
         except Exception:
             service_log.warn(
                 f"[reception] setup_on_receive spawn failed for {typeid_str}; opening entity", exc_info=True
             )
-            return _entity_payload(self)
+            return await _entity_payload(self)
 
     @property
     def frontmatter(self):
@@ -2245,7 +2341,6 @@ class Entity(DBEntity):
             service_log.debug(f"Empty Blobs index !! {index_vfs}")
             return BlobIndexEntity()
         try:
-            service_log.debug(f"Blobs index fetched !! len:{len(index_str)}")
             return BlobIndexEntity.parse(index_str)
         except ValidationError as e:
             service_log.debug(f"Error in Blobs index !! {index_vfs}")
@@ -2358,6 +2453,7 @@ class Entity(DBEntity):
             if e.status_code != 409:
                 raise
             await self.confirm_hub_row_is_ours()
+            await self._after_hub_create_conflict(with_create or {})
 
         # ``remote`` is opt-in per subclass. Flip it when present so callers
         # can branch on it. Subclasses without the field stay unchanged.
@@ -2373,6 +2469,10 @@ class Entity(DBEntity):
         if recursive:
             await self._share_children()
         return self
+
+    async def _after_hub_create_conflict(self, with_create: dict) -> None:
+        """A create answered 409 applied none of its body: a type whose ``with_create`` keys must
+        still reach the row writes them here. No-op here."""
 
     def _adopt_hub_created(self, created: dict) -> None:
         """Take what the hub stamped on the row it just created (its create answer). No-op here."""
@@ -2738,9 +2838,16 @@ class Entity(DBEntity):
                 rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", wanted])))
                 found = {str(r.id): r for r in rows if r.id}
             token = _VERIFIED_ABSENT.set({i for i in wanted if i not in found})
+            pending_fts: list[FtsEntry] = []
+            fts_token = _PENDING_PROVEN_NEW_FTS.set(pending_fts)
             try:
                 yield found
+                if pending_fts:
+                    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+
+                    await _flush_pending_fts(get_db_driver(), pending_fts)
             finally:
+                _PENDING_PROVEN_NEW_FTS.reset(fts_token)
                 _VERIFIED_ABSENT.reset(token)
 
     async def on_hub_mirror(self, hub_row: dict, *, created: bool, changed: set[str]) -> bool:
@@ -2792,7 +2899,11 @@ class Entity(DBEntity):
             if pid and "parent_type_id" in cls.model_fields:
                 sanitized["parent_type_id"] = pid
         existing = await cls.get_one({"id": sanitized["id"]}) if sanitized.get("id") else None
-        if existing is not None and await _definition_travels_by_repo(existing):
+        origin = (data or {}).get("git_origin")
+        if in_repo := _in_hub_repo(origin):
+            sanitized["origin"] = origin  # the row knows where its files are (``is_file_backed``)
+        here = existing is not None and bool(getattr(existing, "asset_ref", None))
+        if here and (in_repo or await _definition_travels_by_repo(existing)):
             # An asset published into its project's hub repo gets its definition back through that repo
             # (pull → index), never through this row: the hub's copy carries the hub's defaults, and saving it
             # printed them into the author's file — a just-published agent read "1 change not published".
@@ -2808,6 +2919,11 @@ class Entity(DBEntity):
                 # ``flow_message_action`` → ``merge_hub_payload``): hub-owned fields
                 # move, locally-authoritative ones stay.
                 sanitized = cls.merge_hub_payload(existing, sanitized)
+            else:
+                # A new row: what the hub may never set is not taken from it, and the row starts as
+                # one that arrived, not as one made here.
+                refused = cls.fields_not_accepted_from_hub()
+                sanitized = {k: v for k, v in sanitized.items() if k not in refused} | cls.arrived_from_hub()
             with lenient_entity_load():
                 ent = cls.model_validate(sanitized)
             if "remote" in cls.model_fields:
@@ -2907,6 +3023,11 @@ class Entity(DBEntity):
         return hub_dt > local_dt
 
     @classmethod
+    def arrived_from_hub(cls) -> Dict[str, Any]:
+        """Field values of a row the hub created here, where they differ from a row made here."""
+        return {}
+
+    @classmethod
     def merge_hub_payload(cls, local: "Entity", hub_payload: Dict[str, Any]) -> Dict[str, Any]:
         """Build a ``model_validate``-able dict that refreshes hub-owned fields
         from ``hub_payload`` while preserving the fields the hub may not
@@ -2937,8 +3058,8 @@ class Entity(DBEntity):
         return merged
 
 
-    async def _merge_stored_context_links(self) -> None:
-        """Never let a save NARROW the context link projection.
+    async def _merge_stored_context_links(self) -> bool:
+        """Never let a save NARROW the context link projection. Says whether a stored row was found.
 
         The buckets are DB-owned link state written by ``cross_link_entities``
         and ``add_context_dir`` — they are not authored by whoever happens to be
@@ -2962,13 +3083,14 @@ class Entity(DBEntity):
         try:
             stored = await type(self).get_by_id(self.id)
         except Exception:  # noqa: BLE001 -- a save must not fail on a read-back
-            return
+            return False
         if stored is None:
-            return
+            return False
         for field in _CONTEXT_BUCKET_FIELDS:
             merged = _union_context_bucket(getattr(self, field, None), getattr(stored, field, None))
             if merged is not None:
                 object.__setattr__(self, field, merged)
+        return True
 
     async def save(
         self: EntityType, owner: DBEntity | TypeId | types.NoneType = None, notify: bool = True
@@ -2983,6 +3105,19 @@ class Entity(DBEntity):
         async with record_sync_guard(self.get_type(), self.id):
             return await self._save_in_turn(owner, notify)
 
+    async def save_fields(self: EntityType, values: dict[str, object]) -> "EntityType | None":
+        """Write only these fields of the stored row and announce the row as it then is; None when it is gone.
+
+        In turn with whole saves of the row: one under way holds a copy from before, and would undo them.
+        """
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        async with record_sync_guard(self.get_type(), self.id):
+            row, _ = await self._db.update_existing_data_fields(str(self.id), self.get_type(), values)
+            if row is not None:
+                await self._db.after_commit(row.notify_updated)
+            return row
+
     async def _save_in_turn(
         self: EntityType, owner: DBEntity | TypeId | types.NoneType, notify: bool
     ) -> EntityType:
@@ -2996,8 +3131,8 @@ class Entity(DBEntity):
         # asset_ref / parent_path on the entity BEFORE the DB write, so the
         # row carries them on first save. After this call, ``store()`` only
         # has to upsert main_ref and sync_from_entity.
-        # Captured before the write flips ``exist_in_db``: a fresh entity can't yet
-        # have a Tab pointing at it, so the project-reconcile below is update-only.
+        # What the CALLER believes, captured before the write; whether the row was really
+        # inserted is ``self._inserted`` after it (a hub-received row has no creator stamp).
         was_create = not self.exist_in_db
         # ONLY on the anomalous create-over-existing-row: the caller believes it
         # is creating, but a row is already there. That is the shape that loses
@@ -3007,18 +3142,21 @@ class Entity(DBEntity):
         # prune drop a link on purpose, and unioning would make removal
         # impossible.
         proven_new = False
+        # A row with no creator stamp (one received from the hub) reads as a create on every save;
+        # only a row that is really not stored yet starts from its type's template.
+        stored = False
         if was_create:
             verified_absent = _VERIFIED_ABSENT.get()
             if verified_absent is not None and str(self.id) in verified_absent:
                 verified_absent.discard(str(self.id))
                 proven_new = True
             else:
-                await self._merge_stored_context_links()
+                stored = await self._merge_stored_context_links()
         create_target = await self._prepare_for_storage()
         suppress_store = _SUPPRESS_STORE.get()
 
         type_info = SchemaRegistry.get(self.get_type())
-        if create_target is not None:
+        if create_target is not None and not stored:
             self._apply_template(type_info)
 
         async def persist_prepared_entity() -> None:
@@ -3087,7 +3225,7 @@ class Entity(DBEntity):
             # check so the disk→DB adopt / bulk-indexer path never triggers it.
             # Best-effort — the Tab type may be absent (e.g. a pytest env without
             # register_all), so a failure here must never block the save.
-            if not was_create and self.type != "tab" and hasattr(self, "project_id"):
+            if not self._inserted and self.type != "tab" and hasattr(self, "project_id"):
                 try:
                     from flow_sdk.builtin.tab import reconcile_tab_project
 
@@ -3353,7 +3491,7 @@ class Entity(DBEntity):
 
             for tab in await _tabs_for_target(entity_type, str(entity_id)):
                 if getattr(tab, "visible", False):
-                    await tab.close()
+                    await tab.close(stop_target=True)
         except Exception as tab_exc:
             import logging
 
@@ -3377,7 +3515,7 @@ class Entity(DBEntity):
         # Call parent update
         return await super().update()
 
-    async def emit_flow_data(self, flow_data: dict) -> None:
+    async def emit_flow_data(self, flow_data: dict, *, also: tuple[str, ...] = ()) -> None:
         """Send FlowData to all frontend watchers of this entity.
 
         Transforms backend FlowData format to frontend-expected format:
@@ -3423,9 +3561,11 @@ class Entity(DBEntity):
             if value is not None:
                 frontend_flow_data[key] = value
 
-        await send_flow_data_to_entity(self.typeid, frontend_flow_data)
+        await send_flow_data_to_entity(self.typeid, frontend_flow_data, also=also)
 
-    async def emit_entity_event(self, event: str, payload: dict | None = None) -> None:
+    async def emit_entity_event(
+        self, event: str, payload: dict | None = None, *, also: tuple[str, ...] = ()
+    ) -> None:
         """Outbound entity event — push a typed event to all WS watchers of this entity.
 
         Counterpart to :meth:`entity_event` (which dispatches inbound events from
@@ -3449,7 +3589,8 @@ class Entity(DBEntity):
                     "event": event,
                     "payload": payload or {},
                 },
-            }
+            },
+            also=also,
         )
 
     async def save_relationship(self, to_e, relationship_or_str, direction=RelationshipDirection.Outgoing, create=True):
@@ -3527,18 +3668,32 @@ class Entity(DBEntity):
         next index of the file would put the old list back. Any other type keeps them in
         the row and its record shadow, which ``save`` already writes.
         """
-        self.tags = to_tags(tags)
+        before, tags = self.tags, to_tags(tags)
+        await _write_header_tags(self, tags)   # first: a row with a tag its file refused would say it is done
+        self.tags = tags
         await self.save()
-        await _write_header_tags(self)
+        await tags_attached(self, before)
         return self
 
-    async def add_tag(self: EntityType, name: str) -> EntityType:
-        tag = _require_tag(name)
-        return self if tag in self.tags else await self.set_tags([*self.tags, tag])
+    async def _tag_now(self, name: str) -> str:
+        """``name`` as a tag; an old name is the one it was renamed to."""
+        from flow_sdk.tags.definitions import current_name  # noqa: PLC0415
 
-    async def remove_tag(self: EntityType, name: str) -> EntityType:
-        tag = _require_tag(name)
-        return await self.set_tags([t for t in self.tags if t != tag]) if tag in self.tags else self
+        return await current_name(_require_tag(name), self)
+
+    async def add_tag(self: EntityType, *names: str) -> EntityType:
+        """Put the tags on this, all in one write."""
+        new = [tag for name in names if (tag := await self._tag_now(name)) not in self.tags]
+        return await self.set_tags([*self.tags, *new]) if new else self
+
+    async def remove_tag(self: EntityType, *names: str) -> EntityType:
+        """Take the tags off this, all in one write."""
+        gone = {_require_tag(name) for name in names}
+        return await self.set_tags([t for t in self.tags if t not in gone]) if gone & {*self.tags} else self
+
+    async def replace_tag(self: EntityType, old: str, new: str) -> EntityType:
+        """``new`` in the place of ``old``, in one write; just added when ``old`` is not there (any more)."""
+        return await self.set_tags(swap_tag(self.tags, _require_tag(old), await self._tag_now(new)))
 
     # ── context_entities surface ─────────────────────────────────────────
     #
@@ -3617,14 +3772,20 @@ class Entity(DBEntity):
 
     @staticmethod
     async def load_by_type(entity_type: "str | None", entity_id: "str | None") -> "Entity | None":
-        """Any entity by ``(type, id)`` through its type's ``get_by_id`` (which for
-        some types includes on-disk recovery for unindexed rows). ``None`` when
-        either is empty, the type is unknown, or the row is gone. Best-effort."""
+        """Any entity by ``(type, id)`` through its type's ``get_by_id`` (or
+        ``get_by_uname`` for ``@<uname>`` references, matching ``get_by_typeid``).
+        ``None`` when either is empty, the type is unknown, or the row is gone.
+        Best-effort."""
         if not (entity_type and entity_id):
             return None
         try:
             model = SchemaRegistry.get_entity_cls(entity_type)
-            return await model.get_by_id(str(entity_id)) if model is not None else None
+            if model is None:
+                return None
+            raw_id = str(entity_id)
+            if is_named_id(raw_id):
+                return await model.get_by_uname(parse_named_id(raw_id))
+            return await model.get_by_id(raw_id)
         except Exception:
             import logging  # noqa: PLC0415
 
@@ -3802,13 +3963,17 @@ class Entity(DBEntity):
         """Return the sidecar data dict for a typeid, or None if not present.
         Checks both shared and private sidecars (private wins on collision —
         consistent with the read-time precedence of explicit private storage).
+
+        The entry's ``context_via`` stamp is left out: it is the context's own bookkeeping (read from the raw
+        sidecar by the context mirror), not the caller's data. Returned, every stored entry differed from the
+        same data built fresh and no entry looked empty (2026-12-03).
         """
         key = str(typeid)
         priv = self.private_context_entity_data or {}
-        if key in priv:
-            return priv[key]
-        shared = self.shared_context_entity_data or {}
-        return shared.get(key)
+        data = priv[key] if key in priv else (self.shared_context_entity_data or {}).get(key)
+        if not isinstance(data, dict):
+            return data
+        return {k: v for k, v in data.items() if k != CONTEXT_VIA_KEY}
 
     def _bucket_view(self, bucket: Literal["shared", "private", "both"]) -> List[TypeId]:
         if bucket == "shared":
@@ -3981,6 +4146,7 @@ from flow_sdk.actions.action_registry import action as _action_registry  # noqa:
 async def _http_resolve_display_target(self: Entity):
     from flow_sdk.core.display_target import (
         DisplayTargetNotFound,
+        SeveralFiles,
         resolve_display_target,
     )
     from flow_sdk.request_context.methods import get_current_request_info
@@ -3993,6 +4159,8 @@ async def _http_resolve_display_target(self: Entity):
     try:
         target = await resolve_display_target(link=link, source=self, discover=True)
         return ApiSuccessResponse(data=target)
+    except SeveralFiles as several:
+        return ApiSuccessResponse(data=several.choices.model_dump())
     except DisplayTargetNotFound as error:
         return ApiFailResponse(message=str(error), status_code=404)
     except (ValueError, OSError) as error:
@@ -4161,6 +4329,25 @@ _action_registry.register(
 )
 
 
+@functools.lru_cache(maxsize=256)
+def _metadata_persisted_names(entity_cls: type, meta_model: type) -> frozenset[str]:
+    """The names of ``entity_cls``'s fields mirrored into metadata.json — a fact of (class, meta_model)."""
+    from flow_sdk.api.api_types.api_field import Persist, persist_policy  # noqa: PLC0415
+
+    model_field_names = set(getattr(meta_model, "model_fields", {}) or {})
+    persisted: set[str] = set()
+    for name, field in entity_cls.model_fields.items():
+        if name in ("id", "type") or name.startswith("_"):
+            continue
+        policy = persist_policy(field)
+        if policy == Persist.FALSE:
+            continue
+        if policy == Persist.DEFAULT and name not in model_field_names:
+            continue
+        persisted.add(name)
+    return frozenset(persisted)
+
+
 @functools.cache
 def _shadow_kept_names(entity_cls: type) -> frozenset[str]:
     """The names of ``entity_cls``'s ``Persist.TRUE`` fields — a fact of the class."""
@@ -4188,14 +4375,13 @@ def _shadow_kept_fields(entity_cls: type, record_type: str, entity_id: Any) -> d
     return {name: held[name] for name in kept if held.get(name) is not None}
 
 
-async def _write_header_tags(entity: Entity) -> None:
-    """Write ``entity.tags`` into the file header of a type that carries them there."""
+async def _write_header_tags(entity: Entity, tags: list[str]) -> None:
+    """Write ``tags`` into the file header of a type that carries them there."""
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
 
     info = SchemaRegistry.get(entity.get_type())
-    spec = getattr(info, "asset_spec", None)
     # A shipped asset's file belongs to the SDK install, never to the person tagging it.
-    if spec is None or info.owns_main_ref or "tags" not in spec.model_fields or entity.system:
+    if info is None or not info.tags_in_header or entity.system:
         return
     record = FSRecord.load_or_none(entity.get_type(), str(entity.id))
     origin = entity._storage_origin(record) if record is not None else None
@@ -4205,11 +4391,12 @@ async def _write_header_tags(entity: Entity) -> None:
 
     from flow_sdk.assets.serialization import write_header_field  # noqa: PLC0415
 
-    await asyncio.to_thread(write_header_field, info, info.serializer(origin).root(origin), "tags", list(entity.tags))
+    await asyncio.to_thread(write_header_field, info, info.serializer(origin).root(origin), "tags", tags)
 
 
 async def _http_tag(self: Entity):
-    """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove one tag; answers the full list.
+    """``POST|DELETE <type>/<id>/tags/<name>`` — add or remove a tag; answers the full list.
+    ``…/tags/<name>,<name>`` is several in one write. ``POST`` with ``{"replaces": old}`` puts it in that tag's place.
 
     Named ``tags``, not ``tag``: ``tag`` is an entity TYPE, and ``/graph/tag`` must stay its list."""
     from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -4219,9 +4406,14 @@ async def _http_tag(self: Entity):
     name = (getattr(info, "sub_path", None) or "").strip("/")
     method = str(getattr(getattr(info, "request", None), "method", "") or "").upper()
     try:
-        await (self.remove_tag(name) if method == "DELETE" else self.add_tag(name))
+        body = await info.get_post_data() if method == "POST" else None
+        old = body.get("replaces") if isinstance(body, dict) else None
+        names = name.split(",")
+        await (self.remove_tag(*names) if method == "DELETE" else self.replace_tag(old, name) if old else self.add_tag(*names))
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
+    except OSError as exc:
+        return ApiFailResponse(message=f"Its file cannot be written: {exc.strerror}.", status_code=500)
     return ApiSuccessResponse(data={"tags": list(self.tags)})
 
 
@@ -4279,7 +4471,8 @@ async def _http_activate(self: Entity):
         # cannot emit first and then be followed by this older full-row update.
         # The payload is the freshly persisted row, never stale ``self``.
         await _publish_server_managed_field_update(self, persisted, "last_active_at")
-        return ApiSuccessResponse(data={"last_active_at": stamped_at})
+    await self.on_activated()
+    return ApiSuccessResponse(data={"last_active_at": stamped_at})
 
 
 _action_registry.register(
@@ -4347,6 +4540,14 @@ _action_registry.register(
     methods="post",
     types="all",
 )
+
+
+def _in_hub_repo(origin: Any) -> bool:
+    """Are the files of an asset with this ``origin`` in its project's hub repo?"""
+    from flow_sdk.fs_store.origin.fs_origin import resolve_origin_kind  # noqa: PLC0415
+    from flow_sdk.fs_store.origin.hub_repo_origin import HUB_REPO_ORIGIN_KIND  # noqa: PLC0415
+
+    return resolve_origin_kind(origin) == HUB_REPO_ORIGIN_KIND
 
 
 async def _definition_travels_by_repo(entity) -> bool:

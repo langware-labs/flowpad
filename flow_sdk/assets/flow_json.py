@@ -12,13 +12,16 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from pydantic import ValidationError
 
 from flow_sdk.capsules.atomic import atomic_write, capsule_lock
 from flow_sdk.schema.data_spec.flow_json_spec import FLOW_JSON, AssetFlowJsonSpec, FlowDependency, FlowJsonSpec
 from flow_sdk.schema.data_spec.spec import validation_summary
+
+if TYPE_CHECKING:
+    from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 
 
 class FlowJsonError(ValueError):
@@ -72,15 +75,9 @@ def _update(root: Path, change, spec_cls: type[AssetFlowJsonSpec] = FlowJsonSpec
     with capsule_lock(path):
         current = read_strict(root, spec_cls)
         spec = change(current or spec_cls())
-        rendered = render(spec)
-        if current is None and not spec.to_document():
-            return spec   # nothing to declare and no file: never create an empty one
-        try:
-            if path.read_bytes() == rendered:
-                return spec
-        except FileNotFoundError:
-            pass
-        atomic_write(path, rendered, new_mode=0o644)
+        if spec is current or (current is None and not spec.to_document()):
+            return spec
+        atomic_write(path, render(spec), new_mode=0o644)
         return spec
 
 
@@ -89,6 +86,14 @@ def write_dependency(root: Path, dep: FlowDependency, spec: type[AssetFlowJsonSp
     if not spec.locations and not dep.is_ref:
         raise FlowJsonError(f"{dep.name!r}: an asset depends on an id (<type>-<uuid> or <kind>.id.<uuid>), not a location")
     return _update(root, lambda current: current.with_dependency(dep), spec)
+
+
+def write_need(root: Path, name: str, need: DependencySpec) -> None:
+    """Verify the required declaration on disk before Rewrite removes the old Credential."""
+    _update(root, lambda current: current.with_need(name, need))
+    saved = read_strict(root)
+    if saved is None or need not in saved.dependencies.values():
+        raise FlowJsonError(f"{FLOW_JSON}: could not verify the dependency for {name!r}")
 
 
 def drop_dependency(root: Path, name: str, spec: type[AssetFlowJsonSpec] = FlowJsonSpec):

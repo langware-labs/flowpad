@@ -16,34 +16,47 @@ No timestamps: the rule compares states, so duplicate reports, retries and resta
 from __future__ import annotations
 
 import logging
-from typing import Any, Iterable
-
-from flow_sdk.sources.values.items import ReadData
+from typing import Any, Awaitable, Callable, Iterable
 
 logger = logging.getLogger(__name__)
 
 
-async def apply_reads(source: Any, items: Iterable[Any]) -> None:
-    """Apply each read-state report (a ``ReadData`` item) to the message it names."""
+async def apply_state(
+    source: Any, items: Iterable[Any], field: str, follow: Callable[[Any, bool], Awaitable[bool]], reason: str
+) -> None:
+    """Apply each provider state report (``item.data.target`` + ``item.data.<field>``) by the rule above:
+    a report that differs from ``SourceItem.<field>`` moves it and calls ``follow(message, state)``
+    (the FlowMessage it backs) to move what the person sees; ``follow`` answers whether it moved."""
     from flow_sdk import stream_inbox  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.stream_inbox.reactions import _target  # noqa: PLC0415
 
     moved = False
     for item in items:
-        data: ReadData = item.data
-        target = await _target(source, data.target)
-        if target is None or bool(target.read) == data.read:
+        state = getattr(item.data, field)
+        target = await _target(source, item.data.target)
+        if target is None or bool(getattr(target, field)) == state:
             continue  # not held here, or nothing changed at the provider
-        target.read = data.read
+        setattr(target, field, state)
         await target.save()
         message = await FlowMessage.get_one({"source_item_id": str(target.id)})
-        if message is not None and bool(message.is_read) != data.read:
-            message.is_read = data.read
-            await message.save()
+        if message is not None and await follow(message, state):
             moved = True
     if moved:
-        stream_inbox.touch("provider-read")
+        stream_inbox.touch(reason)
+
+
+async def apply_reads(source: Any, items: Iterable[Any]) -> None:
+    """Apply each read-state report (a ``ReadData`` item) to the message it names."""
+
+    async def follow(message: Any, read: bool) -> bool:
+        if bool(message.is_read) == read:
+            return False
+        message.is_read = read
+        await message.save()
+        return True
+
+    await apply_state(source, items, "read", follow, "provider-read")
 
 
 async def push_read(message: Any) -> None:

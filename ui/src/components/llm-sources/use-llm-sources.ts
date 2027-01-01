@@ -61,7 +61,7 @@ export function invalidateLlmFunding(): void {
 
 export function useLlmSources() {
   // Deliberately NOT `priority: 'background'`, though this read looks exactly like the
-  // background widget that setting is for. `background` waits on `usePrimaryContentReady`,
+  // background widget that setting is for. `background` waits on `useAfterPrimaryContent`,
   // which never fires on a shell/PTY page — measured: the footer chip AND the sibling
   // `IndexerStatusPill` (which does use `background`) are both absent there indefinitely. A
   // chip whose whole job is to be visible at rest cannot be invisible on the page type the

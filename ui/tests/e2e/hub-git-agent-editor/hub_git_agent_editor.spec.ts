@@ -90,15 +90,13 @@ test('2 the hub UI opens the agent in its editor, read from git', async ({ page 
   const refs = await page.request.get(`${HUB_FE}/api/v1/graph/agent/${agentId}/record/refs`);
   expect(refs.status(), await refs.text()).toBe(200);
 
-  await page.goto(`${HUB_FE}/dock/hub/assets/editor/agent/typeid/agent-${agentId}`);
+  await page.goto(`${HUB_FE}/dock/hub/assets/editor/agent/typeid/agent-${agentId}?tab=instructions`);
   await expect(page, 'the hub UI, not its login page').not.toHaveURL(/login\.html/);
-  // The definition is read from git: no load error, and its prompt is on the Instructions tab (the editor's
-  // fields moved into Summary/Instructions/Settings tabs; `agent-definition-fields` now holds only that error).
+  // The definition is read from git: no load error, and its prompt is on Agent instructions.
   await expect(page.getByTestId('agent-tab-instructions')).toBeVisible();
   await expect(page.getByTestId('agent-definition-error')).toHaveCount(0);
   await expect(page.getByTestId('asset-git-connection-required')).toHaveCount(0);
   await expect(page.getByTestId('entity-resolution-missing-asset')).toHaveCount(0);
-  await page.getByTestId('agent-tab-instructions').click();
-  await expect(page.getByText(prompt, { exact: false }).first()).toBeVisible();
+  await expect(page.getByTestId('agent-system-prompt').getByText(prompt, { exact: false }).first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('hub-agent-editor.png'), fullPage: true });
 });

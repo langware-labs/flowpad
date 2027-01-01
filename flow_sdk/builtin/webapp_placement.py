@@ -654,7 +654,10 @@ async def register_dev_endpoint(project, *, port: int, name: Optional[str] = Non
     if deployment is None:
         raise ValueError("this machine has no compute node to place a dev server on")
     served = [p for p in await deployment_routes(str(deployment.typeid)) if p.backend.type == "proxy"]
-    existing = next((p for p in served if p.backend.port == port and not p.remote), None)
+    on_port = [p for p in served if p.backend.port == port and not p.remote]
+    # An app can hold two routes on its port (its artifact's and its webapp asset's): the artifact's
+    # is the one `flow app open` shows, so it is the one a show by port answers with.
+    existing = next((p for p in on_port if p.artifact_id), None) or next(iter(on_port), None)
     wanted = mount_name(name or "") or f"port-{port}"
     owned = existing is not None and bool(existing.webapp_id or existing.artifact_id)
     if owned and await _held_by_a_stranger(existing, port):
@@ -1025,13 +1028,24 @@ async def prune_delivery_rows() -> int:
     endpoint, written when the app is registered, so such a row is served by
     nothing and names nothing a definition carries. It has no folder, so the
     delete is the row alone.
+
+    A nano-app has no folder either, nor has a server's folder that was let in;
+    such a row goes, with what this machine kept of it, once its page or that
+    folder is gone.
     """
     from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
     from flow_sdk.core import QueryFilter  # noqa: PLC0415
+    from flow_sdk.core.webapp import record  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import source_unreachable  # noqa: PLC0415
 
-    stale = [app for app in await WebApp.get_all(QueryFilter.by_type(WebApp.get_type())) if not app.asset_ref]
+    def stands(app) -> bool:
+        return bool(app.asset_ref) or (bool(app.place) and (app.on_disk() or source_unreachable(app.place)))
+
+    rows = await WebApp.get_all(QueryFilter.by_type(WebApp.get_type()))
+    stale = [app for app in rows if not stands(app)]
     for app in stale:
         await app.delete()
+        record.forget(str(app.id))
     return len(stale)
 
 

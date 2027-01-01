@@ -4,6 +4,7 @@ export interface CodexAgentOptionsOptions {
   session_id?: string | null
   resume?: boolean
   model?: string | null
+  effort?: string | null
   permission_mode?: string
   skill_names?: string[]
   workdir?: string
@@ -19,6 +20,7 @@ export class CodexAgentOptions extends WorkerCliOptions {
     ['session_id', undefined],
     ['resume', false],
     ['model', undefined],
+    ['effort', undefined],
     ['permission_mode', 'bypassPermissions'],
     ['skill_names', [], 'skillNames'],
     ['add_dirs', [], 'addDirs'],
@@ -29,6 +31,7 @@ export class CodexAgentOptions extends WorkerCliOptions {
   declare session_id?: string | null
   declare resume: boolean
   declare model?: string | null
+  declare effort?: string | null
   declare permission_mode: string
   declare skillNames: string[]
   declare addDirs: string[]

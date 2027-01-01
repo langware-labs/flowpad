@@ -26,6 +26,7 @@ const PLAN_SHARE = hubSource('plan_share.test.ts');
 const SKILL_RUN_VIBE = hubSource('skill_run_vibe_mcp_ui.ui.test.ts');
 const ACME_SETUP_VIBE = hubSource('acme_setup_vibe.ui.test.ts');
 const TRANSCRIPT_SHARE = hubSource('transcript_share_two_client.test.ts');
+const VIBE_ASK_HELP = hubSource('vibe_ask_help_two_client.ui.test.ts');
 const MATRIX_BOB = hubSource('matrix.bob.test.ts');
 const PING_PONG_BOB = hubSource('conversation_messages.bob.test.ts');
 const RENAME_BOB = hubSource('rename.bob.test.ts');
@@ -267,10 +268,11 @@ describe('hub launched-instance isolation source policy', () => {
   it('keeps full-history stream inbox reconciliation behind the explicit refresh action', () => {
     expect(STREAM_INBOX_VIEW).not.toMatch(/useEffect\(\(\) => \{\s*void fetchConversations\(\)/);
     expect(STREAM_INBOX_VIEW).toContain('const handleRefresh = useCallback(async () => {');
-    // The call is scoped per agent now (`fetchConversations(agentId)`); what this
-    // guards is WHERE it happens — inside the explicit handler, never a mount
-    // effect — so match the call, not its argument list.
-    expect(STREAM_INBOX_VIEW).toContain('await fetchConversations(');
+    // What this guards is WHERE the full read happens: only once a read that ↻ started has landed
+    // something new (the landed-reads effect), never on mount.
+    const calls = STREAM_INBOX_VIEW.match(/fetchConversations\(agentId\)/g) ?? [];
+    expect(calls).toHaveLength(1);
+    expect(STREAM_INBOX_VIEW).toMatch(/if \(fresh\) \{\s*void fetchConversations\(agentId\)/);
     expect(STREAM_INBOX_VIEW).toContain('onClick={() => void handleRefresh()}');
   });
 
@@ -326,5 +328,13 @@ describe('hub launched-instance isolation source policy', () => {
     expect(PAIRED_RUNNER).not.toContain('instance_ctl.sh');
     expect(PAIRED_RUNNER).not.toContain('bobqa');
     expect(PAIRED_RUNNER).not.toContain('VITE_API_URL=');
+  });
+
+  it('seeds vibe_ask_help transcripts under the backend-selected Claude home with non-alnum encoding', () => {
+    expect(VIBE_ASK_HELP).toContain(
+      "process.env.FLOWPAD_CLAUDE_HOME || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')",
+    );
+    expect(VIBE_ASK_HELP).toContain("path.join(CLAUDE_HOME, 'projects', workdir.replace(/[^a-zA-Z0-9]/g, '-'))");
+    expect(VIBE_ASK_HELP).not.toContain("path.join(os.homedir(), '.claude', 'projects'");
   });
 });

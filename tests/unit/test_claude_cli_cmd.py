@@ -333,11 +333,11 @@ def test_claude_trusts_reads_workspace_trust_for_the_folder_itself(tmp_path):
     import json
 
     from flow_sdk.builtin.agentic_process.cli_drivers.claude.trust import claude_trusts
-    from flow_sdk.instance_settings import get_instance_settings
+    from flow_sdk.fs_store.operations.claude_settings import claude_json_path
 
     folder = tmp_path / "repo"
     (folder / "sub").mkdir(parents=True)
-    settings = get_instance_settings().user_home / ".claude.json"
+    settings = claude_json_path()  # the .claude.json the worker reads
     settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(json.dumps({"projects": {}}))
     assert not claude_trusts(str(folder))

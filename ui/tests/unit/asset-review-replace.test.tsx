@@ -14,6 +14,7 @@ import { MessageAttachment } from '@sdk';
 vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
 vi.mock('@src/components/conversation/asset-review/useRunReceivedSkill', () => ({
   useRunSkillWithProjectPrompt: () => ({ start: vi.fn(), picker: null }),
+  useContinueOnHomeMachine: () => ({ start: vi.fn(), line: null }),
 }));
 
 const { AssetReviewDialog } = await import('@src/components/conversation/asset-review/AssetReviewDialog');

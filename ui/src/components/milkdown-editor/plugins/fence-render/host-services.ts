@@ -13,6 +13,20 @@
 
 import { $ctx } from '@milkdown/utils';
 
+import type { BlockIndex } from '@src/components/tags/block-index';
+
+/** The statements blocks of the document's project, as a block shows its own links. Absent where the app has none (the hub). */
+export interface BlockLinks {
+  /** `undefined` until they are read. */
+  index(): BlockIndex | undefined;
+  /** Call `listener` each time they are read anew. Returns the way to stop. */
+  watch(listener: () => void): () => void;
+  /** Open the block browser on `tag`. */
+  open(tag: string): void;
+  /** List the blocks at `anchor`, for the block `tag` that already depends on `chosen`; `onPick` gets the one picked. */
+  pick(anchor: HTMLElement, tag: string, chosen: string[], onPick: (tag: string) => void): void;
+}
+
 export interface FenceHostServices {
   /**
    * Open a file in the appropriate editor, optionally at a line.
@@ -32,6 +46,16 @@ export interface FenceHostServices {
   documentProjectRoot(): string | null;
   /** Root path of a project by id, or null when it isn't available locally. */
   projectRootById(projectId: string): string | null;
+  /** Open the tag browser on `tag`, where every tagged thing is. Absent where the app has no tags (the hub). */
+  openTag?: (tag: string) => void;
+  /**
+   * Open the quick tag edit of `tag` at `anchor`; `onPick` gets the tag the person picked.
+   * Absent where the app has no tags (the hub).
+   */
+  pickTag?: (anchor: HTMLElement, tag: string, onPick: (tag: string) => void) => void;
+  blocks?: BlockLinks;
+  /** Send `prompt` to the chat beside the document. Absent where there can be none, or the document is only read. */
+  askChat?: (prompt: string) => Promise<void>;
 }
 
 /**

@@ -24,6 +24,8 @@ vi.mock('@sdk', async (orig) => ({ ...(await orig<typeof import('@sdk')>()), ini
 
 import { AgenticProcess, ComputeNode, Project, ServiceEndpoint, Shell, tabManager, WebApp } from '@sdk';
 import { ViewType } from '@src/types/ViewType';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { getDockLoadError } from '@src/routes/loaders/dock-load-error-store';
 import { resetTabContentLifecycleForTests } from '@src/tabs/tab-content-lifecycle';
 import { resetAgentAutoLaunchForTests } from '@src/agents/agent-auto-launch-redirect';
 import {
@@ -89,6 +91,7 @@ const worldRows: Row[] = [
   },
   // An app is brought up by its own lifecycle record, in the VIEW (useAppLifecycle) — never in the loader.
   { name: 'app: a webapp asset', url: `/dock/app/micro_app-${WEBAPP}` },
+  { name: "app: a webapp asset of ANOTHER project (enters that project)", url: `/dock/app/micro_app-${Q_WEBAPP}` },
   { name: 'app: a route of an audience proxy', url: `/dock/app/service_endpoint-${PROXY}?route=sales` },
   { name: 'project: the project page', url: `/dock/project/${P}` },
   { name: 'project: the project setup page (Project Home ☰ → Project setup)', url: `/dock/project/${P}/project-setup` },
@@ -97,6 +100,7 @@ const worldRows: Row[] = [
     name: 'project: the project deployments page, on a deployment / with a main agent preset',
     url: `/dock/project/${P}/project-deployments?deployment=${PROC}&deploy_main_agent=${PROC}`,
   },
+  { name: 'project: a plugin the project makes, on its checks', url: `/dock/project/${P}/project-plugins?plugin=${PROC}&tab=checks` },
   { name: 'vibe: an agentic process as the Vibe host (aligned to its project)', url: `/dock/vibe/agentic_process-${PROC}` },
   {
     name: 'vibe: an agentic process as the Vibe host (scoped)',
@@ -250,6 +254,31 @@ describe.each(ROWS)('dock loader — $name', ({ url }) => {
     expect(warm).toEqual({ outcome: 'ok' });
     expect(show(blockingRequests(log.slice(before))), 'a warm visit waited on the backend').toEqual([]);
   });
+});
+
+it('rejects malformed tag names and clears the shared tab error on a valid implied tag', async () => {
+  recordRequests([fakeTabStore(), projectList]);
+  const tags = DockPointer.forTagBrowser();
+  await runDockLoader('/dock/tag/browse/wrong..name');
+  expect(getDockLoadError(tags)?.kind).toBe('malformed_tag_pointer');
+  await runDockLoader('/dock/tag/browse/ingest.gmail');
+  expect(getDockLoadError(tags)).toBeNull();
+  await runDockLoader('/dock/tag/blocks/wrong..name');
+  expect(getDockLoadError(tags)?.kind).toBe('malformed_tag_pointer');
+  await runDockLoader('/dock/tag/blocks/data_management.assets');
+  expect(getDockLoadError(tags)).toBeNull();
+  // What a click on the Tags tab opens: its stored pointer has no page.
+  await runDockLoader('/dock/tag/blocks/wrong..name');
+  await runDockLoader('/dock/tag');
+  expect(getDockLoadError(tags)).toBeNull();
+});
+
+it.each(['app/', 'assets/editor/app/typeid/'])('dock loader — /dock/%smicro_app-<a nano-app> is its page', async (at) => {
+  recordRequests([fakeTabStore(), noAgentToLaunch, indexedDocument, projectWiki, projectList]);
+  const id = '56565656-5656-4656-8656-565656565656';
+  new WebApp({ id, name: 'usage', page: '/w/p/usage.html' } as never).markAsExpanded();
+  const cold = await runDockLoader(`/dock/${at}micro_app-${id}`);
+  expect(cold.outcome === 'redirect' && cold.location).toMatch(/editor\/html\/vfs\/.*\/w\/p\/usage\.html$/);
 });
 
 describe('dock loader — an Assets document URL is rebased onto its OWN project (rule 2)', () => {

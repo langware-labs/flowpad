@@ -1,4 +1,5 @@
 import os
+import re
 import urllib.error
 import urllib.request
 from unittest.mock import patch
@@ -37,6 +38,18 @@ def set_infos(monkeypatch) -> list[dict]:
     monkeypatch.setattr(launch, "_server_booting", False)
     monkeypatch.setattr(launch, "_boot_started_at", 0.0)
     monkeypatch.setattr(launch, "_set_info", lambda data: written.append(dict(data)))
+
+    # The loop's resource log samples the recorded pid with ``cpu_percent(interval=...)``, which sleeps through
+    # the patched ``time.sleep`` the tests count: a fake pid that exists on the host (123 on a CI runner) must
+    # not spend a sleep the test meant for the loop.
+    real_process = launch.psutil.Process
+
+    def no_such_process(pid=None):
+        if pid is None or pid == os.getpid():
+            return real_process(pid)
+        raise launch.psutil.NoSuchProcess(pid)
+
+    monkeypatch.setattr(launch.psutil, "Process", no_such_process)
     return written
 
 
@@ -143,6 +156,20 @@ def _stop_after(monkeypatch, n_sleeps: int) -> None:
             raise StopMonitor
 
     monkeypatch.setattr(launch.time, "sleep", fake_sleep)
+
+
+def test_the_resource_line_tells_what_the_server_really_holds(monkeypatch, caplog):
+    """Its resident size leaves out what is compressed or swapped: prod's 1.2 GB read as 300 MB."""
+    _stop_after(monkeypatch, 1)
+    monkeypatch.setattr(launch, "_load_info", lambda: {"server_pid": os.getpid()})
+    monkeypatch.setattr(launch, "check_server_health", lambda _port: True)
+    monkeypatch.setattr(type(psutil.Process()), "cpu_percent", lambda self, interval: 0.0)  # it sleeps to measure
+
+    with caplog.at_level("INFO", logger="flow.monitor"), pytest.raises(StopMonitor):
+        launch.monitor_loop(9007, interval=0)
+
+    held = float(re.search(r"footprint=([\d.]+)MB", caplog.text)[1])
+    assert 10 < held < 10_000
 
 
 def test_monitor_loop_does_not_restart_alive_server_before_failure_threshold(monkeypatch):
@@ -617,16 +644,24 @@ def test_acquire_monitor_singleton_reclaims_a_stale_lock(lock_dir, monkeypatch):
 
 
 class _Proc:
-    def __init__(self, pid: int, cmdline: list[str]):
+    def __init__(self, pid: int, cmdline: list[str], **env: str):
         self.info = {"pid": pid, "cmdline": cmdline}
+        self.environ = lambda: env
 
 
-def test_scan_for_monitors_matches_only_this_ports_launch_cmdline(monkeypatch):
+def test_scan_for_monitors_matches_only_this_instances_launch_cmdline(monkeypatch):
+    """Another instance's monitor on the same port is not ours: ``flow stop`` with no record ended prod's."""
+    monkeypatch.setenv("FLOW_INSTANCE", "mine")
+    monkeypatch.setenv("FLOW_HOME", "/homes/a")
+    mine = {"FLOW_INSTANCE": "mine", "FLOW_HOME": "/homes/a"}
+    launch_9007 = ["python", "-m", "flow_sdk.server.launch", "9007"]
     procs = [
-        _Proc(4242, ["python", "-m", "flow_sdk.server.launch", "9007"]),
-        _Proc(4243, ["python", "-m", "flow_sdk.server.launch", "9008"]),
-        _Proc(4244, ["python", "-m", "flow_sdk.server.run"]),
-        _Proc(os.getpid(), ["python", "-m", "flow_sdk.server.launch", "9007"]),
+        _Proc(4242, launch_9007, **mine),
+        _Proc(4243, ["python", "-m", "flow_sdk.server.launch", "9008"], **mine),
+        _Proc(4244, ["python", "-m", "flow_sdk.server.run"], **mine),
+        _Proc(4245, launch_9007, HOME="/homes/user"),  # prod, which names no instance
+        _Proc(4246, launch_9007, FLOW_INSTANCE="mine", FLOW_HOME="/homes/b"),
+        _Proc(os.getpid(), launch_9007, **mine),
     ]
     monkeypatch.setattr(launch.psutil, "process_iter", lambda _attrs: iter(procs))
 

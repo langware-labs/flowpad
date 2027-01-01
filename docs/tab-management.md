@@ -36,17 +36,34 @@ serialized pointer verbatim and only normalizes it for id stability. Fields:
 `pointer`, `target_type`/`target_id` (denormalized off the pointer for reverse
 lookup), `visible` (membership — non-null so a close broadcasts), `name` (label),
 `icon_key` + `worktree` (CREATE-only display primitives so a chip draws without
-fetching its backing entity), `tab_order`, `last_active_at`, `project_id`.
+fetching its backing entity), `tab_order`, `last_active_at`, `project_id`. The icon
+and color somebody gave a tab are not on it: they are a mark on the thing it shows
+([icons.md](icons.md), "A tab's icon and color").
 
-**Identity is the canonical pointer hash; exact serialized-pointer reconciliation
-runs first.** `ensure_tab(pointer, …)` queries `get_all({"pointer": pointer})`,
-reuses the canonical `id == tab_id_for(pointer)` row, and soft-hides any
-foreign-id strays sharing that pointer. Scope-keyed docks may carry presentation
+**Identity is the canonical pointer hash.** `ensure_tab(pointer, …)` reuses the
+canonical `id == tab_id_for(pointer)` row, and soft-hides any foreign-id strays
+sharing that exact serialized pointer. Scope-keyed docks may carry presentation
 metadata that does not change the hash; when their exact JSON differs,
-`ensure_tab` falls back to the canonical id and updates the stored variant rather
-than inserting a second row. (Before natural-key reconciliation, a row minted
-under the old client-side scheme carried a random uuid4 id that an id-only lookup
-missed → a _second_ canonical row was minted → two visible chips for one pointer.)
+`ensure_tab` updates the stored variant rather than inserting a second row. (A row
+minted under the old client-side scheme carries a random uuid4 id: without the
+stray pass it stays a second visible chip for one pointer.)
+
+**It reads first and holds the database's writer only to place the tab.** The
+target, its project, its name (from the provider's files) and the dead tabs are
+read without the writer. `_place_tab` then takes it, re-reads the rows it decides
+on (the tab, its host, its session, the strip) and writes. Every other write of the
+app waits for that transaction, so no file read and no wait belongs in it, nor a
+`save()` of another tab, which waits for that tab's guard: `_patch_child` writes its
+fields. A tab that is open and needs no change is answered without the writer
+(documents always take it: their aliases fold).
+
+## History (the tabs last used)
+
+The top bar's More menu has **History**: the last 30 top-level tabs by `last_active_at`, newest first, open
+and closed alike, each with its name, project and how long ago (`TabHistoryPanel`, `TAB_HISTORY_LIMIT`). A
+row opens its tab; a closed one comes back, because a close keeps the row. One read, `GET
+/graph/tab/history?limit=<n>` (`Tab.history`), each time the list opens; it leaves out a session or terminal
+that no longer exists. Absent on the hub, which stores no tabs.
 
 ## Host tabs (nested tabs, one level deep)
 
@@ -61,19 +78,30 @@ and, on a child's URL, lights the host's chip.
   `ui/tests/unit/tab-host-children.test.ts`).
 - **Depth 1:** a host is a workspace ANCHOR (`isWorkspaceAnchorDock`) and is never
   accepted as a child (backend: `_pointer_is_adoptable_child` refuses a host view).
-- **Closing a host closes its children** — `Tab.close`, the `close` action and
-  `close_many` hide the children in the same `tabs_changed` broadcast and tear them
-  down. The edge is kept, so a child reopened inside the host regroups under it.
+- **On screen** a host is the **parent tab** and its children are **child tabs**. A tab's hover card names its
+  parent tab under the title, or lists its child tabs last; a click opens that tab (`parentTab` / `childTabs` on
+  the chip, built by `useTabStripItems`).
+- **Closing a host** hides its children in the same operation and keeps their
+  membership for reopen. This also applies when Close All lists children individually.
+  Work in progress prompts once for the group: a session whose status is `working`
+  or `ready.background`, or a terminal running a command. An idle one closes without
+  a question. Cancel leaves everything in place. Hide closes the tabs and keeps the
+  work running. Closing a session's tab also dismisses it from "Needs you" until its
+  status next changes; Dismiss in the session's tab card does that and keeps the tab. Terminate requires confirmation
+  for the specific running targets and rechecks their identities.
+- **Closing many tabs at once** (Close All, Others, to the Right, a project row's X) leaves first: the tabs
+  close once the URL has moved off them, since a refresh on a closed tab's URL opens it again. A tab the
+  navigation lands on (a home agent resuming its last chat) stays open.
 - **Vibe is the first host:** `ViewType.VIBE`, `/dock/vibe/agentic_process-<id>`. Its
   `tabHash` folds onto `shell|agentic_process-<id>`, so a process is one row whether
   it is shown as a chat, a terminal or a Vibe workspace; the stored pointer is
   re-pointed between them. Several Vibe tabs can be open at once, each a chip in
   the global strip (`flow-page` draws the strip above the Vibe workspace; the
-  home stays tabless); one workspace component renders whichever is active and
+  Vibe home keeps it mounted but hidden, its shortcuts off); one workspace component renders whichever is active and
   resets its per-workspace show state when the session changes. While a child
   fills a Vibe tab, its chip keeps the Vibe tab's own name (the nested strip
   shows the child).
-- **One strip owner:** `flow-page` draws the global strip above every layout
+- **One strip owner:** `flow-page` mounts the global strip above every layout (hidden on the Vibe home)
   (`TabStripOwnedAbove` tells an embedded `ContentPanel` not to draw a second), so
   switching between a Vibe tab and a terminal tab never remounts it; it pins the
   desk `--radius` so the Vibe skin cannot reshape it.
@@ -82,20 +110,38 @@ and, on a child's URL, lights the host's chip.
   an opener places it right after that opener and brings those children back —
   never a child the user closed on its own. A Vibe chat's New / Recent use this
   (`NavigationActions.openVibeTabBeside`).
-- **Leaving Vibe carries children out:** re-pointing a host to a non-host
-  presentation (Vibe → chat/terminal) makes its nested tabs top-level tabs right
-  after it; the workspace's active-display row stays attached.
-- **Surface switch:** every session shows a Terminal | Chat | Vibe control
-  (`SessionSurfaceSwitch`, in the terminal/chat headers and the Vibe settings
-  menu) — the footer's switch scoped to one session
-  (`NavigationActions.switchSessionSurface`). The strip's agent openers and
-  history always open a terminal (PTY) session; "New Vibe" opens the Vibe home.
+- **Leaving Vibe carries children out, entering takes them back:** re-pointing a
+  host to a non-host presentation (`exitVibe`) makes its nested tabs top-level
+  tabs right after it. A document already on the strip keeps a single top-level
+  tab and a recoverable association with its workspace. Re-entering restores the
+  documents that are still open. History navigation never performs this move.
+- **Dragging one child out:** a nested chip dropped on the global strip becomes its
+  content's own top-level tab in that gap, and is opened (`tab-drag-out.tsx` →
+  `tabManager.moveOut` → the `move_out` action). It is a separate row from the nested
+  one, which hides without a teardown, so re-entering Vibe does not take it back;
+  content that already had a top-level tab moves that tab. Dropped anywhere else, it is
+  reordered among its siblings.
+- **Surface switch:** every session has one Terminal | Chat switch,
+  `SessionRunsAsSwitch` (in the bottom ribbon; in the composer of Vibe's chat), and the one Vibe switch
+  (`VibeSwitch`: enter / exit) in its session bar. The strip's
+  agent openers use the separate new-session preference (`newSessionViewMode`). "New Vibe"
+  opens the Vibe home.
 - **Closing a project's last tab** lands where Home does (`goHome({ homePage:
   true })`): the project's home agent, else the tabless home. A session launched
   as an agent shows the agent's avatar on its chip.
 - **Top-level opens:** the global strip's chips and "+" open with
   `NavigationCommitOptions.topLevel` — no host is carried, so a terminal opened
   beside a Vibe tab is never adopted as its child.
+- **Where a new tab lands:** as in Chrome. The strip's openers (the quick-launch slot,
+  the "+" menu, mod+T) pass `NavigationCommitOptions.last`: the new tab is the strip's
+  last one, and so is a Vibe started from the Vibe home ("New Vibe"). A fork
+  (`NavigationActions.forkSession`) passes `NavigationCommitOptions.after`: it lands right after
+  the tab of the session it came from. Any other open lands right after the tab last on screen, in
+  any window. A tab already open keeps its place either way.
+- **Looking at a tag leaves no tab:** when a click opens the Tags tab, going Back past
+  that click (or "Back to tags" in the tag graph) closes it again; a Tags tab that was
+  already open stays (`ui/src/tabs/tag-visit.ts`). The tab stores no page, so clicking
+  it opens the tag browser.
 
 ## The `tab` actions (the only wire contract)
 
@@ -103,8 +149,16 @@ Collection-level: `list?project=<id>` (the exact project scope;
 `project=` is the separate Global scope, via `filter_for_project`), `list_all` (every visible tab, all
 projects — the global source the client store reads), `new_tab` (loader-driven
 get-or-create + global-order placement), `order` (drag-reorder commit).
-By-id: `close` (soft `visible=false` + per-`target_type` teardown via
-`teardown_for_tab`), `rename` (reflects explicit user input onto the target;
+By-id, `move_out`: a nested tab dropped on the global strip (above).
+The session's `transition` action accepts a mode, intent (`switch` or `auto`) and
+`expected_revision`. A stale request is rejected. A switch updates the saved mode,
+pointer and affected membership as one transaction. A normal visit keeps them intact.
+
+Use `close_preview` for running targets. Both `close` and `close_many` default to
+hiding the tabs. Only an explicit stop with confirmed runtime identities dispatches
+teardown. The CLI's explicit self-close is scoped to its calling session.
+
+Other by-id actions include `rename` (reflects explicit user input onto the target;
 worker processes update their canonical name and linked tabs atomically), and
 `set_name` (sets an ordinary tab label; worker process tabs instead reconcile the
 canonical process name and ignore the supplied automatic label). Worker
@@ -224,12 +278,19 @@ client: on a cross-project open, deep link, or loader race that can be a _differ
 project, and stamping it re-parents the tab so its chip vanishes from the real
 project's strip.
 
+0. **nested in a session's tab** (`parent_tab_id`; the URL's `host`) → the session's
+   project, however it was opened — a **guest tab** when its asset belongs elsewhere. Entering
+   it keeps the session's project on screen (`dockProject`, read by `main-loader` and
+   `loadDockPointer`), so the session's own tab stays in the strip;
 1. **dependency home** → its consumer project;
 2. **Project target / landing page** (`/dock/project/<P>`, `…/<P>/project-setup`) → P;
 3. **presenting project in the URL** (`/dock/project/<P>/<sub>`) → P. Only `flow show`
    (and a Vibe host's own presentation) builds such a URL for someone else's asset, so
    a tab there whose asset belongs elsewhere is a **guest tab** of P (green underline;
-   its card shows the asset's own project — the row's `target_project_id`);
+   its card shows the asset's own project — the row's `target_project_id`). A session
+   shown there is one too: its chip, Back and a reload keep P on screen (`guestProject`,
+   `load-shell.ts`). "Open in <project>" names the content's own project in the URL's scope,
+   and the tab moves there; a closed one reopens where it is opened);
 4. **scope-keyed BROWSE row** (Assets list/folder, Explorer; read off the tab hash) →
    its scope's project (`all` / `user` / `filter:` → Global) — never an editor/wiki
    sub-pointer (`isContentSubPointer`), which is content;
@@ -248,7 +309,12 @@ backend also checks the project exists). Steps 2, 5, 6 alone (`{ ownerOnly: true
 backend `tab_owner_project`) are the asset's OWN project — the row's `target_project_id`. Three owner rules
 follow from the order: `flow show` from a session places the tab in the session's
 project (3); any user open or click lands in the asset's own project (5); a file in a
-project folder, minted or not, is that folder's (6).
+project folder, minted or not, is that folder's (6). Inside a session none of the
+three apply: the tab is the session's (0), and leaves it with "Open in <project>".
+
+`project_id`, `target_project_id`, `target_remote` and `session_mode` on the client's rows
+come from the list alone. Every click also sends that one row's own update, which carries
+only what is stored: `Tab.onEntityUpdate` drops them from it.
 
 The URL states the project; nothing else does. The loader's RESOLVE redirect
 (`assetDocumentAtOwner`, called from `main-loader.ts`; a path-addressed document asks
@@ -326,7 +392,8 @@ reads this one source and derives its view through SDK selectors:
   close command); rename/reorder go through `TabManager` commands by id.
   Drag-reorder paints an optimistic `tabManager.previewReorder` (using the
   parity-tested `computeReorder`) and commits `tabManager.reorder`; the
-  `tabs_changed` refresh adopts the canonical order.
+  `tabs_changed` refresh adopts the canonical order. The global and the nested strip
+  share close, rename and reorder through `useTabStripActions`.
 - Content tabs also carry runtime-only `target_remote`, resolved by the backend
   in one bulk query per distinct target type. The field is a `NoDBAPIField`: it
   is serialized for the strip but never persisted or denormalized at tab
@@ -919,6 +986,11 @@ only write. This guard exists so loaders never become tab-creators.
   - `refreshProject` + `setWorkdir`) — one shared helper, not a tab navigation.
     The strip re-scopes on the context change and self-heal picks the active tab,
     so this stays inside the URL-first contract (the click only sets context).
+- **Project quick open** (`project-quick-open.tsx`, the search line on top of that
+  list): typing searches every project on the machine, of every workspace, open or
+  not, and Enter opens the first match. The projects in memory answer at once; the
+  disk scan starts with the first letter and adds the rest. A project of another
+  workspace opens in that workspace (`openDock`'s `workspace` option).
 - The strip is presentation + per-kind **strategy objects** implementing §3;
   generic behaviors (select, scroll, lazy-mount, self-heal, batch close,
   popout) live once in `TabStrip`, extracted from `TabbedTerminal.tsx`.

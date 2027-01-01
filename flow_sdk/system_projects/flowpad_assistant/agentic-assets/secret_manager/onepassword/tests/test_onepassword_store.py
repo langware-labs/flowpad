@@ -113,3 +113,15 @@ async def test_every_call_names_the_account_when_set(monkeypatch):
     await store.load(["A"])
     await store.forget(["A"])
     assert {a[2] + " " + a[3] for a in seen} == {"item list", "item create", "item get", "item delete"}
+
+
+async def test_save_leaves_a_name_the_vault_already_holds_alone(op):
+    """Re-publishing a 20-name credential rewrote every name (72s, past the CLI's wait) to change one."""
+    await _store().save({"A": "1", "B": "2"})
+    op.calls.clear()
+
+    await _store().save({"A": "1", "B": "changed"})
+
+    assert [args[2] for args, _ in op.calls if args[1] == "delete"] == ["GTM_B"]
+    assert [json.loads(stdin)["title"] for args, stdin in op.calls if args[1] == "create"] == ["GTM_B"]
+    assert op.items["GTM_B"] == "changed"

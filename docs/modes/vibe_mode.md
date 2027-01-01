@@ -74,24 +74,106 @@ Everything Vibe touches lives in the UI layer. Concretely:
 
 That is the whole surface area. See below for what it explicitly does not touch.
 
-## Entering Vibe
+## Entering and leaving Vibe
 
+One mechanism on every site — one control, one hook, two navigation calls.
+
+- **The switch.** `VibeSwitch` (`ui/src/components/view-mode/VibeSwitch.tsx`,
+  `data-testid="vibe-switch"`, `data-state="in|out"`) is icon only, in the same
+  place on a session tab and on a file tab. Out of Vibe it is the wand,
+  "Enter Vibe mode"; in Vibe the same slot is the exit icon, "Exit Vibe mode".
+  A screen has ONE exit: inside Vibe a file carries no switch of its own. A vibe-only
+  agent's bar draws no switch in Vibe, so there the exit is the "Vibe mode" row in the chat's settings.
+- **The hook.** `useVibeSwitch(target)` → `{ inVibe, busy, toggle, label, Icon }`.
+  `inVibe` is read from the URL (a Vibe host dock, or a dock hosted by one) —
+  never from a store, and never from the view mode (a document with no mode
+  stated reads as the Vibe skin).
+- **The calls** (`NavigationActions`):
+  - `enterVibe({ processId })` — the session becomes its Vibe host tab
+    (`DockPointer.forVibeSession`, the one spelling of that address).
+  - `enterVibe({ doc })` — the latest chat about the document, else a new one,
+    with the document as its nested tab. The tab the document was on moves in
+    with it: one document, one tab. It answers that chat's id; `useAskDocChat`
+    sends a prompt there (a statements block's Analyze button).
+  - `enterVibe({ link, source, host })` — a link's "Open in Vibe".
+  - `exitVibe(processId)` — the session's own tab, in the mode it runs as (a
+    terminal for a PTY session, a chat for a headless one — derived from the
+    process, never passed by the caller).
+  - Commands that explicitly enter or exit Vibe act on the current session.
+    Chats, Recent and live-session links resume the selected session as saved.
+    Answering a terminal question uses the session’s existing terminal pane.
+  - The addresses are spelled once, in `DockPointer`: `forVibeSession(id)` (a session
+    in Vibe), `vibeHome()` (the tabless home), `dock.nestedInVibe(host)` (a tab inside
+    a Vibe). A plain terminal inside a Vibe opens through `openShellInVibe` /
+    `openNewShellInVibe`.
+- **Leaving and returning.** An explicit exit moves open children beside the session.
+  If a top-level copy of the same file already exists, it stays in place and the
+  workspace keeps its association. Explicit re-entry restores the remaining members.
+  A child deliberately closed or dragged out stays out. Browser history can move
+  between documents without undoing the explicit layout choice.
+- **A session tab's `vibe_mode`: `on`, `off`, `auto`** (`Tab.vibe_mode`, stored on the
+  session's tab row). It answers one question — where does a new child tab of this
+  session go?
+
+  | `vibe_mode` | The tab is | A new child goes | Who changes it |
+  |---|---|---|---|
+  | `on` | a Vibe tab | inside the Vibe | the user (exit → `off`) |
+  | `off` | a plain session tab | a top-level tab beside it | the user (enter → `on`) |
+  | `auto` | a plain session tab | inside — and the tab becomes Vibe, `on` | the system, once |
+
+  `auto` is only where a tab starts (one opened straight in Vibe starts `on`); nothing
+  returns to it. The backend checks the saved revision before applying a switch.
+  Automatic entry is allowed only while the session is still on `auto`.
+  - **the agent shows something** — `show_placement` answers `enter` for an `auto` tab,
+    and `use-show-target-listener.ts` (`enterVibeForShow`) follows: on screen, one
+    navigation to the item inside the session's Vibe; in the background nobody's
+    screen moves — the row becomes a Vibe tab (`makeVibeTab`) and the item its child.
+  - **the user opens something from inside that chat** (a file chip, a link) —
+    `navigation.openFromSession(processId, dock)`. An open from anywhere else (the
+    rail, search, the strip) is not that session's child and leaves `auto` alone.
+  The switch shows it: `data-vibe-mode="auto|on|off"`, and in `auto` the tooltip says
+  the tab opens by itself on the first item.
 - **Vibe is the default.** `preferences.ui.view_mode` defaults to `vibe`
-  (`ts_sdk/src/preferences/prefRegistry.ts` — the ONE place the default lives);
-  users opt *up* to Chat/Terminal/Dev. The footer control is a segmented **mode
-  selector**, labelled by the surface each mode shows rather than by rank — Vibe,
-  Chat (`standard`), Terminal (`advanced`), Dev
-  (`ui/src/components/view-toggle/view-toggle.tsx`). `window.setView('vibe')` works too.
-  Selection is URL-first: on a dock route the click only
-  `openDock(currentDock.withViewMode(next))`; pointerless routes write the
-  preference directly.
-- **VibeHome** is the empty state: a centered hero ("Build something **amazing**")
-  + the `SessionInput` prompt as the focal CTA. It is the `vibe` branch of a
-  `VibeSwap` in `HomeLanding.tsx` — the full Standard 3-column home is the fallback
-  and stays mounted-agnostic.
-- **Asset entry is local and explicit.** Every single asset/file content dock
-  shows a MessageSquare **Discuss** action. It calls only
-  `navigation.openDock(currentDock.withViewMode(ViewMode.Vibe))`.
+  (`ts_sdk/src/preferences/prefRegistry.ts` — the ONE place the default lives).
+- **VibeHome** is the empty state: a centered hero + the `SessionInput` prompt.
+  It is the `vibe` branch of a `VibeSwap` in `HomeLanding.tsx`. The strip's "+" →
+  "New Vibe" goes there.
+
+## The Vibe button
+
+**"Do this with a chat", on any screen.** `VibeButton` (`ui/src/components/vibe-button/`) opens Vibe with a chat that already
+knows where it was opened and what its job is, and the screen to work in beside it. A screen says only what is its own
+(`VibeTask`):
+
+```tsx
+<VibeButton
+  title={t`Automate messages like this`}
+  about={[messageId]}                                        // what it was opened on
+  task="Use the auto-stream-inbox skill to automate messages like …"
+  beside={DockPointer.forAutomations({ creating: 'message', tag })}   // any screen: it is a DockPointer
+  ask={t`What should happen with messages like this?`}        // the empty chat's question
+  chatKey={`automate:${message.id}`}                          // the same key opens the same chat again
+/>
+```
+
+- **The chat is told** (`vibeTaskInstructions`, its standing instructions) the view, address and entity it was opened from,
+  what it is about, what is beside it, and the task. **Ids only**: a title or a message is someone else's text. What the user
+  wants to achieve is their first message; a caller that already has it passes `request`, sent as "To achieve: …".
+- `agent` names an agent that comes with Flowpad (`agent: 'icon-builder'`): the chat is opened as that agent (`Agent.use` with a
+  `SessionStartSpec`), which asks its own first question. When it is off or missing, the plain Vibe chat opens with `ask`.
+- `contextData` is what the page beside the chat finds on it (`context_data`).
+- **Nothing runs on the click.** The chat is created, or found by `chatKey` (the process's `context_key`), and waits.
+- `beside` opens as the chat's child tab (`openDocInChat`) and is its first `last_shown`, so a reload finds it again. Without
+  `beside` it is a plain Vibe chat.
+- `blocked` disables the button and is its reason on hover ("Save the tag first"): use it when opening the chat would lose
+  something on the page.
+- `useVibeTask(task)` is the same click for a control that is not a button (a menu row, a page's own ideas:
+  `open(request)`). `available` is false where no session can run (the hub): offer nothing there.
+- **The page and its chat work on the same thing** (`ui/src/hooks/use-chat-beside.ts`): `useChatBeside()` is the chat a page is open
+  beside, `useTellChat(chat, state)` tells it what the page shows. The message automation page is the first
+  (`docs/automations.md`).
+- A page that holds edits in progress declares `updatesItself` in `VIEWER_REGISTRY`: it follows its data by itself, and is
+  not rebuilt when the agent's turn ends.
 
 ## Asset/file → Vibe
 
@@ -268,7 +350,10 @@ Projectless asset entry also requires a project before a Chat can be created.
 | --- | --- |
 | View-mode tier + `data-view` + lazy font | `ui/src/contexts/view-mode-context.tsx` |
 | Layout swap primitive | `ui/src/components/view-mode/VibeSwap.tsx` |
-| Footer toggle | `ui/src/components/view-toggle/view-toggle.tsx` |
+| Enter / exit: the switch and its hook | `ui/src/components/view-mode/VibeSwitch.tsx`, `use-vibe-switch.ts` |
+| Enter / exit: the navigation calls | `ui/src/navigation/NavigationActions.ts` (`enterVibe`, `exitVibe`) |
+| Enter / exit: what happens to nested tabs | `flow_sdk/builtin/tab.py` (`_carry_children_out`, `_adopt_children_back`) |
+| The Vibe button | `ui/src/components/vibe-button/VibeButton.tsx`, `open-vibe-task.ts`; `ui/src/hooks/use-chat-beside.ts` |
 | Theme (hub palette + gradients) | `ui/src/styles/index.css` (`[data-view='vibe']`) |
 | VibeHome + build submit | `ui/src/pages/home-landing/HomeLanding.tsx` |
 | Layout rule (workspace vs home vs content) | `ui/src/navigation/dock-layout.ts` (`resolveDockLayout`); `flow-page.tsx` renders it |

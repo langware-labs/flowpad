@@ -26,6 +26,7 @@ const navigationActionsSource = readFileSync(
   'utf-8',
 );
 const stripTabsSource = readFileSync(resolve(__dirname, '../../src/tabs/tab-row-item.tsx'), 'utf-8');
+const stripActionsSource = readFileSync(resolve(__dirname, '../../src/tabs/use-tab-strip-actions.ts'), 'utf-8');
 const unifiedStripSource = readFileSync(
   resolve(__dirname, '../../src/pages/flow-page/content-panel/unified-tab-strip.tsx'),
   'utf-8',
@@ -65,7 +66,7 @@ describe('closeDock from root-level dock URLs', () => {
   const closeFrom = (path: string): string => {
     window.history.pushState({}, '', path);
     const navigate = vi.fn();
-    new NavigationActions(navigate, DockPointer.fromUrl(path)).openDock(null);
+    new NavigationActions(navigate).openDock(null);
     return String(navigate.mock.calls[0][0]);
   };
 
@@ -83,11 +84,12 @@ describe('closeDock from root-level dock URLs', () => {
 describe('UnifiedTabStrip close navigation', () => {
   it('only navigates when the closed tab is the one on screen', () => {
     // The strip navigates off a close ONLY for the chip that is on screen —
-    // closing a background tab leaves the view untouched. The guard is
-    // `isCurrentTab(key)`, keyed on `activeKey` (the chip actually lit, which an
+    // closing a background tab leaves the view untouched. The guard is in the close
+    // both strips share; the strip answers it with `isCurrentTab(key)`, keyed on `activeKey` (the chip actually lit, which an
     // ancestor can stand in for) or `pendingActiveKey` (the
     // close-X-during-pending-nav self-heal). Both originate at the URL.
-    expect(unifiedStripSource).toContain('if (isCurrentTab(key))');
+    expect(stripActionsSource).toContain('if (isCurrent(key)) leave(');
+    expect(unifiedStripSource).toContain('isCurrent: isCurrentTab');
     expect(unifiedStripSource).toContain('key === activeKey || key === pendingActiveKey');
     // …read where the strip's tabs are derived (`useStripTabs`), shared with the phone menu.
     expect(unifiedStripSource).toContain('useStripTabs(scope)');

@@ -25,7 +25,7 @@ from typing import Any, ClassVar, Literal, Optional, Union
 from pydantic import field_validator, model_validator
 
 from flow_sdk.schema.data_spec._form import ShapeForm
-from flow_sdk.schema.data_spec.frontmatter import AssetDocumentSpec
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec.io.native import Text
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -86,7 +86,7 @@ class DataSchemaRule(DataSpec):
         return self
 
 
-class DataSchemaDocSpec(AssetDocumentSpec):
+class DataSchemaDocSpec(OwnIconSpec):
     """``data_schema.json`` -- the entity document of a ``data_schema`` asset."""
 
     main_file: ClassVar[str | None] = "data_schema.json"

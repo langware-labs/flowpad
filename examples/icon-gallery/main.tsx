@@ -15,11 +15,11 @@ import * as lucideIcons from 'lucide-react';
 import { FlowIcon, FLOW_ICON_SIZES } from '@sdk/react/FlowIcon';
 import { useIcon } from '@sdk/react/hooks/useIcon';
 import {
+  kebab,
   fetchIconPacks,
   iconChip,
   iconElement,
   loadIconPacks,
-  pascalLeaf,
   registerBundleRenderer,
   resolveIcon,
   type IconPackSpec,
@@ -32,10 +32,10 @@ import './gallery.css';
  * The bundle seam, installed once. Without it a `bundle` icon falls back to
  * fetching its SVG — turning tree-shaken inline geometry into one request per
  * glyph. The SDK cannot do this itself: it depends on `dotenv` and nothing else.
- * Lucide exports PascalCase; `pascalLeaf` is the SDK's inverse of the slug rule,
- * so each app does not copy the same regex.
+ * Lucide exports PascalCase; a tag carries the slug, so index by `kebab`.
  */
-registerBundleRenderer((name) => (lucideIcons as unknown as Record<string, never>)[pascalLeaf(name)]);
+const lucideBySlug = new Map(Object.entries(lucideIcons).map(([name, icon]) => [kebab(name), icon as never]));
+registerBundleRenderer((name) => lucideBySlug.get(name));
 
 /* ------------------------------------------------------------------- parts */
 

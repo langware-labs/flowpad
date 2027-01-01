@@ -5,6 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { dataManager } from '@sdk';
 import type { TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
+import { withVersionChoice } from '@src/components/version-choice/version-choice';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { compactEntityActionClassName } from './action-button-styles';
@@ -17,25 +18,26 @@ interface CloudAssetPublishButtonProps {
 /**
  * Publish a TypeInfo-opted-in Git asset through the entity's standard Share
  * action. The backend uploads it into its project's hub-hosted repository and
- * owns every refusal (e.g. `asset_conflict`, shown in its own words); this is
- * only capability chrome.
+ * owns every refusal, shown in its own words; when someone else changed the same
+ * lines (`asset_conflict`) the person chooses whose stays. This is only capability chrome.
  */
 export function CloudAssetPublishButton({ typeId, variant }: CloudAssetPublishButtonProps) {
   const { t } = useLingui();
-  const { data: entity } = useEntity(typeId);
   const typeInfo = useMemo(() => dataManager.getTypeInfo(typeId.type), [typeId.type]);
+  const isGitTransport = typeInfo?.cloud_file_transport === 'git';
+  const { data: entity } = useEntity(isGitTransport ? typeId : null);
   const [busy, setBusy] = useState(false);
   // Derived, never mirrored into state: ``share()`` adopts the backend's
   // canonical entity, which is the only thing allowed to declare ``remote``.
   const published = Boolean(entity?.remote);
 
-  if (typeInfo?.cloud_file_transport !== 'git') return null;
+  if (!isGitTransport) return null;
 
   const publish = async () => {
     if (!entity || published || busy) return;
     setBusy(true);
     try {
-      await entity.share();
+      await withVersionChoice((keep) => entity.share([], keep));
       notify.success({ title: t`Linked to cloud`, message: t`The asset is now available to project members.` });
     } catch (error) {
       notify.error({

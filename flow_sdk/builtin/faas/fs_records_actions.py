@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -634,7 +635,7 @@ class FsRecordsActionsMixin:
         return ApiSuccessResponse(data={"results": results, "query": q, "total": len(results), "indexer_ready": True})
 
     @staticmethod
-    def _ref_id(ref) -> "str | None":
+    def _ref_id(ref, flowignore=None) -> "str | None":
         """Extract or mint an FSRef id through its registered TypeInfo.
 
         Returns None when the type has no identity policy or resolution raises —
@@ -648,7 +649,7 @@ class FsRecordsActionsMixin:
         if info is None:
             return None
         try:
-            return reconcile(info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref)
+            return reconcile(info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref, flowignore=flowignore)
         except Exception:
             return None
 
@@ -691,12 +692,15 @@ class FsRecordsActionsMixin:
         bracket only ``indexer.scan``, so a 34s request advertised 0.5s.
         """
         from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
+        from flow_sdk.fs_store.gitignore import FlowIgnore  # noqa: PLC0415
         from flow_sdk.fs_store.indexer import (
+            FSIndexer,  # noqa: PLC0415
             index_log,  # noqa: PLC0415
             indexable_types,  # noqa: PLC0415
         )
-        from flow_sdk.fs_store.indexer.index_function import FSIndexer  # noqa: PLC0415
+        from flow_sdk.fs_store.record_paths import get_default_records_root  # noqa: PLC0415
 
+        flowignore = FlowIgnore()  # one .flowignore cache for every id this scan resolves
         terminal_names = {str(record_type) for record_type in types_filter} if types_filter is not None else None
         all_indexable_names = {str(record_type) for record_type in indexable_types()}
 
@@ -732,7 +736,7 @@ class FsRecordsActionsMixin:
                 stat = node._path.stat()
                 bucket["total_bytes"] += stat.st_size
                 if filter_type:
-                    record_id = self._ref_id(node) or str(node._path)
+                    record_id = self._ref_id(node, flowignore) or str(node._path)
                     bucket["_records"].append(
                         {
                             "id": record_id,
@@ -755,6 +759,23 @@ class FsRecordsActionsMixin:
             indexable_names = (
                 terminal_names & all_indexable_names if terminal_names is not None else all_indexable_names
             )
+            records_root = get_default_records_root()
+            shadow_dir_ids: dict[str, set[str]] = {}
+            for type_name in indexable_names:
+                type_dir = records_root / type_name
+                if not type_dir.is_dir():
+                    continue
+                dir_ids: set[str] = set()
+                try:
+                    with os.scandir(type_dir) as it:
+                        for entry in it:
+                            if entry.is_dir():
+                                dir_ids.add(entry.name)
+                except OSError:
+                    continue
+                if dir_ids:
+                    shadow_dir_ids[type_name] = dir_ids
+
             seen_ids: dict[str, set[str]] = {type_name: set() for type_name in indexable_names}
             diff: dict[str, dict[str, int]] = {
                 type_name: {
@@ -766,16 +787,18 @@ class FsRecordsActionsMixin:
                 for type_name in indexable_names
             }
             for ref in nodes:
-                record_type = ref.record_type
-                if record_type is None:
+                if ref.record_type is None:
                     continue
-                type_name = str(record_type)
+                type_name = str(ref.record_type)
                 if type_name not in indexable_names:
                     continue
-                record_id = self._ref_id(ref)
+                record_id = self._ref_id(ref, flowignore)
                 if not record_id:
                     continue
                 seen_ids[type_name].add(record_id)
+                if record_id not in shadow_dir_ids.get(type_name, ()):
+                    diff[type_name]["new"] += 1  # no shadow dir: never indexed, so nothing to probe
+                    continue
                 probe = FSRecord(type=type_name, id=record_id, asset_ref=ref)
                 indexed_hash = probe.indexed_hash
                 if indexed_hash is None:
@@ -1582,7 +1605,7 @@ class FsRecordsActionsMixin:
             try:
                 try:
                     resolved = direct_folder or await resolve_asset(_p, write=True, type_name=filter_type)
-                    found = await index_one(resolved)
+                    found = await index_one(resolved, notify=True)
                 except NotAnAsset as reason:
                     logging.debug("[fs-records] index %s: %s", filter_type, reason)
                     found = None

@@ -26,6 +26,7 @@ from flow_sdk.fs_store.transcript_indexer import (
     TranscriptIndexer,
 )
 from flow_sdk.fs_store.transcript_indexer.handlers import PlanHandler
+from flow_sdk.fs_store.transcript_indexer.handlers.plan_handler import resolve_plan
 from flow_sdk.transcript_analyzer.entries.exit_plan_mode import ExitPlanModeEntry
 from flow_sdk.transcript_analyzer.entry import EntryKind, TranscriptEntry
 
@@ -352,6 +353,18 @@ async def test_plan_handler_triggers_scoped_plan_reindex_when_missing(
 
 
 @pytest.mark.asyncio
+async def test_a_new_plan_is_indexed_alone(tmp_path: Path, clean_db) -> None:
+    """A plan in hand costs one file, however many plans lie beside it, and no file is written to."""
+    plans = [_write_plan_md(tmp_path, slug=f"plan-{i}") for i in range(3)]
+
+    plan = await resolve_plan(plans[1])
+
+    assert [row.id for row in await ClaudePlan.get_all({})] == [plan.id]
+    assert Path(plan.asset_ref) == plans[1].resolve()
+    assert {p.read_text(encoding="utf-8") for p in plans} == {"# Plan\n"}
+
+
+@pytest.mark.asyncio
 async def test_plan_handler_skips_when_scoped_reindex_yields_no_plan(
     tmp_path: Path, clean_db,
 ) -> None:
@@ -553,41 +566,7 @@ async def test_indexer_force_redispatches(tmp_path: Path, clean_db) -> None:
     )
 
 
-# ── v1.2: per-type single-file self-heal indexers ──────────────────────────
-#
-# These cover the registry expanded in flow_sdk/server/routes/graph.py for the
-# dock loader's ?hint_path=... self-heal path.
-
-
-@pytest.mark.asyncio
-async def test_index_single_markdown_creates_row(tmp_path: Path, clean_db) -> None:
-    """A fresh .md under docs/ should become a Docs entity row when
-    _index_single_markdown is invoked on its path. Mirrors the production
-    self-heal flow: the chip carries data.path → graph.py registry dispatch
-    → row exists on retry."""
-    from flow_sdk.builtin.claude_memory_entities import Docs
-    from flow_sdk.fs_store.transcript_indexer.handlers.single_file_indexers import (
-        _index_single_markdown,
-    )
-
-    home = tmp_path / "home"
-    docs = home / "docs"
-    docs.mkdir(parents=True)
-    md = docs / "self-heal-smoke.md"
-    md.write_text("# self-heal smoke\n\nbody\n", encoding="utf-8")
-
-    # Sanity: no row exists yet.
-    pre = await Docs.get_one({"asset_ref": str(md)})
-    assert pre is None
-
-    await _index_single_markdown(md)
-
-    post = await Docs.get_one({"asset_ref": str(md)})
-    assert post is not None, (
-        "_index_single_markdown should have created a Docs row for the fresh file"
-    )
-    assert post.asset_ref == str(md)
-
+# ── one session file ───────────────────────────────────────────────────────
 
 _CODEX_ROLLOUT = Path(__file__).parents[1] / "resources" / "transcripts" / "codex_rollout.jsonl"
 
@@ -681,34 +660,3 @@ async def test_a_store_backed_workers_transcript_is_shared_as_a_snapshot(
     assert snapshot != run_file and snapshot.name.startswith(f"{worker}_transcript")
     run_file.unlink()
     assert snapshot.read_text(encoding="utf-8") == transcript
-
-@pytest.mark.asyncio
-async def test_index_single_skill_creates_row(tmp_path: Path, clean_db) -> None:
-    """A fresh skill folder under .claude/skills/<name>/ should become a Skill
-    entity row when _index_single_skill is invoked on either the dir or the
-    SKILL.md inside it. The chip self-heal harvests one or the other."""
-    from flow_sdk.builtin.skill import Skill
-    from flow_sdk.fs_store.transcript_indexer.handlers.single_file_indexers import (
-        _index_single_skill,
-    )
-
-    home = tmp_path / "home"
-    skill_dir = home / ".claude" / "skills" / "smoke-skill"
-    skill_dir.mkdir(parents=True)
-    skill_md = skill_dir / "SKILL.md"
-    skill_md.write_text(
-        "---\nname: smoke-skill\ndescription: smoke\n---\n\nbody\n",
-        encoding="utf-8",
-    )
-
-    pre = await Skill.get_one({"asset_ref": str(skill_dir)})
-    assert pre is None
-
-    # Hint can be the SKILL.md path (typical when the cross-link harvested a
-    # file path) — the wrapper normalizes to the dir.
-    await _index_single_skill(skill_md)
-
-    post = await Skill.get_one({"asset_ref": str(skill_dir)})
-    assert post is not None, (
-        "_index_single_skill should have created a Skill row for the fresh skill folder"
-    )

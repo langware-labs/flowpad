@@ -36,8 +36,14 @@ if TYPE_CHECKING:
 
 def load_credentials() -> "UserHubCredentials | None":
     # Lazy: flow_sdk.cli imports cloud_client; a module-level import would close the cycle.
+    from flow_sdk.cli.auth.credentials import UserHubCredentials
     from flow_sdk.cli.auth.credentials import load_credentials as _load
+    from flow_sdk.instance_settings import get_instance_settings
 
+    # Use the same headless override as resolve_hub_credential on HTTP.
+    configured = get_instance_settings().cloud_api_key
+    if configured:
+        return UserHubCredentials(api_key=configured, hub=ApiConfig.from_env().api_base_url)
     return _load()
 
 
@@ -170,6 +176,8 @@ async def connect_hub_websocket(
     creds = credentials or await _load_ws_credentials()
 
     api_base_url = (config or ApiConfig.from_env()).api_base_url
+    if not creds.issued_by(api_base_url):
+        raise HubWebSocketAuthError("The stored login belongs to another hub.")
     url = build_hub_ws_url(api_base_url, connection_id)
     # ``X-Flowpad-Client: desktop`` tells the hub this socket is a desktop
     # BACKEND, not a browser tab — the hub routes "install on my desktop"
@@ -276,6 +284,14 @@ async def _catch_up_after_reconnect() -> None:
         logger.warning("hub WS reconnect catch-up failed (non-fatal): %s", e)
 
     try:
+        # A source fed by arriving conversation messages missed their announcements too: each pulls once.
+        from flow_sdk.ingest.bus_sources import nudge_message_sources
+
+        await nudge_message_sources()
+    except Exception as e:  # noqa: BLE001
+        logger.warning("hub WS reconnect source nudge failed (non-fatal): %s", e)
+
+    try:
         from flow_sdk.app.actions.membership_sync import sync_remote_memberships
         from flow_sdk.builtin.user import User
 
@@ -296,6 +312,17 @@ async def _catch_up_after_reconnect() -> None:
         await fetch_hub_llm_endpoints()
     except Exception as e:  # noqa: BLE001
         logger.warning("hub WS reconnect LLM endpoint catch-up failed (non-fatal): %s", e)
+
+    try:
+        from flow_sdk.app.actions.task_receive import catch_up_desk_tasks, catch_up_open_remote_tasks
+        from flow_sdk.builtin.user import User
+
+        user = await User.get_local()
+        someone = user.typeid if user else None
+        await catch_up_open_remote_tasks(someone)
+        await catch_up_desk_tasks(someone)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("hub WS reconnect task catch-up failed (non-fatal): %s", e)
 
 
 def _renew_stale_worker_credentials() -> None:
@@ -546,7 +573,12 @@ class HubWebSocketManager:
         self._stop_requested = False
         self._connected_event = asyncio.Event()
         await self._set_state(HubConnectionStatus.CONNECTING, connected=False, verified=False, error=None)
-        self._task = asyncio.create_task(self._run_forever(), name="hub-ws-client")
+        # Detached: the socket outlives the request that opened it. A plain task kept that request's
+        # transaction, so every write of the reader loop and the catch-ups it starts went through
+        # one session that held the database's write lock for up to 15s ("database is locked").
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        self._task = create_detached_task(self._run_forever(), name="hub-ws-client")
         if wait_connected:
             try:
                 await asyncio.wait_for(self._connected_event.wait(), timeout=HUB_WS_START_TIMEOUT_SECONDS)
@@ -834,7 +866,13 @@ class HubWebSocketManager:
         data = response.get("data")
         hub_users = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
         matching_user = next(
-            (user for user in hub_users if isinstance(user, dict) and user.get("id") == local_user_id), None
+            (
+                user for user in hub_users
+                if isinstance(user, dict)
+                and user.get("id") == local_user_id
+                and user.get("type", "user") == local_user.get("type", "user")
+            ),
+            None,
         )
         if not matching_user:
             hub_ids = [user.get("id") for user in hub_users if isinstance(user, dict) and user.get("id")]
@@ -848,7 +886,8 @@ class HubWebSocketManager:
             await self._set_state(HubConnectionStatus.VERIFIED, connected=True, verified=True, error=None)
         # Signed in and verified: publish (or rotate, or withdraw) this install's secured-transfer key, so members
         # can send it values. Detached and best effort — a hub that refuses it leaves receiving off, nothing else.
-        asyncio.create_task(_publish_device_key(), name="sealed-device-key-publish")
+        if matching_user.get("type") != "context_graph":
+            asyncio.create_task(_publish_device_key(), name="sealed-device-key-publish")
         return {
             "verified": True,
             "local_user_id": local_user_id,

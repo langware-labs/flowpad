@@ -27,12 +27,15 @@ class BrowserDriver(Entity):
 
     title: str = APIField(default="")
     description: str = APIField(default="")
+    about: str = APIField(default="")
     icon: str = APIField(default="")
     workers: dict[str, WorkerSetupSpec] = APIField(default_factory=dict)
     mcp: Optional[BrowserMcpSpec] = APIField(default=None)
     managed: bool = APIField(default=False)
+    listed: bool = APIField(default=True)
     apps: list[str] = APIField(default_factory=list)
     probe: BrowserProbe = APIField(default=BrowserProbe.CDP)
+    setup_in_flowpad: bool = APIField(default=False)
     config_fields: list[ConfigFieldSpec] = APIField(default_factory=list)
     defaults: dict[str, str] = APIField(default_factory=dict)
     tool_prefixes: list[str] = APIField(default_factory=list)
@@ -40,17 +43,11 @@ class BrowserDriver(Entity):
 
     _api_visible: ClassVar[bool] = True
 
-    def system_instructions(self) -> str:
-        """What a session using this browser is told — the driver's own ``instructions.md``."""
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
-
-        return browser_drivers.instructions_for(self.name or "")
-
     async def _describe(self) -> dict:
         """This machine's view of the driver: its config, the apps it could run that are installed
         here, its state for every worker, and the text a session gets. Starts nothing."""
         from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
+        from flow_sdk.core import browser_drivers, own_browsers  # noqa: PLC0415
         from flow_sdk.core.browser_profiles import app_binary, app_def  # noqa: PLC0415
         from flow_sdk.flowpad_types.vendors import VENDORS  # noqa: PLC0415
 
@@ -59,16 +56,17 @@ class BrowserDriver(Entity):
         def read() -> dict:
             hint = browser_choice.extension_hint()
             # A managed window is the same for every worker: probe it once.
-            window = browser_drivers.window_state(name) if self.managed else ""
+            own = own_browsers.main_browser(name)
+            window = browser_drivers.window_state(own) if own is not None else ""
             workers = []
             for vendor in VENDORS:
                 setup = browser_drivers.worker_setup(name, vendor.key)
                 workers.append({
                     "worker": vendor.key,
                     "label": vendor.label,
-                    # One word for the worker's row (``BrowserStatus``): no session is asked, so nothing is proven live.
-                    "state": browser_drivers.transport_of(name, vendor.key, has_switch=browser_choice.has_switch(vendor.key),
-                                                          installed=bool(hint.get("installed")), window=window).status.value,
+                    # One word for the worker's row: no session is asked, so nothing is proven.
+                    "state": browser_drivers.worker_state(name, vendor.key, has_switch=browser_choice.has_switch(vendor.key),
+                                                          installed=bool(hint.get("installed")), window=window),
                     "setup": setup.setup if setup is not None else "",
                 })
             apps = [{"id": app, "name": (app_def(app).name if app_def(app) else app), "installed": bool(app_binary(app))}
@@ -88,7 +86,7 @@ class BrowserDriver(Entity):
     @core_action.post(action_name="config")
     async def config_action(self, config: Optional[dict] = None):
         """`POST /browser_driver/<id>/config {config}` — save this machine's settings for the driver
-        (app, profile, port). A session reads them at its next browser call."""
+        (app, port). A session reads them at its next browser call."""
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
@@ -102,18 +100,19 @@ class BrowserDriver(Entity):
     async def window_action(self, change: str = ""):
         """`POST /browser_driver/<id>/window {change: open|close}` — start, or close, the window a
         MANAGED driver owns. Closing never touches a browser the person started themselves."""
-        from flow_sdk.core import agent_browser  # noqa: PLC0415
+        from flow_sdk.core import agent_browser, own_browsers  # noqa: PLC0415
         from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
-        if not self.managed:
+        own = await asyncio.to_thread(own_browsers.main_browser, self.name or "")
+        if own is None:
             return ApiFailResponse(message=f"{self.title or self.name} has no window of Flowpad's own", status_code=400)
         if change not in ("open", "close"):
             return ApiFailResponse(message="change must be open or close", status_code=400)
         try:
             if change == "open":
-                await asyncio.to_thread(agent_browser.ensure_running, None, self.name or "")
+                await asyncio.to_thread(agent_browser.show_window, own.id)
             else:
-                await asyncio.to_thread(agent_browser.stop, None, self.name or "")
+                await asyncio.to_thread(agent_browser.stop, own.id)
         except agent_browser.AgentBrowserError as exc:
             return ApiFailResponse(message=str(exc), status_code=409)
         return ApiSuccessResponse(data=await self._describe())

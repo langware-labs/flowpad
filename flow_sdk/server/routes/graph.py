@@ -1,10 +1,13 @@
 import asyncio
 import inspect
+import json
 import logging
+from functools import partial
 from json import JSONDecodeError
 from typing import Any, Tuple, Type, get_args, get_origin
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ValidationError
 from sse_starlette import EventSourceResponse
@@ -13,6 +16,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from flow_sdk import service_log
 from flow_sdk.actions import action
+from flow_sdk.builtin.agentic_process import transcript_cache
 from flow_sdk.builtin.user import User, normalize_email
 from flow_sdk.core.auth.custom import local_signin
 from flow_sdk.core.auth.models import SignupInfo
@@ -255,7 +259,9 @@ async def handle_request(
 
     # Entity files of a remote entity are written through: an upload goes to the hub AND the
     # local cache (whoever opens the entity reads it from the hub, possibly while this box is
-    # off). Every other hub-bound request never reaches this function (``route_to_hub``).
+    # off). Every other hub-bound request never reaches this function (``route_to_hub``), and an
+    # agent edited in its author's folder here is sent by its next publish.
+    from flow_sdk.builtin.asset_publishing import is_edited_here
     from flow_sdk.cloud_client.shared.errors import HubError
     from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
     from flow_sdk.server.routes._hub_reflect import REFLECT_CONTINUE_LOCAL, _reflect_fs_to_hub, should_reflect_to_hub
@@ -263,7 +269,11 @@ async def handle_request(
     entity_for_reflect = kwargs.get("self")
     if entity_for_reflect is None and request_info.auth_result is not None:
         entity_for_reflect = request_info.auth_result.target
-    if a.action_name == "fs" and should_reflect_to_hub(entity_for_reflect, True, "fs"):
+    if (
+        a.action_name == "fs"
+        and should_reflect_to_hub(entity_for_reflect, True, "fs")
+        and not await is_edited_here(entity_for_reflect)
+    ):
         try:
             mirrored = await _reflect_fs_to_hub(
                 BuiltinEntityType(entity_for_reflect.type), entity_for_reflect.id, request_info.sub_path
@@ -313,53 +323,16 @@ async def handle_request(
     return response
 
 
-_SELF_HEAL_INDEXERS: dict[str, Any] | None = None
-
-
-def _get_self_heal_indexers() -> dict[str, Any]:
-    """Per-type single-file indexers used by the 404 self-heal path. Built
-    lazily so import cost only lands when an actual self-heal happens.
-
-    Wires the seven file-backed types the FE sends ``hint_path`` for: plan
-    (the original RCA target), markdown, skill, claude_md, claude_memory,
-    claude_rules and command. A further type enrolls by adding its
-    single-file indexer to the map below.
-    """
-    global _SELF_HEAL_INDEXERS
-    if _SELF_HEAL_INDEXERS is not None:
-        return _SELF_HEAL_INDEXERS
-    out: dict[str, Any] = {}
-    try:
-        from flow_sdk.fs_store.transcript_indexer.handlers.single_file_indexers import (
-            _index_single_claude_md,
-            _index_single_claude_memory,
-            _index_single_claude_rules,
-            _index_single_command,
-            _index_single_markdown,
-            _index_single_plan,
-            _index_single_skill,
-        )
-
-        out["plan"] = _index_single_plan
-        out["markdown"] = _index_single_markdown
-        out["skill"] = _index_single_skill
-        out["claude_md"] = _index_single_claude_md
-        out["claude_memory"] = _index_single_claude_memory
-        out["claude_rules"] = _index_single_claude_rules
-        out["command"] = _index_single_command
-    except Exception:
-        pass
-    _SELF_HEAL_INDEXERS = out
-    return out
-
-
 async def _try_self_heal_missing_entity(
     request: Request,
     request_info,
 ) -> Any | None:
-    """If the GET 404'd and the caller passed ``?hint_path=<file>``, run a
-    single-file index for the target type and retry the lookup. Returns the
-    rehydrated entity on success, None otherwise.
+    """If the GET 404'd and the caller passed ``?hint_path=<file>``, index the
+    one asset at that path and retry the lookup. Returns the rehydrated entity
+    on success, None otherwise.
+
+    The path says what the asset is (``resolve_asset``), never the asked typeid:
+    a hint that leads to another type or id heals nothing.
 
     Per the no-auto-walk rule (feedback_no_auto_indexing.md), this only
     fires when the caller explicitly provided a path hint — chip clicks
@@ -371,17 +344,15 @@ async def _try_self_heal_missing_entity(
     hint_path = request.query_params.get("hint_path")
     if not hint_path:
         return None
-    indexers = _get_self_heal_indexers()
-    indexer = indexers.get(target_typeid.type)
-    if indexer is None:
-        return None
-    from pathlib import Path
+    from flow_sdk.fs_store.resolve import NotAnAsset, ensure_entity, resolve_asset  # noqa: PLC0415
 
-    p = Path(hint_path)
-    if not p.exists():
-        return None
     try:
-        await indexer(p)
+        resolved = await resolve_asset(hint_path, write=False, strict=True, placed_only=True)
+        if (resolved.type_name, resolved.id) != (target_typeid.type, target_typeid.id):
+            return None
+        await ensure_entity(resolved)
+    except NotAnAsset:
+        return None
     except Exception as exc:
         service_log.warn(f"self-heal index failed for {target_typeid} at {hint_path}: {exc}")
         return None
@@ -425,14 +396,56 @@ async def fill_self_cls_param_if_needed(args, first_param, request_info):
         args[first_param.name] = get_entity_model_from_registry(request_info.direct_resource_type)
 
 
+class ApiJSONResponse(JSONResponse):
+    """An ``ApiResponse`` (or plain content) as JSON, encoded by ``encode_text``.
+
+    It still answers when stored text holds half an emoji (a lone surrogate).
+
+    UTF-8 cannot encode a lone surrogate, so one such string made every read that returned it a 500
+    (2026-12-01). The common case is untouched; only a body that fails to encode is rendered again
+    with each lone surrogate replaced by U+FFFD.
+    """
+
+    @staticmethod
+    def encode_text(content: object) -> str:
+        """``content`` as JSON text: the text ``jsonable_encoder`` then ``json.dumps`` gives, without the walk.
+
+        ``jsonable_encoder`` makes several Python calls for every field, on the event loop, and most
+        payloads are already plain JSON: a git status of 64,317 files held the Q box's loop 3.5 s
+        (FLOWPAD-2438). ``json.dumps`` walks them in C and calls the encoder only for a value it cannot
+        write itself (a model, a date). Two things only the full walk handles, so they still take it: a
+        key that is not a JSON key (a UUID), and a ``_sa*`` key, which the encoder leaves out.
+        """
+        if isinstance(content, ApiResponse):
+            envelope = content.model_copy(update={"data": None}).model_dump()
+            envelope["data"] = content.data
+            content = envelope
+        dumps = partial(json.dumps, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        try:
+            text = dumps(content, default=jsonable_encoder)
+            needs_walk = '{"_sa' in text or ',"_sa' in text
+        except TypeError:
+            needs_walk = True
+        if needs_walk:
+            text = dumps(jsonable_encoder(content))
+        return text
+
+    def render(self, content) -> bytes:
+        text = self.encode_text(content)
+        try:
+            return text.encode("utf-8")
+        except UnicodeEncodeError:
+            from flow_sdk.utils.text import strip_lone_surrogates
+
+            return strip_lone_surrogates(text).encode("utf-8")
+
+
 def _rendered_once(result: ApiResponse, sub_response: Response) -> JSONResponse:
     """``result`` as the JSON response FastAPI would have built, encoded ONCE.
 
-    A handler that returns a model hands FastAPI a model, and FastAPI walks it with
-    ``jsonable_encoder``. ``ApiResponse.model_dump`` has already walked the payload with
-    that same encoder, so every response was walked twice -- the second pass over data
-    that is by then plain ``dict``/``list``/``str``, where ``jsonable_encoder`` is the
-    identity. Returning a ``Response`` makes FastAPI skip its pass. Same bytes, one walk.
+    A handler that returns a model hands FastAPI a model, and FastAPI walks it twice with
+    ``jsonable_encoder``: in ``ApiResponse.model_dump``, then again over the result.
+    Returning a ``Response`` makes FastAPI skip both; ``ApiJSONResponse`` encodes it. Same bytes.
 
     It matters because the desktop backend answers every request on one event loop: all
     serialization is on the critical path of every other request in flight. Measured with
@@ -444,7 +457,7 @@ def _rendered_once(result: ApiResponse, sub_response: Response) -> JSONResponse:
     way (status first, then ``headers.raw.extend``) -- a handler that set a status code or
     a cookie on ``response`` still has it.
     """
-    out = JSONResponse(content=result.model_dump(), status_code=sub_response.status_code or 200)
+    out = ApiJSONResponse(content=result, status_code=sub_response.status_code or 200)
     out.headers.raw.extend(sub_response.headers.raw)
     return out
 
@@ -482,6 +495,7 @@ async def catch_all(request: Request, response: Response, background_tasks: Back
                 status_code = getattr(result, "status_code", 500)
                 response.status_code = status_code
             if isinstance(result, ApiResponse):
+                await transcript_cache.warm_for(result.data)
                 return _rendered_once(result, response)
             return result
         # request_info is None — the middleware failed to parse this path.

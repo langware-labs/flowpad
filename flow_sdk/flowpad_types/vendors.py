@@ -25,30 +25,35 @@ from flow_sdk.utils.kind_registry import KindRegistry
 
 @dataclass(frozen=True)
 class Vendor:
-    key: str                          # driver short-id: what an agent.json writes, the cli_config key, the executable
-    worker_type: str                  # the persisted ``AgenticProcess.worker_type`` value
-    label: str                        # the vendor's own spelling — "OpenCode", not ``key.title()``
-    account_noun: str                 # what you sign in WITH: "Anthropic account"
-    aliases: tuple[str, ...]          # every other spelling ``vendor_for`` accepts
-    harness: str                      # ``fs_store.placement.HarnessType`` value
-    capability_kind: str              # ``CapabilityKind.<X>_CLI`` value
-    dot_dir: str | None               # the vendor's home dot-dir (``vendor_for_path``); None when it has none
-    session_entity_type: str | None   # entity type of a session transcript
-    model_prefixes: tuple[str, ...]   # a model id with one of these prefixes is priced by this vendor
+    key: str  # driver short-id: what an agent.json writes, the cli_config key, the executable
+    worker_type: str  # the persisted ``AgenticProcess.worker_type`` value
+    label: str  # the vendor's own spelling — "OpenCode", not ``key.title()``
+    account_noun: str  # what you sign in WITH: "Anthropic account"
+    aliases: tuple[str, ...]  # every other spelling ``vendor_for`` accepts
+    harness: str  # ``fs_store.placement.HarnessType`` value
+    capability_kind: str  # ``CapabilityKind.<X>_CLI`` value
+    dot_dir: str | None  # the vendor's home dot-dir (``vendor_for_path``); None when it has none
+    session_entity_type: str | None  # entity type of a session transcript
+    model_prefixes: tuple[str, ...]  # a model id with one of these prefixes is priced by this vendor
     # Declared FACTS generic machinery asks instead of branching on a key:
-    hidden: bool = False                   # never offered by a picker; still spawnable by ``worker_type``
-    bootstrap: bool = False                # the worker of last resort for a BUILTIN process when no harness is installed
-    interactive: bool = True               # has a TUI a terminal tab can host; False = headless-only
-    python_module: str | None = None       # the harness is ``python -m <module>``, not a binary on PATH
+    hidden: bool = False  # never offered by a picker; still spawnable by ``worker_type``
+    bootstrap: bool = False  # the worker of last resort for a BUILTIN process when no harness is installed
+    interactive: bool = True  # has a TUI a terminal tab can host; False = headless-only
+    python_module: str | None = None  # the harness is ``python -m <module>``, not a binary on PATH
     python_requires: tuple[str, ...] = ()  # DISTRIBUTIONS whose presence makes a ``python_module`` harness "installed"
     # The transcript is FlowPad's own file inside the run's records (the sessions live in a store),
     # deleted with the run: sharing one snapshots it first (AgenticProcess ``session-transcript``).
     transcript_owned_by_run: bool = False
-    transcript_stems: tuple[str, ...] = ()  # FlowPad-written transcript filename stems, when there is no dot-dir to sniff
+    transcript_stems: tuple[
+        str, ...
+    ] = ()  # FlowPad-written transcript filename stems, when there is no dot-dir to sniff
     # Where the vendor's own installer puts the binary (``~`` and ``%VAR%`` expanded). Searched
     # after PATH: an installer edits the shell rc, which no running process re-reads, so a CLI
     # installed a moment ago is on disk long before it is on anybody's PATH.
     install_bin_dirs: tuple[str, ...] = ()
+    # The tool whose ``<name>-on-path`` op installs the vendor's CLI (``readiness.installable_missing``); None: no
+    # op installs it.
+    install_tool: str | None = None
 
     @property
     def package(self) -> str:
@@ -68,6 +73,7 @@ VENDORS: tuple[Vendor, ...] = (
         session_entity_type="claude_session",
         model_prefixes=("claude",),
         install_bin_dirs=("~/.local/bin",),
+        install_tool="claude-code",
     ),
     Vendor(
         key="codex",
@@ -81,6 +87,7 @@ VENDORS: tuple[Vendor, ...] = (
         session_entity_type="codex_session",
         model_prefixes=("gpt",),
         install_bin_dirs=("~/.local/bin", "%LOCALAPPDATA%/Programs/OpenAI/Codex/bin"),
+        install_tool="codex",
     ),
     Vendor(
         key="copilot",
@@ -94,6 +101,7 @@ VENDORS: tuple[Vendor, ...] = (
         session_entity_type="copilot_session",
         model_prefixes=(),  # no price table of its own: priced by the claude table (the documented fallback)
         install_bin_dirs=("~/.local/bin",),  # $PREFIX/bin: ~/.local for a non-root user, /usr/local (on PATH) for root
+        install_tool="copilot",
     ),
     Vendor(
         key="opencode",
@@ -109,6 +117,7 @@ VENDORS: tuple[Vendor, ...] = (
         model_prefixes=("openrouter/",),
         transcript_stems=("opencode_transcript", "session_ses_"),
         install_bin_dirs=("~/.opencode/bin",),
+        install_tool="opencode",
     ),
     # LangChain's ``deepagents`` harness behind OUR runner CLI. A Python package, not a binary:
     # the builtin worker a box with nothing but an LLM endpoint still has. Headless-only and
@@ -198,4 +207,14 @@ def vendor_for_path(path: PurePath, homes: Mapping[str, PurePath] | None = None)
     return next((v for v in VENDORS if v.transcript_stems and path.name.startswith(v.transcript_stems)), None)
 
 
-__all__ = ["VENDORS", "VENDOR_KEYS", "Vendor", "HIDDEN_CAPABILITY_KINDS", "default_vendor", "vendor_by", "vendor_for", "vendor_for_path", "vendor_or_none"]
+__all__ = [
+    "VENDORS",
+    "VENDOR_KEYS",
+    "Vendor",
+    "HIDDEN_CAPABILITY_KINDS",
+    "default_vendor",
+    "vendor_by",
+    "vendor_for",
+    "vendor_for_path",
+    "vendor_or_none",
+]

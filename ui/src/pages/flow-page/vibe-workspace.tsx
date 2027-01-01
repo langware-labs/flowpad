@@ -1,13 +1,12 @@
-import CodeEditor from '@src/components/code-editor/CodeEditor';
+import { useWorkspacePanes } from '@src/components/phone-shell/use-workspace-panes';
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { ViewMode } from '@src/contexts/view-mode-context';
-import DiffViewer from '@src/components/code-editor/DiffViewer';
 import { DisplayToolbar } from '@src/components/display-toolbar';
 import { ResizablePanel, ResizablePanelGroup, ResizableHandle } from '@src/components/ui/resizable';
 import { useAgentContext } from '@src/contexts/agent-context';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
 import { useLaunchingAgent } from '@src/hooks/use-launching-agent';
-import { SessionAnchor } from '@src/components/terminal/interactive-terminal/SessionAnchor';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import { editorForPath } from '@src/navigation/asset-doc-types';
 import { DisplayHistoryButton } from './display-history-button';
@@ -21,17 +20,19 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications/notify';
 import { tagAttrs } from '@src/tags/tag-attrs';
 import { WorkspaceChildStrip } from './workspace-child-strip';
-import { useProcessSurface } from '@src/components/terminal/interactive-terminal/use-process-surface';
 import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
 import { launchVibeSessionForProject } from './use-start-vibe-session';
+import { VibeChatPane } from './vibe-chat-pane';
 import { VIBE_STARTER_PROMPTS } from './vibe-starter-prompts';
+import { WorkspaceSessionPane } from './workspace-session-pane';
+import { useNewBuild } from './use-new-build';
 import {
   type VibeWorkspaceSession,
+  useContentEpoch,
   useSessionShowState,
   useVibeWorkspaceSessionHost,
 } from './use-vibe-workspace-session';
-import { VibeChatPane } from './vibe-chat-pane';
 import {
   displayAnnotationContextForDock,
   displayAnnotationContextForPath,
@@ -39,8 +40,11 @@ import {
 } from './display-annotation';
 
 import { submitDisplayAnnotation } from './display-annotation-submit';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+
+const CodeEditor = lazy(() => import('@src/components/code-editor/CodeEditor'));
+const DiffViewer = lazy(() => import('@src/components/code-editor/DiffViewer'));
 
 interface VibeFocus {
   viewType: ViewType | null;
@@ -92,20 +96,15 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
   // Bind by the workspace session id. The same hook also owns parent
   // registration/materialization for process and child presentations.
   const activeProcess = useVibeWorkspaceSessionHost(session);
-  // Vibe has no InteractiveTerminal, so this is where the session's transport is
-  // kept aligned with the view mode while the workspace is on screen. It also
-  // hands back the reactive entity, so this component needs no subscription of
-  // its own.
-  const persistedProcess = useProcessSurface({ process: activeProcess });
 
   const streamItems = useAgenticProcessStream(activeProcess);
   const focus = useVibeFocus(streamItems);
   // Memoized for the same reason the chrome does it: a fresh `[]` fallback each
   // render would invalidate every memo that reads the stack.
-  const displayStack = useMemo(() => persistedProcess?.displayStack ?? [], [persistedProcess]);
+  const displayStack = useMemo(() => activeProcess?.displayStack ?? [], [activeProcess]);
   // A session opened as an Agent shows that agent's own starters; any other session the
   // generic ones. Resolved to strings once: each is the chip's label, key and prompt alike.
-  const launchingAgent = useLaunchingAgent(persistedProcess);
+  const launchingAgent = useLaunchingAgent(activeProcess);
   const starterPrompts = useMemo(
     () =>
       launchingAgent?.starter_prompts?.length
@@ -116,18 +115,18 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
   // Bumped on every `flow show` — even a re-show of the SAME target, which is a
   // no-op navigation (same URL) yet may sit behind a rebuild. It is the display
   // body's content epoch, which is what reloads it.
-  const [showNonce, setShowNonce] = useState(0);
+  const [contentEpoch, contentChanged] = useContentEpoch(session.processId);
   // The newest show's payload and the first-show push flag, per session.
   const { latestShown, setLatestShown, hasPushedDisplayRef } = useSessionShowState(session.processId);
 
   useEffect(() => {
     if (!activeProcess) return;
     return activeProcess.onShow((payload) => {
-      // The nonce is bumped BEFORE the navigation decision, unconditionally: a
+      // The epoch is raised BEFORE the navigation decision, unconditionally: a
       // re-show of the SAME target is a no-op navigation (same URL), and that is
       // precisely the case it exists for — the iframe registry keys by `src`, so
       // without it a rebuild behind an unchanged address renders stale content.
-      setShowNonce((n) => n + 1);
+      contentChanged();
       setLatestShown(payload);
       const committed = openActiveDisplay({
         target: payload,
@@ -149,6 +148,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
     currentDock,
     setLatestShown,
     hasPushedDisplayRef,
+    contentChanged,
   ]);
 
   // Open a past display as its OWN standard tab (the reusable behavior): convert
@@ -241,20 +241,19 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
   // chat reply reloaded a running page. Anything the gate cannot read refreshes.
   // Tradeoff (accepted): a remount drops unsaved in-editor user edits; the
   // editors autosave within ~2s, so the window is small.
-  // Owned HERE, not in the chat pane that sets it: `New` rebinds the URL as soon
+  // Owned HERE, not in the pane whose bar starts it: `New` rebinds the URL as soon
   // as the process lands, and this workspace stops rendering the pane while the
   // new entity resolves — pane-local state would die mid-flight and leave the
   // display's chips greyed out forever.
   const [newSessionPending, setNewSessionPending] = useState(false);
+  const startNewBuild = useNewBuild(activeProcess, newSessionPending, setNewSessionPending);
 
-  const [refreshStamp, setRefreshStamp] = useState(0);
   // The listener is bound once per process, so it reads the stream and the
   // gate through refs — the frames as they are at the edge, not at bind time.
   const streamItemsRef = useRef(streamItems);
   streamItemsRef.current = streamItems;
   const refreshGateRef = useRef<DisplayRefreshGate>(EMPTY_DISPLAY_REFRESH_GATE);
   useEffect(() => {
-    setRefreshStamp(0);
     refreshGateRef.current = EMPTY_DISPLAY_REFRESH_GATE;
     if (!activeProcess) return;
     return activeProcess.on('state_change', (change: { field?: string; newValue?: string }) => {
@@ -262,10 +261,10 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
       if (change.newValue === 'pending_user' || change.newValue === 'complete' || change.newValue === 'background_work') {
         const { refresh, gate } = advanceDisplayRefreshGate(refreshGateRef.current, streamItemsRef.current);
         refreshGateRef.current = gate;
-        if (refresh) setRefreshStamp((s) => s + 1);
+        if (refresh) contentChanged();
       }
     });
-  }, [activeProcess]);
+  }, [activeProcess, contentChanged]);
 
   const displayEl = useMemo(() => {
     // Nothing on the display URL but the stream focus. `nothing shown` no longer
@@ -328,7 +327,14 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
 
     switch (focus.viewType) {
       case ViewType.EDITOR:
-        return focus.path ? wrapAsset(focus.path, <CodeEditor activePath={focus.path} readOnly />) : empty;
+        return focus.path
+          ? wrapAsset(
+              focus.path,
+              <Suspense fallback={<ScreenLoading />}>
+                <CodeEditor activePath={focus.path} readOnly />
+              </Suspense>,
+            )
+          : empty;
       case ViewType.DIFF: {
         const diffContext: DisplayAnnotationContext = {
           kind: 'diff',
@@ -343,7 +349,9 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
               void handleAnnotateDisplay(target, diffContext);
             }}
           >
-            <DiffViewer checkpoint_hash={focus.path} />
+            <Suspense fallback={<ScreenLoading />}>
+              <DiffViewer checkpoint_hash={focus.path} />
+            </Suspense>
           </DisplayToolbar>
         ) : (
           empty
@@ -367,44 +375,49 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
     projectId,
   ]);
 
-  return (
-    <ResizablePanelGroup direction="horizontal" className="h-full w-full">
-      <ResizablePanel defaultSize={36} minSize={24} maxSize={55}>
+  const panes = useWorkspacePanes(true, session.onProcessUrl);
+  const workspace = (
+    <ResizablePanelGroup direction="horizontal" className="h-full w-full" style={panes?.style}>
+      <ResizablePanel className={panes?.chat} defaultSize={36} minSize={24} maxSize={75}>
         {activeProcess && (
-          <VibeChatPane
+          <WorkspaceSessionPane
             process={activeProcess}
-            newSessionPending={newSessionPending}
-            onNewSessionPendingChange={setNewSessionPending}
+            tabKey={session.processDock.tabHash}
+            chat={<VibeChatPane process={activeProcess} newSessionPending={newSessionPending} />}
+            onNewBuild={startNewBuild}
+            newBuildPending={newSessionPending}
           />
         )}
       </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={64} minSize={45}>
+      <ResizableHandle withHandle className={panes ? 'hidden' : undefined} />
+      <ResizablePanel defaultSize={64} minSize={25} className={panes?.display}>
         {/* Tagged so a journey can point at the half of the workspace that
             disappears the moment Vibe is left — the display and its tab strip. */}
         <div className="flex h-full flex-col" {...tagAttrs('VibeDisplay', 'label')}>
-          <WorkspaceChildStrip
-            processTab={session.processTab}
-            processDock={session.processDock}
-            trailing={activeProcess && <SessionAnchor process={activeProcess} />}
-          />
+          <WorkspaceChildStrip processTab={session.processTab} processDock={session.processDock} />
           <div className="min-h-0 flex-1">
             {/* On the display URL: the agent-driven pin. On a child URL: the
                 child's ContentPanel (chrome-less). */}
             {session.onProcessUrl ? (
               displayEl
             ) : (
-              <DisplayChrome process={persistedProcess ?? activeProcess} latestShown={latestShown}>
-                {/* A re-show AND a turn end that may have written (the gated
-                    `refreshStamp`) both mean "what is shown may have changed
+              <DisplayChrome process={activeProcess} latestShown={latestShown}>
+                {/* A re-show AND a turn end that may have written (the gate's
+                    `refresh`) both mean "what is shown may have changed
                     behind the same address" — see `contentEpoch`. */}
-                <ContentPanel minimalChrome contentEpoch={showNonce + refreshStamp} />
+                <ContentPanel minimalChrome contentEpoch={contentEpoch} />
               </DisplayChrome>
             )}
           </div>
         </div>
       </ResizablePanel>
     </ResizablePanelGroup>
+  );
+  return (
+    <>
+      {panes?.control}
+      {workspace}
+    </>
   );
 }
 

@@ -37,6 +37,8 @@ class _Process:
 
     #: How the worker ended (None: it idled, the way a good run ends).
     worker = None
+    #: Why the worker could not start (None: it started).
+    launch_failure = None
 
     def fetch_worker_status(self):
         from flow_sdk.transcript_analyzer.worker_status import WorkerStatus  # noqa: PLC0415
@@ -253,27 +255,28 @@ async def test_a_command_doing_work_is_a_sign_of_life_and_the_row_says_so(monkey
 
 def test_command_activity_measures_the_agents_child_processes(monkeypatch):
     """Real processes: a busy child moves the numbers; no worker, or no child, is ``None``."""
-    import os
     import subprocess
     import sys
-    import time
 
     from flow_sdk.builtin.agentic_process import agentic_process
     from flow_sdk.core.compute import process_step
 
     assert process_step._command_activity("no-such-process") is None
 
-    monkeypatch.setattr(agentic_process, "prompt_worker_pid", lambda _pid: os.getpid())
-    busy = subprocess.Popen(
-        [sys.executable, "-c", "import time\nend = time.time() + 0.6\nwhile time.time() < end: pass"]
+    # Its own agent process, so no other test's leftover child is counted; the command reports the CPU it used.
+    command = "import sys, time\nfor cpu in (0.2, 0.5):\n    while time.process_time() < cpu: pass\n    print(cpu, flush=True)\n    sys.stdin.readline()"
+    agent = subprocess.Popen(
+        [sys.executable, "-c", "import subprocess, sys; subprocess.run([sys.executable, '-c', sys.argv[1]])", command],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     )
-    try:
-        time.sleep(0.15)
+    monkeypatch.setattr(agentic_process, "prompt_worker_pid", lambda _pid: agent.pid)
+    with agent:
+        agent.stdout.readline()
         first = process_step._command_activity("proc-1")
-        time.sleep(0.3)
+        agent.stdin.write("\n")
+        agent.stdin.flush()
+        agent.stdout.readline()
         later = process_step._command_activity("proc-1")
-    finally:
-        busy.wait(timeout=5)
     assert first is not None and later is not None
     assert later[1] > first[1], "a busy command's CPU time grows between polls"
 

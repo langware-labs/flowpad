@@ -4,10 +4,14 @@
  * HELPDESK ticket stays admin-run. Someone who can't invite is told so and
  * pointed at the owner, instead of seeing a roster with no add row.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Conversation, TypeId } from '@sdk';
 import { MembersAvatarStack } from '@src/components/conversation/MembersAvatarStack';
+
+/** The members popover sits in the app's router: a team in its address bar links to the team's page. */
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 let myRole = 'reader';
 let conversationKind: string | undefined = 'direct';

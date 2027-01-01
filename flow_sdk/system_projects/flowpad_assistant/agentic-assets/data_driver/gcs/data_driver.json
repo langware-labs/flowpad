@@ -5,12 +5,22 @@
   "icon_name": "GoogleCloudStorage",
   "description": "Objects from a GCS bucket, downloaded and indexed; a dataset's rows can live under a prefix (location gcs:<bucket>/<prefix>). Needs a Google connection.",
   "kind": "datasource.fs.gcs",
-  "auth": {
-    "connector": "google",
-    "group": "drive",
-    "scopes": [
-      "https://www.googleapis.com/auth/devstorage.read_only"
-    ]
+  "dependencies": {
+    "connection.google.drive": {
+      "connection": {
+        "provider": "google",
+        "group": "drive",
+        "scopes": [
+          "https://www.googleapis.com/auth/devstorage.read_only"
+        ],
+        "row_scopes": [
+          "https://www.googleapis.com/auth/devstorage.read_write"
+        ]
+      },
+      "permissions": [
+        "permission.google.storage.read"
+      ]
+    }
   },
   "permissions": {
     "permission.google.storage.read": {

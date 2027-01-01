@@ -125,6 +125,11 @@ class FlowElementType(StrEnum):
         }
 
 
+#: Which subagent produced a frame: the ``tool-use-id`` of the call that started it. Main-agent
+#: frames do not carry it, so a live frame matches the same frame replayed from the transcript.
+AGENT_OWNER_ATTRIBUTE = "owned_by_agent"
+
+
 class FlowData(BaseModel):
     """Model for LLM data with structured data and attributes."""
 

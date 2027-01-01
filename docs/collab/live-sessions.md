@@ -50,7 +50,8 @@ collaborator's machine, and it is a session.
    `prompt_limit = 1`. It is shown as `Prompt request · <other side>` under the
    sender's message (text + prompt stay visible): the host answers **Run & Update
    <guest>** (`reply_policy=auto`, then approve) / **Run** (`review`: the answer stays
-   a host draft) / **Decline**; while it runs the guest has Open / Cancel; when done
+   a host draft, marked "not sent to <guest>" on the card, until **Send now** there or
+   Send in the session view) / **Decline**; while it runs the guest has Open / Cancel; when done
    the guest sees the update under the row. The host counts answered turns in
    `prompts_used` and, once the limit is reached and the reply has gone out, ends
    the session (`end("ended")`, as Disconnect) — approving one prompt never leaves
@@ -81,7 +82,8 @@ collaborator's machine, and it is a session.
      session. No tab open fails the turn.
    - **Never replayed:** a command or script interrupted by a host restart is reported
      once; only a prompt is given back to the queue.
-   - **CLI:** `flow conversation live-session <conv> [--kinds prompt,command]`,
+   - **CLI:** `flow conversation live-session <conv> [--kinds prompt,command]` asks for one;
+     `--status` reads your newest one (any state, or `none`) and asks for nothing; `--end` ends the open one;
      `flow conversation send <conv> "<text>" --session <id> --command "<shell>" | --script "<js>"`.
      The assistant's `live-session-helper` skill is the guide for an agent on the guest side.
 
@@ -104,6 +106,7 @@ contact's prompts ran on a host 2 s after arrival with no click).
 | `prompts_used` | host authoritative | answered turns; a failed turn does not count |
 | `requested_turn_kinds` | guest proposes via the start marker; host fill-only | the kinds the guest asked to run; None = prompts only |
 | `turn_kinds` | host, at Approve | the kinds this session may run; never taken from a guest's snapshot |
+| `approved_here` | host, at Approve | this machine is the one it was approved on, so the only one that runs its turns: not another member's, nor the host's second computer. Never shipped |
 | `host_version` | host, at Approve | the host's Flowpad version; None on an approved session = a host that predates turn kinds |
 | `host_process_id`, `project_id` | host, never shipped | host-local, excluded from `SNAPSHOT_FIELDS` |
 
@@ -113,6 +116,9 @@ message; the starting prompt's carrier carries
 `prompt_preview = {"session_start": {"reply_policy": …, "prompt_limit": 1}}` (`prompt_limit` only on a prompt request); lifecycle lines
 carry `{"live_session_event": …}`. The hub stores and fans out; it never
 inspects or approves. The host backend is the trust boundary.
+
+**Who may act:** only the host approves, declines or changes its settings; the host or the guest ends it; anyone else in
+the conversation reads it. What this machine already holds decides who the host is, never what a snapshot leaves out.
 
 **The one inbound gate** (`decide_inbound_prompt(status)`):
 terminal → ignore; IDLE/RUNNING/ERROR →

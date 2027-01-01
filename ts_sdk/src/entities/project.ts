@@ -1,3 +1,4 @@
+import type { AgentMode } from './deployment';
 import type { AssetScanResult } from '../process/asset-descriptor';
 import {
   APIEntity,
@@ -18,15 +19,22 @@ import {
   EMPTY_PUBLISHED_DIRECTORY,
   EMPTY_PUBLISHED_VIEW,
   type InstallPublishedResult,
+  type PublishedAsset,
   type PublishedDirectory,
   type InstallRequest,
   type PublishedView,
   type RequestInstallResult,
+  BROWSERS_CHANGED_TAG,
   type IBrowser,
+  accountKey,
+  type IStakeholders,
+  type StakeholderKind,
 } from '../models';
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
 import type { AssetSource } from '../process/asset-descriptor';
+import { targetOf } from '../tags/EventBus';
+import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
 import { EntityEnv, EnvVarType } from '../models/env_var';
 import { ViewType } from '../utils/ui/view-types';
@@ -58,6 +66,19 @@ import type {
   SetupTreeResult,
 } from './project-types';
 export type * from './project-types';
+
+/** Whose version of the lines two people changed stays when a project is published. */
+export enum KeepVersion {
+  Mine = 'mine',
+  Theirs = 'theirs',
+}
+
+/** A shared deployment's public link and invite codes when it moves to a person's own machine: they go on, and open
+ *  that machine, or they end. */
+export enum MoveSharing {
+  Keep = 'keep',
+  Close = 'close',
+}
 
 /** Who a Project share invites beyond the bare people list. */
 export interface ProjectInviteOptions {
@@ -226,17 +247,19 @@ export type ProjectSetupSkipScope = 'local' | 'always';
 export interface ProjectSetupRequirement {
   /** `dependency`: a dependency that is not here — name = the dependency, title = its source, note = why.
    *  `oauth` is retired: a connection is a `pack` whose `credential_kind` is `oauth`. */
-  kind: 'pack' | 'gap' | 'dependency' | 'source' | 'webapp' | 'automation';
+  kind: 'pack' | 'gap' | 'dependency' | 'tool' | 'source' | 'webapp' | 'automation';
   name: string;
   title: string;
   /** pack: what the credential is needed for, in one line, and the full reason (`CredentialSpec`). */
   needed_for?: string;
   justification?: string;
-  /** The record it IS (a credential, data source, web app; the project for a dependency). */
+  /** The record it IS (a credential, data source, web app; the project for a dependency or a tool). */
   typeid: string;
   /** pack: `env` (values to provide) or `oauth` (a provider's grant to connect). */
   credential_kind?: 'env' | 'oauth';
   provider?: string;
+  /** oauth: the provider's scope group (empty: its default group). */
+  group?: string;
   scopes?: string[];
   vars: ProjectSetupVar[];
   used_by: string[];
@@ -307,7 +330,7 @@ export interface ProjectReadiness {
   skipped?: ProjectSetupRequirement[];
   /** What no credential declares: shown, never runnable. */
   gaps: ProjectSetupRequirement[];
-  /** Dependencies Flowpad cloned that are behind their remote. Never part of `ready`. */
+  /** Dependencies (cloned by Flowpad, or Local) that are behind their remote. Never part of `ready`. */
   updates?: number;
   /** What is set up already (not skipped): the Project setup page lists it as Ready. */
   set_up?: ProjectSetupRequirement[];
@@ -439,32 +462,49 @@ interface ProjectAssetMenuResponse {
   menu?: ProjectAssetMenu;
 }
 
-/** Listeners for "this project's dependencies changed", keyed by project id. */
-const dependencyListeners = new Map<string, Set<() => void>>();
+/** Said when a project's (the target) packages are done being fetched: an answer given meanwhile is not the last word. */
+export const DEPENDENCIES_CHANGED_TAG = 'dependencies.changed';
+
+/** Listeners for "this project's dependencies changed", keyed by project id, and how to stop hearing its news. */
+const dependencyListeners = new Map<string, { calls: Set<() => void>; offNews: () => void }>();
 
 /**
  * Call `listener` whenever a dependency verb on `projectId` settles — from ANY
  * Project instance or surface — so every view showing its dependencies reads
  * them again. Fires after failures too: a refused add may still have written
- * `flow.json`, and the states are the backend's to report. Returns the
- * unsubscribe.
+ * `flow.json`, and the states are the backend's to report. Fires as well when a
+ * background resolve ended after answering this page in the middle of it.
+ * Returns the unsubscribe.
  */
 export function onProjectDependenciesChanged(projectId: string, listener: () => void): () => void {
-  let set = dependencyListeners.get(projectId);
-  if (!set) dependencyListeners.set(projectId, (set = new Set()));
-  set.add(listener);
+  let held = dependencyListeners.get(projectId);
+  if (!held) {
+    const target = targetOf('project', projectId);
+    held = { calls: new Set(), offNews: onNews(DEPENDENCIES_CHANGED_TAG, () => onResolveEnded(projectId), target) };
+    dependencyListeners.set(projectId, held);
+  }
+  held.calls.add(listener);
   return () => {
-    set.delete(listener);
-    if (!set.size) dependencyListeners.delete(projectId);
+    if (!held.calls.delete(listener) || held.calls.size) return;
+    dependencyListeners.delete(projectId);
+    held.offNews();
   };
 }
 
 const dependencyReads = new Map<string, Promise<ProjectDependencies>>();
+/** The projects answered while the backend was still resolving. */
+const answeredMidResolve = new Set<string>();
+
+/** Every window hears of every project opened: only one still owed an answer has anything to read again. */
+function onResolveEnded(projectId: string): void {
+  const reading = [...dependencyReads.keys()].some((key) => key.startsWith(`${projectId} `));
+  if (answeredMidResolve.delete(projectId) || reading) notifyDependenciesChanged(projectId);
+}
 
 function notifyDependenciesChanged(projectId: string): void {
   // A read started before this change answers for the old state: the refetches below start new ones.
   for (const key of [...dependencyReads.keys()]) if (key.startsWith(`${projectId} `)) dependencyReads.delete(key);
-  for (const listener of [...(dependencyListeners.get(projectId) ?? [])]) listener();
+  for (const listener of [...(dependencyListeners.get(projectId)?.calls ?? [])]) listener();
 }
 
 /** Dependency load outcomes are announced to presentation surfaces; SDK never approves setup. */
@@ -519,26 +559,50 @@ export function getOrCreateLocalMemberId(): string {
   }
 }
 
-/** What a browser choice holds: a browser's id (`<app>:<profile>`) or a browser driver's name. */
+/** What a browser choice holds: a browser's id (`<app>:<profile>`); "" for none. */
 export type SessionBrowser = string;
+/** A session's choice that is no browser at all: the person removed it from the session. */
+export const NO_BROWSER: SessionBrowser = 'none';
+
+/** The browser a session has (`BrowserLaunch`), or why it has none. */
+export interface SessionBrowserLaunch {
+  /** The browser's id; "" when the session has none. */
+  browser: SessionBrowser;
+  name: string;
+  /** The driver that reaches it; "" with no browser. */
+  kind: string;
+  /** Who decided: the person's order for the session, its launch, a tab it was given, or this computer's
+   *  selected browser. */
+  source: 'user' | 'launch' | 'tab' | 'selected' | 'none';
+  /** The session's worker, by vendor key. */
+  worker: string;
+  /** With no browser, the one that was asked for; "" when none was. */
+  asked: SessionBrowser;
+  /** With no browser, why. */
+  reason:
+    | ''
+    | 'nothing_selected'
+    | 'not_on_this_computer'
+    | 'setup_required'
+    | 'worker_cannot_use'
+    | 'control_off'
+    | 'removed';
+}
 
 export interface BrowserStatus {
-  /** What the project recommends. */
-  setting: SessionBrowser;
-  /** The person's own pick for this project on this computer; "" when none. */
-  pick: SessionBrowser;
-  /** The driver in use: for a session what it resolves to, else what a new session here gets. */
-  effective: SessionBrowser;
-  /** The one browser in use: the profile that was chosen, else the first its driver reaches; "" when none. */
-  effective_browser: string;
-  /** Which rung decided `effective`. */
-  source: 'pick' | 'session' | 'project' | 'default';
-  /** The browser that was asked for but this worker cannot use, by its title; "" when the choice stood. */
-  requested: string;
-  /** This session's worker, by vendor key. */
-  worker: string;
+  /** The browser selected on this computer, for every project; "" when none is. */
+  selected: SessionBrowser;
+  /** Browser control on this computer. Off: the selected browser is given to no session, and a session is
+   *  told nothing about browsers unless it was given one by name. Absent (an older backend) = on. */
+  control?: boolean;
+  /** For a session: the browser it launches with; else what a new session here would get. */
+  session: SessionBrowserLaunch;
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
   browsers: IBrowser[];
+  /** The ids of those the session can be moved to: set up, and within its worker's reach. */
+  choices: SessionBrowser[];
+  /** The pages open in each of Flowpad's own browsers, by browser id; a person's own profile is not listed. */
+  tabs?: Record<string, { host: string; title: string }[]>;
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
 }
 
@@ -557,18 +621,24 @@ export class Project extends APIEntity<Project> {
   origin: GitOrigin | null = null;
   /** When this desktop instance successfully published the Project to Hub. */
   hub_published_at: string | null = null;
+  /** Files of which another member published a change to the same lines changed here; they wait for `keepVersion`. */
+  version_conflicts: string[] = [];
   /** Last UI view mode used in this project (vibe|standard|advanced|dev);
    *  applied on project load so the mode is remembered per project. */
   last_mode: string | null = null;
   /** UI language for this project, as a supported locale code (en-US|he|ar);
    *  applied on project load so entering the project switches the app language. */
   locale: string | null = null;
+  /** The colour of its own `icon`, a note colour; null = the colour of the text around it. Written by `setOwnIcon`. */
+  icon_color: string | null = null;
   // ── Collaboration overlay (merged from the former CollaborationSpace) ──
   session_code: string | null = null;
   host_member_id: string | null = null;
   /** Local collaboration presence (session-code join, no roles). Renamed from
    *  `members` so that name is free for the hub role roster. */
   presence: ProjectMember[] = [];
+  /** The rooms and people attached to this project without being its members. Kept on this machine only. */
+  stakeholders: IStakeholders = { rooms: [], profiles: [] };
   /** The resolved dependencies' folders: extra directories auto-added to every
    *  agentic worker's --add-dir set and browseable in the Explorer as their own
    *  root. Mirrors the backend Project.include_dirs. */
@@ -610,11 +680,14 @@ export class Project extends APIEntity<Project> {
     const hubOrigin = (entity as { git_origin?: GitOrigin | null }).git_origin;
     this.origin = (entity.origin as GitOrigin | null | undefined) ?? hubOrigin ?? null;
     this.hub_published_at = (entity.hub_published_at as string | null | undefined) ?? null;
+    this.version_conflicts = entity.version_conflicts ?? [];
     this.last_mode = (entity.last_mode as string | null | undefined) ?? null;
     this.locale = (entity.locale as string | null | undefined) ?? null;
+    this.icon_color = (entity.icon_color as string | null | undefined) ?? null;
     this.session_code = (entity.session_code as string | null | undefined) ?? null;
     this.host_member_id = (entity.host_member_id as string | null | undefined) ?? null;
     this.presence = (entity.presence as ProjectMember[] | undefined) ?? [];
+    this.stakeholders = entity.stakeholders ?? { rooms: [], profiles: [] };
     this.include_dirs = (entity.include_dirs as string[] | undefined) ?? [];
     this.context_roots = (entity.context_roots as string[] | undefined) ?? [];
     this.context_dir_infos = (entity.context_dir_infos as ProjectContextDirInfo[] | undefined) ?? [];
@@ -699,6 +772,25 @@ export class Project extends APIEntity<Project> {
    * invites — a membership grant, with no publish gate (a dirty tree still
    * invites) and no re-publish. On an unpublished one it publishes first.
    */
+  /** Attach a room, or a person the user trusts, to this project as a stakeholder; or detach it.
+   *  An untrusted person is refused (`UNTRUSTED`). */
+  async setStakeholder(
+    kind: StakeholderKind,
+    entry: { channel: string; address: string; name?: string | null },
+    attached = true,
+  ): Promise<void> {
+    const info = new ActionInfo(attached ? 'stakeholders-attach' : 'stakeholders-detach', Project.type, this.id, 'POST');
+    info.bodyParameters = { kind, channel: entry.channel, address: entry.address, name: entry.name ?? undefined };
+    const held = await dataManager.callAction<unknown, IStakeholders>(info);
+    if (held) dataManager.deepAssign(this, { stakeholders: held });
+  }
+
+  /** Whether `address` on `channel` is attached to this project. */
+  holdsStakeholder(kind: StakeholderKind, channel: string, address: string): boolean {
+    const held = kind === 'room' ? this.stakeholders.rooms : this.stakeholders.profiles;
+    return held.some((e) => accountKey(e.channel, e.address) === accountKey(channel, address));
+  }
+
   async invite(users: ShareInvitee[] = [], opts: ProjectInviteOptions = {}): Promise<ShareResult> {
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
     const note = opts.note?.trim();
@@ -760,9 +852,17 @@ export class Project extends APIEntity<Project> {
     return (await this.post('deploy', Object.keys(body).length ? body : undefined)) as ProjectDeployResult;
   }
 
+  /** Publish the project's files, keeping *keep*'s version of the lines someone else changed too
+   *  (`version_conflicts`, or a publish refused as `asset_conflict`). `commitChanges` commits and pushes a git
+   *  project's changes first; without it they are refused (`not_committed`). */
+  async keepVersion(keep: KeepVersion, { commitChanges = false }: { commitChanges?: boolean } = {}): Promise<void> {
+    await this.post('keep-version', { keep, commit_changes: commitChanges });
+  }
+
   /**
    * The deployment this project will have before it has a machine, and whether it is ready — each missing value
-   * can be filled or a connection authorized before `deploy`, which is refused (409 `not_ready`) until it is.
+   * can be filled or a connection authorized before `deploy`, which is refused (409 `not_ready`) until it is, or
+   * until `acceptMissing`.
    */
   async planDeployment(args: ProjectDeployArgs = {}): Promise<AgentPlannedDeployment> {
     const body = projectDeployBody(args);
@@ -919,6 +1019,13 @@ export class Project extends APIEntity<Project> {
     return directory ?? EMPTY_PUBLISHED_DIRECTORY;
   }
 
+  /** One published row and its publisher, by typeid; null when nobody published it or the caller cannot see it. */
+  static async getPublishedAsset(typeid: string): Promise<PublishedAsset | null> {
+    const actionInfo = new ActionInfo('published_asset', Project.type, null, 'GET');
+    actionInfo.queryParameters = { typeid };
+    return dataManager.callAction<void, PublishedAsset | null>(actionInfo);
+  }
+
   /**
    * Drop one manifest row by typeid — for a `missing` row whose asset has no
    * local entity to toggle. Resolves to the typeids still listed.
@@ -1058,7 +1165,9 @@ export class Project extends APIEntity<Project> {
 
   /** Every dependency declared in this project's `flow.json`, as it stands on
    *  this machine, plus the warnings (required, not here, not dismissed). Never
-   *  fetches: a dependency not on this machine yet reads `missing`. */
+   *  fetches: a dependency not on this machine yet reads `missing`. Nor waits for
+   *  the resolve opening the project started: it answers `resolving` meanwhile, and
+   *  {@link onProjectDependenciesChanged} fires when that ended. */
   dependencies(options: { asset?: string; declarers?: boolean } = {}): Promise<ProjectDependencies> {
     // Every surface showing a project's dependencies mounts with it, so a project switch asked
     // twice at once; identical calls in flight share one request.
@@ -1076,10 +1185,11 @@ export class Project extends APIEntity<Project> {
     const { declarers, ...params } = options;
     const response = await this.get<(Partial<ProjectDependencies> & Partial<ProjectContextPayload>) | null>(
       'dependencies',
-      declarers ? { ...params, declarers: '1' } : params,
+      { ...params, now: '1', ...(declarers ? { declarers: '1' } : {}) },
     );
     // The listing carries the project's resolved context: a background add lands here.
     this.adoptContext(response);
+    if (response?.resolving) answeredMidResolve.add(this.id);
     return {
       dependencies: response?.dependencies ?? [],
       warnings: response?.warnings ?? [],
@@ -1137,29 +1247,28 @@ export class Project extends APIEntity<Project> {
       this.adoptContext(response);
       if (!response?.dependency) throw new Error('add-dependency returned no dependency');
       // The backend fetches, indexes and loads it in the background — announce it once that lands.
-      if (!options.asset) void this.announceWhenResolved(response.dependency.name);
+      if (!options.asset) this.announceWhenResolved(response.dependency.name);
       else for (const listener of dependencyLoadListeners) listener(response.dependency, this.id);
       return response.dependency;
     });
   }
 
-  /** Wait (without holding the caller) for the background add to finish, then tell
-   *  the dependency listeners and refresh the dependency list. */
-  private async announceWhenResolved(name: string): Promise<void> {
-    try {
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 1000));
-        const { dependencies, resolving } = await this.dependencies();
-        if (resolving) continue;
-        const dependency = dependencies.find((d) => d.name === name && !d.via);
-        if (dependency) for (const listener of dependencyLoadListeners) listener(dependency, this.id);
-        return;
-      }
-    } catch (err) {
-      console.warn('[project] dependency announce failed', err);
-    } finally {
-      notifyDependenciesChanged(this.id);
-    }
+  /** Tell the load listeners once the background add of `name` ended. Asks when the add's own change is told
+   *  (right after this) and again when the resolve ends, so it shares the read every other listener starts. */
+  private announceWhenResolved(name: string): void {
+    let told = false;
+    const off = onProjectDependenciesChanged(this.id, () => {
+      void this.dependencies().then(
+        ({ dependencies, resolving }) => {
+          if (resolving || told) return;
+          told = true;
+          off();
+          const dependency = dependencies.find((d) => d.name === name && !d.via);
+          if (dependency) for (const listener of dependencyLoadListeners) listener(dependency, this.id);
+        },
+        (err) => console.warn('[project] dependency announce failed', err),
+      );
+    });
   }
 
   /** Run a dependency verb, then tell every listener for this project
@@ -1201,15 +1310,20 @@ export class Project extends APIEntity<Project> {
 
   /** Fetch / clone every required dependency that is missing (`update` also
    *  pulls the ones already here). */
-  async resolveDependencies(options: { update?: boolean } = {}): Promise<DependencyState[]> {
+  async resolveDependencies(options: { update?: boolean; only?: string } = {}): Promise<DependencyState[]> {
     return this.changingDependencies(async () => {
       const response = await this.post<({ dependencies: DependencyState[] } & ProjectContextPayload) | null>(
         'resolve-dependencies',
-        options.update ? { update: true } : undefined,
+        options.update ? { update: true, ...(options.only && { only: options.only }) } : undefined,
       );
       this.adoptContext(response);
       return response?.dependencies ?? [];
     });
+  }
+
+  /** Let the hooks and local servers of plugin package `name` start by themselves on this machine. */
+  async turnOnPlugin(name: string): Promise<void> {
+    await this.changingDependencies(() => this.post('turn-on-plugin', { name }));
   }
 
   /** Bring in an OPTIONAL dependency — optional ones are never fetched on their own. */
@@ -1265,20 +1379,45 @@ export class Project extends APIEntity<Project> {
     return this.post<{ env_files: string[] }>('set-env-files', { paths });
   }
 
-  /** The project's default browser on this computer — a browser's id or a driver's name, or ""
-   *  to go back to what the project recommends. Saved on this instance, never in the project. */
+  /** Select the browser this computer's sessions use (a browser's id; "" selects none). Saved
+   *  on this instance, for every project. */
   async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
   }
 
-  /** One session's own browser (a browser's id or a driver's name); it applies at the session's next launch. */
+  /** Turn browser control on or off on this computer; sessions that already launched keep theirs. */
+  async setBrowserControl(on: boolean): Promise<{ control: boolean }> {
+    return this.post<{ control: boolean }>('browser-control', { on });
+  }
+
+  /** The person's order for one session (a browser's id; `NO_BROWSER` removes its browser; "" gives the
+   *  choice back to the selected one): its tab's page opens there now, its tools follow at its next launch. */
   async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
 
-  /** Bring a browser's window up on this computer. */
-  async openBrowser(browser: string): Promise<{ browser: string; opened: boolean }> {
-    return this.post<{ browser: string; opened: boolean }>('browser-open', { browser });
+  /** Bring a browser's window up — on `url` when given (the page already open on that site is shown, not
+   *  opened again); with `setup`, on its setup page (names it, marks it with its id). `front: false` starts
+   *  Flowpad's own browser without taking focus. `tab`: the `BrowserTab` target to show (a channel's own tab). */
+  async openBrowser(browser: string, setup = false, url = '', front = true, tab = '') {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url, front, tab });
+  }
+
+  /** Make a browser of Flowpad's own on this computer, with an empty profile of its own. It is not opened and
+   *  not selected. `app`: the browser app it runs (`chrome`, `edge`…); none: the one Flowpad's own runs. */
+  async createBrowser(name: string, app = ''): Promise<{ browser: IBrowser }> {
+    return this.post<{ browser: IBrowser }>('browser-create', { name, app });
+  }
+
+  /** Delete a browser made with `createBrowser`: closed, and its profile with the sign-ins in it gone for good. */
+  async deleteBrowser(browser: string): Promise<{ browser: string }> {
+    return this.post<{ browser: string }>('browser-delete', { browser });
+  }
+
+  /** Call `handler` whenever `browserStatus` must be read again, whoever made the change — a menu, another
+   *  window, a script. A window the person closes by hand is the one change nothing can say. */
+  static onBrowsersChanged(handler: () => void): () => void {
+    return onNews(BROWSERS_CHANGED_TAG, handler);
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */
@@ -1291,8 +1430,13 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: string; hidden: boolean }>('browser-hidden', { browser, hidden });
   }
 
-  /** The project's browser, what is available, and — for a session — what it resolves to
-   *  and its last browser call. */
+  /** Forget all this computer knows about a browser: it is set up again from scratch. */
+  async resetBrowser(browser: string): Promise<{ browser: string }> {
+    return this.post<{ browser: string }>('browser-reset', { browser });
+  }
+
+  /** This computer's browsers, the selected one, and the browser a session has (with its last
+   *  browser call), or why it has none. */
   async browserStatus(processId?: string): Promise<BrowserStatus> {
     const qs = processId ? `?process_id=${encodeURIComponent(processId)}` : '';
     return this.get<BrowserStatus>(`browser-status${qs}`);
@@ -1304,6 +1448,14 @@ export class Project extends APIEntity<Project> {
     const actionInfo = new ActionInfo('new-cloud-projects', null, null, 'POST');
     const data = await dataManager.callAction<void, { projects?: NewCloudProjectLink[] }>(actionInfo);
     return data?.projects ?? [];
+  }
+
+  /** Bring what the project's other members published into its folder on this computer (`POST project/<id>/update-files`).
+   *  Answers once the files are there and indexed; `false` when nothing came. */
+  static async updateFiles(projectId: string): Promise<boolean> {
+    const info = new ActionInfo('update-files', Project.type, projectId, 'POST');
+    const data = await dataManager.callAction<undefined, { updated?: boolean }>(info);
+    return data?.updated === true;
   }
 
   /** Mirror a hub project this desktop holds no row for under `name`, and set it up
@@ -1318,12 +1470,13 @@ export class Project extends APIEntity<Project> {
   }
 
   /** Is this project ready here (`GET project/<id>/setup-requirements`)? Static: callers hold an id. */
-  /** Fetch the remotes of the clones Flowpad made, so each dependency's `behind` is current, and
+  /** Fetch the remotes of the clones Flowpad made and of Local packages, so each dependency's `behind` is current, and
    *  tell the dependency listeners when that found something (a checkout behind its remote, or a
    *  pull that failed). Fetching only ever moves `behind` up, so a clean answer changes nothing a
    *  listener shows — announcing it anyway made every project open read its dependencies twice.
    *  Git does the work off the backend's event loop; callers fire it and go on (`void`). Never throws. */
   static async checkDependencyUpdates(projectId: string): Promise<DependencyState[]> {
+    if (isHubOnly()) return []; // the clones are a desktop's
     let dependencies: DependencyState[];
     try {
       const actionInfo = new ActionInfo('check-dependency-updates', Project.type, projectId, 'POST');
@@ -1359,15 +1512,21 @@ export class Project extends APIEntity<Project> {
 
   /** Skip a requirement of the setup (`POST project/<id>/setup-skip`): `local` marks its record on this machine;
    *  `always` removes its asset from the project and stages that in git. A dependency is the project's typeid and
-   *  its `name`. Answers with the readiness that follows. */
+   *  its `name`. A connection also identifies its `group`, including '' for the default. */
   static async skipSetup(
     projectId: string,
     typeid: string,
     scope: ProjectSetupSkipScope = 'local',
-    options: { name?: string; note?: string } = {},
+    options: { name?: string; group?: string; note?: string } = {},
   ): Promise<ProjectReadiness | null> {
     const actionInfo = new ActionInfo('setup-skip', Project.type, projectId, 'POST');
-    actionInfo.bodyParameters = { typeid, scope, name: options.name ?? '', note: options.note ?? '' };
+    actionInfo.bodyParameters = {
+      typeid,
+      scope,
+      name: options.name ?? '',
+      group: options.group,
+      note: options.note ?? '',
+    };
     return (await dataManager.callAction<Record<string, string>, ProjectReadiness>(actionInfo)) ?? null;
   }
 
@@ -1389,9 +1548,14 @@ export class Project extends APIEntity<Project> {
   }
 
   /** Undo a local skip (`POST project/<id>/setup-unskip`). Answers with the readiness that follows. */
-  static async unskipSetup(projectId: string, typeid: string, name = ''): Promise<ProjectReadiness | null> {
+  static async unskipSetup(
+    projectId: string,
+    typeid: string,
+    name = '',
+    group?: string,
+  ): Promise<ProjectReadiness | null> {
     const actionInfo = new ActionInfo('setup-unskip', Project.type, projectId, 'POST');
-    actionInfo.bodyParameters = { typeid, name };
+    actionInfo.bodyParameters = { typeid, name, group };
     return (await dataManager.callAction<Record<string, string>, ProjectReadiness>(actionInfo)) ?? null;
   }
 
@@ -1824,15 +1988,29 @@ export interface ProjectDeployArgs {
   tokenAllocation?: AgentTokenAllocation | null;
   deploymentId?: string;
   values?: Record<string, Record<string, string>>;
+  /** Values named by where they live, `{credential: {variable: {vault, key}}}`: read from the project's vault at Launch. */
+  references?: Record<string, Record<string, { vault: string; key: string }>>;
+  /** The hub makes the deployment's read-only cloud key at Launch (a `hub_made` requirement). */
+  monitorKey?: boolean;
   /** `private`: every person who talks to the agent gets a machine of their own (the deploy plans a template). */
   agentMode?: AgentMode;
   /** The channels it answers on besides Flowpad messages, which always reach it. */
   channels?: AgentChannel[];
   /** Seconds without activity before a machine pauses. */
   idlePauseSeconds?: number;
+  /** The person's own enrolled machine (`flow connect`, approved) to place it on; no machine is created, none deleted. */
+  nodeId?: string;
+  /** The person confirmed moving `deploymentId` to the machine this deploy names; the old one is cleaned after. */
+  confirmMove?: boolean;
+  /** `deploymentId` comes to the person's own machine with its public link or invite codes open: what becomes of
+   *  them. The hub refuses the deploy (409 `sharing_open`) without it. */
+  moveSharing?: MoveSharing;
+  /** Commit and push the project's changes first, as a step of the deploy; without it a deploy refuses them. */
+  commitChanges?: boolean;
+  /** The person saw what the machine still lacks (409 `not_ready`) and publishes without it. */
+  acceptMissing?: boolean;
 }
 
-export type AgentMode = 'shared' | 'private';
 export const AGENT_CHANNELS = ['email', 'slack', 'chat_api'] as const;
 export type AgentChannel = (typeof AGENT_CHANNELS)[number];
 
@@ -1860,8 +2038,15 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.tokenAllocation !== undefined ? { token_allocation: args.tokenAllocation } : {}),
     ...(args.deploymentId ? { deployment_id: args.deploymentId } : {}),
     ...(args.values && Object.keys(args.values).length ? { values: args.values } : {}),
+    ...(args.references && Object.keys(args.references).length ? { references: args.references } : {}),
+    ...(args.monitorKey ? { monitor_key: true } : {}),
+    ...(args.commitChanges ? { commit_changes: true } : {}),
+    ...(args.acceptMissing ? { accept_missing: true } : {}),
     ...(args.agentMode ? { agent_mode: args.agentMode } : {}),
     ...(args.channels ? { channels: args.channels } : {}),
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),
+    ...(args.nodeId ? { node_id: args.nodeId } : {}),
+    ...(args.confirmMove ? { confirm_move: true } : {}),
+    ...(args.moveSharing ? { move_sharing: args.moveSharing } : {}),
   };
 }

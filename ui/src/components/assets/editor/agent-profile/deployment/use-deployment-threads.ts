@@ -72,8 +72,9 @@ function useLiveRead<T>(read: (() => Promise<T>) | null, key: string | null) {
 /**
  * The conversations a deployment holds (`Deployment.threads`), the active ones first, each with its
  * status now — read again whenever the deployment says it moved (`deployment.timeline`), a message is
- * placed (a reply, a call's line — a NEW call comes from no known thread, so any placement counts), or
- * one of its processes changes state (`agent.status`: working → idle).
+ * placed (a reply, a call's line — a NEW call comes from no known thread, so any placement counts),
+ * one of its processes changes state (`agent.status`: working → idle), or the row itself moves to
+ * another machine or provider state (a deploy finishing: none of the above says that).
  */
 export function useDeploymentThreads(deployment: Deployment | null | undefined) {
   const id = deployment?.id ?? null;
@@ -82,6 +83,15 @@ export function useDeploymentThreads(deployment: Deployment | null | undefined) 
     id,
   );
   const processes = new Set((data ?? []).map((t) => t.process_id).filter(Boolean));
+
+  const placement = `${deployment?.computeNodeTypeId ?? ''}|${deployment?.status?.provider_state ?? ''}`;
+  const seen = useRef({ id, placement });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { id, placement };
+    // Another deployment is already read by its id; this is the same one moving.
+    if (before.id === id && before.placement !== placement) void reload();
+  }, [id, placement, reload]);
 
   useOnTag(DEPLOYMENT_TIMELINE_TAG, (event) => {
     if ((event.data as Data)?.deployment_id === id) void reload();

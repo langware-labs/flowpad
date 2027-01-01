@@ -4,12 +4,12 @@
  *
  * The popover (SessionInfoPopover in ProcessToolbar.tsx) renders only when
  * hasSession is true. Each CopyRow is a flex div: <span>{label}</span>
- * <span>{value}</span> <button aria-label="Copy {label}">. Clicking the copy
- * button swaps its icon to a green check for ~1.5s (no "Copied!" text since
- * the CopyRow redesign). The Command row reflects current CLI flags.
+ * <span>{value}</span> <CopyButton title="Copy to clipboard">. Clicking it
+ * swaps its icon to a green check and "Copied" for ~1.5s, and its aria-label
+ * reads "Copied" for as long. The Command row reflects current CLI flags.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, sessionPopover, sessionAction, debugMenuButton, AP_HAS_CLAUDE_ONLY_CLI_FLAGS, AP_OPENER } from './_ap_helpers';
+import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, sessionPopover, sessionAction, openDebugMenu, AP_HAS_CLAUDE_ONLY_CLI_FLAGS, AP_OPENER } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 const popover = sessionPopover;
@@ -22,9 +22,9 @@ function row(page: Page, label: RegExp) {
 function rowValue(page: Page, label: RegExp) {
   return row(page, label).locator('span.flex-1');
 }
-// Per-row copy button: aria-label="Copy <label>"; confirmation = check icon.
+// Per-row copy button, found by its title: the aria-label changes to "Copied" while the check shows.
 function rowCopyButton(page: Page, label: RegExp) {
-  return row(page, label).locator('button[aria-label^="Copy"]');
+  return row(page, label).locator('button[title="Copy to clipboard"]');
 }
 
 async function openInfo(page: Page) {
@@ -102,7 +102,7 @@ test.describe('session info popover', () => {
     await expect(popover(page)).toHaveCount(0);
 
     // Toggle Chrome ON via the debug menu's CLI options (persists to entity on toggle).
-    await debugMenuButton(page).click();
+    await openDebugMenu(page);
     await page.getByRole('menuitemcheckbox', { name: /Chrome browser/ }).click();
     await page.keyboard.press('Escape');
 

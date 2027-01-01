@@ -43,6 +43,7 @@ const dock = vi.hoisted(() => ({ current: { tabHash: 'h1' } as Record<string, un
 const goHome = vi.hoisted(() => vi.fn());
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock, goHome }, currentDock: dock.current }),
+  useNavigationActions: () => ({ openDock, goHome }),
 }));
 /** The active project, when there is one — drives the project button's presence. */
 const activeProject = vi.hoisted(() => ({
@@ -71,7 +72,7 @@ vi.mock('@src/components/top-nav-bar/use-entity-breadcrumbs', () => ({
   }),
 }));
 vi.mock('@src/components/top-nav-bar/TopBarActions', () => ({ TopBarActions: () => null }));
-vi.mock('@src/components/top-nav-bar/TopBarAskForHelp', () => ({ TopBarAskForHelp: () => null }));
+vi.mock('@src/components/help/ScreenAskForHelp', () => ({ ScreenAskForHelp: () => null }));
 /** The ⚡'s counter reads react-query; the bar's own tests pin the counter in top-nav-automations.test.tsx. */
 vi.mock('@src/hooks/automations/useAutomations', () => ({}));
 // The project switcher is a heavy surface with its own tests; here we only care

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, ClassVar, Optional
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from flow_sdk._compat import StrEnum
+from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec, validate_permission
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec, unique_stages
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -57,6 +59,20 @@ class FieldType(StrEnum):
     PATH = "path"
     #: On/off; a source that never set it gets the config class's default.
     BOOL = "bool"
+
+
+class DriverLimitsSpec(DataSpec):
+    """A driver's own limits, declared in its ``data_driver.json``. Blank = the engine's default for its
+    family (a message channel's read and send: 30s; any other family: none), and no cap on how many at once."""
+
+    #: Seconds one read of the outside system may take before it is stopped (``read_stopped``).
+    read_seconds: Optional[int] = Field(default=None, ge=1)
+    #: Seconds one send may take before it is stopped; its outcome is then unknown.
+    send_seconds: Optional[int] = Field(default=None, ge=1)
+    #: How many reads of this driver run at once, across every source; a read past it waits (``queued``).
+    concurrent_reads: Optional[int] = Field(default=None, ge=1)
+    #: How many sends of this driver run at once, across every source.
+    concurrent_sends: Optional[int] = Field(default=None, ge=1)
 
 
 class ManifestError(ValueError):
@@ -149,21 +165,10 @@ class AuthSpec(DataSpec):
         return self
 
 
-class CallStart(StrEnum):
-    """How a person starts a call on a source that takes calls (``DataDriverSpec.calls``)."""
-
-    NONE = ""
-    #: This browser's microphone and speakers.
-    WEBRTC = "webrtc"
-    #: A recorded sound file handed in; the answer comes back as one.
-    CLIP = "clip"
-    #: A number the agent calls.
-    DIAL = "dial"
-
-
 class DriverOfferSpec(DataSpec):
-    """One channel a multi-channel driver offers as a choice of its own: a tile in the add picker
-    that opens the driver's form already set (``preset``) and asking only for ``fields``."""
+    """A choice of its own a driver offers: it opens the driver's form already set (``preset``) and asking only
+    for ``fields``. One with a ``preset`` is a tile in the add picker (a multi-channel driver's channel); one with
+    none is a way to connect the driver's own channel, drawn as a card where that is chosen."""
 
     #: Unique within the driver; the tile's key is ``<driver>:<key>``.
     key: str = Field(min_length=1)
@@ -176,8 +181,23 @@ class DriverOfferSpec(DataSpec):
     preset: dict[str, str] = Field(default_factory=dict)
     #: The config fields the form asks for, each required; the driver's other fields stay hidden.
     fields: list[str] = Field(default_factory=list)
+    #: What a field's hint says in this choice, where the driver's own says more than applies to it.
+    hints: dict[str, str] = Field(default_factory=dict)
+    #: What a source made from this choice needs in place of the driver's entry of the same name: its own
+    #: sign-in, apart from the one the project's other sources of this driver use.
+    dependencies: Dependencies = Field(default_factory=dict)
     #: Offered among the message channels (an empty stream inbox, "Add a channel"), as ``featured`` is.
     featured: bool = False
+    #: Where a person signs in to this channel, for one read through a browser: what "Sign in" opens there.
+    sign_in_url: str = ""
+
+
+def auth_of(dependencies: dict) -> Optional[AuthSpec]:
+    """The ``auth`` a driver's runtime reads (``sign_in_auth``), as an :class:`AuthSpec`; ``None`` for none."""
+    from flow_sdk.schema.data_spec.dependency_spec import sign_in_auth  # noqa: PLC0415
+
+    raw = sign_in_auth(dependencies or {})
+    return AuthSpec.model_validate(raw) if raw else None
 
 
 class DataDriverSpec(DataSpec):
@@ -218,12 +238,12 @@ class DataDriverSpec(DataSpec):
     manifest_schema: int = Field(default=0, alias="schema", validate_default=True)
     #: Minimum host the source's code needs. Recorded, not yet enforced.
     requires: dict[str, str] = Field(default_factory=dict)
-    #: `{connector, scopes}`, `{env: [...]}` or `{secrets: {...}}`. Never a value.
-    auth: Optional[AuthSpec] = None
     #: What this driver needs to be allowed to do, by permission (``permission.google.drive.read``),
     #: and how each is granted. ``auth`` stays the wire truth; this is the vocabulary requirements,
     #: readiness and consent speak (``flow_sdk/permissions.py``).
     permissions: dict[str, PermissionMappingSpec] = Field(default_factory=dict)
+    #: What this asset needs, in the one dependency shape (``dependency_spec``).
+    dependencies: Dependencies = Field(default_factory=dict)
     #: Supported reflect modes, head first as the default. A list because the
     #: picker must not offer a mode that silently fails.
     reflect: list[str] = Field(default_factory=lambda: ["record"])
@@ -235,15 +255,11 @@ class DataDriverSpec(DataSpec):
     listed: bool = True
     #: A message channel: offered in an empty stream inbox and in its add dialog (a driver without it is not
     #: offered there), and drawn by default on an agent's channel line until it connects one. Any member of a
-    #: group may declare it for the group.
+    #: group may declare it for the group. A calendar: the empty Calendar page offers to connect it.
     featured: bool = False
     #: The cloud creates the account for the owning agent: there is nothing to paste
     #: and no form, so the picker asks the cloud instead of saving a draft.
     provisioned: bool = False
-    #: How a person starts a call on this source, when it takes calls: ``webrtc`` (this browser's
-    #: microphone and speakers), ``clip`` (a recorded sound file) or ``dial`` (a number the agent
-    #: calls). Blank: the source takes no calls. The UI offers the matching control from this alone.
-    calls: CallStart = CallStart.NONE
     #: This driver takes provider pushes: which ``auth.vars`` key holds the machine's public webhook URL, and
     #: what a genuine delivery looks like. A cloud deployment gets a hub webhook for it (``webhook_spec.py``).
     webhook: Optional[DriverWebhookSpec] = None
@@ -266,6 +282,9 @@ class DataDriverSpec(DataSpec):
     default_name: str = ""
     #: Channels of this driver that are choices of their own in the picker (``DriverOfferSpec``).
     offers: list[DriverOfferSpec] = Field(default_factory=list)
+    #: How long one read or send may take and how many may run at once. The engine enforces them
+    #: (``ingest/read_run.py``); a driver never holds its own deadline or slot pool.
+    limits: DriverLimitsSpec = Field(default_factory=lambda: DriverLimitsSpec())
 
     @model_validator(mode="after")
     def _offers_name_real_fields(self) -> "DataDriverSpec":
@@ -273,8 +292,10 @@ class DataDriverSpec(DataSpec):
         if len(keys) != len(set(keys)):
             raise ValueError(f"offers must have unique keys, got {keys}")
         for offer in self.offers:
-            if unknown := sorted({*offer.preset, *offer.fields} - set(self.config)):
+            if unknown := sorted({*offer.preset, *offer.fields, *offer.hints} - set(self.config)):
                 raise ValueError(f"offer {offer.key!r} names config fields the driver does not declare: {unknown}")
+            if unknown := sorted(set(offer.dependencies) - set(self.dependencies)):
+                raise ValueError(f"offer {offer.key!r} replaces needs the driver does not declare: {unknown}")
         return self
 
     @field_validator("setup_wizards")
@@ -328,6 +349,26 @@ class DataDriverSpec(DataSpec):
         if len(modes) > 1 and ReflectMode.RECORD.value in modes:
             raise ValueError("reflect cannot offer 'record' alongside filesystem modes")
         return modes
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_written_auth(cls, data: Any) -> Any:
+        """A driver declares what it needs in ``dependencies`` only: a file that still writes ``auth`` is refused,
+        and the refusal names the ``dependencies`` to write instead."""
+        if isinstance(data, dict) and data.get("auth"):
+            from flow_sdk.dependencies.declared import dependencies_of_auth  # noqa: PLC0415
+
+            instead = dependencies_of_auth(data["auth"], name=str(data.get("name") or "driver"))
+            raise ValueError(
+                "`auth` is no longer written: declare what the driver needs in `dependencies` (its first entry is "
+                f'the one its sources sign in with), e.g. "dependencies": {json.dumps(instead)}'
+            )
+        return data
+
+    @property
+    def auth(self) -> Optional[AuthSpec]:
+        """What the runtime reads its values with, computed from the first of ``dependencies``."""
+        return auth_of(self.dependencies)
 
     @model_validator(mode="before")
     @classmethod

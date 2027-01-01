@@ -1,0 +1,14 @@
+{
+  "type": "agent",
+  "id": "9749af3a-cf11-4e32-998f-1ef5e33c0786",
+  "name": "deployer",
+  "description": "Judges whether a deployment still works after an upgrade, from what was found on its machine before and after.",
+  "avatar": "🚀",
+  "worker_type": "claude",
+  "model": "sm",
+  "permission_mode": "bypassPermissions",
+  "cli_options": {
+    "ignore_user_mcp_servers": true
+  },
+  "enabled": true
+}

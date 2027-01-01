@@ -103,16 +103,47 @@ The registry is every `### <tag>` heading below. Add entries in this format:
 - **Verified 2026-09-22** by `tests/unit/test_toplog_http_request_timing.py` (one line per request with the real status and body size; none when off).
 
 ### loop_stall
-- **Traces:** a backend event-loop freeze. While the tag is on, a daemon thread asks the loop to stamp the time every 0.5s; when the stamp is more than 2s late it logs `loop stalled Ns, loop thread is in:` plus the loop thread's stack (25 frames), again every 5s while the stall lasts, then `loop resumed after Ns stall`. Silent when the loop is healthy. Off, the loop does no work for it.
+- **Traces:** a backend event-loop freeze. A daemon thread asks the loop to stamp the time every 0.5s; when the stamp is more than 2s late it logs `loop stalled Ns, loop thread is in:` plus the loop thread's stack and where the other threads are, again every 5s while the stall lasts, then `loop resumed after Ns stall:` plus where the time went, the largest part first. Silent when the loop is healthy. It always watches: with the tag off the lines are WARNINGs in the server log.
+- **Reading the resumed line:** the stack alone misleads, the same code stands there in every case below.
+  - `the loop's own work` — the code after `in` computed for that long. With `no other thread could run for Ns` it was one C call that kept the interpreter lock.
+  - `garbage collection (N full, Ns CPU)` — a pass over the heap; the code in the stack only happened to allocate. Much longer than its CPU time, with tens of thousands of page faults: the heap was in swap.
+  - `no free core` — the machine was too busy to run the server (macOS only; elsewhere it reads `blocked, or no free core`).
+  - `other threads' work` — another thread computed; the stalled line shows where the threads were.
+  - `blocked in a call` — the loop waited in the call after `in`: a file, a pipe, a lock.
+  - `the whole process stood still` — nothing ran at all: stopped, or waiting for memory.
 - **Where:** `flow_sdk/server/loop_stall_watchdog.py`, started first thing in the app's lifespan (`flow_sdk/server/flow_server.py`).
 - **Use for:** the log going silent for seconds and then several replies landing in the same millisecond — the loop was blocked, and without this line nothing names the blocker (py-spy cannot attach to the framework Python on macOS: `Operation timed out`, even with `--nonblocking`). The innermost frames are the blocking call; the outer frames name the request or task that ran it. Pair with `hub` to see which hops queued behind it.
 - **Opened by:** 2026-11-03, a message to Tzahi (conv b84d6bd4) took 21s: the prod backend logged nothing from 22:44:19.59 to 22:44:35.62, then three hub replies at once, while the hub's LB log shows it had answered each in 0.34s. Cause still unknown — this tag exists to catch the next one.
-- **Verified 2026-11-03** by `tests/unit/test_toplog_loop_stall.py` (a real blocking sleep on the loop: the stall line names the blocking function and the resume line gives its length; nothing with the tag off).
+- **Verified 2026-11-03** by `tests/unit/test_toplog_loop_stall.py` (a real blocking sleep on the loop: the stall line names the blocking function, the resume line its length and cause).
 
 ### navigation
 - **Traces:** every frontend navigation transition — `openDock` entry/dedup-no-op/target, the `window.history.pushState` + synthetic `popstate` pair in `commitBrowserNavigation`, `navigateToBaseUrl`, `goBack`/`goForward` (`navigate(±1)`), the mouse X1/X2 → `history.back/forward` bridge, the global `popstate` listener, the zustand history store (`pushHistory`/`goBack`/`goForward` with `currentIndex`), and `currentDock` changes. Each line carries the current browser URL, the target URL, and (where relevant) the dock pointer and history index.
 - **Where:** frontend navigation core — `ui/src/navigation/NavigationActions.ts`, `ui/src/navigation/useDockNavigation.ts`, `ui/src/hooks/use-navigation-state.ts`, `ui/src/main.tsx` (mouse-button bridge + global popstate listener). The Electron main process emits the parallel `[nav]` stream via `electron-log` in `electron/main.js` (back/forward gesture sources + `did-navigate`/`did-navigate-in-page`/`will-navigate`).
 - **Use for:** (per-switch timing and errors are `tab_switch`) double-navigation / "back jumps twice" bugs, back/forward landing on the wrong view, dock open/close not reflecting in the URL, history desync between the browser history stack and the zustand `navigation-history` store.
+
+### needs_you
+- **Traces:** the "Needs you" attention list from end to end: why a session joins or leaves it, its recap, and every click on it. Backend lines: `toplog: [needs_you] …`; frontend lines: `toplog.client: [needs_you] …`.
+  - **Membership (backend):** `status process= A->B needs_you X->Y dismissed= visible= type=`. Each change to status or membership logs exactly one line. A session that should be listed but isn't shows its reason here: it is `visible=False`, `dismissed=True`, a non-person `type`, or a status outside `needs_you()`.
+  - **Dismiss (backend):** `dismiss process= dismissed= changed=` (`changed=False`: the flag was already set).
+  - **Recap (backend, `recap_trigger`):** `recap scheduled | already running | clear`, `recap run start slot_wait_ms=` (above 0, the run waited for one of the 3 recap slots), `recap written ms= suggestions=`, `recap none why=`, `recap failed err=`, `recap run cancelled` (a newer status replaced it), `recap cleared`, `recap store dropped (stale)` (the status moved on before the recap finished), `recap trigger on: needs_you= without_recap=` (at boot).
+  - **List (frontend):** `list count= changed=[id(status recap=yes|no)] removed=[id]`, logged only when the live query's membership, a member's status or its recap changes. `menu opened count= order=[id:status(:no-recap)]`.
+  - **Clicks (frontend):** `click open|dismiss|restart|send "…"|suggestion "…" process= status=`, plus `… failed err=` when the action throws.
+- **Where:** `flow_sdk/builtin/agentic_process/agentic_process.py` (`_project_status`, `set_dismissed`), `flow_sdk/builtin/agentic_process/recap_trigger.py`, `ui/src/store/session-queries.ts` (`useNeedsYouSessions`), `ui/src/components/collapsed-sidebar/NeedsYouMenu.tsx`.
+- **Use for:** an item missing from the list or one that won't leave it (follow the `status`, then the `list` line), an item with no recap or an old one (`recap …`: none, failed, dropped as stale, still waiting for a slot), a dismiss or suggestion that does nothing (the `click` line, then backend `dismiss` and `status`), and a count that differs between backend and frontend (`status` lines compared with `list count`).
+- **Needs this checkout's code on the instance**, same as `agentic_process.load`.
+- **Verified:** not yet on a live instance.
+
+### filing
+- **Traces:** a newly arrived message's conversation being filed (its project, and the earlier conversation it is grouped under), backend only: `toplog: [filing] …`.
+  - `filing scheduled message= conversation= running=`, `filing skip conversation=` (already filed, a child, a parent, or not the person's own Stream Inbox), `filed conversation= ms= confidence= project= under=`, `filing none conversation= why=` (not signed in to Claude, nothing to file under, or an answer that is not a filing).
+- **Where:** `flow_sdk/stream_inbox/filing_trigger.py`.
+- **Use for:** a message that was not grouped or got no project: no `scheduled` line means its classification did not succeed (the classifier is off, or failed); `skip` and `none` say why; `filed … under=None` with `confidence=low` means the agent was not sure.
+- **Verified:** on a throwaway instance, 2026-12-29.
+
+### project_load
+- **Traces:** one `load_project` run, one line per step, each `<project id>: …`: `start`, `N providers loaded, waiting for the lock`, `lock taken`, `tree built, checking prerequisites`, `prerequisites checked (<state>)`, `running the load checks`, `starting the setup|load run`, `done (<state>)`. A provider's own load nests its own lines.
+- **Where:** `flow_sdk/core/setup/load.py` (`load_project`).
+- **Use for:** a `flow project load` or project open that never answers (`did not answer in 15s`, no access line — uvicorn writes one only when the request ends). The LAST line of that project is the await it waits on: `waiting for the lock` with no `lock taken` = an earlier load of the same project still holds it.
 
 ### pty
 - **Traces:** one line per PTY lifecycle event on both sides, never per chunk or keystroke. Backend lines log as `toplog: [pty] …`, frontend lines as `toplog.client: [pty] …`, both in `~/.flow/instances/<name>/logs/*.log`.

@@ -3,9 +3,8 @@ import { t } from '@lingui/core/macro';
 import { useSplitSources } from '@src/components/browseable-tree/adapters/dataSourcesRoot';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreatePanel';
-import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { SourceGlyph } from '@src/components/data-sources/SourceGlyph';
 import { openSource } from '@src/components/data-sources/data-sources-pointer';
 
 /** Project home: its data sources and its message channels, split by the same rule
@@ -24,7 +23,7 @@ export function ProjectDataSources({ projectId }: { projectId: string }) {
               key={source.id}
               label={source.name || source.provider || source.id.slice(0, 8)}
               iconSlot={
-                <IconWithBadge {...sourceGlyphs(specFor(source.provider), source.channel)} className="size-7" />
+                <SourceGlyph source={source} spec={specFor(source.provider)} className="size-7" />
               }
               onClick={() => openSource(navigation, source.id)}
               data-testid="project-source-tile"

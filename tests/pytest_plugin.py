@@ -26,6 +26,9 @@ os.environ["AGENT_RUN_DEPLOYMENTS"] = "false"
 # The local cookie-gate token is created on the first request a backend serves; left on, the first
 # in-process request would arm every later API test. Gate tests opt back in (`local_gate` fixture).
 os.environ["FLOWPAD_COOKIE_GATE"] = "off"
+# A cold subprocess auto-index costs ~1.3-2.3s per trigger once a test created the @local node, so
+# default to the thread scanner; subprocess_scan tests select ScanMode.SUBPROCESS directly.
+os.environ.setdefault("FLOWPAD_INDEX_SCAN_MODE", "thread")
 
 
 # -----------------------------------------------------------------------------
@@ -238,6 +241,7 @@ def pytest_configure(config):
 # -----------------------------------------------------------------------------
 _REPO_ROOT = _Path(__file__).resolve().parent.parent
 _UNTRACKED_AT_START = pytest.StashKey[set]()
+_TARGET_ENV_AT_START = pytest.StashKey[dict]()
 _TEST_CWD = _TEST_RUN_ROOT / "cwd"
 
 
@@ -251,11 +255,26 @@ def _untracked_in_checkout() -> set[str]:
     return set(listed.stdout.splitlines()) if listed.returncode == 0 else set()
 
 
+def _target_env() -> dict[str, str | None]:
+    return {key: os.environ.get(key) for key in _ENV_LOCAL_EXCLUDED}
+
+
 def pytest_sessionstart(session):
     session.config.stash[_UNTRACKED_AT_START] = _untracked_in_checkout()
+    session.config.stash[_TARGET_ENV_AT_START] = _target_env()
 
 
 def pytest_collection_finish(session):
+    # Importing a test module must not re-target the run. A module that loads `.env.local` itself
+    # (a script's import-time `load_dotenv(override=True)`) moves FLOW_INSTANCE for every test after
+    # it, and which tests pass then depends on which modules were collected.
+    before = session.config.stash[_TARGET_ENV_AT_START]
+    moved = {key: (before[key], now) for key, now in _target_env().items() if now != before[key]}
+    if moved:
+        raise pytest.UsageError(
+            f"A test module's import changed what this run targets, as {{name: (before, after)}}: {moved}. "
+            "Import it with FLOWPAD_SKIP_DOTENV=true."
+        )
     _TEST_CWD.mkdir(parents=True, exist_ok=True)
     os.chdir(_TEST_CWD)
     os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(_REPO_ROOT), os.environ.get("PYTHONPATH")]))
@@ -427,12 +446,30 @@ async def _end_the_loop_like_asyncio_run():
     waits out ``busy_timeout`` into "database is locked". ``asyncio.run`` cancels and drains pending
     tasks before closing; this does the same, on the test's own loop. ``_drop_leftover_bus_tasks``
     covers what this cannot see: tasks left on OTHER loops (a session loop, a sync test's own).
+
+    Repeated until none are pending: cancelling a task can start another one from its done-callback
+    (``register_prompt_task`` starts the turn's follow-up there), and one look would miss it.
     """
     yield
-    pending = asyncio.all_tasks() - {asyncio.current_task()}
-    for task in pending:
-        task.cancel()
-    await asyncio.gather(*pending, return_exceptions=True)
+    await _cancel_pending_tasks()
+    # The pool's queue binds to the loop that first awaits it, and bare ``asyncio`` tests use their own loop:
+    # dispose before this one closes, so the next test gets an unbound pool (~1 ms/test).
+    if _test_db_driver is not None and _test_db_driver.engine is not None and _test_db_driver.config.pooled:
+        try:
+            await _test_db_driver.engine.dispose()
+        except RuntimeError:
+            _test_db_driver.engine.sync_engine.dispose(close=False)
+        # Disposing waits, and a terminal's own thread can report its exit meanwhile, which starts a
+        # database read here. Left half way when the loop closes, it is torn down by the garbage
+        # collector inside whichever read runs then: ``GeneratorExit`` in an unrelated test.
+        await _cancel_pending_tasks()
+
+
+async def _cancel_pending_tasks():
+    while pending := asyncio.all_tasks() - {asyncio.current_task()}:
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
 
 
 @pytest.fixture(autouse=True)
@@ -459,11 +496,12 @@ def _restore_main_thread_event_loop():
 
 
 def _drop_leftover_bus_tasks():
-    """Stop tag-bus handler tasks a test left running when it ended.
+    """Stop tag-bus and detached tasks a test left running when it ended.
 
-    ``TagBus._dispatch`` keeps every async handler task in ``bus._INFLIGHT`` until
-    it finishes (so it cannot be garbage-collected mid-flight). A handler still
-    running when its test's loop closes never finishes, and never leaves the set.
+    ``TagBus._dispatch`` keeps every async handler task in ``bus._INFLIGHT`` and
+    ``create_detached_task`` keeps detached tasks in ``detached._DETACHED`` until
+    they finish (so neither can be garbage-collected mid-flight). A task still
+    running when its test's loop closes never finishes, and never leaves its set.
     It then poisons every later test that drains the set: the stream inbox projection
     (armed process-wide once any test boots the app) answers a git source's
     ``sync.completed`` with an ``_on_sync`` reconcile against that test's own
@@ -474,31 +512,40 @@ def _drop_leftover_bus_tasks():
 
     A task on a closed loop can never run again, so it is dropped. One on an idle
     loop is cancelled ON that loop, so its ``finally`` blocks release what they
-    hold. Nothing here waits on a budget. Tasks on the TEST's own loop are drained
-    before it closes by ``_end_the_loop_like_asyncio_run``.
+    hold. A task on a still-running loop (e.g. a session-scoped threaded server)
+    is left alone. Nothing here waits on a budget. Tasks on the TEST's own loop
+    are drained before it closes by ``_end_the_loop_like_asyncio_run``.
     """
     import asyncio as _asyncio
     import sys as _sys
 
+    task_sets = []
     bus = _sys.modules.get("flow_sdk.tags.bus")
-    if bus is None:
+    if bus is not None:
+        task_sets.append(bus._INFLIGHT)
+    detached = _sys.modules.get("flow_sdk.request_context.detached")
+    if detached is not None:
+        task_sets.append(detached._DETACHED)
+    if not task_sets:
         return
     by_loop: dict = {}
-    for task in list(bus._INFLIGHT):
-        if task.done():
-            bus._INFLIGHT.discard(task)
-            continue
-        loop = task.get_loop()
-        if loop.is_closed():
-            bus._INFLIGHT.discard(task)
-        elif not loop.is_running():
-            by_loop.setdefault(loop, []).append(task)
-    for loop, tasks in by_loop.items():
+    for task_set in task_sets:
+        for task in list(task_set):
+            if task.done():
+                task_set.discard(task)
+                continue
+            loop = task.get_loop()
+            if loop.is_closed():
+                task_set.discard(task)
+            elif not loop.is_running():
+                by_loop.setdefault(loop, []).append((task_set, task))
+    for loop, entries in by_loop.items():
+        tasks = [task for _, task in entries]
         for task in tasks:
             task.cancel()
         loop.run_until_complete(_asyncio.gather(*tasks, return_exceptions=True))
-        for task in tasks:
-            bus._INFLIGHT.discard(task)
+        for task_set, task in entries:
+            task_set.discard(task)
 
 
 def async_context(func):
@@ -560,15 +607,9 @@ async def initialize_test_db(tmp_path_factory):
     tmp_dir = tmp_path_factory.mktemp("db")
     db_path = str(tmp_dir / "test.db")
 
-    # pooled=False, and this is a KNOWN GAP, not a preference: production pools
-    # (DBConfig.pooled defaults True). The suite cannot yet run pooled because
-    # the asset-descriptor / path-map layer caches across tests — with pooling
-    # the stale entry is served instead of being re-read, so a freshly-seeded
-    # entity resolves to a previous test's row (test_path_to_typeid_map,
-    # test_agentic_process_get_assets). The DB itself is correct; the cache is
-    # not. Until that isolation bug is fixed the suite validates the unpooled
-    # path only.
-    config = DBConfig(database=db_path, pooled=False)
+    # Pooled like production: NullPool opened an aiosqlite thread and 7 PRAGMAs on every DB operation
+    # (~1,300+ connects per multi-turn API test), starving concurrent pytest workers.
+    config = DBConfig(database=db_path, pooled=True)
     driver = SQLiteDBDriver(config)
     _driver_instances["sqlite"] = driver
     _test_db_driver = driver

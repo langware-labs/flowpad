@@ -67,6 +67,8 @@ class RuntimeInfo(BaseModel):
     electron: bool = False
     # Which backend built this object. The hub returns "hub" unconditionally.
     host: Literal["local", "hub"] = "local"
+    # What the hub calls this machine ("Home machine"), for display. None where nobody named it.
+    name: Optional[str] = None
 
 
 class EnvInfo(BaseModel):

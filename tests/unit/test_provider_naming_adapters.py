@@ -42,6 +42,22 @@ def test_claude_partial_line_rotation_and_deleted_file(tmp_path):
     assert read_claude_title(path).title == 'Replacement'
 
 
+def test_claude_title_read_in_chunks_keeps_lines_whole(tmp_path, monkeypatch):
+    """A title line split across read chunks is still found, and the last automatic title wins."""
+    import flow_sdk.assets.types.claude_titles as titles
+
+    monkeypatch.setattr(titles, '_CHUNK', 7)
+    path = tmp_path / 'session.jsonl'
+    path.write_text(''.join(json.dumps(r) + '\n' for r in (
+        {'type': 'ai-title', 'aiTitle': 'First'},
+        {'type': 'user', 'message': 'not a "x-title" record'},
+        {'type': 'ai-title', 'aiTitle': 'Second'},
+    )))
+    title = read_claude_title(path)
+    assert title.title == 'Second' and not title.explicit
+    assert title.revision.endswith(f':{path.stat().st_size}:Second')
+
+
 def test_codex_only_complete_latest_matching_record(tmp_path):
     path = tmp_path / 'session_index.jsonl'
     records = [{'id': 'test-session', 'thread_name': 'First'},

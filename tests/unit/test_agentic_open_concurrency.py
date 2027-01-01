@@ -19,15 +19,16 @@ from unittest.mock import patch
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.responses.response import ApiSuccessResponse
+from tests.utils.session_status import set_status
 
 
 @pytest.mark.asyncio
 async def test_concurrent_opens_spawn_exactly_one_worker():
     proc = AgenticProcess(
         id=str(uuid.uuid4()),
-        status=ProcessStatus.STOPPED.value,
+        status=ss.CLOSED,
         visible=False,
         pty_mode=False,
     )
@@ -43,7 +44,7 @@ async def test_concurrent_opens_spawn_exactly_one_worker():
         try:
             if in_flight > 1:
                 overlapped = True
-            if self.status == ProcessStatus.RUNNING.value and self.shell_id:
+            if self.status == ss.READY and self.shell_id:
                 # Contract: a live worker is reattached, never re-spawned.
                 return ApiSuccessResponse(
                     data={"mode": "reattach", "shell_id": self.shell_id}
@@ -53,7 +54,7 @@ async def test_concurrent_opens_spawn_exactly_one_worker():
             for _ in range(3):
                 await asyncio.sleep(0)
             self.shell_id = str(uuid.uuid4())
-            self.status = ProcessStatus.RUNNING.value
+            set_status(self, ss.READY)
             await self.save()
             spawned_shell_ids.append(self.shell_id)
             return ApiSuccessResponse(data={"mode": "spawn", "shell_id": self.shell_id})

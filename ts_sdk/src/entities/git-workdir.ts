@@ -264,7 +264,7 @@ export class GitWorkdir {
   }
 
   /**
-   * Greedy "non-tech" publish: stage-all → commit → pull --rebase → push. A
+   * Greedy "non-tech" publish: stage-all → commit → bring the remote in → push. A
    * conflict — or a tree still stuck in one — answers `kind: 'conflict'`.
    */
   async push(): Promise<GitPushResult> {
@@ -285,7 +285,7 @@ export class GitWorkdir {
     return this._post<GitStatus>('fetch');
   }
 
-  /** Bring the upstream's commits in: `pull --rebase --autostash`. */
+  /** Bring the upstream's commits in: a rebase, or a merge when the unpushed history holds one. */
   async pull(): Promise<GitPullResult> {
     return this._post<GitPullResult>('pull');
   }

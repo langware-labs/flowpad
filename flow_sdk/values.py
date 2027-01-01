@@ -25,16 +25,35 @@ from flow_sdk.schema.data_spec.value_ref import parse_ref, ref_of
 VALUE_FILE = "value.json"
 
 
-def kind_of_value_file(path: Path | str) -> str | None:
-    """The ``spec_kind`` a ``*.value.json`` file carries; None for any other file, or an unreadable one."""
+def _value_file(path: Path | str) -> dict:
+    """What a ``*.value.json`` file says; nothing for any other file, or an unreadable one."""
     path = Path(path)
     if not path.name.endswith(".value.json") or not path.is_file():
-        return None
+        return {}
     try:
-        kind = json.loads(path.read_text(encoding="utf-8")).get("spec_kind")
-    except (OSError, ValueError, AttributeError):
-        return None
+        said = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return said if isinstance(said, dict) else {}
+
+
+def kind_of_value_file(path: Path | str) -> str | None:
+    """The ``spec_kind`` a ``*.value.json`` file carries; None for any other file, or an unreadable one."""
+    kind = _value_file(path).get("spec_kind")
     return kind if isinstance(kind, str) and kind else None
+
+
+def title_of(path: Path | str) -> str:
+    """What the file at ``path`` calls itself, where its name says nothing of what it shows: a nano-app by its title,
+    a value by its kind's ``title_field``. "" for any other file."""
+    from flow_sdk.core.webapp.nano import nano_app_at  # noqa: PLC0415
+    from flow_sdk.schema.data_spec._kinds import resolve_kind  # noqa: PLC0415
+
+    if app := nano_app_at(Path(path)):
+        return app.title
+    said = _value_file(path)
+    field = getattr(resolve_kind(str(said["spec_kind"])), "title_field", "") if said.get("spec_kind") else ""
+    return str(said.get(field) or "") if field else ""
 
 
 def store_of(asset_folder: Path | str) -> Path:
@@ -106,4 +125,4 @@ def resolve_ref(ref: str, near: Path | str) -> DataSpec:
     raise LookupError(f"no value {ref}")
 
 
-__all__ = ["VALUE_FILE", "content_hash", "resolve_ref", "save_value", "store_of"]
+__all__ = ["VALUE_FILE", "content_hash", "resolve_ref", "save_value", "store_of", "title_of"]

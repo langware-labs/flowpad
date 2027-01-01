@@ -11,6 +11,7 @@ Verifies the unified producer:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -24,7 +25,6 @@ from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.fs_store.operations.conversation import default_jsonl_path
 from flow_sdk.fs_store.pointer import Pointer
 from flow_sdk.fs_store.type_id import TypeId
-
 
 _CONV_ID = "aaaa1111-2222-3333-4444-555555555551"
 _TASK_ID = "bbbb1111-2222-3333-4444-555555555552"
@@ -56,7 +56,7 @@ async def test_appends_one_pointer_and_projects_count(monkeypatch, tmp_path):
         patch.object(FlowMessage, "save", new=AsyncMock(return_value=saved_fm)),
         patch.object(Conversation, "get_one", new=AsyncMock(return_value=conv)),
         patch(
-            "flow_sdk.app.actions.materialize_flow_message.project_pointers_to_entity",
+            "flow_sdk.app.actions.materialize_flow_message.advance_projection",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -96,7 +96,7 @@ async def test_idempotent_on_same_fm_id(monkeypatch, tmp_path):
         patch.object(FlowMessage, "save", new=AsyncMock(return_value=existing_fm)),
         patch.object(Conversation, "get_one", new=AsyncMock(return_value=conv)),
         patch(
-            "flow_sdk.app.actions.materialize_flow_message.project_pointers_to_entity",
+            "flow_sdk.app.actions.materialize_flow_message.advance_projection",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -148,7 +148,7 @@ async def test_notify_updates_the_ui_in_process_and_sends_no_webhook(monkeypatch
         patch.object(Conversation, "get_one", new=AsyncMock(return_value=conv)),
         patch.object(Conversation, "notify_updated", new=notified),
         patch(
-            "flow_sdk.app.actions.materialize_flow_message.project_pointers_to_entity",
+            "flow_sdk.app.actions.materialize_flow_message.advance_projection",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -187,7 +187,7 @@ async def _materialize_capture_created_by(monkeypatch, tmp_path, payload):
         patch.object(FlowMessage, "save", new=_capture_save),
         patch.object(Conversation, "get_one", new=AsyncMock(return_value=conv)),
         patch(
-            "flow_sdk.app.actions.materialize_flow_message.project_pointers_to_entity",
+            "flow_sdk.app.actions.materialize_flow_message.advance_projection",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -227,3 +227,61 @@ async def test_remote_payload_preserves_hub_created_by_verbatim(monkeypatch, tmp
          "created_by": "hub-stamped-author"},
     )
     assert created_by == "hub-stamped-author"
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_messages_added_one_by_one_project_what_a_full_rebuild_does():
+    """Each arrival advances the projection by itself; the result is the full derivation's."""
+    import uuid
+
+    from flow_sdk.fs_store.operations.conversation import from_jsonl, project_pointers_to_entity
+    from flow_sdk.fs_store.record_types import RecordType
+
+    conv_id = str(uuid.uuid4())
+    await Conversation(id=conv_id, title="t", remote=True).save()
+    for i in range(5):
+        await materialize_flow_message(
+            {"id": str(uuid.uuid4()), "text": f"m{i}", "sender_id": "u", "sent_at": f"2026-12-03T10:00:0{i}+00:00"},
+            conv_id, someone_typeid=None, notify=False, remote=True,
+        )
+    stepped = await Conversation.get_one({"id": conv_id})
+    advanced = (stepped.message_ids, stepped.message_count, stepped.attachment_count, stepped.updated_date)
+
+    # The full derivation rewrites the row only where it disagrees.
+    rec = from_jsonl(default_jsonl_path(conv_id), parent_id="", record_id=conv_id, parent_type=RecordType.PROJECT)
+    await project_pointers_to_entity(rec, notify=False)
+    rebuilt = await Conversation.get_one({"id": conv_id})
+
+    assert advanced == (rebuilt.message_ids, rebuilt.message_count, rebuilt.attachment_count, rebuilt.updated_date)
+    assert rebuilt.message_count == 5
+
+
+async def test_a_message_newer_than_the_thread_never_rereads_the_whole_thread(monkeypatch):
+    """Arrivals in time order each add their own pointer. Re-deriving the conversation on every one read the
+    whole thread per message: a 250-message burst cost a second a message by its end."""
+    import uuid
+
+    from flow_sdk.fs_store.operations import conversation as pointers
+
+    rebuilds = []
+    full = pointers.project_pointers_to_entity
+
+    async def counted(rec, **kwargs):
+        rebuilds.append(rec.id)
+        return await full(rec, **kwargs)
+
+    monkeypatch.setattr(pointers, "project_pointers_to_entity", counted)
+    conv_id = str(uuid.uuid4())
+    await Conversation(id=conv_id, title="t").save()
+    for i in range(6):
+        # As the stream inbox places a channel message: its own time, already in the past when it is read.
+        await materialize_flow_message(
+            {"id": str(uuid.uuid4()), "text": f"m{i}", "sender_id": "u"},
+            conv_id, someone_typeid=None, notify=False,
+            bundle_ts=datetime(2026, 12, 3, 10, 0, i, tzinfo=timezone.utc).isoformat(),
+        )
+        if i == 1:
+            rebuilds.clear()  # the first arrivals may derive the row; from here each only advances it
+    assert rebuilds == []
+    assert (await Conversation.get_one({"id": conv_id})).message_count == 6

@@ -20,38 +20,26 @@ creates the row. Load this file for what is true here and nowhere else.
 
 For finite processing of a source page, use the [FlowCall block recipe](../../../../docs/Getting%20Started/FlowCall.md). Keep paging, cursors, source sessions and provider effects in their existing owners; a successful admission or empty page is not proof that a full source sync completed.
 
-## 1. The sync result reports nothing, and that is success
+## 1. The worker reads; the engine saves
 
 ```python
-outcome = await sync_source(source, now=datetime.now(timezone.utc))
-outcome.created            # 0 on a HEALTHY agent fetch — do not assert on it
+outcome = await sync_source(source, now=datetime.now(timezone.utc), trigger="pull")
+outcome.created            # what the worker's batch brought, like any source
 ```
 
-The worker records each record itself through `flow record create source_item`,
-which lands on the same ingest chokepoint the poller uses. Returning those items
-from `fetch` as well would ingest every message **twice**, so the driver returns a
-receipt instead of rows.
+The worker writes what it read to its run's batch (`batch.json`) and stops; the
+driver's `fetch` returns those messages as its page, and the engine places them.
+A worker never runs `flow record create source_item`: a run the engine stops
+must save nothing, and its counts must be real.
 
-Count what arrived by reading it:
+## 2. The limits are the manifest's, and neither is yours to widen
 
-```python
-rows = await SourceItem.get_all({"data_source_id": source.id})
-```
-
-Through the skill's own tooling that is `SC observe <id>` and `SC items <id>`,
-exactly as for any other source — the gates do not change, only what you must not
-believe.
-
-## 2. Two budgets, and neither is yours to widen
-
-`deadline_seconds` (default 300) bounds one fetch; at most two workers run
-concurrently across all agent sources. `AgenticProcess` has neither — `run`/`wait`
-poll forever and there is no global cap — which is why these live in the driver
-and were approved explicitly.
-
-A fetch that times out is `config` health, not `transient`. That is the honest
-verdict: a stuck worker is a configuration problem to diagnose in
-`modes/debug.md`, and raising the deadline to make a run pass hides it.
+The agent driver's `data_driver.json` declares `limits` — 120s for one read or
+one send, two of each at once across every agent source — and the engine
+enforces them (`flow_sdk/ingest/read_run.py`). A read past its limit is stopped
+(`read_stopped`, transient: the next check reads again) and its worker process is
+ended. A stuck worker is a problem to diagnose in `modes/debug.md`; raising the
+limit to make a run pass hides it.
 
 ## 3. The harness is a pre-flight, not a hope
 

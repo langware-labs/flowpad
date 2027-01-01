@@ -1,104 +1,95 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
-import type { HelpOrigin, TypeId } from '@sdk';
+import { type HelpOrigin, PageId, type TypeId } from '@sdk';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
+import { NeedsYouList } from '@src/components/needs-you/NeedsYouList';
+import { useNeedsYou } from '@src/components/needs-you/use-needs-you';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
-import { useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import { rereadMyRequests, useMyRequests } from '@src/hooks/use-my-requests';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { AskForHelpDialog } from './AskForHelpDialog';
-import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
+import { ViewType } from '@src/types/ViewType';
+import { OpenRequests } from './OpenRequests';
+
+const AskForHelpDialog = lazy(() => import('./AskForHelpDialog').then((m) => ({ default: m.AskForHelpDialog })));
 
 /**
- * "Count me in" — the app's SINGLE get-help affordance, in the top bar, marked by
- * the raised-hand figure (the collaborate glyph this replaces; there is no
- * second button beside it). One click, one simple dialog: it creates a TASK,
+ * "Count me in" — the app's get-help affordance: the raised-hand figure in the top bar and the words "Ask for
+ * help" in the footer (`asText`), one button in two looks. One click, one simple dialog: it creates a TASK,
  * assigns it (so the work lands on the other person's board), and sends them a
  * message carrying the issue plus the task chips and the session transcript.
  *
- * It is also the CURRENT TASK button: while help tasks I opened in this
- * project are still open, a click lists them — each opens the conversation it was
- * asked in — with "New request" beside them, and the icon counts the messages
- * waiting across them. Open desk tickets are listed with them: they have no task, so they come
- * from `helpRequests()`, read again when the list or the dialog opens or closes.
+ * It is also the tasks' "needs you" button: it counts the tasks that wait on me, and while any task of
+ * mine is open a click lists those, with "New request" and the way to My tasks beside them.
+ *
+ * `asText` is the footer's: the same dialog behind words. Its number is how many requests of mine are open, so it
+ * goes up with every request asked, and a click lists those (`OpenRequests`).
  */
 export function AskForHelpButton({
   projectId,
   sessionTypeId,
   origin,
+  asText = false,
 }: {
   projectId: string | null;
   /** The session on screen — what the diagnostic says the person was in. */
   sessionTypeId: TypeId | null;
   /** Where the ask is made from. */
   origin: HelpOrigin;
+  /** The footer's look: words and my open requests, instead of the icon and what waits on me. */
+  asText?: boolean;
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { rows, incoming, unread } = useMyVibeTasks(projectId);
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const requests = useHelpRequests(`${listOpen}:${dialogOpen}`);
-  const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
-  const total = rows.length + incoming.length + tickets.length;
-  const hasList = total > 0;
-  // "ask someone for help" (smart navigation): the same dialog the button opens.
-  useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
+  const { tasks } = useNeedsYou();
+  const { rows, needs, tickets, openCount } = useMyRequests();
+  const asked = rows.length + tickets.length;
+  // With nothing on the icon's list, My tasks is still reached from it while a task is open.
+  const hasList = asText ? asked > 0 : needs.length + openCount > 0;
+  // "ask someone for help" (smart navigation): the same dialog the button opens, from the one that is always there.
+  useUiActionRequest(asText ? [] : ['ask-for-help-dialog'], () => setDialogOpen(true));
+  const onDialogOpenChange = (open: boolean) => {
+    setDialogOpen(open);
+    if (!open) void rereadMyRequests();
+  };
+  const myTasksPage = isHubOnly() ? PageId.HUB : PageId.DESK;
 
-  const button = (
+  const askAnew = hasList ? undefined : () => setDialogOpen(true);
+  const glyph = 'flowpad.person-raised-hand';
+  const button = asText ? (
     <button
       type="button"
-      onClick={hasList ? undefined : () => setDialogOpen(true)}
+      onClick={askAnew}
+      title={hasList ? t`Your help requests` : t`Ask someone for help`}
+      className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[10px] text-foreground/75 hover:bg-accent hover:text-foreground"
+      data-testid="footer-ask-for-help"
+    >
+      <Trans>Ask for help</Trans>
+      <NavBadge
+        count={asked}
+        glowOnIncrease
+        className="static bg-primary text-primary-foreground"
+        testId="footer-help-count"
+      />
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={askAnew}
       title={hasList ? t`Your help requests` : t`Ask someone for help`}
       className={cn(chromeEntityActionClassName, 'relative', hasList && 'text-primary')}
       data-testid="vibe-assign-task"
-      data-open-tasks={rows.length}
-      data-incoming-tasks={incoming.length}
+      data-needs-me={tasks.length}
     >
-      <FlowIcon icon="flowpad.person-raised-hand" className="h-5 w-5" />
-      {/* How many requests are open, both ways; unread replies tint it red. */}
-      <NavBadge
-        count={total}
-        testId="vibe-help-count"
-        className={cn(
-          '-end-1.5 -top-1.5',
-          unread + tickets.reduce((sum, row) => sum + row.unread, 0) === 0 && 'bg-primary text-primary-foreground',
-        )}
-      />
-    </button>
-  );
-
-  // URL-first: a row only navigates; the conversation's loader and view do the rest.
-  const openRow = (row: VibeTaskRow) => {
-    setListOpen(false);
-    navigation.openDock(
-      row.conversationId
-        ? DockPointer.forConversation(row.conversationId)
-        : DockPointer.forAssetEditorByTypeId('task', row.task.typeId),
-    );
-  };
-
-  const taskRow = (row: VibeTaskRow, direction: 'incoming' | 'outgoing') => (
-    <button
-      key={row.task.id}
-      type="button"
-      onClick={() => openRow(row)}
-      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
-      data-testid={`vibe-help-task-${row.task.id}`}
-      data-direction={direction}
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{row.task.title || t`Untitled request`}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {direction === 'incoming' ? t`From ${row.task.reporter ?? ''}` : row.task.assignee}
-        </span>
-      </span>
-      <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />
+      <FlowIcon icon={glyph} className="h-5 w-5" />
+      <NavBadge count={tasks.length} testId="vibe-help-count" className="-end-1.5 -top-1.5" />
     </button>
   );
 
@@ -107,45 +98,31 @@ export function AskForHelpButton({
       {hasList ? (
         <Popover open={listOpen} onOpenChange={setListOpen}>
           <PopoverTrigger asChild>{button}</PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-1" data-testid="vibe-help-tasks">
-            {incoming.length > 0 && (
-              <>
-                <div className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                  <ArrowDownLeft className="h-3 w-3" />
-                  <Trans>Asked of you</Trans>
-                </div>
-                {incoming.map((row) => taskRow(row, 'incoming'))}
-              </>
+          <PopoverContent
+            align="end"
+            className="flex max-h-[70vh] w-auto max-w-[calc(100vw-16px)] flex-col border-2 border-muted-foreground/60 p-0"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            data-testid={asText ? 'my-open-requests' : 'vibe-help-tasks'}
+          >
+            {asText ? (
+              <OpenRequests
+                rows={rows}
+                tickets={tickets}
+                onLeave={() => setListOpen(false)}
+                onExpand={() => navigation.openPage(myTasksPage, ViewType.MY_TASKS, 'open')}
+                onNew={() => setDialogOpen(true)}
+              />
+            ) : (
+              <NeedsYouList
+                kind="tasks"
+                icon={<FlowIcon icon={glyph} className="h-4 w-4" />}
+                items={tasks}
+                onLeave={() => setListOpen(false)}
+                onExpand={() => navigation.openPage(myTasksPage, ViewType.MY_TASKS)}
+                onNew={() => setDialogOpen(true)}
+                clicked
+              />
             )}
-            {rows.length + tickets.length > 0 && (
-              <>
-                <div className="flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                  <ArrowUpRight className="h-3 w-3" />
-                  <Trans>You asked</Trans>
-                </div>
-                {rows.map((row) => taskRow(row, 'outgoing'))}
-                <HelpRequestList
-                  rows={tickets}
-                  onOpen={(row) => {
-                    setListOpen(false);
-                    navigation.openDock(DockPointer.forConversation(row.conversation_id));
-                  }}
-                />
-              </>
-            )}
-            <div className="my-1 border-t" />
-            <button
-              type="button"
-              onClick={() => {
-                setListOpen(false);
-                setDialogOpen(true);
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
-              data-testid="vibe-help-new"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <Trans>New request</Trans>
-            </button>
           </PopoverContent>
         </Popover>
       ) : (
@@ -153,18 +130,24 @@ export function AskForHelpButton({
       )}
 
       {dialogOpen && (
-        <AskForHelpDialog
-          open={dialogOpen}
-          onOpenChange={setDialogOpen}
-          projectId={projectId}
-          sessionTypeId={sessionTypeId}
-          origin={origin}
-          openTasks={rows}
-          onOpenExisting={(row) => {
-            setDialogOpen(false);
-            openRow(row);
-          }}
-        />
+        <Suspense fallback={null}>
+          <AskForHelpDialog
+            open={dialogOpen}
+            onOpenChange={onDialogOpenChange}
+            projectId={projectId}
+            sessionTypeId={sessionTypeId}
+            origin={origin}
+            openTasks={rows}
+            onOpenExisting={(row) => {
+              setDialogOpen(false);
+              navigation.openDock(
+                row.conversationId
+                  ? DockPointer.forConversation(row.conversationId)
+                  : DockPointer.forTasks(row.task.id),
+              );
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

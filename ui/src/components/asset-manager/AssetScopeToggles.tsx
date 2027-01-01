@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Folder, FolderKanban, Sparkles, UserRound } from 'lucide-react';
+import { Folder, Sparkles, UserRound } from 'lucide-react';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { cn } from '@src/lib/utils';
 import { BOARD_SCOPES, type BoardScope } from './board-scope';
 
@@ -21,7 +22,7 @@ interface AssetScopeTogglesProps {
 export function AssetScopeToggles({ counts, shown, onToggle, workerLabel, workerIcon }: AssetScopeTogglesProps) {
   const { t } = useLingui();
   const meta: Record<BoardScope, { label: string; title: string; Icon: ComponentType<{ className?: string }> }> = {
-    project: { label: t`Project`, title: t`The project's own assets`, Icon: FolderKanban },
+    project: { label: t`Project`, title: t`The project's own assets`, Icon: iconForType('project') },
     dirs: { label: t`Dirs`, title: t`Assets in the project's packages and folders added to this run`, Icon: Folder },
     user: { label: t`User`, title: t`Your own assets, shared by every project`, Icon: UserRound },
     assistant: { label: t`Assistant`, title: t`The Flowpad Assistant's assets`, Icon: Sparkles },

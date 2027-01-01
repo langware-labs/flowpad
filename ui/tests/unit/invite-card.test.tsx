@@ -2,7 +2,7 @@
  * A share as the person it was shared with sees it (`InviteCard`): the state it is in decides the
  * actions, and Open always lands on the shared thing's own page — never on Start, never a dead click.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ openDock: vi.fn(), answer: vi.fn() }));
@@ -14,10 +14,11 @@ vi.mock('@sdk', async (importOriginal) => ({
   answerInvitation: h.answer,
 }));
 
-import { PageId, ViewType, invitationState, type InvitationState } from '@sdk';
+import { PageId, Project, ViewType, dataContext, dataManager, invitationState, type InvitationState } from '@sdk';
 import { InviteCard, type InviteView } from '@src/components/conversation/InviteCard';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { DockPointer, NODE_PARAM } from '@src/navigation/DockPointer';
+import { useIncomingProjectStore } from '@src/store/use-incoming-project-store';
 
 const MACHINE = 'e731bec3-f849-42a7-96a5-38cb3252fdfa';
 const view = (state: InvitationState, over: Partial<InviteView> = {}): InviteView => ({
@@ -32,7 +33,9 @@ const view = (state: InvitationState, over: Partial<InviteView> = {}): InviteVie
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
+  useIncomingProjectStore.getState().setPendingProject(null);
 });
 
 describe('InviteCard', () => {
@@ -71,6 +74,41 @@ describe('InviteCard', () => {
     const open = screen.getByTestId('invite-open');
     expect(open.disabled).toBe(true);
     expect(open.title).toBe('Ishay Sela stopped sharing this compute node');
+  });
+});
+
+describe('a shared agent, which comes with its project', () => {
+  const PROJECT = '5c0f3b7e-8a52-4c55-9f0e-2f1a6d1c7b11';
+  const AGENT = { type: 'agent', id: 'cad37737-7000-4e9b-bc1e-03ee827ff13c', name: 'Monitoring' };
+  const open = (project: object) => {
+    vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ ...dataContext.caps, localFiles: true, workspace: true });
+    vi.spyOn(Project, 'getById').mockResolvedValue({ id: PROJECT, name: 'ops', ...project } as never);
+    const shared = { targetType: 'project', targetId: PROJECT, targetName: 'ops', opens: AGENT };
+    render(<InviteCard invite={view('accepted', shared)} layout="card" />);
+    expect(screen.getByTestId('invite-card').textContent).toContain('Monitoring');
+    fireEvent.click(screen.getByTestId('invite-open'));
+  };
+
+  it('opens the agent when the project is set up here, its files brought in first when it came meanwhile', async () => {
+    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(null);
+    let filesAreHere!: () => void;
+    const update = vi
+      .spyOn(Project, 'updateFiles')
+      .mockReturnValue(new Promise((resolve) => (filesAreHere = () => resolve(true))));
+    open({ fs_storage_mount_path: '/w/ops' });
+    await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith(PROJECT));
+    expect(screen.getByTestId<HTMLButtonElement>('invite-open').disabled).toBe(true);
+    expect(h.openDock).not.toHaveBeenCalled();
+    filesAreHere();
+    await waitFor(() => expect(h.openDock).toHaveBeenCalled());
+    expect((h.openDock.mock.calls[0][0] as DockPointer).toUrl()).toContain(AGENT.id);
+  });
+
+  it('sets the project up first when it is not, and ends on the agent', async () => {
+    open({ git_origin: { kind: 'hub_repo', repo: `git_repo-${PROJECT}`, rel_path: '.' } });
+    await waitFor(() => expect(useIncomingProjectStore.getState().pendingProject?.projectId).toBe(PROJECT));
+    expect(useIncomingProjectStore.getState().pendingProject?.opens?.toString()).toBe(`agent-${AGENT.id}`);
+    expect(h.openDock).not.toHaveBeenCalled();
   });
 });
 

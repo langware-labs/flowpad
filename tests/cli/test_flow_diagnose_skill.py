@@ -11,7 +11,9 @@ import importlib.util
 import os
 import re
 import shlex
+import sqlite3
 import subprocess
+import sys
 
 from flow_sdk.config import flowpad_assistant_project_root
 
@@ -171,3 +173,33 @@ async def test_step7_command_runs_report_py_from_a_non_project_cwd(tmp_path):
         f"  cwd:     {tmp_path}\n"
         f"  stderr:  {proc.stderr.strip()}"
     )
+
+
+def test_bad_data_reads_bug_fixes_and_risky_fixes_back_up_first():
+    """A bad-data diagnosis dates the rows and reads the shipped BUG_FIXES.md before naming a cause;
+    a fix that can lose data is offered only behind a verified backup."""
+    text = _SKILL_MD.read_text(encoding="utf-8")
+    bad_data = text.split("### Step 3b — Bad data", 1)[1].split("### Step 4", 1)[0]
+    assert "data_history.py" in bad_data and "BUG_FIXES.md" in bad_data
+    assert "desktop-db/backup" in text and "pragma integrity_check" in text
+    releases = flowpad_assistant_project_root() / "releases"
+    assert any(releases.glob("*/BUG_FIXES.md")), "the skill points at BUG_FIXES.md; releases must ship them"
+
+
+def test_data_history_names_the_version_that_wrote_each_row(tmp_path, monkeypatch):
+    """The evidence script dates a row by its day's server log and lists the fixes shipped since."""
+    inst = tmp_path / ".flow" / "instances" / "probe"
+    (inst / "logs" / "server").mkdir(parents=True)
+    (inst / "logs" / "server" / "1Dec2026_08_00_00.log").write_text("Starting Flowpad server version=0.2.285 at x\n")
+    db = sqlite3.connect(inst / "flowpad.db")
+    db.execute("create table entities (id text, type text, data text, created_date text)")
+    db.execute("insert into entities values ('r1','project','{\"name\":\"ai-course\"}','2026-12-01 16:03:51')")
+    db.commit()
+    db.close()
+    env = {**os.environ, "HOME": str(tmp_path), "FLOW_INSTANCE": "probe"}
+    out = subprocess.run(
+        [sys.executable, str(_SKILL_DIR / "data_history.py"), "project", "AI Course"],
+        env=env, capture_output=True, text=True, check=True,
+    ).stdout
+    assert "| r1 (ai-course) | 2026-12-01 16:03:51 | 0.2.285 |" in out
+    assert "[0.2.287]" in out  # 0.2.287's BUG_FIXES.md ships beside the skill

@@ -142,15 +142,15 @@ class Delivered(Generic[T]):
 
     async def reply_spec(self, *, body: str, files=(), quote: "bool | None" = None) -> "MessageSpec":
         """The reply to THIS item, in its own channel's shape — the rule and the
-        reason are ``DataSource.reply_spec``'s. Async only because it reads the
-        source.
+        reason are ``DataSource.reply_spec``'s — copied to the conversation's other people
+        where the channel copies (``DataSource.copying``).
 
         ``quote=None`` quotes this message only when the person wrote again before the answer
         went out — what a person does; quoting every answer in a 1:1 chat is noise."""
         source = await self._source()
         if quote is None:
             quote = await self._newer_from_them(source)
-        return source.reply_spec(self.item, body=body, files=files, quote=quote)
+        return await source.copying(self._row, source.reply_spec(self.item, body=body, files=files, quote=quote))
 
     async def _newer_from_them(self, source) -> bool:
         """Did the person write again in this thread after this message? Only rows ingested since it

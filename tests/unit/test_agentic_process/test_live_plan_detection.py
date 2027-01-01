@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.claude_memory_entities import ClaudePlan
+from flow_sdk.builtin.claude_memory_entities import ClaudePlan, Docs
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
 
@@ -279,3 +279,25 @@ async def test_live_push_sets_plan_path_when_the_plan_awaits_approval(
     assert ap.plan_path == str(plan_md), (
         "the Write of the announced plan file must set plan_path before ExitPlanMode lands"
     )
+
+
+@pytest.mark.asyncio
+async def test_showing_the_plan_keeps_its_row_a_plan(claude_home: Path, initialize_test_db) -> None:
+    """``transcript/plan`` answers with the file read as a Markdown. A file has one id and an id has
+    one row, so saving that Markdown turns the plan's row into a ``markdown`` one: its links go, and
+    the next plan entry no longer finds the plan. A row an older version left that way heals here."""
+    ap, plan_md = await _setup(claude_home, tool_use_carries_path=True)
+    await ap._process_transcript_entries(_entries(ap))
+    plan = await ClaudePlan.get_one({"asset_ref": str(plan_md)})
+
+    answer = (await ap._transcript_plan(ap._load_transcript())).data["markdown"]
+
+    assert (answer["type"], answer["id"]) == ("markdown", plan.id)
+    assert "The plan body." in answer["body"]
+    shown = await ClaudePlan.get_by_id(plan.id)
+    assert shown is not None and ap.typeid in shown.private_context_entities_
+
+    await Docs(id=plan.id, asset_ref=str(plan_md)).save()
+    assert await ClaudePlan.get_by_id(plan.id) is None, "precondition: the row is typed markdown"
+    await ap._transcript_plan(ap._load_transcript())
+    assert await ClaudePlan.get_by_id(plan.id) is not None

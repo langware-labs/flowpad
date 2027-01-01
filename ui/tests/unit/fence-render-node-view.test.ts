@@ -6,11 +6,14 @@
  */
 
 import { createFenceModePlugin } from '@src/components/milkdown-editor/plugins/fence-render/fence-mode';
-import { fenceNodeViewConstructor } from '@src/components/milkdown-editor/plugins/fence-render/node-view';
+import { createFenceNodeViewConstructor, fenceNodeViewConstructor } from '@src/components/milkdown-editor/plugins/fence-render/node-view';
+import { NO_HOST_SERVICES, type FenceHostServices } from '@src/components/milkdown-editor/plugins/fence-render/host-services';
 import {
   clearFenceRenderers,
   registerFenceRenderer,
+  type FenceRenderContext,
 } from '@src/components/milkdown-editor/plugins/fence-render/registry';
+import { history, undo } from '@milkdown/prose/history';
 import { Schema, type Node as PMNode } from '@milkdown/prose/model';
 import { EditorState, TextSelection } from '@milkdown/prose/state';
 import { EditorView } from '@milkdown/prose/view';
@@ -50,6 +53,10 @@ function para(text: string): PMNode {
 let view: EditorView | null = null;
 
 function mount(...content: PMNode[]): EditorView {
+  return mountWith(NO_HOST_SERVICES, ...content);
+}
+
+function mountWith(host: FenceHostServices, ...content: PMNode[]): EditorView {
   const place = document.createElement('div');
   document.body.appendChild(place);
   view = new EditorView(place, {
@@ -57,7 +64,7 @@ function mount(...content: PMNode[]): EditorView {
       doc: schema.nodes.doc.create(null, content),
       plugins: [createFenceModePlugin()],
     }),
-    nodeViews: { code_block: fenceNodeViewConstructor },
+    nodeViews: { code_block: createFenceNodeViewConstructor(() => host) },
   });
   return view;
 }
@@ -281,7 +288,7 @@ describe('fence NodeView with a renderer', () => {
         tabLabel: 'Preview',
         render: (code, host, ctx) => {
           host.textContent = `rendered:${code}`;
-          if (code !== next) ctx.commit(next);
+          if (code !== next) ctx.commit(next, code);
         },
       });
     }
@@ -354,16 +361,30 @@ describe('fence NodeView with a renderer', () => {
       expect(render.mock.calls[0][2].editable).toBe(false);
     });
 
-    it('is undoable as an ordinary edit', async () => {
-      committingRenderer('after');
-      const v = mount(para('intro'), fence('stub', 'before'));
+    it('makes each edit its own undo step, and draws an undone one at once', async () => {
+      let commit!: FenceRenderContext['commit'];
+      registerFenceRenderer({
+        language: 'stub',
+        tabLabel: 'Preview',
+        render: (code, host, ctx) => {
+          host.textContent = `rendered:${code}`;
+          commit = ctx.commit;
+        },
+      });
+      const v = mount(para('intro'), fence('stub', 'zero'));
+      v.updateState(v.state.reconfigure({ plugins: [...v.state.plugins, history()] }));
       await settle();
+      const source = () => v.state.doc.lastChild!.textContent;
 
-      const fencePos = v.state.doc.firstChild!.nodeSize;
-      expect(v.state.doc.nodeAt(fencePos)!.textContent).toBe('after');
-      // The commit went in as a normal transaction on the document, not as
-      // out-of-band state — which is what makes undo/autosave work.
-      expect(v.state.doc.nodeAt(fencePos)!.type.name).toBe('code_block');
+      // Two quick edits: the history would group them into one step.
+      commit('one', 'zero');
+      commit('two', 'one');
+      undo(v.state, v.dispatch);
+      expect(source()).toBe('one');
+      await settle();
+      expect(block(v)!.querySelector('.fence-render-preview')!.textContent).toBe('rendered:one');
+      undo(v.state, v.dispatch);
+      expect(source()).toBe('zero');
     });
 
     /*
@@ -372,9 +393,9 @@ describe('fence NodeView with a renderer', () => {
      * write. Without this the field would be torn down mid-edit.
      */
     it('does not re-render the block in response to its own commit', async () => {
-      const render = vi.fn((code: string, host: HTMLElement, ctx: { commit: (s: string) => void }) => {
+      const render = vi.fn((code: string, host: HTMLElement, ctx: FenceRenderContext) => {
         host.textContent = `rendered:${code}`;
-        if (code === 'before') ctx.commit('after');
+        if (code === 'before') ctx.commit('after', code);
       });
       registerFenceRenderer({ language: 'stub', tabLabel: 'Preview', render });
 
@@ -431,13 +452,121 @@ describe('a renderer with extra views and a tag', () => {
     });
   }
 
-  it('draws a tab per view with its counter, before Code, and the tag at the end of the row', async () => {
+  it('leads the row with the tag, then a tab per view with its counter before Code, then the block actions', async () => {
     register();
     const v = mount(para('x'), fence('stub', 'issues references'));
     await settle();
-    const row = [...block(v)!.querySelector('.fence-render-tabs')!.children].map((node) => node.textContent);
-    expect(row).toEqual(['Stub', 'issues1', 'references2', 'Code', 'block']);
-    expect(block(v)!.querySelector('[data-testid="fence-render-tag"] [title]')!.getAttribute('title')).toBe('docs.stub.block');
+    const row = [...block(v)!.querySelector('.fence-render-tabs')!.children].map((node) => node.className);
+    expect(row[0]).toBe('fence-render-tag');
+    expect(row.at(-1)).toBe('fence-render-actions');
+    const tabs = [...block(v)!.querySelectorAll('.fence-render-tabs > button')].map((node) => node.textContent);
+    expect(tabs).toEqual(['Stub', 'issues1', 'references2', 'Code']);
+    expect(block(v)!.querySelector('[data-testid="fence-render-tag"]')!.getAttribute('title')).toBe('docs.stub.block');
+  });
+
+  it('opens the tag browser from the chip, and changes the tag from its pencil while editing', async () => {
+    const render = vi.fn((code: string, host: HTMLElement) => void (host.textContent = code));
+    registerFenceRenderer({
+      language: 'stub',
+      tabLabel: 'Stub',
+      render,
+      chrome: (code) => ({ tag: code }),
+      retag: (_code, tag) => tag,
+    });
+    const pickTag = vi.fn<NonNullable<FenceHostServices['pickTag']>>();
+    const openTag = vi.fn();
+    const open = async (editable: boolean, host: Partial<FenceHostServices> = { openTag, pickTag }) => {
+      view?.destroy();
+      view = new EditorView(document.body.appendChild(document.createElement('div')), {
+        state: EditorState.create({
+          doc: schema.nodes.doc.create(null, [para('x'), fence('stub', 'docs.old')]),
+          plugins: [createFenceModePlugin()],
+        }),
+        nodeViews: { code_block: createFenceNodeViewConstructor(() => ({ ...NO_HOST_SERVICES, ...host })) },
+        editable: () => editable,
+      });
+      await settle();
+      return view;
+    };
+    const part = (id: string) => block(view!)!.querySelector<HTMLElement>(`[data-testid="fence-render-${id}"]`);
+
+    // The hub has no tags to open or list: the chip is only a label.
+    await open(true, {});
+    expect(part('tag')!.tagName).toBe('SPAN');
+    expect(part('retag')).toBeNull();
+
+    await open(false);
+    part('tag')!.click();
+    expect(openTag).toHaveBeenLastCalledWith('docs.old');
+    expect(part('retag')).toBeNull();
+
+    const v = await open(true);
+    part('tag')!.click();
+    expect(openTag).toHaveBeenCalledTimes(2);
+    expect(pickTag).not.toHaveBeenCalled();
+    // The pencil is inside the tag, after its name.
+    expect(part('tag')!.closest('.tag-pill')!.lastElementChild).toBe(part('retag'));
+    part('retag')!.click();
+    expect(pickTag).toHaveBeenCalledWith(part('retag'), 'docs.old', expect.any(Function));
+
+    pickTag.mock.calls[0][2]('docs.new');
+    await settle();
+    expect(v.state.doc.lastChild!.textContent).toBe('docs.new');
+    expect(part('tag')!.getAttribute('title')).toBe('docs.new');
+    // What a link to a tag lands on follows the tag.
+    expect(block(v)!.dataset.blockTag).toBe('docs.new');
+    // The card keeps its own copy of the source: a stale one would write the old tag back.
+    expect(render.mock.calls.at(-1)![0]).toBe('docs.new');
+  });
+
+  it('refuses a write made from text the block no longer holds, and draws the card again', async () => {
+    let edit: FenceRenderContext['commit'] = () => false;
+    const render = vi.fn((_code: string, _host: HTMLElement, ctx: FenceRenderContext) => void (edit = ctx.commit));
+    registerFenceRenderer({ language: 'stub', tabLabel: 'Stub', render });
+    const v = mount(para('x'), fence('stub', 'old'));
+    await settle();
+    // The file was rewritten on disk; the card on screen is still the old one.
+    const at = v.state.doc.child(0).nodeSize + 1;
+    v.dispatch(v.state.tr.insertText('newer', at, at + 3));
+
+    expect(edit('old, edited', 'old')).toBe(false);
+    expect(v.state.doc.lastChild!.textContent).toBe('newer');
+    await settle();
+    expect(render.mock.calls.at(-1)![0]).toBe('newer');
+    expect(edit('newer, edited\n', 'newer\n')).toBe(true);
+    expect(v.state.doc.lastChild!.textContent).toBe('newer, edited');
+  });
+
+  const order = (v: EditorView) => {
+    const out: string[] = [];
+    v.state.doc.forEach((n) => out.push(n.type.name));
+    return out;
+  };
+  const act = (v: EditorView, id: string) =>
+    (block(v)!.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+
+  it('moves the block past its neighbour, and not past the edge', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues references'), para('y'));
+    await settle();
+    act(v, 'fence-render-move-down');
+    act(v, 'fence-render-move-down');
+    expect(order(v)).toEqual(['paragraph', 'paragraph', 'code_block']);
+    act(v, 'fence-render-move-up');
+    act(v, 'fence-render-move-up');
+    expect(order(v)).toEqual(['code_block', 'paragraph', 'paragraph']);
+  });
+
+  it('deletes the block only after the inline confirm', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues references'));
+    await settle();
+    act(v, 'fence-render-delete');
+    act(v, 'fence-render-delete-no');
+    expect(order(v)).toHaveLength(2);
+    act(v, 'fence-render-delete');
+    act(v, 'fence-render-delete-yes');
+    expect(order(v)).toEqual(['paragraph']);
   });
 
   it('shows a view when its tab is pressed, and the main one again from its own tab', async () => {
@@ -459,8 +588,8 @@ describe('a renderer with extra views and a tag', () => {
     registerFenceRenderer({
       language: 'stub',
       tabLabel: 'Stub',
-      render: (_code, _host, ctx) => {
-        commit = (next) => ctx.commit(next);
+      render: (code, _host, ctx) => {
+        commit = (next) => void ctx.commit(next, code);
       },
       chrome: (code) => ({ views: code.split(' ').map((id) => ({ id, label: id })) }),
     });
@@ -469,6 +598,24 @@ describe('a renderer with extra views and a tag', () => {
     commit('issues');
     expect(tab(v, 'references')).toBeNull();
     expect(tab(v, 'issues')).not.toBeNull();
+  });
+
+  it('tells the card when the blocks of the project were read anew, until the block is gone', async () => {
+    const watchers = new Set<() => void>();
+    const redraw = vi.fn();
+    registerFenceRenderer({ language: 'stub', tabLabel: 'Stub', render: (_code, _host, ctx) => ctx.onBlocksChange?.(redraw) });
+    const blocks = {
+      index: () => undefined,
+      open: () => {},
+      pick: () => {},
+      watch: (listener: () => void) => (watchers.add(listener), () => void watchers.delete(listener)),
+    };
+    const v = mountWith({ ...NO_HOST_SERVICES, blocks }, para('x'), fence('stub', 'a'));
+    await settle();
+    watchers.forEach((listener) => listener());
+    expect(redraw).toHaveBeenCalledOnce();
+    v.destroy();
+    expect(watchers.size).toBe(0);
   });
 
   it('falls back to the main view when the view on screen goes away', async () => {

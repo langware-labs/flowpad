@@ -70,10 +70,13 @@ def _probe_messages() -> list[dict]:
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
-async def test_blocks_snippet_receives_and_replies(local_project):
+async def test_blocks_snippet_receives_and_replies(local_project, monkeypatch):
     # local_project seeds the @local Project a live instance owns at boot —
     # in-process there is no backend, and without it the deployment cannot
     # resolve a workdir (headless prompt FAILs with "workdir is not set").
+    # Run with cwd inside that project so SecretStore.get() resolves its
+    # default .env.local store when StreamInbox persists api_key.
+    monkeypatch.chdir(local_project.fs_storage_mount_path)
     t0 = time.perf_counter()
 
     def mark(label: str) -> None:

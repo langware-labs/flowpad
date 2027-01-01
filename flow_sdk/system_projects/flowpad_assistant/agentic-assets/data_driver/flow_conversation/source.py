@@ -13,7 +13,8 @@ What calls the agent -- exactly two things, and nothing else is listed at all:
   ``<message id>:passed``, so the update that flips it from pending is the arrival, whatever came before;
 * a **person's message that tags the agent** (``mentions`` carries its hub user id). Key ``<message id>:tagged``.
 
-Never: the agent's own words, a steer (the internal agent's own message into the support agent's process), or the
+Never: a draft (a reply for the customer held back because a person handles the ticket: it is the team's to send), the
+agent's own words, a steer (the internal agent's own message into the support agent's process), or the
 hub's lines (a ticket closed). A guest message's words are the support agent's, relaying a customer: they reach the
 agent's turn quoted under the runtime's own line (``untrusted_author``), never as the team's instruction. The agent
 answers in free text, into the same conversation (``send`` is ``add_message``); its reply mode here is ``always`` --
@@ -29,12 +30,25 @@ from pydantic import StringConstraints
 
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import CollectionSource
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import NotFound, OutcomeUnknown, Unsupported
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import AppHub, try_read_agent_login
 from flow_sdk.sources.memory import check_outgoing
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
@@ -78,15 +92,42 @@ class FlowConversationSource(MessageSource, CollectionSource):
     Config = FlowConversationConfig
     provider = "flow_conversation"
     origin_kind = CHANNEL
-    identity_config_key = "desk_project_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.BUS}),
+        history=History.FORWARD,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="desk_project_id",
+    )
     supported_queries = (MessageQuery,)
     item_type = MessageItem
+    #: People are named by their Flowpad user id, and the hub knows who is writing.
+    address_kind = AddressKind.FLOWPAD
+    proves_sender = True
     #: A team conversation is Flowpad's own: a teammate writes in it as themselves, never through this channel.
     native_conversations = True
     #: Whoever is in a team conversation may call the agent: the hub already decided who that is.
     open_inbound = True
-    #: A message the agent writes comes back through the hub mirror under its own id, never as a new call.
-    echoes_sends = False
     #: A Flowpad conversation message arriving here (or a guest message flipping to passed) says "pull now".
     bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
     #: People are in the conversation, so ``auto`` would silence the agent: it answers in free text, always.
@@ -132,11 +173,13 @@ class FlowConversationSource(MessageSource, CollectionSource):
         since = getattr(query, "since", None)
         entries: list[tuple[str, Any]] = []
         for conversation in await self._team_conversations():
-            for fm in await FlowMessage.sent_in(str(conversation.id)):
-                call = await self._call_of(fm, me)
-                if call is None or not _in_window(fm, since):
-                    continue
-                entries.append((f"{fm.id}:{call}", fm))
+            calls = [
+                (fm, call)
+                for fm in await FlowMessage.sent_in(str(conversation.id))
+                if (call := self._call_of(fm, me)) is not None and _in_window(fm, since)
+            ]
+            own = await self._sent_among(str(conversation.id), [str(fm.id) for fm, _ in calls])
+            entries.extend((f"{fm.id}:{call}", fm) for fm, call in calls if str(fm.id) not in own)
         return sorted(entries, key=lambda entry: entry[0])
 
     async def _lookup(self, key: str) -> Any:
@@ -144,14 +187,14 @@ class FlowConversationSource(MessageSource, CollectionSource):
 
         message_id, _, call = key.partition(":")
         fm = await FlowMessage.get_one({"id": message_id}) if message_id else None
-        if fm is None or await self._call_of(fm, await self._identity()) != call:
+        if fm is None or self._call_of(fm, await self._identity()) != call or await self._sent_it(fm):
             return None
         conversation = await self._conversation(str(fm.conversation_id or ""))
         return fm if conversation is not None else None
 
     def _item(self, key: str, raw: Any) -> MessageItem:
         conversation_id = str(raw.conversation_id or "")
-        sender = str(raw.sender_id or "")
+        sender = _author_of(raw)
         data = FlowConversationMessageData(
             text=str(raw.text or ""),
             conversation=self.thread(conversation_id),
@@ -175,16 +218,18 @@ class FlowConversationSource(MessageSource, CollectionSource):
             raise ValueError(f"{origin!r} is outside this source's scope")
         return origin.key
 
-    async def _call_of(self, fm: Any, me: str) -> Optional[str]:
-        """What makes ``fm`` call the agent -- ``"passed"`` or ``"tagged"`` -- or ``None`` for everything else."""
+    def _call_of(self, fm: Any, me: str) -> Optional[str]:
+        """What makes ``fm`` call the agent -- ``"passed"`` or ``"tagged"`` -- or ``None`` for everything else. A
+        message this source posted is the agent's own too, whoever the hub says sent it: ``_sent_it`` / ``_sent_among``
+        say so, asked only of a message that calls."""
         from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
 
-        if (me and str(fm.sender_id or "") == me) or await self._sent_it(fm):
+        if me and _author_of(fm) == me:
             return None  # the agent's own words
         kind = str(getattr(fm.kind, "value", fm.kind) or "")
         if kind == FlowMessageKind.GUEST_MESSAGE.value:
             ref = fm.guest_message
-            passed = ref is not None and ref.status is GuestMessageStatus.PASSED
+            passed = ref is not None and ref.status is GuestMessageStatus.PASSED and not ref.draft
             return PASSED if passed and str(fm.text or "").strip() else None
         if kind in (FlowMessageKind.STEER.value, FlowMessageKind.TICKET_EVENT.value):
             return None
@@ -232,6 +277,29 @@ class FlowConversationSource(MessageSource, CollectionSource):
             return False
         sent = self.origin(f"{fm.id}:sent", str(fm.conversation_id or ""))
         return await SourceItem.find_existing(self.binding.source_id, sent) is not None
+
+    async def _sent_among(self, conversation_id: str, message_ids: Sequence[str]) -> set[str]:
+        """The ones of ``message_ids`` this source posted into ``conversation_id``: ``_sent_it`` for a whole
+        conversation in one lookup, so a pass costs a query per conversation and not one per message."""
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+        from flow_sdk.sources.base import scope_in  # noqa: PLC0415
+
+        source_id = self.binding.source_id
+        if not source_id or not message_ids:
+            return set()
+        named = []
+        for message_id in message_ids:
+            sent = self.origin(f"{message_id}:sent", conversation_id)
+            named.append(
+                SimpleNamespace(
+                    data_source_id=source_id, item_scope=scope_in(sent), item_key=sent.key,
+                    origin_kind=sent.kind, origin_namespace=sent.namespace, origin_key=sent.key,
+                )
+            )
+        held = await SourceItem.serializer().resolve_many(SourceItem, named)
+        return {key[-1][: -len(":sent")] for key in held}
 
     async def _team_conversations(self) -> list:
         from flow_sdk.builtin.conversation import Conversation, ConversationKind  # noqa: PLC0415
@@ -318,6 +386,12 @@ class FlowConversationSource(MessageSource, CollectionSource):
             quiet=True,
         )
         return MessageItem(origin=self.origin(f"{message_id}:sent", conversation_id), data=data)
+
+
+def _author_of(fm: Any) -> str:
+    """The hub user id of who wrote ``fm``. Placing a message in the Stream Inbox names them on this channel
+    (``flow_conversation:<id>``), and reads before 2026-12-26 put that prefix in front once more each time."""
+    return str(fm.sender_id or "").rpartition(":")[2]
 
 
 def _in_window(fm: Any, since: Optional[datetime]) -> bool:

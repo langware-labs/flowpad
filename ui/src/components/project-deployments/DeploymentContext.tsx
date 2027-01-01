@@ -1,8 +1,12 @@
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react/macro';
+import { useQuery } from '@tanstack/react-query';
 import type { Agent, Deployment, Project } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 
-/** "commit 1a2b3c4d", "tag v1.2 · 1a2b3c4d" — what a deployment follows, and the commit actually on the box. */
+/**
+ * "commit 1a2b3c4d · version 3", "tag v1.2 · 1a2b3c4d" — what a deployment follows, and the commit and version
+ * actually on the box. The commit too: each machine counts its own versions.
+ */
 export function useSourceLabel(): (deployment: Deployment) => string {
   const { t } = useLingui();
   return (deployment) => {
@@ -10,36 +14,25 @@ export function useSourceLabel(): (deployment: Deployment) => string {
       deployment.source_kind === 'tag' ? t`tag` : deployment.source_kind === 'release' ? t`release` : t`commit`;
     const ref = deployment.source_kind === 'commit' ? deployment.source_ref?.slice(0, 8) : deployment.source_ref;
     const running = deployment.source_revision?.slice(0, 8);
-    return [ref ? `${kind} ${ref}` : kind, running && running !== ref ? running : null].filter(Boolean).join(' · ');
+    const number = deployment.source_version;
+    return [ref ? `${kind} ${ref}` : kind, running && running !== ref ? running : null, number && t`version ${number}`]
+      .filter(Boolean)
+      .join(' · ');
   };
 }
 
-/** The source line on a deployment's page: what it follows, and what runs. */
-export function DeploymentSource({ deployment }: { deployment: Deployment }) {
-  const label = useSourceLabel()(deployment);
-  return (
-    <p className="py-2 text-xs text-muted-foreground" data-testid="deployment-source">
-      <Trans>Source</Trans>: <span className="font-mono">{label}</span>
-    </p>
-  );
-}
-
-/** What the deployment maps on its machine — each declared service (a web app's routes, the agent's chat). */
-export function DeploymentResources({ deployment }: { deployment: Deployment }) {
-  if (!deployment.exposes.length) return null;
-  return (
-    <ul className="flex flex-wrap gap-1.5 pb-2" data-testid="deployment-resources">
-      {deployment.exposes.map((declared) => (
-        <li
-          key={declared.name}
-          className="rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
-          data-testid={`deployment-resource-${declared.name}`}
-        >
-          {declared.name} · {declared.subkind} · {declared.protocol.spec_kind}
-        </li>
-      ))}
-    </ul>
-  );
+/** The conversation that tells how this deployment's upgrades went; null when the viewer started none. */
+export function useUpgradeConversation(deployment: Deployment | null, agent: Agent | null): string | null {
+  const { data } = useQuery({
+    queryKey: ['deployment-upgrades', deployment?.id, deployment?.source_version, deployment?.pending_upgrade?.send_id],
+    queryFn: async () => {
+      const operations = (await agent?.itOperations()) ?? [];
+      return operations.find((o) => o.op_id === `upgrade-${deployment?.id}`)?.conversation_id ?? null;
+    },
+    enabled: !!agent && !!deployment && !deployment.isLocal,
+    retry: false,
+  });
+  return data ?? null;
 }
 
 /** One line of a deployment's whole context, for a row anywhere: project · main agent · source · apps. */

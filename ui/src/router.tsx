@@ -1,37 +1,19 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import AgentLayout from '@src/components/agent-layout/agent-layout';
 import ErrorScreen from '@src/components/agent-layout/error-screen/error-screen';
-import { ApiKeysView } from '@src/components/api-keys-view/api-keys-view';
-import DeveloperLayout from '@src/components/developer-layout/developer-layout';
 import { FloatingChatWindow } from '@src/components/floating-chat';
 import { WizardHost } from '@src/components/wizard/WizardHost';
-import { TerminalPool } from '@src/components/terminal/TerminalPool';
+import { PooledTerminals } from '@src/pages/flow-page/pooled-terminals';
+import { SessionTransportSync } from '@src/pages/flow-page/session-transport-sync';
 import { AppPool } from '@src/components/app-pool/AppPool';
-import { HooksView } from '@src/components/hooks-view/hooks-view';
-import { SessionsView } from '@src/components/sessions-view/sessions-view';
 // `WorkflowTracePreviewPage` was a dev-only standalone preview that bypassed
 // the entity layer. Removed.
 import { BASE_PATH } from '@src/constants/basePath';
-import DiscoverPage from '@src/pages/discover-page/discover-page';
-import DiscoverDetailPage from '@src/pages/discover-page/DiscoverDetailPage';
 import { loadDiscover, loadDiscoverDetail } from '@src/routes/loaders/load-discover';
 import FlowPage from '@src/pages/flow-page/flow-page';
-import FocusLayout from '@src/pages/flow-page/FocusLayout';
-import KeychainApproval from '@src/pages/keychain-approval';
-import InvitePage from '@src/pages/entry/InvitePage';
-import WrongAccountPage from '@src/pages/entry/WrongAccountPage';
-import MessageLanding from '@src/pages/entry/MessageLanding';
-import LaunchLanding from '@src/pages/entry/LaunchLanding';
-import OpenSandboxLanding from '@src/pages/entry/OpenSandboxLanding';
-import OpenPcLanding from '@src/pages/entry/OpenPcLanding';
-import InstallLanding from '@src/pages/entry/InstallLanding';
-import EntityLanding from '@src/pages/entry/EntityLanding';
-import ProjectShareLanding from '@src/pages/entry/ProjectShareLanding';
-import DiagnosisRequestLanding from '@src/pages/entry/DiagnosisRequestLanding';
-import ServiceEndpointLanding from '@src/pages/entry/ServiceEndpointLanding';
-import { HubOnly } from '@src/pages/entry/entry-shell';
 import NotFound from '@src/pages/NotFound';
 import App from '@src/App';
-import { markdownRedirectTarget, skillsRedirectTarget } from '@src/navigation/dead-route-redirects';
+import { skillsRedirectTarget } from '@src/navigation/dead-route-redirects';
 import { devToDockPath } from '@src/navigation/url-builder';
 import {
   createBrowserRouter,
@@ -40,13 +22,41 @@ import {
   Outlet,
   Route,
   useLocation,
-  useParams,
   type ShouldRevalidateFunctionArgs,
 } from 'react-router';
 import { bindHistoryPosition } from '@src/navigation/history-position-store';
+import { bindTagVisit } from '@src/tabs/tag-visit';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { toplog } from '@sdk';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+
+// Non-dock routes are lazy-loaded so /dock/shell cold loads don't pull entry,
+// discover, dev, or keychain-approval module trees on boot.
+const ApiKeysView = lazy(() =>
+  import('@src/components/api-keys-view/api-keys-view').then((m) => ({ default: m.ApiKeysView })),
+);
+const DeveloperLayout = lazy(() => import('@src/components/developer-layout/developer-layout'));
+const HooksView = lazy(() => import('@src/components/hooks-view/hooks-view').then((m) => ({ default: m.HooksView })));
+const SessionsView = lazy(() =>
+  import('@src/components/sessions-view/sessions-view').then((m) => ({ default: m.SessionsView })),
+);
+const DiscoverPage = lazy(() => import('@src/pages/discover-page/discover-page'));
+const DiscoverDetailPage = lazy(() => import('@src/pages/discover-page/DiscoverDetailPage'));
+const FocusLayout = lazy(() => import('@src/pages/flow-page/FocusLayout'));
+const KeychainApproval = lazy(() => import('@src/pages/keychain-approval'));
+const InvitePage = lazy(() => import('@src/pages/entry/InvitePage'));
+const WrongAccountPage = lazy(() => import('@src/pages/entry/WrongAccountPage'));
+const MessageLanding = lazy(() => import('@src/pages/entry/MessageLanding'));
+const LaunchLanding = lazy(() => import('@src/pages/entry/LaunchLanding'));
+const OpenSandboxLanding = lazy(() => import('@src/pages/entry/OpenSandboxLanding'));
+const OpenPcLanding = lazy(() => import('@src/pages/entry/OpenPcLanding'));
+const InstallLanding = lazy(() => import('@src/pages/entry/InstallLanding'));
+const EntityLanding = lazy(() => import('@src/pages/entry/EntityLanding'));
+const ProjectShareLanding = lazy(() => import('@src/pages/entry/ProjectShareLanding'));
+const DiagnosisRequestLanding = lazy(() => import('@src/pages/entry/DiagnosisRequestLanding'));
+const ServiceEndpointLanding = lazy(() => import('@src/pages/entry/ServiceEndpointLanding'));
+const DeploymentLanding = lazy(() => import('@src/pages/entry/DeploymentLanding'));
+const HubOnly = lazy(() => import('@src/pages/entry/entry-shell').then((m) => ({ default: m.HubOnly })));
 
 /**
  * Root-level `/dev/<anything-not-main-or-hooks>` URLs forward to `/dock/<same>`.
@@ -68,17 +78,6 @@ function SkillsRedirect() {
   return <Navigate to={skillsRedirectTarget()} replace />;
 }
 
-/**
- * `/dock/markdown/<id>` — a bare markdown pointer renders an empty "No
- * markdown file selected" state. Redirect to the canonical asset-editor URL,
- * or NotFound when `<id>` cannot form a valid markdown TypeId.
- */
-function MarkdownRedirect() {
-  const { id } = useParams();
-  const target = markdownRedirectTarget(id);
-  return target ? <Navigate to={target} replace /> : <NotFound />;
-}
-
 function DevToDockRedirect() {
   const location = useLocation();
   const target = `${devToDockPath(location.pathname)}${location.search}${location.hash}`;
@@ -95,12 +94,9 @@ function DevToDockRedirect() {
  * below `<RouterProvider>` while still letting `FloatingChatProvider` (in
  * `<App>`) own the open/close state across route changes.
  */
-function RootLayout() {
-  // `tab_switch` paint point for EVERY tab kind — home, the dock, the `/win`
-  // focus window: this is the one parent of every body, and a parent's effect
-  // runs after its children committed, so the rAF lands on the first frame that
-  // shows the new URL. Kinds with async content (terminal replay, chat
-  // history…) add their own `ready` line.
+/** Leaf listener so `RootLayout` itself never subscribes to `useLocation()` and
+ *  never re-renders `<App>` and all global overlays on every route change. */
+function TabSwitchPaintLogger() {
   const { pathname, search } = useLocation();
   useEffect(() => {
     if (!toplog.isOn('tab_switch')) return;
@@ -110,16 +106,29 @@ function RootLayout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [pathname, search]);
+  return null;
+}
 
+function RootLayout() {
   return (
     <App>
-      <Outlet />
+      <TabSwitchPaintLogger />
+      <Suspense
+        fallback={
+          <div className="h-screen">
+            <ScreenLoading />
+          </div>
+        }
+      >
+        <Outlet />
+      </Suspense>
       <WizardHost />
       <FloatingChatWindow />
       {/* Every terminal runtime lives here, above every layout, for the life of its
           tab — a layout swap moves a terminal, it never rebuilds one
           (docs/navigation/dock-loading.md, I6). */}
-      <TerminalPool />
+      <PooledTerminals />
+      <SessionTransportSync />
       <AppPool />
     </App>
   );
@@ -172,7 +181,6 @@ export const router = createBrowserRouter(
     >
       {/* Root and /main routes use DeveloperLayout */}
 
-      <Route index element={<FlowPage />} loader={loadHomePage} />
       {/* Legacy hub-console deep links → the hub page's dock URLs, so old
           bookmarks/links keep working after the console is retired. (On a
           desk-only server these targets get bounced back to /dock/home by the
@@ -230,6 +238,15 @@ export const router = createBrowserRouter(
           </HubOnly>
         }
       />
+      {/* Where an accepted invitation to a deployment lands: the person's own machine, when it is a private one. */}
+      <Route
+        path="deployment/:deploymentId"
+        element={
+          <HubOnly>
+            <DeploymentLanding />
+          </HubOnly>
+        }
+      />
       {/* Generic landing for the hub's post-accept `/<type>/<id>`; the static routes around it outrank it. */}
       <Route
         path=":entityType/:entityId"
@@ -240,20 +257,17 @@ export const router = createBrowserRouter(
         }
       />
       {/* Root dock routes - use default agent from bootstrap */}
-      <Route
-        path="dock"
-        element={<AgentLayout />}
-        loader={loadAgentApp}
-        shouldRevalidate={shouldRevalidateDock}
-        errorElement={<ErrorScreen />}
-      >
-        <Route index element={<Navigate to="/" replace />} />
-        {/* Dead/legacy slugs → canonical asset routes. Static segments outrank
-            the `:viewType` dynamic match, so these must stay above it. */}
-        <Route path="skills" element={<SkillsRedirect />} />
-        <Route path="markdown/:id" element={<MarkdownRedirect />} />
-        <Route path=":viewType" element={<FlowPage />} />
-        <Route path=":viewType/*" element={<FlowPage />} />
+      <Route element={<AgentLayout />} errorElement={<ErrorScreen />}>
+        <Route element={<FlowPage />}>
+          <Route index element={null} loader={loadHomePage} />
+          <Route path="dock" loader={loadAgentApp} shouldRevalidate={shouldRevalidateDock}>
+            <Route index element={<Navigate to="/" replace />} />
+            {/* A legacy slug → its canonical asset route; `markdown/<id>` is rewritten by the loader. */}
+            <Route path="skills" element={<SkillsRedirect />} />
+            <Route path=":viewType" element={null} />
+            <Route path=":viewType/*" element={null} />
+          </Route>
+        </Route>
       </Route>
       {/* win/ focus-window routes (tab-management.md Part 3 §7): mirror the
           dock routes — same loaders — but render the chrome-less FocusLayout
@@ -303,6 +317,8 @@ export const router = createBrowserRouter(
  * buttons, the macOS swipe, the Electron mouse buttons) for free.
  */
 bindHistoryPosition(router);
+// After the history position: it reads where Back landed.
+bindTagVisit(router);
 
 /**
  * `tab_switch` commit point: the router went loading → idle, i.e. every loader

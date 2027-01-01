@@ -1,7 +1,7 @@
 """What a source hands back: a ``SourceItemSpec`` is an origin plus a typed payload.
 
 A payload is a ``Payload`` subclass — ``FileData`` describes bytes without holding them,
-``MessageData`` describes a message, ``RecordData`` a record; a provider adds its own
+``MessageData`` describes a message, ``RecordData`` a record, ``CalendarEntryData`` a calendar entry; a provider adds its own
 (``SlackMessageData`` with a ``raw`` field, a record source's ``IssueData``). A concrete item narrows
 ``data`` to its schema, so ``FileItem.data`` is always a ``FileData``.
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import ClassVar, Literal, Optional
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, ConfigDict, Field
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.schema.data_spec._types import NonBlank
@@ -308,6 +308,21 @@ class ReadItem(SourceItemSpec):
     data: Tagged[ReadData]
 
 
+class ArchiveData(Payload):
+    """The account owner put ``target`` away at the provider without deleting it (archived there), or
+    brought it back to incoming mail. A change of state on a message, like ``ReadData`` — never a message
+    of its own. A message DELETED there is not this: it is named in ``ChangePage.removed``."""
+
+    spec_kind: ClassVar[str] = "ingest.message.archive"
+
+    target: CloudOrigin
+    archived: bool
+
+
+class ArchiveItem(SourceItemSpec):
+    data: Tagged[ArchiveData]
+
+
 class RecordData(Payload):
     """A record: a row a record source keeps, updated in place (an issue, a ticket, a table row, a
     feed entry). What every record has — a title, a text, a link; a provider narrows it with its own
@@ -361,7 +376,74 @@ class FeedItemData(RecordData):
         return self.published_at
 
 
+class CalendarAnswer(StrEnum):
+    """What someone said to an invitation."""
+
+    NONE = "none"
+    ACCEPTED = "accepted"
+    MAYBE = "maybe"
+    DECLINED = "declined"
+
+
+class CalendarStatus(StrEnum):
+    CONFIRMED = "confirmed"
+    TENTATIVE = "tentative"
+    CANCELLED = "cancelled"
+
+
+class CalendarAttendeeSpec(DataSpec):
+    """One person on a calendar entry, and what they answered."""
+
+    spec_kind: ClassVar[str] = "ingest.calendar.attendee"
+    model_config = ConfigDict(frozen=True)
+
+    name: str = ""
+    address: str = ""
+    answer: CalendarAnswer = CalendarAnswer.NONE
+    #: The account the calendar is read as.
+    me: bool = False
+
+
+class CalendarEntryData(RecordData):
+    """One entry of a calendar: a meeting, a reminder, a day off. A repeating entry is one value per
+    occurrence (``series`` names what repeats). ``title`` is empty when the calendar shows only that the time
+    is taken.
+
+    An all-day entry has dates, not moments: ``start`` / ``end`` are then those dates at UTC midnight, to be read
+    in UTC and never moved to a reader's zone. ``end`` is exclusive, as every provider gives it."""
+
+    spec_kind: ClassVar[str] = "ingest.calendar.entry"
+
+    #: The entry's iCalendar UID: the same meeting in two calendars, or in an invite mail, carries the same one.
+    uid: str = ""
+    start: AwareDatetime
+    end: AwareDatetime
+    all_day: bool = False
+    #: The IANA zone the entry was written in, when the provider says.
+    timezone: str = ""
+    organizer: Optional[CalendarAttendeeSpec] = None
+    attendees: tuple[CalendarAttendeeSpec, ...] = ()
+    #: What the calendar's owner answered; None when nobody invited them (their own entry).
+    my_answer: Optional[CalendarAnswer] = None
+    location: str = ""
+    #: Where the meeting is joined (a video call).
+    join_url: str = ""
+    status: CalendarStatus = CalendarStatus.CONFIRMED
+    #: The calendar's own name at the provider.
+    calendar: str = ""
+    #: The repeating entry this occurrence belongs to; empty for a single one.
+    series: str = ""
+
+    @property
+    def item_time(self) -> Optional[datetime]:
+        return self.start
+
+
 __all__ = [
+    "CalendarAnswer",
+    "CalendarAttendeeSpec",
+    "CalendarEntryData",
+    "CalendarStatus",
     "EmailMessageData",
     "FeedItemData",
     "FileData",

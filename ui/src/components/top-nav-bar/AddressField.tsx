@@ -13,7 +13,8 @@ import {
 } from '@src/components/ui/breadcrumb';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { PageIcon } from '@src/components/icons/EntityIconPicker';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { ADDRESS_PILL_CLASS } from './address-pill';
 import { CrumbDetailsPopover } from './CrumbDetailsPopover';
@@ -47,7 +48,7 @@ export function AddressField({
   /** A click on the pill's dead space — not on a crumb or a control — asks the assistant. */
   onAsk?: () => void;
 }) {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const { t } = useLingui();
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const { project, projectPath } = useProjectLocation();
@@ -96,12 +97,16 @@ export function AddressField({
 
   const renderCrumb = (crumb: Crumb, isLast: boolean) => {
     const Icon = crumb.Icon;
+    const icon = <Icon className="h-4 w-4 shrink-0 opacity-70" />;
+    // The icon of the thing on screen is a button of its own, beside what the name does.
+    const ownIcon = crumb.iconFor && (
+      <PageIcon typeId={crumb.iconFor} testId="top-nav-crumb-icon" className="-m-0.5 rounded-sm p-0.5 hover:bg-muted">
+        {icon}
+      </PageIcon>
+    );
     const body = (
       <>
-        {/* Sized as a control, not as decoration: these glyphs are slated to
-            become buttons of their own, so they carry a button's target size
-            already and only the click handler is missing. */}
-        <Icon className="h-4 w-4 shrink-0 opacity-70" />
+        {!ownIcon && icon}
         <span className="truncate">{crumb.label}</span>
       </>
     );
@@ -124,6 +129,7 @@ export function AddressField({
       );
     return (
       <BreadcrumbItem key={crumb.key} data-crumb className={isLast ? 'min-w-0 shrink' : 'shrink-0'}>
+        {ownIcon}
         {crumb.kind === 'project' ? (
           <span className="flex items-center gap-0.5">
             {/* Cloud project → open it in the hub; local one → reveal its folder. */}
@@ -132,7 +138,6 @@ export function AddressField({
                 projectId={project.id}
                 projectPath={projectPath}
                 cloudLinked={project.remote === true}
-                fallback={null}
               />
             )}
             <ProjectCrumbHoverCard>

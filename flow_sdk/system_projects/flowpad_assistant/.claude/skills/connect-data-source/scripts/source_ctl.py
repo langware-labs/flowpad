@@ -93,7 +93,7 @@ def cmd_specs(args) -> dict:
                 "description": s.get("description"),
                 "runtime": s.get("runtime"),
                 "reflect": s.get("reflect") or [],
-                "auth": s.get("auth"),
+                "dependencies": s.get("dependencies"),
                 "setup_wiki": s.get("setup_wiki") or "",
                 "config": s.get("config") or {},
                 #: `flow show view "app/<typeid>?source=<source id>"` opens it.
@@ -218,7 +218,7 @@ def cmd_snapshot(args) -> dict:
     source = _one(args.source)
     sid = source["id"]
     return {
-        "source": {k: source.get(k) for k in ("id", "name", "provider", "status", "health", "error_code", "error_detail", "setup_detail", "cursor", "high_water", "consecutive_failures", "last_attempted_at", "poll_interval_seconds", "window_days", "origin", "reflect", "reflect_into", "gitignored", "read_only", "required_capabilities", "last_synced_at", "verified_at", "next_poll_at")},
+        "source": {k: source.get(k) for k in ("id", "name", "provider", "status", "health", "error_code", "error_detail", "setup_detail", "cursor", "high_water", "consecutive_failures", "last_attempted_at", "poll_interval_seconds", "window_days", "origin", "reflect", "reflect_into", "gitignored", "read_only", "dependencies", "last_synced_at", "verified_at", "next_poll_at")},
         "item_count": _item_count(sid),
     }
 

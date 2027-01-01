@@ -46,6 +46,7 @@ export default mergeConfig(
       setupFiles: [
         path.resolve(__dirname, '../_lingui-mock.ts'),
         path.resolve(__dirname, '../_restore-globals.ts'),
+        path.resolve(__dirname, '../_settle-imports.ts'),
         path.resolve(__dirname, './reactSetup.ts'),
       ],
       exclude: ['**/old_flowpad_repo/**', '**/node_modules/**'],

@@ -10,7 +10,7 @@ import {
 import { useProjectStatus } from '@sdk/react/hooks/use-project-status';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { rowKey } from './setup-labels';
+import { connectionGroup, rowKey } from './setup-labels';
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -88,7 +88,11 @@ export function useSetupReadiness(
 
   const skip = useCallback(
     (reqs: ProjectSetupRequirement[], scope: ProjectSetupSkipScope, failed: (name: string) => string) =>
-      change(reqs, (req) => Project.skipSetup(projectId, req.typeid, scope, { name: req.name }), failed),
+      change(
+        reqs,
+        (req) => Project.skipSetup(projectId, req.typeid, scope, { name: req.name, group: connectionGroup(req) }),
+        failed,
+      ),
     [projectId, change],
   );
 
@@ -96,7 +100,7 @@ export function useSetupReadiness(
     (req: ProjectSetupRequirement, failed: string) =>
       change(
         [req],
-        (r) => Project.unskipSetup(projectId, r.typeid, r.name),
+        (r) => Project.unskipSetup(projectId, r.typeid, r.name, connectionGroup(r)),
         () => failed,
       ),
     [projectId, change],

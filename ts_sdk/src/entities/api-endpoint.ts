@@ -30,6 +30,8 @@ export interface APIEndpointTarget {
 export interface APIEndpointPriceFactor {
   field: string;
   default?: number;
+  /** A string field priced by value (case-insensitive); an unlisted value takes the highest. */
+  map?: Record<string, number>;
 }
 
 /** `usd` for one call whose path matches `path` (a glob); the first matching rule prices the call. */

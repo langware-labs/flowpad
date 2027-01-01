@@ -83,7 +83,7 @@ def _make_fake_jsonl(session_id: str) -> Path:
     return path
 
 
-async def _create_post_restart_state(client, compute_node_id: str, session_id: str):
+async def _create_post_restart_state(client, compute_node_id: str, session_id: str, status: str = "running"):
     """
     Directly create the DB entities in the state they would be in after a server
     restart: shell.status="running" but no real PTY, process.state.status="running".
@@ -107,7 +107,7 @@ async def _create_post_restart_state(client, compute_node_id: str, session_id: s
         json={
             "shell_id": shell_id,
             "session_id": session_id,
-            "status": "running",   # <-- stale: Claude exited at restart
+            "status": status,   # <-- stale: Claude exited at restart
         },
     )
     assert proc_resp.status_code == 200, proc_resp.text
@@ -214,6 +214,28 @@ async def test_open_correctly_reconnects_claude_session(bootstrapped_client):
 
 
 @pytest.mark.asyncio
+async def test_on_screen_attach_resumes_the_session(bootstrapped_client):
+    """The open terminal's own re-attach resumes Claude in it, without waiting for the watchdog."""
+    cn_id = _compute_node_id(await bootstrapped_client.get("/api/v1/graph/bootstrap"))
+    session_id = str(uuid.uuid4())
+    jsonl_path = _make_fake_jsonl(session_id)
+    try:
+        _, shell_id = await _create_post_restart_state(bootstrapped_client, cn_id, session_id, status="ready")
+
+        resp = await bootstrapped_client.post(
+            f"/api/v1/graph/compute_node/{cn_id}/terminal-command/attach",
+            json={"shell_id": shell_id, "connection_id": str(uuid.uuid4()), "cols": 100, "rows": 30},
+        )
+
+        assert resp.json()["data"]["content"]["status"] == "reattached", resp.text
+        shell = ApiResponse(**(await bootstrapped_client.get(f"/api/v1/graph/shell/{shell_id}")).json()).data
+        assert shell["last_launch_cmd"]["session_id"] == session_id, "a plain shell was started, not the session"
+        await bootstrapped_client.post(f"/api/v1/graph/shell/{shell_id}/close")
+    finally:
+        jsonl_path.unlink(missing_ok=True)
+
+
+@pytest.mark.asyncio
 async def test_open_registers_on_exit_so_status_updates(bootstrapped_client):
     """
     After process.open() resumes Claude in a new PTY, closing the shell must
@@ -256,12 +278,22 @@ async def test_open_registers_on_exit_so_status_updates(bootstrapped_client):
 
 
 @pytest.mark.asyncio
-async def test_open_is_idempotent_when_process_alive(bootstrapped_client):
+async def test_open_is_idempotent_when_process_alive(bootstrapped_client, tmp_path, monkeypatch):
     """
     When the worker is genuinely alive, process.open() must be a fast no-op:
     returns SUCCESS without replacing the running process/session.
     """
     import time
+
+    # A resumed terminal has already finished onboarding. A blank test home
+    # would instead stop the worker at the first-run theme picker.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".claude.json").write_text(json.dumps({
+        "hasCompletedOnboarding": True, "theme": "dark", "bypassPermissionsModeAccepted": True,
+        "projects": {tmp_path.resolve().as_posix(): {"hasTrustDialogAccepted": True}},
+    }))
 
     bootstrap = await bootstrapped_client.get("/api/v1/graph/bootstrap")
     cn_id = _compute_node_id(bootstrap)
@@ -282,6 +314,10 @@ async def test_open_is_idempotent_when_process_alive(bootstrapped_client):
         assert first_result.data["session_id"] == session_id
         assert first_result.data["status"] == "running"
         assert first_result.data["worker_pid"], "first open must start a worker"
+
+        # Opening Session Info between attaches must leave the live worker untouched.
+        read = await bootstrapped_client.get(f"/api/v1/graph/agentic_process/{process_id}/current-model")
+        assert ApiResponse(**read.json()).data == {"model": None}
 
         start = time.perf_counter()
         second_resp = await bootstrapped_client.post(

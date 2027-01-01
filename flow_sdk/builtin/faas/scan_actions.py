@@ -12,6 +12,7 @@ from flow_sdk import toplog
 from flow_sdk.builtin.faas import scan_indexer
 from flow_sdk.builtin.faas.project_list import (
     _project_id_for_cwd,
+    cached_project_cwds,
     invalidate_project_list_cache,
 )
 from flow_sdk.builtin.faas.project_list import (
@@ -153,10 +154,14 @@ def _refuse(code, worker_type: str, message: str, facts=None) -> ApiFailResponse
 class ScanActionsMixin:
     async def _scan_scoped_roots(self):
         """Full-coverage (user + all projects) indexer roots for resource scans."""
-        from flow_sdk.fs_store.operations.all_projects import get_all_scope_filter
+        from flow_sdk.fs_store.operations.all_projects import join_projects, scope_filter_for
 
+        # The project cwds come from the list-projects disk snapshot (single-flight,
+        # cached): a dashboard fires one listing per resource type at once, and a
+        # fresh walk per request ran them all in parallel. The entity join stays fresh.
+        projects = await join_projects(await cached_project_cwds(), create_missing=False)
         # Background resource scan — gate protected folders rather than prompting.
-        return await self._resolve_scoped_roots(await get_all_scope_filter(create_missing=False), foreground=False)
+        return await self._resolve_scoped_roots(scope_filter_for(projects), foreground=False)
 
     async def _scan_resources(self) -> ApiResponse:
         """Scan specific resource type with optional time window filtering.
@@ -473,9 +478,9 @@ class ScanActionsMixin:
             AgenticProcess entity data
         """
         from flow_sdk.builtin.agentic_process import AgenticProcess
+        from flow_sdk.builtin.agentic_process.cli_drivers import factory
         from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
-        from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
-        from flow_sdk.builtin.agentic_process.cli_drivers.copilot import CopilotAgentOptions
+        from flow_sdk.core.entity.context_data_schemas import SessionRelation
         from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
 
         t0 = time.monotonic()
@@ -494,6 +499,10 @@ class ScanActionsMixin:
                 context_raw = {}
 
             visible = bool(body.get("visible", False))
+            # False → answer once the session is saved. For a caller that opens its terminal next: the
+            # mounted view starts the worker (docs/navigation/dock-loading.md, step 7), so the tab
+            # does not wait for it.
+            start_worker = bool(body.get("start_worker", True))
             # Palette of the terminal this worker will paint into. This action
             # both creates the process AND spawns its PTY, so the launch happens
             # here — the client's later ``open`` only reattaches and can no
@@ -532,6 +541,11 @@ class ScanActionsMixin:
                 from flow_sdk.builtin.remote_worker_session import chat_scratch_workdir  # noqa: PLC0415
 
                 workdir = str(chat_scratch_workdir())
+            # A session that tries a plugin runs in a folder of its own, not among the project's files.
+            if (trying := context_data.get("plugin")) and not workdir:
+                from flow_sdk.plugins.session import try_folder  # noqa: PLC0415
+
+                workdir = str(try_folder(str(trying["id"])))
             # VFS path of the attached entity (trigger, markdown, …); stored on the process for the runs drawer / chat panel queries.
             target_typeid_str = context_data.pop("target_typeid_str", None)
             # Dock view the chat belongs to — the Flowpad Assistant keeps one chat per context.
@@ -564,6 +578,9 @@ class ScanActionsMixin:
             # shared_context_entities before save — e.g. the anchor FlowMessage
             # a conversation session is started from.
             shared_context_entities_raw = context_data.pop("shared_context_entities", None) or []
+            # What an entry is for (its sidecar, by TypeId string). A later share-context would race the worker
+            # start, which saves the row it already holds.
+            shared_context_data = context_data.pop("shared_context_entity_data", None) or {}
 
             # Worker selection — accept ``worker_type`` from the AgenticContext
             # so the UI can launch alternate CLI tabs from the same opener flow
@@ -692,11 +709,14 @@ class ScanActionsMixin:
                                f"{worker_type.value} has no usable LLM source: {reason}", facts=facts,
                 )
 
-            model = context_data.pop("model", None) or None
-            permission_mode = context_data.pop("permission_mode", "bypassPermissions")
-            agents_json = context_data.pop("agents_json", None)
             env_vars_raw = context_data.pop("env_vars", None)
-            env_vars = dict(env_vars_raw) if isinstance(env_vars_raw, dict) else {}
+            common = {
+                "model": context_data.pop("model", None) or None,
+                "effort": context_data.pop("effort", None),
+                "permission_mode": context_data.pop("permission_mode", "bypassPermissions"),
+                "env_vars": dict(env_vars_raw) if isinstance(env_vars_raw, dict) else {},
+            }
+            agents_json = context_data.pop("agents_json", None)
             output_format = context_data.pop("output_format", None)
             # A ``stream-json`` process is headless by contract (print-mode, no
             # PTY — see ts_sdk agentic-context.ts). ``pty_mode`` defaults True
@@ -708,36 +728,15 @@ class ScanActionsMixin:
             # headless caller can strand its worker.
             if output_format == "stream-json":
                 pty_mode = False
-            if worker_type == WorkerType.CODEX:
-                cli_opts = CodexAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
-                    env_vars=env_vars,
-                )
-                # Codex reads agent specs at runtime from the process entity
-                # (``CodexDriver.cli_options`` mirrors them onto ``skill_names``),
-                # and doesn't expose ``output_format``/``chrome``/``debug``/
-                # ``worktree`` flags — drop them from the unrecognized-fields
-                # carry-over.
-                context_data.pop("chrome", None)
-                context_data.pop("debug", None)
-                context_data.pop("worktree", None)
-            elif worker_type == WorkerType.COPILOT:
-                cli_opts = CopilotAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
-                    effort=context_data.pop("effort", None),
-                    env_vars=env_vars,
-                )
-                context_data.pop("chrome", None)
-                context_data.pop("debug", None)
-                context_data.pop("worktree", None)
+            if worker_type in (WorkerType.CODEX, WorkerType.COPILOT):
+                cli_opts = factory(common, worker_type)
+                # Keep Claude-only flags out of the saved context.
+                for key in ("chrome", "debug", "worktree"):
+                    context_data.pop(key, None)
             else:
                 cli_opts = ClaudeAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
+                    **common,
                     agents_json=agents_json,
-                    env_vars=env_vars,
                     output_format=output_format,
                     chrome=bool(context_data.pop("chrome", False)),
                     debug=bool(context_data.pop("debug", True)),
@@ -807,22 +806,32 @@ class ScanActionsMixin:
             )
             if resume_session_id and not fork_session:
                 process.session_id = resume_session_id
-            process.enable_worker_report_hooks()
             # Stamp provenance links before save so they ride the same write.
             # Invalid / unparseable typeids are skipped — a bad provenance hint
             # must never block a launch.
+            tids = []
             if shared_context_entities_raw:
                 from flow_sdk.fs_store.type_id import TypeId as _TypeId
 
-                tids = []
                 for raw in shared_context_entities_raw:
                     try:
                         tids.append(raw if isinstance(raw, _TypeId) else _TypeId(str(raw)))
                     except Exception:
                         logging.debug(f"createProcess: skipping unparseable shared_context_entity {raw!r}")
-                if tids:
-                    process.add_shared_context_entities(*tids, via="user")  # what the launch was opened on
+                for tid in tids:  # what the launch was opened on
+                    process.add_shared_context_entities(tid, data=shared_context_data.get(str(tid)), via="user")
             await process.save(owner)
+            # A session it was forwarded from holds it back, so both headers list the other.
+            for tid in tids:
+                relation = (shared_context_data.get(str(tid)) or {}).get("relation")
+                if tid.type != process.type or relation != SessionRelation.FORWARDED_FROM:
+                    continue
+                try:
+                    source = await AgenticProcess.get_by_id(tid.id)
+                    if source is not None:
+                        await source.link_session(process, SessionRelation.FORWARDED, owner)
+                except Exception:
+                    logging.exception(f"createProcess: could not link {process.id} to the session it reviews")
             if launch_title:
                 try:
                     await process.rename(launch_title)
@@ -903,7 +912,7 @@ class ScanActionsMixin:
             # per-turn via ``headless_prompt`` — pre-spawning a PTY here would
             # claim a session_id without ever writing a JSONL, leaving the
             # next ``/prompt`` to land on a stale session and emit nothing.
-            if visible:
+            if visible and start_worker:
                 try:
                     start_resp = await process.start_pty(visible=visible, terminal_theme=terminal_theme)
                 except Exception as start_err:
@@ -920,7 +929,7 @@ class ScanActionsMixin:
                     # vanished between the pre-flight and the spawn still reads
                     # as a client error the UI can act on.
                     return _start_failure_response(start_resp.message or "", worker_type.value, start_resp)
-            elif launch_prompt and str(launch_prompt).strip():
+            elif not visible and launch_prompt and str(launch_prompt).strip():
                 # Headless launch (visible=False) with a seeded first prompt: PTY
                 # drains the queue head via ``start_pty`` above, but headless has no
                 # PTY — so kick the drain explicitly. Fire-and-forget (same wrapper

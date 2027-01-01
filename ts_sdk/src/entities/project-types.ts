@@ -3,7 +3,9 @@
  * See the layering rule in `entities/compute-node/compute-node-types.ts`.
  */
 import type { IEntity } from '../IEntity';
+import type { IStakeholders } from '../models/ChatRoom';
 import type { GitOrigin } from '../models/GitOrigin';
+import type { PluginPackage } from './agent-plugin';
 import type { ConversationParticipant } from './conversation';
 
 export interface ProjectMember {
@@ -141,10 +143,12 @@ export interface DependencyState {
   description?: string | null;
   /** A required, not-ready dependency whose warning was dismissed until the next restart. */
   dismissed: boolean;
-  /** A git checkout Flowpad cloned: commits behind its remote, as of the last fetch. */
+  /** A git checkout Flowpad cloned, or a Local package's folder: commits behind its remote, as of the last fetch. */
   behind?: number;
   /** Why the last "pull to latest" left this checkout where it was. */
   pull_error?: string | null;
+  /** What it is, when it is the release of a plugin. */
+  plugin?: PluginPackage | null;
 }
 
 /** A project's visual identity, from the `brand` block of
@@ -184,11 +188,15 @@ export interface IProject extends IEntity {
   origin?: GitOrigin | null;
   git_origin?: GitOrigin | null;
   hub_published_at?: string | null;
+  version_conflicts?: string[];
   last_mode?: string | null;
   locale?: string | null;
+  icon_color?: string | null;
   session_code?: string | null;
   host_member_id?: string | null;
   presence?: ProjectMember[];
+  /** The rooms and people attached to the project without being its members (this machine only). */
+  stakeholders?: IStakeholders;
   include_dirs?: string[];
   context_roots?: string[];
   context_dir_infos?: ProjectContextDirInfo[];

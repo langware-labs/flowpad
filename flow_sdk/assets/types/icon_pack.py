@@ -23,6 +23,7 @@ def extract_icon_pack(ref: FSRef, resolved_id: str) -> list[FSRecord]:
         type=RecordType.ICON_PACK,
         id=resolved_id,
         name=name,
+        title=spec.title if spec is not None else "",
         status="active",
         description=spec.license if spec is not None else "",
         icon_count=len(spec.icons) if spec is not None else 0,

@@ -44,6 +44,22 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+class AgentMode(StrEnum):
+    """How a deployment's main agent answers people. ``shared``: one machine answers everyone. ``private``: the row is
+    a TEMPLATE; each person gets a keyed placement of it. ``public``: invite boxes, never named by a request."""
+
+    SHARED = "shared"
+    PRIVATE = "private"
+    PUBLIC = "public"
+
+
+class DeployMode(StrEnum):
+    """The modes a deploy may ask for: :class:`AgentMode` without ``public``."""
+
+    SHARED = AgentMode.SHARED.value
+    PRIVATE = AgentMode.PRIVATE.value
+
+
 class ArtifactLinkSource(StrEnum):
     MANUAL = "manual"
     GCP_LABEL = "gcp_label"

@@ -72,6 +72,11 @@ function findLayoutToken(path: string): LayoutToken | null {
   return best;
 }
 
+/** Whether a URL path addresses a dock, in any layout. */
+export function isDockPath(path: string): boolean {
+  return findLayoutToken(path) !== null;
+}
+
 /**
  * Derive the Layout from a URL path. Paths without a layout keyword default
  * to DOCK (the layout `buildDockUrl` also defaults to).

@@ -3,12 +3,16 @@ import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
 import { TypeId } from '../models/TypeId';
 import { ChannelTransport, type IChannelSpec } from '../models/ChannelSpec';
+import type { IChatRoom } from '../models/ChatRoom';
+import type { IContactProfile } from '../models/ContactProfile';
 import { DockPointerData } from '../models/DockPointer';
 import { ConnectionManager, DataOp } from '../websocket';
 import { Callable } from '../types';
 import { isHubOnly } from '../utils/hub-runtime';
 import { ViewType } from '../utils/ui/view-types';
 import { ConversationEvents, FlowMessage, type IFlowMessage, type IMessageMark, type ListedFile } from './flow-message';
+import { AssetExchange } from './asset-exchange';
+import { WebApp } from './micro-app';
 
 export interface ConversationMessage {
   role: string; // "sender" | "recipient" | "bot"
@@ -93,31 +97,33 @@ export interface ConversationParticipant {
   [key: string]: unknown;
 }
 
-/** The roles an agent gets in a conversation: it reads what is written and may act on it. */
-export const AGENT_MEMBER_ROLES = ['reader', 'runner'];
+/** The roles a deployment gets in a conversation: the agent on it reads what is written and may act on it. */
+export const DEPLOYMENT_MEMBER_ROLES = ['reader', 'runner'];
 
 /**
- * An agent as a participant: ONE entry keyed `agent-<id>`. It has no email and no user id -- the hub adds it
- * as a `principal`; the agent decides which of its deployments answers the conversation.
+ * A deployment as a participant: ONE entry keyed `deployment-<id>`. It has no email and no user id -- the hub
+ * adds it as a `principal` and grants the roles to the Identity the agent on its machine signs in as.
  */
-export function agentParticipant(agentId: string, name: string): ConversationParticipant {
+export function deploymentParticipant(deploymentId: string, name: string): ConversationParticipant {
   return {
-    kind: 'agent',
-    typeid: `agent-${agentId}`,
+    kind: 'deployment',
+    typeid: `deployment-${deploymentId}`,
     name,
     user_id: null,
     email: null,
-    roles: [...AGENT_MEMBER_ROLES],
+    roles: [...DEPLOYMENT_MEMBER_ROLES],
   };
 }
 
-export function isAgentParticipant(p: ConversationParticipant): boolean {
-  return p.kind === 'agent' && typeof p.typeid === 'string' && p.typeid.startsWith('agent-');
+export function isDeploymentParticipant(p: ConversationParticipant): boolean {
+  return p.kind === 'deployment' && typeof p.typeid === 'string' && p.typeid.startsWith('deployment-');
 }
 
-/** The agent an agent participant stands for, or null for a person. */
-export function agentTypeIdOf(p: ConversationParticipant): TypeId | null {
-  return isAgentParticipant(p) ? new TypeId('agent', (p.typeid as string).slice('agent-'.length)) : null;
+/** The deployment a deployment participant stands for, or null for a person. */
+export function deploymentTypeIdOf(p: ConversationParticipant): TypeId | null {
+  return isDeploymentParticipant(p)
+    ? new TypeId('deployment', (p.typeid as string).slice('deployment-'.length))
+    : null;
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationKind`` exactly.
@@ -131,6 +137,8 @@ export enum ConversationKind {
   IT = 'it',
   /** A project's Monitoring channel: one hub message per Issue, kept current by the hub. */
   MONITORING = 'monitoring',
+  /** A person's own machine, driven from another device: the conversation with the assistant on it. */
+  REMOTE_CONTROL = 'remote_control',
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationStatus``. Only these two
@@ -155,9 +163,47 @@ export function isMonitoringKind(kind?: ConversationKind | string | null): boole
   return kind === ConversationKind.MONITORING;
 }
 
+/** True when `kind` denotes a machine's Remote control conversation. */
+export function isRemoteControlKind(kind?: ConversationKind | string | null): boolean {
+  return kind === ConversationKind.REMOTE_CONTROL;
+}
+
+/**
+ * A Remote control conversation's title as it is shown: the hub names it `Remote control · <node name>` and a
+ * connected machine's node name starts with "@"; the name is shown without it. Any other title is returned as is.
+ */
+export function remoteControlTitle(title: string | null | undefined): string {
+  return (title ?? '').replace(/^(.* · )@/, '$1');
+}
+
+/** The computer a Remote control conversation drives, read from the title the hub gave it; '' for any other one. */
+export function drivenMachineOf(
+  conversation: { kind?: string | null; title?: string | null } | null | undefined,
+): string {
+  if (!isRemoteControlKind(conversation?.kind)) return '';
+  return remoteControlTitle(conversation?.title).split(' · ').slice(1).join(' · ');
+}
+
 /** True when `kind` denotes a helpdesk ticket. */
 export function isHelpdeskKind(kind?: ConversationKind | string | null): boolean {
   return kind === ConversationKind.HELPDESK;
+}
+
+/** The Flowpad user a sender may be (the `contact.sender_candidate` value). */
+export interface ISenderCandidate {
+  id: string;
+  display_name: string;
+  email: string;
+  reasons: string[];
+}
+
+/** A conversation's sender as its row shows them (the `contact.sender` value). */
+export interface ISenderContact {
+  id: string;
+  display_name: string;
+  matching: boolean;
+  /** The Flowpad user they may be: one, or none. */
+  candidates: ISenderCandidate[];
 }
 
 export interface IConversation extends IEntity {
@@ -197,12 +243,25 @@ export interface IConversation extends IEntity {
   /** Who a channel conversation is with (a phone number, an email address, a chat id) — set when it
    *  starts; private to this machine. */
   address?: string[];
+  /** The same people as `address`, each with the name the channel gave. */
+  participants?: IContactProfile[];
+  /** The room it is held in (a Slack channel, a WhatsApp group), named; absent for email and a one-to-one chat. */
+  room?: IChatRoom | null;
+  /** Senders with a message held for the user's approval — the StreamInbox row's "N untrusted". */
+  untrusted_count?: number;
+  /** Everything it received came from contacts the user blocked: the StreamInbox does not list it. */
+  blocked?: boolean;
+  /** Who wrote it from another channel: their contact, the matcher at work on them, the Flowpad user they may be. */
+  sender_contact?: ISenderContact | null;
   /** When the conversation's first message was sent or received. */
   started_at?: string | Date | null;
   /** When it ended: a call hung up, or a thread retired by its channel's timeout. */
   ended_at?: string | Date | null;
   /** Chips its source puts on the whole conversation (a PR's repository, the bot that opened it). */
   marks?: IMessageMark[];
+  /** The app this conversation needs, once somebody said so (`assets.need`): what it is called, and the web app it is
+   *  on this computer ('' until installed). Mirrors Python `Conversation.required_app`. */
+  required_app?: { typeid: string; name: string; local: string } | null;
   /** User-set display title. Set at creation in NewConversationDialog and
    *  shipped through the bundle on cross-user send. */
   title?: string | null;
@@ -226,6 +285,8 @@ export interface IConversation extends IEntity {
   /** Whose stream inbox lists this conversation — a user or agent typeid string;
    *  null on rows written before the field existed (the local user's). */
   owner?: string | null;
+  /** Local grouping only. Independent of the conversation's participants and project. */
+  parent_conversation_id?: string | null;
   /** The hub's owner of the conversation (a cloud user id), copied as is. Null on a conversation
    *  that never left this machine (``remote`` false: its owner is this machine's user). */
   initiated_by?: string | null;
@@ -233,6 +294,11 @@ export interface IConversation extends IEntity {
   picked_up_by?: string[] | null;
   /** Help desk ticket: the hub's word that someone picked it up — all a requester gets. */
   staffed?: boolean | null;
+  /** Help desk ticket, for its staff: whether the desk's assistant answers here. A pickup disables it, giving the
+   *  ticket back enables it, `setAssistant` changes it. Null: nothing to switch (no assistant on the desk, not staff). */
+  assistant_enabled?: boolean | null;
+  /** Help desk ticket: since when its requester waits for an answer (ISO time); empty when they do not. */
+  waiting_since?: string;
   /** Unread for the local viewer, stamped by the backend (`stream_inbox.recompute_unread`).
    *  Render it; never recompute it. Absent on a hub runtime, which has no such projection. */
   is_unread?: boolean;
@@ -242,6 +308,9 @@ export interface IConversation extends IEntity {
   /** `Conversation.is_archived()` stored by the same recompute (auto-revive included), so a paged
    *  stream inbox filters its views in the query. */
   archived?: boolean;
+  /** The message this conversation waits for the local viewer with, `""` when it does not
+   *  (`stream_inbox.message_needing_you`): what the Messages "needs you" list holds. */
+  needs_you_message?: string;
 }
 
 /**
@@ -266,9 +335,15 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   /** Someone other than the person answers this channel (an Agent / a deployment); `false` = their own channel. */
   channel_answered?: boolean | null;
   address?: string[];
+  participants?: IContactProfile[];
+  room?: IChatRoom | null;
+  untrusted_count?: number;
+  blocked?: boolean;
+  sender_contact?: ISenderContact | null;
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
   marks: IMessageMark[];
+  required_app: IConversation['required_app'];
   // ``members`` (the hub role roster) is inherited from the Entity base.
   title?: string | null;
   git_sharing_enabled?: boolean;
@@ -277,6 +352,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   /** When old plan sessions were last linked into the context (`index-plan-sessions`); null = never. */
   plan_sessions_indexed_at?: string | Date | null;
   owner?: string | null;
+  parent_conversation_id?: string | null;
   initiated_by?: string | null;
   picked_up_by?: string[] | null;
   staffed?: boolean | null;
@@ -300,21 +376,31 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.channel_source_id = entity.channel_source_id ?? null;
     this.channel_answered = entity.channel_answered ?? null;
     this.address = entity.address ?? [];
+    this.participants = entity.participants ?? [];
+    this.room = entity.room ?? null;
+    this.untrusted_count = entity.untrusted_count ?? 0;
+    this.blocked = entity.blocked ?? false;
+    this.sender_contact = entity.sender_contact ?? null;
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;
     this.marks = entity.marks ?? [];
+    this.required_app = entity.required_app ?? null;
     this.title = entity.title;
     this.git_sharing_enabled = entity.git_sharing_enabled ?? false;
     this.dismissed_at = entity.dismissed_at ?? null;
     this.archived_at = entity.archived_at ?? null;
     this.plan_sessions_indexed_at = entity.plan_sessions_indexed_at ?? null;
     this.owner = entity.owner ?? null;
+    this.parent_conversation_id = entity.parent_conversation_id ?? null;
     this.initiated_by = entity.initiated_by ?? null;
     this.picked_up_by = entity.picked_up_by ?? [];
     this.staffed = entity.staffed ?? false;
+    this.assistant_enabled = entity.assistant_enabled ?? null;
+    this.waiting_since = entity.waiting_since ?? '';
     this.is_unread = entity.is_unread;
     this.unread_count = entity.unread_count;
     this.archived = entity.archived;
+    this.needs_you_message = entity.needs_you_message;
   }
 
   /**
@@ -368,6 +454,12 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     return this.channel_spec?.transport === ChannelTransport.Source;
   }
 
+  /** The automation (a trigger's id) this conversation belongs to, or null. Mirrors Python `trigger_id_of`. */
+  get automationId(): string | null {
+    const source = this.channel_source_id ?? '';
+    return source.startsWith('trigger-') ? source.slice('trigger-'.length) : null;
+  }
+
   /** Link the plan sessions that predate the conversation's `PLAN_ROLE` link (`index-plan-sessions`).
    *  Runs once per conversation: the backend stamps `plan_sessions_indexed_at` and the row update arrives
    *  over the socket. */
@@ -376,11 +468,95 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     await this.post('index-plan-sessions');
   }
 
+  /** Who `trustSenders` and `blockSenders` act on: every sender this conversation holds a message from. */
+  async heldSenders(): Promise<IContactProfile[]> {
+    if (!this.id) throw new Error('heldSenders requires this.id');
+    const action = new ActionInfo('held-senders', Conversation.type, this.id, 'GET');
+    return (await dataManager.callAction<null, IContactProfile[]>(action)) ?? [];
+  }
+
+  /** Trust every sender this conversation holds a message from (added to the contacts when new):
+   *  what was held from them runs. */
+  async trustSenders(): Promise<void> {
+    if (!this.id) throw new Error('trustSenders requires this.id');
+    await dataManager.callAction(new ActionInfo('trust-senders', Conversation.type, this.id, 'POST'));
+  }
+
+  /** Block every sender this conversation holds a message from (added to the contacts when new):
+   *  the conversations only blocked contacts wrote in leave the stream inbox. */
+  async blockSenders(): Promise<void> {
+    if (!this.id) throw new Error('blockSenders requires this.id');
+    await dataManager.callAction(new ActionInfo('block-senders', Conversation.type, this.id, 'POST'));
+  }
+
+  /** The web app THIS computer shows the conversation through (`setApp`), or null. One somebody shared into the
+   *  conversation is not it. Mirrors Python `Conversation.app`. */
+  get appTypeId(): TypeId | null {
+    return (
+      this.contextOfType(WebApp.type, 'private').find((t) => this.getContextEntryData(t, 'private')?.role === 'app') ??
+      null
+    );
+  }
+
+  /** Show this conversation through `app`, a web app whose page is a conversation app
+   *  (`apps/conversation-app.ts`), on this computer only. Null shows it plainly. */
+  async setApp(app: WebApp | TypeId | null): Promise<void> {
+    if (!this.id) throw new Error('setApp requires this.id');
+    const info = new ActionInfo('set-app', Conversation.type, this.id, 'POST');
+    info.bodyParameters = { app: app && String(app instanceof TypeId ? app : app.typeId) };
+    await dataManager.callAction(info);
+  }
+
+  /** The assets the people of this conversation give each other: what it needs, who asks, who gives. */
+  get assets(): AssetExchange {
+    if (!this.id) throw new Error('assets requires this.id');
+    return new AssetExchange(this.id);
+  }
+
   /** Run one of the channel's conversation verbs (`channel_spec.actions`). A refusal throws with
    *  the channel's own words. */
   async act(action: string, text = ''): Promise<{ ok: boolean; item_id?: string | null } | undefined> {
     if (!this.id) throw new Error('act requires this.id');
     return this.post<{ ok: boolean; item_id?: string | null }>('act', { action, text });
+  }
+
+  /** Change who the conversation is with, the way its channel does (`channel_spec.people`): on email an
+   *  added person is copied from the next reply on. A refusal throws with the channel's own words. */
+  async changePeople(change: {
+    add?: { address: string; name?: string | null }[];
+    remove?: string[];
+  }): Promise<{ participants: IContactProfile[] } | undefined> {
+    if (!this.id) throw new Error('changePeople requires this.id');
+    const info = new ActionInfo('people', Conversation.type, this.id, 'POST');
+    info.bodyParameters = change;
+    return dataManager.callAction<unknown, { participants: IContactProfile[] }>(info);
+  }
+
+  /** Let the desk's assistant answer on this ticket, or not. The hub owns the switch; the row shown here takes its
+   *  answer at once (the hub page has no copy that would bring it). */
+  async setAssistant(enabled: boolean): Promise<void> {
+    if (!this.id) throw new Error('setAssistant requires this.id');
+    const info = new ActionInfo('assistant', Conversation.type, this.id, 'POST');
+    info.hubReflect = true;
+    info.bodyParameters = { enabled };
+    const row = await dataManager.callAction<unknown, { assistant_enabled?: boolean | null }>(info);
+    this.assistant_enabled = row?.assistant_enabled ?? enabled;
+    dataManager.notifyEntityChanged(this);
+  }
+
+  /** Its people are whoever a message is addressed to (email): a reply goes to one and copies the rest. */
+  get copiesPeople(): boolean {
+    return this.isChannel && this.channel_spec?.people === 'recipients';
+  }
+
+  /** Who a reply sent now goes to, on a channel whose people are a message's recipients (email): the
+   *  address it is written to and the ones it copies. `replyToId` is the message being answered, else the
+   *  newest. `to` is empty where no reply can go out. */
+  async replyPeople(replyToId?: string | null): Promise<{ to: string; cc: string[] }> {
+    if (!this.id) throw new Error('replyPeople requires this.id');
+    const info = new ActionInfo('reply_people', Conversation.type, this.id, 'POST');
+    info.bodyParameters = { reply_to: replyToId };
+    return dataManager.callAction<unknown, { to: string; cc: string[] }>(info);
   }
 
   /** When the newest message was sent — the time a list row shows and sorts by. The hub's row names
@@ -584,6 +760,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
 export type CreateProjectConversationParams = {
   project_id: string;
   members: ConversationParticipant[];
+  parent_conversation_id?: string;
   /** Optional display name. Backend falls back to a members summary when absent. */
   title?: string;
   /** Serialized TypeIds (e.g. ``"markdown-<uuid>"``) shared into this
@@ -608,6 +785,15 @@ export async function createProjectConversation(
   action.bodyParameters = params;
   const res = await dataManager.callAction<CreateProjectConversationParams, CreateProjectConversationResult>(action);
   return res!;
+}
+
+/** Start the agents this message is for again, after one could not start. The message says how it goes
+ *  (`FlowMessage.handling_state`). */
+export async function wakeAgents(conversationId: string, messageId: string): Promise<void> {
+  const action = new ActionInfo('wake_agents', Conversation.type, conversationId, 'POST');
+  action.hubReflect = true; // the hub starts an agent's machine; a desktop has no such action
+  action.bodyParameters = { flow_message_id: messageId };
+  await dataManager.callAction(action);
 }
 
 /** Staff-side: pick up (join) a helpdesk ticket so the caller receives its messages and can reply

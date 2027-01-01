@@ -34,6 +34,7 @@ import importlib
 import logging
 import os
 import re
+import shlex
 import shutil
 import signal
 import sys
@@ -56,11 +57,13 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
     quote_powershell_literal,
     quote_shell_arg,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import AGENT_OWNER_ATTRIBUTE
 from flow_sdk.builtin.agentic_process.model_tiers import VENDOR_DEFAULT_TIERS
 from flow_sdk.builtin.compute_node import ComputeNode
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 from flow_sdk.flowpad_types.vendors import default_vendor, vendor_or_none
 from flow_sdk.transcript_analyzer import TranscriptDescriptor
+from flow_sdk.utils.process_tree import wait_procs
 
 if TYPE_CHECKING:
     from flow_sdk.assets.directory import AssetDir
@@ -73,7 +76,7 @@ if TYPE_CHECKING:
     from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
     from flow_sdk.responses.response import ApiResponse
     from flow_sdk.schema.data_spec.mcp_spec import McpSpec
-    from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+    from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 
 # Per-line StreamReader limit shared by every JSONL CLI transport. Asyncio's
@@ -168,7 +171,7 @@ async def _wait_for_asyncio_process_tree(
     remaining = max(0.0, deadline - asyncio.get_running_loop().time())
     if descendants:
         _, descendants = await asyncio.to_thread(
-            psutil.wait_procs,
+            wait_procs,
             descendants,
             remaining,
         )
@@ -232,7 +235,7 @@ async def _kill_asyncio_process_tree(
     survivors: list[psutil.Process] = []
     if descendants:
         _, survivors = await asyncio.to_thread(
-            psutil.wait_procs,
+            wait_procs,
             descendants,
             _FORCE_KILL_WAIT_SECONDS,
         )
@@ -249,7 +252,7 @@ async def _kill_asyncio_process_tree(
         if late_targets:
             _signal_processes(late_targets, force=True)
             _, late_survivors = await asyncio.to_thread(
-                psutil.wait_procs,
+                wait_procs,
                 late_targets,
                 _FORCE_KILL_WAIT_SECONDS,
             )
@@ -432,6 +435,33 @@ class AgenticProcessContextKey(StrEnum):
     WORKER_STARTED_AT = "_worker_started_at"
 
 
+#: How often a worker's exit is looked for once it may hold no pipe open.
+_EXIT_WATCH_SECONDS = 0.2
+
+
+async def worker_spawned(worker: Any, proc: "asyncio.subprocess.Process") -> None:
+    """Right after a stream worker's CLI started, before it wrote anything.
+
+    * Its output ends when it exits: a tool it left running can hold the pipe open, and a read
+      waiting for EOF then never returns — the turn would stay ``working`` with no worker.
+    * Who it is goes on the row now (``worker.on_spawn``, set by the turn runner), so a worker that
+      dies before its first line is still found.
+    """
+
+    async def _eof_on_exit() -> None:
+        # Not ``proc.wait()``: before Python 3.12 it returns only once every pipe closed — the very
+        # thing a leftover tool prevents. The child watcher sets ``returncode`` at the exit itself.
+        while proc.returncode is None:
+            await asyncio.sleep(_EXIT_WATCH_SECONDS)
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None and not stream.at_eof():
+                stream.feed_eof()
+
+    worker._exit_watch = asyncio.create_task(_eof_on_exit())
+    if (on_spawn := getattr(worker, "on_spawn", None)) is not None:
+        await on_spawn(proc.pid)
+
+
 def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str, str]:
     """Stamp the standard worker environment — the ONE chokepoint every spawn
     path (PTY, driver headless, inline print-mode turn) calls.
@@ -483,6 +513,11 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
     from flow_sdk.utils.environment import WORKER_ENV  # noqa: PLC0415
 
     env[WORKER_ENV] = "1"
+    # Whose worker this is, inherited by every tool it runs, even one in its own OS session: what
+    # ``worker_identity.kill_session`` finds a dead worker's leftover tools by.
+    from flow_sdk.builtin.agentic_process.worker_identity import MARKER_ENV  # noqa: PLC0415
+
+    env[MARKER_ENV] = process.id
     env["FLOWPAD_PYTHON"] = sys.executable
     # The FlowCall run this worker serves (``runner._agent`` / a process call stamp it on
     # ``context_data``): its own `flow op run` calls join that run, under the call that spawned it.
@@ -506,8 +541,8 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
         from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
         from flow_sdk.instance_settings.base_settings import (  # noqa: PLC0415
             ENV_CLAUDE_CONFIG_DIR,
-            ENV_FLOWPAD_CLAUDE_HOME,
             _canonical_lexical_path,
+            pinned_claude_config_dir,
         )
 
         claude_home = get_instance_settings().claude_home
@@ -519,22 +554,9 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
                     f"Claude worker {ENV_CLAUDE_CONFIG_DIR} must match Flowpad's configured Claude home "
                     f"(got {worker_home} and {claude_home})"
                 )
-        # Only pin CLAUDE_CONFIG_DIR for a genuinely NON-default Claude root. When
-        # the root resolves to the native ~/.claude — even via an explicit
-        # FLOWPAD_CLAUDE_HOME/CLAUDE_CONFIG_DIR that points there — it must stay
-        # UNSET. Claude keeps its account/config in ``~/.claude.json`` *beside*
-        # the default ``~/.claude/`` dir; setting CLAUDE_CONFIG_DIR=~/.claude makes
-        # Claude read ``~/.claude/.claude.json`` (a different, usually stale file),
-        # lose the OAuth account, and fall back to the "Select login method"
-        # picker — which silently breaks every real-Claude worker turn.
-        native_home = _canonical_lexical_path(Path.home() / ".claude")
-        root_is_explicit = bool(
-            os.environ.get(ENV_FLOWPAD_CLAUDE_HOME)
-            or os.environ.get(ENV_CLAUDE_CONFIG_DIR)
-            or worker_override is not None
-        )
-        if root_is_explicit and claude_home != native_home:
-            env[ENV_CLAUDE_CONFIG_DIR] = str(claude_home)
+        pinned = pinned_claude_config_dir(claude_home, worker_override)
+        if pinned is not None:
+            env[ENV_CLAUDE_CONFIG_DIR] = str(pinned)
         else:
             env.pop(ENV_CLAUDE_CONFIG_DIR, None)
     for key, configured_root in getattr(process.driver, "session_store_env", {}).items():
@@ -556,7 +578,34 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
         pinned = flow_cli_env_path(env.get("PATH"))
         if pinned:
             env["PATH"] = pinned
+            if process.driver.name == "claude" and sys.platform != "win32":
+                env.setdefault(CLAUDE_ENV_FILE, _claude_shell_env_file())
     return env
+
+
+#: Names a file Claude Code runs before each shell command.
+CLAUDE_ENV_FILE = "CLAUDE_ENV_FILE"
+
+
+def _claude_shell_env_file() -> str:
+    """The file that keeps the ``flow`` pin in Claude's own shell; codex has its ``_shell_path_flags``.
+
+    Claude saves the person's shell once, with the PATH it was started with, and runs each command in that copy. When
+    saving takes over 10 s (a busy machine), it runs them in a login shell instead: the profile puts its folders in
+    front of the pin, and ``flow`` is the installed release (2026-12-25: an agent could not hang up a call).
+
+    A file this backend was itself started with runs first: the person's own, or that of the Flowpad whose session
+    launched this one.
+    """
+    from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    path = Path(get_instance_settings().instance_dir) / "claude_shell_env.sh"
+    pin = f'export PATH={shlex.quote(str(Path(sys.executable).parent))}:"$PATH"\n'
+    outer = os.environ.get(CLAUDE_ENV_FILE)
+    first = f"[ -f {shlex.quote(outer)} ] && . {shlex.quote(outer)}\n" if outer and outer != str(path) else ""
+    atomic_write(path, (first + pin).encode())
+    return str(path)
 
 
 #: Set by :func:`apply_worker_env` on a worker that must not see Flowpad's own interpreter; read
@@ -678,7 +727,8 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     This must only be called on spawn-time env dicts. It must not mutate
     AgentOptions.env_vars because those are persisted and rendered.
     """
-    from flow_sdk.builtin.credential_resolver import resolve_attached_secrets  # noqa: PLC0415
+    from flow_sdk.builtin.mcp_credentials import apply_credential_env  # noqa: PLC0415
+    from flow_sdk.request_context.calling_process import called_by  # noqa: PLC0415
 
     process.__dict__["_spawn_api_auth"] = None  # Failed/not-yet-bound, never reuse an older launch.
     process.resolved_llm_endpoint_typeid = None
@@ -688,10 +738,12 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     # Node attachment gates the worker too, not only the connector's commands.
     # None = nothing curated on this node, i.e. every declared variable. With no
     # project, only user-scope credentials apply. Values come from where the process's
-    # Deployment keeps them, else this computer.
-    for env_var, value in (await resolve_attached_secrets(project, process=process)).items():
-        # setdefault, not assignment: an explicitly-set env var wins.
-        env.setdefault(env_var, value.get_secret_value())
+    # Deployment keeps them, else this computer. An explicitly-set env var wins —
+    # except one an MCP server's ``${VAR}`` names: its credential (vault first) is
+    # the authority there. The CLI expands ``${VAR}``; no config file gets a value.
+    if not (process.cli_config or {}).get("ignore_user_env"):
+        with called_by(process.id):  # a sealed vault says this session waits for it
+            await apply_credential_env(env, project, process=process)
 
     # API-key auth (harness in "api" mode): inject the provider env block + key.
     # Lazy import avoids a cycle with the driver registry. This wins over device
@@ -814,6 +866,8 @@ class AgenticContext(BaseModel):
     permission_mode: str = "bypassPermissions"
     #: The agent's ``ignore_user_instructions``: the harness leaves the machine owner's instruction files out.
     ignore_user_instructions: bool = False
+    #: The agent's ``ignore_user_env``: the worker gets no stored credential and none of the backend's environment.
+    ignore_user_env: bool = False
     #: The agent's ``disallowed_tools`` (Claude-shaped: ``Write``, ``Bash(rm -rf:*)``), for a harness that
     #: enforces them itself rather than through a CLI flag built elsewhere.
     disallowed_tools: list[str] = Field(default_factory=list)
@@ -838,8 +892,7 @@ class AgenticContext(BaseModel):
     session_id: str | None = None
 
     # Reasoning-effort override for the parent CLI ("low"/"medium"/"high"/...).
-    # Only honoured by workers that map to a CLI flag for it (currently
-    # Claude's ``--effort``); ignored elsewhere.
+    # Claude and Copilot use --effort. Codex uses a process-local config override.
     effort: str | None = None
 
     # Extra directories to mount via the worker's add-dir mechanism (currently
@@ -849,6 +902,8 @@ class AgenticContext(BaseModel):
     # Prepared process-local plugins. Runtime-only: never persisted or hashed.
     plugin_dirs: list[str] = Field(default_factory=list)
     system_prompt_file: str | None = None
+    #: An agent's conversation: its instructions are the agent's definition NOW, which an upgrade changes midway.
+    follows_definition: bool = False
     developer_instructions: str | None = None
     custom_instruction_dirs: list[str] = Field(default_factory=list)
     # Tool patterns the worker may never run — its agent's ``disallowed_tools``, from ``cli_config``.
@@ -875,6 +930,14 @@ class AgenticContext(BaseModel):
     # One-launch acknowledgement for CLIs that gate dynamically supplied hooks
     # behind an explicit trust flag (currently Codex). Never persisted.
     bypass_hook_trust: bool = False
+
+    @classmethod
+    def from_cli_config(cls, cli_config: Mapping[str, Any], **turn: Any) -> "AgenticContext":
+        """Copy shared launch options, leaving omitted fields at their context defaults."""
+        for key in ("model", "effort", "permission_mode", "ignore_user_env"):
+            if key in cli_config:
+                turn.setdefault(key, cli_config[key])
+        return cls(**turn)
 
     @model_validator(mode="after")
     def set_defaults(self) -> "AgenticContext":
@@ -922,6 +985,9 @@ class AgenticWorker(ABC):
 
     def turn_failure(self):  # (LaunchError, evidence) a turn ended with — taken once per turn; None by default
         return None
+
+    def turn_succeeded(self) -> bool:  # the turn just ended answered without error; False when unknown
+        return False
 
     #: The process-local JSONL tee this worker writes, when it keeps one.
     #: Declared here (not just on the workers that have one) so callers can ask
@@ -988,8 +1054,8 @@ class AgentOptions:
     # text another way (developer_instructions / custom dirs / generated config).
     SYSTEM_PROMPT_FILE_FLAG: str | None = None
     # How this worker renders the session's browser (``browser_choice``) — CLI switches only,
-    # declared per worker. None: the worker has no such switch (the browser falls back to the
-    # agent browser; the MCP set is additive).
+    # declared per worker. None: the worker has no such switch (a browser that rides one is
+    # not for this worker; the MCP set is additive).
     EXTENSION_FLAG: str | None = None
     #: The browser extension's store id — to find the browser profiles it is installed in.
     EXTENSION_ID: str | None = None
@@ -1500,10 +1566,21 @@ def no_worker_message(worker_type: str) -> str:
     )
 
 
+#: All a worker keeps of the backend's environment when its agent sets ``ignore_user_env``: what the OS, the
+#: locale and the network need. Nothing a person or the backend was handed (a key, a token) is in this list.
+OS_ENV = frozenset(
+    "PATH HOME USER LOGNAME SHELL LANG LC_ALL LC_CTYPE TMPDIR TEMP TMP TERM TZ "
+    "USERNAME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA SYSTEMROOT SYSTEMDRIVE WINDIR "
+    "COMSPEC PATHEXT HTTP_PROXY HTTPS_PROXY NO_PROXY SSL_CERT_FILE SSL_CERT_DIR NODE_EXTRA_CA_CERTS".split()
+)
+
+
 def build_worker_spawn_env(
     worker_type: str,
     env_from_opts: dict[str, str],
     base_env: dict[str, str] | None = None,
+    *,
+    os_only: bool = False,
 ) -> dict[str, str]:
     """Spawn env for a per-turn worker subprocess: base ⊕ options env, with the
     discovered CLI bin folder pinned FIRST on PATH.
@@ -1525,6 +1602,8 @@ def build_worker_spawn_env(
             no_worker_message(worker_type),
         )
     env = dict(os.environ if base_env is None else base_env)
+    if os_only:  # the agent's ``ignore_user_env``
+        env = {name: value for name, value in env.items() if name.upper() in OS_ENV}
     env.update(env_from_opts)
     env["PATH"] = insert_capability_path_dir(folder, env.get("PATH"))
     return hide_flowpad_interpreter(env)
@@ -1573,6 +1652,14 @@ async def latch_spawn_failure(process: "AgenticProcess", error: WorkerSpawnError
         logger.exception("AgenticProcess %s: failed to persist spawn-failure latch", process.id)
 
 
+async def clear_spawn_latch(process: "AgenticProcess") -> None:
+    """A new turn is a new spawn: the refusal latched by an earlier one no longer says why this one ends."""
+    if (getattr(process, "launch_failure", None) or {}).get("phase") != "spawn":
+        return
+    process.clear_launch_failure()
+    await process.save()
+
+
 async def latch_turn_failure(process: "AgenticProcess", worker, fd) -> None:
     """At a turn's END frame (so the UI sees it first): latch what the turn failed with, if anything.
     A spent hub budget is noted on the frame that reports it (``worker-unavailable``, reason ``budget_used``)."""
@@ -1583,8 +1670,16 @@ async def latch_turn_failure(process: "AgenticProcess", worker, fd) -> None:
             await note_budget_used(process)
         except Exception:  # reporting a refusal must not become one
             logger.warning("AgenticProcess %s: could not note the spent budget", process.id, exc_info=True)
-    if fd.attributes.get("element-type") == "end" and (failure := worker.turn_failure()):
+    if fd.attributes.get("element-type") != "end" or AGENT_OWNER_ATTRIBUTE in fd.attributes:
+        return  # a subagent's end is not the turn's
+    if failure := worker.turn_failure():
         await latch_credential_failure(process, *failure)
+    elif worker.turn_succeeded() and (process.launch_failure or {}).get("code") in CREDENTIAL_CODES:
+        process.clear_launch_failure(worker_alive=True)  # the worker answered, so the credential works
+        await process.save()
+
+
+CREDENTIAL_CODES = ("signed_out", "not_authenticated", "key_rejected")
 
 
 async def latch_credential_failure(process: "AgenticProcess", error, evidence: str) -> None:
@@ -1768,18 +1863,14 @@ class WorkerDriver(Protocol):
     supports_process_mcp: bool
     process_hooks_use_assets: bool
     preassign_interactive_session_id: bool
-    # The byte sequence that INTERRUPTS an in-flight turn in this vendor's
-    # interactive TUI, leaving the session alive. Ctrl-C for claude/codex/copilot;
-    # opencode QUITS on a single Ctrl-C (measured on 1.18.16: the process exits
-    # and prints its ``opencode -s <id>`` resume hint), so cancelling a turn there
-    # destroyed the whole session instead of stopping generation. Escape is
-    # opencode's interrupt. Read via ``getattr`` with a Ctrl-C default, so a
-    # vendor that does not declare it keeps the historical behaviour.
-    pty_interrupt_sequence: bytes
+    # The key presses that INTERRUPT an in-flight turn in this vendor's interactive
+    # TUI and leave the session alive, each sent as its own write. Read via
+    # ``getattr``: a vendor that does not declare it gets one Ctrl-C.
+    pty_interrupt_sequence: tuple[bytes, ...]
     # True iff this vendor's interactive TUI submits a pasted prompt that ends
     # in ``\r`` (claude). False for TUIs that treat the trailing ``\r`` as
     # literal text and need a discrete Enter after the paste settles (copilot,
-    # codex) — see ``Shell.write_then_submit`` and the ``prompt-pty`` action.
+    # codex) — see ``Shell.paste_then_submit`` and the ``prompt-pty`` action.
     pty_submits_on_paste: bool
     # Composer-ready marker for the vendor's interactive TUI, or None. When a
     # first prompt must be TYPED into the PTY (``pty_submits_on_paste`` False
@@ -1803,6 +1894,10 @@ class WorkerDriver(Protocol):
     pins_resume_cwd: bool
 
     # ── CLI shape ────────────────────────────────────────────────────────────
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        """Observe this session's model without sending input or preparing a launch."""
+        ...
 
     def cli_options(self, process: "AgenticProcess") -> AgentOptions:
         """Return a fully-configured options object (model, session_id,
@@ -1957,6 +2052,16 @@ class WorkerDriver(Protocol):
     # ``getattr`` with a False default, so a vendor that does not declare it keeps
     # resolving on every read.
 
+    # Optional ``live_session_id(pid) -> str | None``: the session the running worker
+    # ``pid`` reports now, for a harness that can move a worker off the id it was
+    # launched with. Read via ``getattr``; without it the launch id stands.
+
+    # Optional ``continued_session_id(process) -> str | None``: the session the harness moved the
+    # conversation to while no worker was followed there. Adopted before a launch resumes.
+
+    # Optional ``background_workers(process) -> list[psutil.Process]``: the process's workers that
+    # run its session outside its terminal. Ended with the terminal's own.
+
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         """Where this driver's worker writes its JSONL/event log for the
         given process — or None if no session id is yet assigned."""
@@ -1985,6 +2090,10 @@ class WorkerDriver(Protocol):
 
     def tail_status(self, transcript_path: Path) -> "WorkerStatus":
         """Map the tail of the transcript to a WorkerStatus."""
+        ...
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """What the CLI wrote about the newest turn's failure. What it means is ``turn_error``'s."""
         ...
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
@@ -2070,6 +2179,7 @@ __all__ = [
     "factory",
     "get_driver",
     "latch_spawn_failure",
+    "clear_spawn_latch",
     "prepend_path_dir",
     "path_without_flowpad_interpreter",
     "hide_flowpad_interpreter",

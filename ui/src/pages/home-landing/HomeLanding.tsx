@@ -3,7 +3,7 @@ import { RecordSearchBar } from '@src/components/record-search-bar/RecordSearchB
 import { NotificationFeed } from '@src/notifications';
 import { RecentConversationsStrip } from '@src/components/project-activity-strip';
 import { EventSnifferChip } from '@src/components/hooks/EventSnifferChip';
-import { QuickCreateNewSection } from '@src/components/quick-create';
+import { QuickCreateNewSection } from '@src/components/quick-create/QuickCreateNewSection';
 import { ProjectActionsRow } from '@src/components/open-project-component/project-actions-row';
 import { ProjectAgentsStrip } from '@src/components/agents/ProjectAgentsStrip';
 import { SessionInput } from '@src/components/session-input/session-input';

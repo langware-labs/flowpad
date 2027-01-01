@@ -1,14 +1,13 @@
 import { LogIn, Loader2, Play } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Shell } from '@sdk';
+import { type AskChoice, Shell } from '@sdk';
 import { useProviderSignIn } from '@src/components/oauth/use-provider-sign-in';
 import { errorMessage } from '@src/lib/error-message';
 import { ShellTerminal } from '@src/components/terminal/interactive-terminal/ShellTerminal';
 import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
 import { AskValueInput } from './AskValueInput';
-import type { AskChoice } from './use-ask-question';
 
 /**
  * A question with more than one way to answer it ("a key file, OR sign in with gcloud") —
@@ -70,7 +69,10 @@ export function AskChoiceBlock({
         return (
           <div
             key={choice.value}
-            className={cn('rounded-md border transition-colors', on ? 'border-primary bg-primary/5' : 'hover:bg-muted/60')}
+            className={cn(
+              'rounded-md border transition-colors',
+              on ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
+            )}
           >
             <button
               type="button"
@@ -97,7 +99,10 @@ export function AskChoiceBlock({
                     <div className="h-40 overflow-hidden rounded border" data-testid="ask-choice-terminal">
                       <ShellTerminal shellId={shells[choice.value]} active className="h-full" />
                     </div>
-                    <span className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="ask-choice-waiting">
+                    <span
+                      className="flex items-center gap-2 text-sm text-muted-foreground"
+                      data-testid="ask-choice-waiting"
+                    >
                       <Loader2 className="size-4 animate-spin" />
                       <Trans>Checking once it finishes…</Trans>
                     </span>
@@ -132,7 +137,9 @@ export function AskChoiceBlock({
                         file={field.file}
                         placeholder={field.placeholder}
                         value={typedOf(field)}
-                        onChange={(value) => setValues((prev) => ({ ...prev, [`${choice.value}/${field.value}`]: value }))}
+                        onChange={(value) =>
+                          setValues((prev) => ({ ...prev, [`${choice.value}/${field.value}`]: value }))
+                        }
                         onEnter={send}
                       />
                       {field.help_url ? (
@@ -146,9 +153,7 @@ export function AskChoiceBlock({
                           <Trans>Create one at {shownUrl(field.help_url)}</Trans> ↗
                         </a>
                       ) : null}
-                      {multi && field.hint ? (
-                        <span className="text-xs text-muted-foreground">{field.hint}</span>
-                      ) : null}
+                      {multi && field.hint ? <span className="text-xs text-muted-foreground">{field.hint}</span> : null}
                     </div>
                   );
                 })}
@@ -168,11 +173,20 @@ export function AskChoiceBlock({
 
 /** A sign-in-through-Flowpad way: connect its provider in this browser; once the grant lands, the way is answered
  *  by its name alone — the backend stores nothing for it, and remembers it as the way set up. */
-function AskChoiceSignIn({ choice, busy, onAnswer }: { choice: AskChoice; busy?: boolean; onAnswer: (value: string) => void }) {
+function AskChoiceSignIn({
+  choice,
+  busy,
+  onAnswer,
+}: {
+  choice: AskChoice;
+  busy?: boolean;
+  onAnswer: (value: string) => void;
+}) {
   const { t } = useLingui();
   const [refused, setRefused] = useState('');
   const { connecting, signIn } = useProviderSignIn(choice.provider ?? '', {
     group: choice.group,
+    scopes: choice.scopes,
     onGranted: () => onAnswer(choice.value),
     onNotFinished: () => setRefused(t`The sign-in did not finish.`),
     onError: (e) => setRefused(errorMessage(e, t`Could not start the sign-in.`)),

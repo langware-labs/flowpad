@@ -1,11 +1,13 @@
+import { useMemo } from 'react';
 import { Conversation, ExpressionNode, FlowMessage, QueryFilter, QueryRequest, TypeId } from '@sdk';
+import { useEntitiesQuery } from '@sdk/react/hooks';
 
 // Cap the initial messages window so long conversations don't fetch + watch
 // every FlowMessage they've ever held. Newest-first so the visible window is
 // always at the bottom of the conversation; older messages load on demand.
 export const CONVERSATION_MESSAGES_WINDOW = 500;
 
-/** The one request for a conversation's messages — ConversationView and the drawer's Tasks tab read
+/** The one request for a conversation's messages — ConversationView and the Tasks dialog read
  *  the same watched query (identical requests share one fetch and one watch).
  *
  *  A conversation's messages are its children (``GET conversation/<id>/flow_message``), on the hub
@@ -18,6 +20,20 @@ export function conversationMessagesRequest(conversationId: string): QueryReques
     name: `messages:${conversationId}`,
     query: new QueryFilter({ limit: CONVERSATION_MESSAGES_WINDOW, order_by: { created_date: 'desc' } }),
   });
+}
+
+const NO_MESSAGES: FlowMessage[] = [];
+/** The request a conversation-less caller holds (its query never runs). */
+const NO_CONVERSATION = new QueryRequest({ type: FlowMessage.type, name: 'messages:no-conversation' });
+
+/** A conversation's messages, live; none, and nothing asked, without a conversation. */
+export function useConversationMessages(conversationId: string | null | undefined): FlowMessage[] {
+  const request = useMemo(
+    () => (conversationId ? conversationMessagesRequest(conversationId) : NO_CONVERSATION),
+    [conversationId],
+  );
+  const { data = NO_MESSAGES } = useEntitiesQuery<FlowMessage>(request, { enabled: !!conversationId });
+  return data;
 }
 
 /** The page of a conversation's messages just OLDER than `before` (the oldest one loaded): a keyset

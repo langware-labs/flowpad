@@ -20,8 +20,8 @@ inside ``_restart_snapshot``.
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums.worker_enums import WorkerType
 
 
@@ -87,11 +87,7 @@ def test_codex_snapshot_treats_null_and_missing_optional_cli_keys_the_same():
         session_id=None,
         model=None,
     ).to_json()
-    cli_config_missing_nulls = {
-        key: value
-        for key, value in cli_config_with_nulls.items()
-        if value is not None
-    }
+    cli_config_missing_nulls = {key: value for key, value in cli_config_with_nulls.items() if value is not None}
 
     p_nulls = AgenticProcess(
         worker_type="codex",
@@ -121,6 +117,16 @@ def test_codex_snapshot_tracks_codex_worker_fields():
     changed = AgenticProcess(worker_type="codex", cli_config={"model": "gpt-5.3"})
 
     assert base._restart_snapshot() != changed._restart_snapshot()
+
+
+def test_codex_effort_only_changes_restart_hash_when_explicit():
+    process = AgenticProcess(worker_type="codex")
+    original = process._restart_snapshot()
+    process.cli_config = {"effort": "high"}
+    assert process._restart_snapshot() != original
+    process.cli_config = {"effort": None}
+    assert "effort" not in process._restart_snapshot_payload()["worker"]
+    assert process._restart_snapshot() == original
 
 
 @pytest.mark.parametrize("worker_type", ["claude_code", "codex"])
@@ -178,6 +184,29 @@ def test_pty_mode_changes_codex_launch_shape_but_never_restart_hash():
     assert claude_headless._restart_snapshot() == claude_pty._restart_snapshot()
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.terminal_chat_flags.rules: FAILING? a terminal is getting the
+#       chat's output flags - read this tag's rules before touching ClaudeDriver.cli_options
+#       or TRANSPORT_DERIVED_WORKER_FIELDS
+# flowpad:endcapsule tag
+def test_a_claude_chat_opened_in_a_terminal_drops_the_chat_output_flags():
+    chat_config = {"output_format": "stream-json", "verbose": True}
+    chat = AgenticProcess(worker_type="claude_code", pty_mode=False, cli_config=chat_config)
+    terminal = AgenticProcess(worker_type="claude_code", pty_mode=True, cli_config=chat_config)
+
+    assert "--output-format stream-json" in chat.cmd_line and "--verbose" in chat.cmd_line
+    assert "--output-format" not in terminal.cmd_line and "--verbose" not in terminal.cmd_line
+    # The switch itself must not light the Restart glow.
+    assert chat._restart_snapshot() == terminal._restart_snapshot()
+
+    # A verbose the caller asked for is not the chat's: the terminal keeps it.
+    asked = AgenticProcess(worker_type="claude_code", pty_mode=True, cli_config={"verbose": True})
+    assert "--verbose" in asked.cmd_line
+
+
 @pytest.mark.asyncio
 async def test_restart_required_flips_on_config_change_and_clears_on_revert():
     """The save-hook maintains ``restart_required`` symmetrically against the
@@ -189,7 +218,7 @@ async def test_restart_required_flips_on_config_change_and_clears_on_revert():
     """
     p = AgenticProcess(
         worker_type="claude_code",
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
         workdir="/repo/original",
     )
     # Pin the baseline exactly as a successful start_pty() would.
@@ -243,7 +272,7 @@ async def test_adding_a_folder_to_a_running_pty_worker_asks_for_a_restart(tmp_pa
 
     monkeypatch.setattr(module, "_index_additional_dir", no_index)
     extra = str(tmp_path / "extra")
-    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ProcessStatus.RUNNING.value, workdir=str(tmp_path))
+    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ss.READY, workdir=str(tmp_path))
     p.last_started_hash = p._restart_snapshot()
     await p.save()
     assert p.restart_required is False
@@ -266,7 +295,7 @@ async def test_opening_the_input_folder_after_launch_never_asks_for_a_restart(tm
     from flow_sdk.builtin.agentic_process.process_io import input_dir
 
     monkeypatch.setattr(AgenticProcess, "_record_dir", lambda self: tmp_path / "record")
-    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ProcessStatus.RUNNING.value, workdir=str(tmp_path))
+    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ss.READY, workdir=str(tmp_path))
 
     p.last_started_hash = p._restart_snapshot()
     await p.save()

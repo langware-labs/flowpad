@@ -15,6 +15,8 @@
 
 @layer base {
   :root {
+    /* A guest tab (content of another project) is drawn in this one accent. */
+    --guest: 262 83% 58%;
     --background: 0 0% 100%;
     --foreground: 0 0% 3.9%;
 
@@ -34,6 +36,8 @@
        everywhere — Invite — cannot use it. Same hue the vibe theme sets. */
     --brand: 221 87% 45%;
     --brand-foreground: 0 0% 100%;
+    /* Selected-state text (a segmented control's chosen segment): brand blue, legible on its theme. */
+    --brand-text: 221 87% 40%;
 
     --secondary: 0 0% 96.1%;
     --secondary-foreground: 0 0% 9%;
@@ -53,6 +57,12 @@
     --ring: 0 0% 3.9%;
 
     --radius: 0.5rem;
+
+    /* What a colour says, on a tint and an edge, in both themes; the words over it stay the text colour. */
+    --tone-good: 152 60% 42%;
+    --tone-warn: 38 92% 50%;
+    --tone-bad: 0 72% 51%;
+    --tone-info: 200 90% 48%;
 
     --chart-1: 12 76% 61%;
 
@@ -82,6 +92,7 @@
   }
 
   .dark {
+    --guest: 258 90% 66%;
     --background: 0 0% 3.9%;
     --foreground: 0 0% 98%;
 
@@ -97,6 +108,7 @@
 
     --brand: 221 87% 58%;
     --brand-foreground: 0 0% 100%;
+    --brand-text: 210 100% 80%;
 
     --secondary: 0 0% 14.9%;
     --secondary-foreground: 0 0% 98%;
@@ -338,6 +350,41 @@
       inset 0 0 0 1px hsl(var(--ring) / 0.28),
       inset 0 0 36px hsl(var(--ring) / 0.2);
     animation: view-mode-glow-flicker 640ms ease-out forwards;
+  }
+
+  /* Entering or leaving Vibe (`animatesModeSwitch`): the session is ONE window in
+     both layouts (`.session-window`: the full-size body, the workspace's side pane),
+     so the browser moves and resizes it from one to the other while the rest of the
+     page cross-fades behind it. Its content keeps its real size and is clipped by the
+     moving edge, never squashed. Only that switch navigates with a view transition,
+     and the name is worn only while it runs. At most ONE on screen: a second element
+     with the same name cancels the animation. */
+  :root:active-view-transition .session-window {
+    view-transition-name: session-window;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  ::view-transition-group(session-window) {
+    overflow: hidden;
+    background: hsl(var(--background));
+    box-shadow: 0 0 0 1px hsl(var(--border));
+  }
+  ::view-transition-old(session-window),
+  ::view-transition-new(session-window) {
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none;
+    }
   }
 }
 

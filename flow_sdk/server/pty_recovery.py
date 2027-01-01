@@ -13,13 +13,15 @@ while a live connection is *watching* it (its process/shell is open in a UI);
 an unopened session stays dead until the user loads it. Respawning every dead
 PTY at startup mass-allocated ptys and exhausted the OS pty device pool
 (``OSError: out of pty devices`` — the crash-loop this guards against). The
+one exception is ``resume_cut_sessions``: a turn the restart cut goes on. The
 sweep runs periodically (``start_recovery_task``), so a worker that dies
 *mid-session* (a claude crash while an open UI keeps watching) is also
 respawned; at boot nothing is watched yet, so restart recovery lands on the
-first tick after a client re-watches, not before. Connection membership
-(attach/detach on WS connect/disconnect) is a separate, fully backend-owned
-FSM in ``pty_session_manager.PtyRegistry``; this module only handles a dead
-*worker*.
+first tick after a client re-watches, not before — except the terminal on
+screen, which its own attach respawns at once (``recover_on_screen``).
+Connection membership (attach/detach on WS connect/disconnect) is a separate,
+fully backend-owned FSM in ``pty_session_manager.PtyRegistry``; this module only
+handles a dead *worker*.
 
 Recovered process ids are recorded for as long as the respawned worker is the
 process's current one, so the distinct ``recovered`` event is delivered when a
@@ -30,12 +32,14 @@ process's other per-process state (close, delete, self-exit).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from flow_sdk import toplog
+from flow_sdk.builtin.agentic_process import worker_identity
 
 logger = logging.getLogger(__name__)
 
@@ -135,35 +139,31 @@ async def maybe_emit_recovered_on_watch(connection_id: str, entity_type: str, en
 
 
 async def reconcile_orphaned_workers() -> None:
-    """Stamp dead headless (``pty_mode=false``) RUNNING/STARTING workers to STOPPED.
+    """Write down what the restart cut, before serving: ``StatusEvent.BACKEND_RESTARTED``.
 
-    On restart the previous backend's child workers die (SIGHUP) and the new
-    process starts with an empty in-memory PTY registry. ``run_pty_recovery``
-    respawns the *PTY-transport*, *watched* workers (with ``--resume``); a
-    *headless* worker (``pty_mode=false``, ``worker_pid``/``worker_status`` already
-    gone) is not resumable in place, so its record would otherwise linger forever
-    as a phantom "Background" agent in the footer chip (whose count keys on
-    ``ProcessStatus ∈ {RUNNING, STARTING}``). The restart took the worker down —
-    a clean stop, not a worker crash — so we stamp ``STOPPED`` (which is
-    ``isProcessStartable``, letting the user relaunch).
-
-    The split keys on the *transport* (``pty_mode``), NOT tab visibility: a hidden
-    live PTY (``visible=false`` but ``pty_mode=true``) is still a resumable PTY
-    worker owned by ``run_pty_recovery``, so stamping it STOPPED here would kill a
-    recoverable session.
-
-    Pure DB writes — no subprocess spawn — so this is awaited at startup *before*
-    serving, leaving the first bootstrap clean. ``save()`` emits the data_op, so
-    already-connected clients also correct reactively. PTY-transport workers are
-    untouched here: they belong to ``run_pty_recovery`` (respawn) / ``_on_pty_exit``
-    (FAILED), and stamping them at startup would race the respawn.
+    The previous backend's terminal workers died with it (SIGHUP); a chat worker that outlived it is
+    ended here, by the identity its row saved (``worker_identity``). A turn in flight reads ``ready.interrupted``
+    and an exit under way ``closed``; a terminal otherwise keeps its status, because
+    ``run_pty_recovery`` respawns the watched ones (with ``--resume``). Pure DB writes, no spawn, so the
+    first bootstrap is already right; ``save()`` emits the data_op for connected clients.
     """
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import (
+        CLOSING,
+        STARTING,
+        WAITING_PLAN,
+        WAITING_QUESTION,
+        WORKING,
+        StatusEvent,
+    )
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 
-    live = (ProcessStatus.RUNNING.value, ProcessStatus.STARTING.value)
     try:
-        procs = await AgenticProcess.local_rows()  # a route row's worker lives elsewhere
+        # Only a status a restart can change (``StatusEvent.BACKEND_RESTARTED``); a route row's worker
+        # lives elsewhere.
+        procs = await AgenticProcess.local_rows(entities_filter=QueryFilter(
+            match=ExpressionNode(op=QueryOp.IN, operands=["status", [WORKING, STARTING, CLOSING, WAITING_QUESTION, WAITING_PLAN]])
+        ))
     except Exception:
         logger.exception("reconcile: failed to enumerate processes")
         return
@@ -171,17 +171,57 @@ async def reconcile_orphaned_workers() -> None:
     running_elsewhere = await _deployments_running_their_own_process()
     for proc in procs:
         try:
-            if proc.pty_mode:
-                continue  # PTY transport → run_pty_recovery (respawn) / _on_pty_exit
-            if proc.status not in live:
-                continue
             if str(getattr(proc, "deployment_id", "") or "") in running_elsewhere:
                 continue  # a running deployment's loop process owns it, and outlived this restart
-            proc.status = ProcessStatus.STOPPED.value
-            await proc.save()  # emits data_op → reactive correction in connected UIs
-            logger.info("reconcile: stopped orphaned headless worker %s", proc.id)
+            if proc.worker_proc:
+                # The worker this row names outlived the backend (a chat worker is not its child's
+                # child any more): it runs unsupervised. End it; its turn reads interrupted below.
+                await worker_identity.end(proc)
+            if proc.apply_status(StatusEvent.BACKEND_RESTARTED):
+                await proc.save()  # emits data_op → reactive correction in connected UIs
+                logger.info("reconcile: session %s is now %s after the restart", proc.id, proc.status)
         except Exception:
             logger.exception("reconcile: failed on %s", getattr(proc, "id", "?"))
+
+
+#: What a session cut by a restart is told, so its turn goes on.
+RESTART_PROMPT = "Flowpad restart took place, Continue"
+RESTART_SOURCE = "restart"
+
+
+async def resume_cut_sessions() -> None:
+    """Send ``RESTART_PROMPT`` to each of a person's sessions the restart cut and that was not
+    dismissed (``deliver_when_idle`` starts a stopped one); a background run is left alone. The one
+    boot-time start in this module: bounded to turns that were running, and one by one, as a start
+    allocates a pty.
+    A live session's host process is left to ``recover_interrupted_sessions``, which re-runs its prompt."""
+    from flow_sdk.app.actions.execute_prompt import _sessions_in
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.session_status import CUT_BY_APP, interrupted
+    from flow_sdk.builtin.remote_worker_session import ACTIVE_STATUSES
+    from flow_sdk.builtin.tab import process_tab
+    from flow_sdk.server.routes.bootstrap import ensure_secret_recovery
+
+    try:
+        await ensure_secret_recovery()  # a worker's launch reads its secrets
+        procs = await AgenticProcess.local_rows({"status": interrupted(CUT_BY_APP)})
+        hosting = {str(s.host_process_id) for s in await _sessions_in(ACTIVE_STATUSES)} if procs else set()
+    except Exception:
+        logger.exception("resume: failed to enumerate the sessions the restart cut")
+        return
+    for proc in procs:
+        try:
+            if proc.dismissed or str(proc.id) in hosting:
+                continue
+            # Someone's session: shown as one, or its tab is open (a chat session is not ``visible``).
+            if not proc.is_persons_session() and await process_tab(str(proc.id)) is None:
+                continue
+            if any(e.get("source") == RESTART_SOURCE for e in proc.queue.read().get("entries") or []):
+                continue  # a paused queue still holds the last restart's prompt
+            result = await proc.deliver_when_idle(RESTART_PROMPT, source=RESTART_SOURCE)
+            logger.info("resume: session %s after the restart: %s", proc.id, result.detail)
+        except Exception:
+            logger.exception("resume: failed on %s", getattr(proc, "id", "?"))
 
 
 async def _deployments_running_their_own_process() -> set[str]:
@@ -206,6 +246,11 @@ def _watched_keys() -> set[str]:
     return set().union(*watched.values()) if watched else set()
 
 
+def _watched_ids(watched: set[str], prefix: str) -> list[str]:
+    """The ids of the watched keys of one kind (``agentic_process:<id>`` / ``shell:<id>``)."""
+    return sorted(key.partition(":")[2] for key in watched if key.startswith(prefix))
+
+
 async def run_pty_recovery() -> None:
     """Reconcile + respawn dead PTYs for the processes/terminals a UI currently has
     OPEN — agentic workers (with ``--resume``) and bare terminals (a fresh shell).
@@ -223,22 +268,48 @@ async def run_pty_recovery() -> None:
     agent, a project, a conversation — so each pass asks the database only for the
     rows it can act on (live PTY-transport processes; watched running shells) and
     never enumerates a table."""
-    from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
-
     # Only a watched process or shell can be recovered; a watch on anything else
     # (or none at all — the common idle tick) needs no query.
     watched = {key for key in _watched_keys() if key.startswith(("agentic_process:", "shell:"))}
-    if not watched:
-        return
+    if watched:
+        await _recover(watched)
 
-    # A process that is not RUNNING/STARTING has no worker to respawn.
-    live = [ProcessStatus.RUNNING.value, ProcessStatus.STARTING.value]
+
+async def recover_on_screen(shell_id: str) -> None:
+    """The same pass for the one terminal a client is attaching to on screen, now: until the
+    watchdog's next tick the person would type into a dead terminal. However long it sat idle —
+    being on screen is the proof the recency window stands in for."""
+    toplog.log("pty", "recover_on_screen shell=%s", shell_id)
+    await _recover({f"shell:{shell_id}"}, idle_limit=False)
+
+
+async def _recover(watched: set[str], *, idle_limit: bool = True) -> None:
+    """Respawn the dead PTYs among the ``watched`` process/shell keys, one by one."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.agentic_process import NOT_ON_PTY_TRANSPORT
+    from flow_sdk.builtin.agentic_process.session_status import LIVE_STATUSES, STARTING
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+    from flow_sdk.server.routes.websocket import on_screen
+
+    # Only a live (RUNNING/STARTING), watched process can be respawned: query just those rows.
+    live = [*LIVE_STATUSES, STARTING]
+    by_watch = [
+        ExpressionNode(op=QueryOp.IN, operands=[field, ids])
+        for field, ids in (("id", _watched_ids(watched, "agentic_process:")), ("shell_id", _watched_ids(watched, "shell:")))
+        if ids
+    ]
     try:
         # local_rows: a route row is never respawned here
         procs = await AgenticProcess.local_rows(
-            entities_filter=QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["status", live]))
+            entities_filter=QueryFilter(
+                match=ExpressionNode(
+                    op=QueryOp.AND,
+                    operands=[
+                        ExpressionNode(op=QueryOp.IN, operands=["status", live]),
+                        ExpressionNode(op=QueryOp.OR, operands=by_watch),
+                    ],
+                )
+            )
         )
     except Exception:
         # Skip both passes this tick rather than recover on a partial picture.
@@ -254,7 +325,9 @@ async def run_pty_recovery() -> None:
                 continue  # headless transport → reconcile_orphaned_workers owns it
             if not proc.shell_id:
                 continue
-            # On-demand gate: only recover a process a UI actually has open.
+            if proc.resting and idle_limit and not on_screen(proc.id, proc.shell_id):
+                continue  # its worker was given back; a panel nobody looks at does not bring it back
+            # On-demand gate (the query already narrows to watched rows; kept as the backstop).
             if f"agentic_process:{proc.id}" not in watched and f"shell:{proc.shell_id}" not in watched:
                 continue
             shell = await proc.shell()
@@ -279,7 +352,9 @@ async def run_pty_recovery() -> None:
             # watchdog or the sweep wins the respawn (no double-emit here).
             from flow_sdk.responses.response import ApiFailResponse
 
-            result = await proc.start_pty()
+            result = await proc.start_pty(recovering=True)
+            if isinstance(result, ApiFailResponse) and result.message == NOT_ON_PTY_TRANSPORT:
+                continue  # switched to chat while this pass was deciding: that ended the PTY
             ok = not isinstance(result, ApiFailResponse)
             toplog.log(
                 "pty", "recovery process=%s shell=%s ok=%s error=%r",
@@ -292,7 +367,7 @@ async def run_pty_recovery() -> None:
         except Exception:
             logger.exception("pty-recovery: failed to recover %s", getattr(proc, "id", "?"))
 
-    await _recover_bare_shells(watched)
+    await _recover_bare_shells(watched, idle_limit=idle_limit)
 
 
 # A bare terminal (no agentic worker) is just a Shell with worker_pid=None, so
@@ -304,7 +379,7 @@ async def run_pty_recovery() -> None:
 _BARE_SHELL_RECOVERY_WINDOW_SECONDS = 3600
 
 
-async def _recover_bare_shells(watched: set[str]) -> None:
+async def _recover_bare_shells(watched: set[str], *, idle_limit: bool) -> None:
     from datetime import datetime, timezone
 
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -313,7 +388,7 @@ async def _recover_bare_shells(watched: set[str]) -> None:
 
     # On-demand gate: only a terminal a UI actually has open, and only a RUNNING
     # one, is a candidate — so those two conditions ARE the query.
-    watched_shell_ids = sorted(key.partition(":")[2] for key in watched if key.startswith("shell:"))
+    watched_shell_ids = _watched_ids(watched, "shell:")
     if not watched_shell_ids:
         return
     try:
@@ -338,11 +413,7 @@ async def _recover_bare_shells(watched: set[str]) -> None:
     # a bare terminal: a fresh shell there would drop the worker's --resume
     # session. The agentic pass above is its only respawn path.
     try:
-        owners = await AgenticProcess.local_rows(
-            entities_filter=QueryFilter(
-                match=ExpressionNode(op=QueryOp.IN, operands=["shell_id", [shell.id for shell in shells]])
-            )
-        )
+        owners = await AgenticProcess.of_shells(shell.id for shell in shells)
     except Exception:
         # Can't tell which shells are agentic-owned this tick — skip the pass.
         logger.exception("pty-recovery: failed to resolve shell owners")
@@ -358,7 +429,7 @@ async def _recover_bare_shells(watched: set[str]) -> None:
             # terminal the user plausibly still has open. A missing/unparseable
             # last_active_at (ts is None) falls through and is treated as recent.
             ts = Shell._as_datetime(getattr(shell, "last_active_at", None))
-            if ts and (now - ts).total_seconds() > _BARE_SHELL_RECOVERY_WINDOW_SECONDS:
+            if idle_limit and ts and (now - ts).total_seconds() > _BARE_SHELL_RECOVERY_WINDOW_SECONDS:
                 continue
             try:
                 attachable = await shell.has_attachable_pty()
@@ -389,7 +460,6 @@ _recovery_task = None
 
 async def start_recovery_task(interval_seconds: int = 5) -> None:
     """Run ``run_pty_recovery`` once now, then every ``interval_seconds``."""
-    import asyncio
 
     global _recovery_task
     if _recovery_task is not None and not _recovery_task.done():
@@ -401,6 +471,7 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
         while True:
             try:
                 await run_pty_recovery()
+                await asyncio.to_thread(worker_identity.note_descendants)
                 await asyncio.sleep(interval_seconds)
             except asyncio.CancelledError:
                 logger.info("pty-recovery: watchdog cancelled")

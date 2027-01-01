@@ -47,6 +47,9 @@ async def test_worker_terminal_link_resolves_under_the_workers_extra_folders(tmp
     workdir.mkdir()
     (extra / ".claude/skills/demo/SKILL.md").write_text("# demo\n")
 
+    from flow_sdk.builtin.project import Project
+
+    await Project(name="project", fs_storage_mount_path=str(workdir)).save()  # a turn in a temp folder mints none
     process = AgenticProcess(name="worker", workdir=str(workdir), additional_dirs=[str(extra)])
     await process.save()
     shell = Shell(name="worker-terminal", workdir=str(workdir), agentic_process_id=str(process.id))

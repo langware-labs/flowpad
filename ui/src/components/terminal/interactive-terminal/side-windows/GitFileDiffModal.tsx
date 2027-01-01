@@ -1,8 +1,12 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { GitWorkdir, type GitFileDiff } from '@sdk';
-import { DiffContent } from '@src/components/code-editor/DiffContent';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Trans, useLingui } from '@lingui/react/macro';
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+
+const DiffContent = lazy(() =>
+  import('@src/components/code-editor/DiffContent').then((m) => ({ default: m.DiffContent })),
+);
 
 interface GitFileDiffModalProps {
   computeNodeId: string;
@@ -84,7 +88,9 @@ export const GitFileDiffModal: React.FC<GitFileDiffModalProps> = ({
               <Trans>No changes to show.</Trans>
             </div>
           ) : diffData?.diff ? (
-            <DiffContent diffString={diffData.diff} />
+            <Suspense fallback={<ScreenLoading />}>
+              <DiffContent diffString={diffData.diff} />
+            </Suspense>
           ) : null}
         </div>
       </DialogContent>

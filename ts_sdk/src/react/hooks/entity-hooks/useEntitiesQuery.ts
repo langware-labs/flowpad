@@ -4,7 +4,8 @@ import { APIEntity, dataManager } from '../../../APIEntity';
 import { ApiError } from '../../../ApiResponse';
 import { QueryFilter, QueryRequest } from '../../../FlowSync/query';
 import { ListPage, pageOf } from '../../../client';
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { useAfterNavigation } from '../../primary-content';
 import { UseEntitiesQueryResult } from './types';
 
 const collections: Partial<Record<string, LazyAsset.Projects | LazyAsset.Bookmarks | LazyAsset.RagIndexes>> = {
@@ -145,6 +146,12 @@ function useWatchedEntitiesQuery<T extends APIEntity<T>>(
   // Store the subscribe callback so refetch can trigger re-renders
   const notifyRef = useRef<(() => void) | null>(null);
 
+  // A list that failed to load is not watched either: subscribing again is what retries it.
+  const [attempt, setAttempt] = useState(0);
+  useAfterNavigation(() => {
+    if (enabled && stateRef.current.isError) setAttempt((n) => n + 1);
+  });
+
   // Subscribe function for useSyncExternalStore
   // DataManager.watchQuery handles both initial fetch and subsequent updates via the callback
   const subscribe = useCallback(
@@ -234,7 +241,7 @@ function useWatchedEntitiesQuery<T extends APIEntity<T>>(
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, request.type, queryJsonStringified, scopeJsonStringified, request.name],
+    [enabled, request.type, queryJsonStringified, scopeJsonStringified, request.name, attempt],
   );
 
   // Snapshot function for useSyncExternalStore

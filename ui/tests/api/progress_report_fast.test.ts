@@ -4,11 +4,17 @@
  * Every progress_report event is an IndexProgressTable snapshot. There are no
  * per-entity events and no separate sub-activity/job-level event shapes.
  *
- * Requires a running backend at localhost:9007.
+ * Requires a running backend at localhost:9007. The per-type index SLO starts
+ * its own, with an empty home.
  */
 
 import { apiClient, ComputeNode, ConnectionManager, GRAPH_API_PREFIX } from '@sdk';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSdkRealm, type OwnedSdkRealm } from '../_sdk_realm';
 import { adjusted } from '../adjustableTimeout';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
@@ -241,52 +247,107 @@ describe('progress_report fast tests', () => {
     // below), not a scan one.
     expect(skill!.done).toBeGreaterThanOrEqual(3);
   }, 30000);
+});
 
-  describe('per-type index SLO', () => {
-    // Seeding lives HERE so the 3 createSkill calls stay OUTSIDE the 5s SLO the
-    // test body asserts — inlining them would silently widen what the SLO measures.
-    // The creates also kick the AUTO-index, and the timed POST would queue behind
-    // it on the single-flight guard — drain it first so the 5s measures ONLY the
-    // per-type index, not the seeding's own background pass.
-    beforeEach(async () => {
-      for (let i = 0; i < 3; i++) {
-        await createSkill(`per-type-i-${Date.now()}-${i}`);
-      }
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const status = await apiClient.get<{ data: unknown }>(`${CN_FS_BASE}/activity-status`);
-        if ((status as { data?: unknown })?.data == null) break;
-        await new Promise((r) => setTimeout(r, 300));
-      }
-    });
+/**
+ * An unscoped index walks every project the instance knows, so on a shared
+ * backend this measured how much the machine holds: on the QA box, Q's own
+ * project (~64,000 folders) took it past 5s. It runs on its own backend with an
+ * empty home, where the only projects are Flowpad's.
+ */
+describe('per-type index SLO', () => {
+  const REPO_ROOT = path.resolve(__dirname, '../../..');
+  const INSTANCE = 'indexslo';
+  const PORT = 6084;
 
-    it('per-type index (?type=skill) completes the skill row', async () => {
-      const manager = ConnectionManager.getInstance();
-      await waitForConnection(manager);
+  let proc: ChildProcess | undefined;
+  let realm: OwnedSdkRealm | undefined;
+  let tmpRoot = '';
 
-      const tables = await collectProgressDuring(manager, () =>
-        apiClient.post(`${CN_FS_BASE}/index?type=skill`),
-      );
+  beforeAll(async () => {
+    tmpRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'flowpad-index-slo-')));
+    const logPath = `/tmp/progress_report_fast.${INSTANCE}.log`;
+    const logHandle = await fs.open(logPath, 'w');
+    try {
+      proc = spawn('uv', ['run', '-m', 'flow_sdk.server.run'], {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          FLOW_INSTANCE: INSTANCE,
+          HOME: tmpRoot,
+          FLOW_HOME: path.join(tmpRoot, '.flow'),
+          // Every place projects are discovered from must be the empty home.
+          FLOWPAD_CLAUDE_HOME: path.join(tmpRoot, '.claude'),
+          CLAUDE_CONFIG_DIR: path.join(tmpRoot, '.claude'),
+          CODEX_HOME: path.join(tmpRoot, '.codex'),
+          FLOWPAD_COPILOT_HOME: path.join(tmpRoot, '.copilot'),
+          LOCAL_SERVER_PORT: String(PORT),
+          MINIHUB_RELOAD: 'False',
+          FLOWPAD_SKIP_DOTENV: 'true',
+          FLOWPAD_SKIP_LOCK: 'true',
+        },
+        stdio: ['ignore', logHandle.fd, logHandle.fd],
+      });
+    } finally {
+      await logHandle.close();
+    }
+    const wait = { timeout: adjusted(60_000), interval: 300 };
+    await vi.waitFor(async () => {
+      const res = await fetch(`http://localhost:${PORT}/api/v1/health/status`, { signal: AbortSignal.timeout(2000) });
+      if (!res.ok) throw new Error(`backend '${INSTANCE}' is not up on :${PORT} (see ${logPath})`);
+    }, wait);
 
-      // A concurrent scan pass can emit the LAST snapshot inside the window, so
-      // take the final table of the INDEX job rather than of the raw stream.
-      const indexTables = tables.filter((t) => t.job_name === 'index');
-      expect(indexTables.length).toBeGreaterThan(0);
-      const final = indexTables[indexTables.length - 1];
-      assertTableShape(final, 'index');
-      expect(final.text).toBe('complete');
-      const skill = findRow(final, 'skill');
-      expect(skill).toBeDefined();
-      expect(skill!.total).toBeGreaterThanOrEqual(3);
-      expect(skill!.done).toBe(skill!.total);
-      // 5s is the asserted SLO for an unscoped per-type index, not a hang guard.
-      // `?type=skill` filters PARSING, never the WALK (index_function.py: "Always
-      // runs a full scan"), so this test is the only thing gating how many roots
-      // that walk covers. It sat green at ~26s while ~/.flow/instances/* were
-      // being walked — 155,749 of 165,666 dirs — under the old 30s cap.
-      // Measured after gating flow_home out of project discovery: endpoint 4.0-4.2s,
-      // test body 4.6s. NEVER RAISE THIS. A regression here means the index is
-      // walking roots it should not; fix the roots, not the number.
-    }, adjusted(5000));
+    realm = await createSdkRealm(`http://localhost:${PORT}`);
+    const { sdk } = realm;
+    const info = await sdk.dataManager.bootstrap('localhost', true);
+    await sdk.dataManager.loadTypes(info.types || []);
+    await sdk.ConnectionManager.getInstance().connect();
+
+    // Seeded here so the creates stay OUTSIDE the 5s the test body asserts.
+    for (let i = 0; i < 3; i++) {
+      const name = `per-type-i-${Date.now()}-${i}`;
+      await sdk.apiClient.post(`${CN_FS_BASE}/skill`, { name, description: `desc for ${name}` });
+    }
+    // The timed POST queues behind any running index. A new backend indexes its
+    // shipped assets at startup, and the creates kick an auto-index: wait until
+    // the startup pass has written its first rows, then until nothing is running.
+    await vi.waitFor(async () => {
+      const shipped = await sdk.apiClient.get<unknown[]>(`${GRAPH_API_PREFIX}/compute_op`);
+      expect(shipped.length, 'startup index has not reached the shipped assets').toBeGreaterThan(0);
+      const running = await sdk.apiClient.get<IndexProgressTable | null>(`${CN_FS_BASE}/activity-status`);
+      expect(running, 'an index is still running').toBeNull();
+    }, wait);
+    // The first index on a new backend parses every shipped skill (4.2s in CI
+    // against 0.8s on a used backend). The SLO is for a repeat index.
+    await sdk.apiClient.post(`${CN_FS_BASE}/index?type=skill`);
+  }, adjusted(150_000));
+
+  afterAll(async () => {
+    await realm?.settle();
+    realm?.dispose();
+    proc?.kill('SIGTERM');
+    if (tmpRoot) await fs.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
   });
+
+  it('per-type index (?type=skill) completes the skill row', async () => {
+    const { sdk } = realm!;
+    const tables = await collectProgressDuring(sdk.ConnectionManager.getInstance(), () =>
+      sdk.apiClient.post(`${CN_FS_BASE}/index?type=skill`),
+    );
+
+    // A concurrent scan pass can emit the LAST snapshot inside the window, so
+    // take the final table of the INDEX job rather than of the raw stream.
+    const indexTables = tables.filter((t) => t.job_name === 'index');
+    expect(indexTables.length).toBeGreaterThan(0);
+    const final = indexTables[indexTables.length - 1];
+    assertTableShape(final, 'index');
+    expect(final.text).toBe('complete');
+    const skill = findRow(final, 'skill');
+    expect(skill).toBeDefined();
+    expect(skill!.total).toBeGreaterThanOrEqual(3);
+    expect(skill!.done).toBe(skill!.total);
+    // 5s is the asserted SLO for an unscoped per-type index, not a hang guard.
+    // NEVER RAISE THIS: with an empty home there is almost nothing to walk. That
+    // ~/.flow itself is never walked is tests/unit/test_fs_store/test_internal_state_root_guard.py.
+  }, adjusted(5000));
 });

@@ -16,6 +16,7 @@
 | `llm-funding-setup` | two configs: `playwright.global-default.config.ts`, `playwright.hub-endpoint.config.ts` | `LLM_GLOBAL_FE_PORT` (5102), `LLM_HUB_FE_PORT` (5101), `*_BE_PORT`, `*_EXPECTED_MODEL` | each needs `start_backend.py --scenario ...` first |
 | `llm-tiers` | 1 spec | `LT_FE_PORT` (4098) | |
 | `page-sdk-bridge` | 1 spec | `PSB_FE_PORT` (5007), `PSB_BE_PORT` | |
+| `plugin` | plugin.spec.ts, dana.spec.ts | `PLUG_FE_PORT` (5095), `PLUG_BE_PORT` (6095), `PLUG_HUB_URL` | starts its own backends, UI and git remote (no instance needed); `dana.spec.ts` also uses the next port of each and is skipped without a hub |
 | `project-home-page` | 1 spec | `HP_FE_PORT` (5002), `HP_BE_PORT`, `HP_CHANNEL` | |
 | `project-invite-members` | 1 spec | `INVITE_ADMIN`, `INVITE_EDITOR`, `INVITE_MEMBER` (instance names) | THREE instances, each with its own workspace; refuses to run otherwise; 300 s |
 | `token-allocation-models` | 1 spec | `TAM_FE_PORT` (4098), `TAM_BE_PORT`, `TAM_AGENT_ID`, `TAM_SOURCE_ID` | signed-in instance seeded outside |

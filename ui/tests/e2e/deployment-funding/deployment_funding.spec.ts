@@ -1,7 +1,7 @@
 /**
  * Browser scenario — a standard user funds an agent's deployment from a SUB-endpoint of their own allowance,
  * running the `lg` size, entirely through the hub page:
- *   hub home → the agent's icon → its deployment → the deployment's page → Funding → Change allocation
+ *   hub home → the agent's icon → its deployment → the deployment's page → Settings → Model and budget → Change
  *   (my allowance, lg) → Save, then the deployment page and the token plan show who pays and which model `lg` is.
  *
  * Seeded through the page's own session (the state a user arrives with): an org root whose sizes are
@@ -25,8 +25,8 @@ type Answer = { status: number; body: { data?: Record<string, unknown> } };
 async function api(page: Page, method: string, path: string, body?: unknown): Promise<Answer> {
   return page.evaluate(
     async ([m, p, b]) => {
-      const r = await fetch(p as string, {
-        method: m as string,
+      const r = await fetch(p, {
+        method: m,
         headers: { 'content-type': 'application/json' },
         body: b === undefined ? undefined : JSON.stringify(b),
       });
@@ -129,10 +129,11 @@ test('a user moves a deployment onto an lg sub-budget of their own allowance, fr
   await expect(panel).toHaveAttribute('data-target', `deployment-${ids.deployment}`);
   await page.screenshot({ path: 'test-results/funding-1-hub-deployments.png', fullPage: true });
 
-  // Its page: the funding card, then Change allocation → my allowance, lg, $5/day → Save.
+  // Its page's Settings: the Model and budget card, then Change → my allowance, lg, $5/day → Save.
   await panel.getByTestId('home-properties-open').click();
   await page.waitForURL(/\/project-deployments\?deployment=/);
   await page.waitForLoadState('networkidle');
+  await page.getByTestId('project-deployment-tab-settings').click();
   const card = page.getByTestId('deployment-funding');
   await expect(card).toBeVisible();
   // On its owner's default. Whether that default declares an lg model is the hub's global root's
@@ -147,7 +148,7 @@ test('a user moves a deployment onto an lg sub-budget of their own allowance, fr
   } else {
     expect(before.model).toBeTruthy();
     await expect(card.getByTestId('deployment-funding-problem')).toHaveCount(0);
-    await expect(card.getByTestId('deployment-funding-model')).toHaveText(`lg → ${String(before.model)}`);
+    await expect(card.getByTestId('deployment-funding-model')).toContainText(String(before.model));
   }
   await card.getByTestId('deployment-change-allocation').click();
   const editor = page.getByTestId('deployment-allocation-editor');
@@ -162,7 +163,7 @@ test('a user moves a deployment onto an lg sub-budget of their own allowance, fr
   await editor.getByTestId('deployment-allocation-save').click();
 
   await expect(card.getByTestId('deployment-funding-source')).toContainText('tokens');
-  await expect(card.getByTestId('deployment-funding-model')).toHaveText(`lg → ${PRO}`);
+  await expect(card.getByTestId('deployment-funding-model')).toContainText(PRO);
   await expect(card.getByTestId('deployment-funding-problem')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/funding-3-deployment-page.png', fullPage: true });
 

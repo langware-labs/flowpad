@@ -722,6 +722,19 @@ class CloudManager extends EventEmitter {
   get connectionStatus(): HubConnectionStatus {
     return this._connection.status;
   }
+
+  /** Call `handler` each time the hub becomes reachable again: what it said meanwhile is not said again. */
+  onHubBack(handler: () => void): () => void {
+    let connected = isHubConnected(this._connection.status);
+    const onStatus = (slot: ConnectionSlot<HubConnectionStatus>) => {
+      const now = isHubConnected(slot.status);
+      if (now && !connected) handler();
+      connected = now;
+    };
+    this.on('connection_status_changed', onStatus);
+    return () => void this.off('connection_status_changed', onStatus);
+  }
+
   get connectionSlot(): Readonly<ConnectionSlot<HubConnectionStatus>> {
     return this._connection;
   }

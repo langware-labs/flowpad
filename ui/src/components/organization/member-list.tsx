@@ -1,3 +1,4 @@
+import { isGroupPrincipal, contactFromMember, memberPrincipalOf } from '@sdk';
 import type { EntityMember, TypeId } from '@sdk';
 import { Loader2, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
@@ -11,7 +12,7 @@ import {
   participantSubtitle,
 } from '@src/components/conversation/participant-display';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { assignableRolesForMember, isGroupMember, memberPrincipalId } from '@src/components/organization/member-roles';
+import { assignableRolesForMember } from '@src/components/organization/member-roles';
 
 /**
  * The member roster primitives, shared by the account dialog's organization tab
@@ -52,8 +53,8 @@ export function MemberRow({
   const initials = participantInitials(member as never);
   const role = participantRoleLabel(member as never);
   const pending = (member.status || '').toLowerCase() === 'pending';
-  const isGroup = isGroupMember(member);
-  const principalId = memberPrincipalId(member);
+  const isGroup = isGroupPrincipal(contactFromMember(member));
+  const principalId = memberPrincipalOf(contactFromMember(member));
 
   const options = manage && actions ? assignableRolesForMember(me, member) : [];
   const currentRole = member.roles ?? [];
@@ -180,7 +181,7 @@ export function MemberSection({
         <ul className="flex flex-col gap-1.5">
           {members.map((m, i) => (
             <MemberRow
-              key={memberPrincipalId(m) ?? m.email ?? i}
+              key={memberPrincipalOf(contactFromMember(m)) ?? m.email ?? i}
               member={m}
               isSelf={m.user_id === selfId}
               me={me}

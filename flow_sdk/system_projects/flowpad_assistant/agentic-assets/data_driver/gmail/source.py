@@ -21,10 +21,10 @@ the message from All Mail by its key when handed an attachment the session never
 from __future__ import annotations
 
 import base64
-import codecs
 import imaplib
 import re
 import smtplib
+import socket
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -33,15 +33,37 @@ from email.message import EmailMessage, Message
 from email.parser import BytesParser
 from email.utils import formatdate, getaddresses, make_msgid, parseaddr, parsedate_to_datetime
 from functools import partial
-from typing import Any, AsyncIterator, ClassVar, Mapping, Optional, Sequence
+from typing import Any, AsyncIterator, ClassVar, Iterator, Mapping, Optional, Sequence
 
-from flow_sdk.sources.base import positive_int
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+from flow_sdk.sources.base import on_stop, positive_int
+from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
+from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
-from flow_sdk.sources.email import EmailAddressing
-from flow_sdk.sources.errors import AccessDenied, InvalidCursor, NotFound, Rejected, SourceUnavailable, Unsupported
+from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, addresses, calendar_part, sender_vouched
+from flow_sdk.sources.errors import (
+    AccessDenied,
+    InvalidCursor,
+    NotFound,
+    Rejected,
+    SignInRefused,
+    SourceUnavailable,
+    Unsupported,
+)
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked, kind_of, read_file
-from flow_sdk.sources.protocols import Verdict
+from flow_sdk.sources.protocols import InviteAnswering, Verdict
 from flow_sdk.sources.values.items import (
     EmailMessageData,
     FileItem,
@@ -72,6 +94,12 @@ _FULL = "(UID X-GM-THRID FLAGS RFC822)"
 #: What a flag change is read with: the flags, and the Message-ID that names the message here.
 _FLAGGED = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"
 _SEEN = rb"\Seen"
+#: What mail that left the inbox is read with: the Message-ID that names it here, and (in All Mail) its labels.
+_NAMED = "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"
+_LABELLED = "(UID X-GM-LABELS BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"
+#: Gmail's own label of mail in the inbox, as a FETCH response spells it (quoted or not).
+_IN_INBOX = rb"\inbox"
+_FOLDER_RE = re.compile(rb'^\((?P<flags>[^)]*)\)\s+(?:"[^"]*"|NIL)\s+(?P<name>.+)$')
 _DATED = "(UID BODY.PEEK[HEADER.FIELDS (DATE)])"
 _ROUTING = "(UID X-GM-THRID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM TO REPLY-TO SUBJECT)])"
 _UID_RE = re.compile(rb"\bUID\s+(\d+)\b", re.IGNORECASE)
@@ -106,6 +134,12 @@ class Snapshot:
     modseq: int = 0
     #: Messages whose flags changed since the counter the read was given: headers and ``seen`` only.
     flagged: tuple[FetchedMessage, ...] = ()
+    #: Message-IDs of the mail moved to Trash since ``trash`` was last read: deleted, as far as an inbox goes.
+    trashed: tuple[str, ...] = ()
+    #: ``(Message-ID, still in the inbox)`` of the mail whose labels changed since the counter.
+    labelled: tuple[tuple[str, bool], ...] = ()
+    #: Where the Trash folder is read up to (``<UIDVALIDITY>.<last UID>``).
+    trash: str = ""
 
 
 class LoginRefused(Exception):
@@ -123,17 +157,44 @@ class GmailConfig(SourceConfig):
     mark_read_in_gmail: bool = False
 
 
-class GmailSource(EmailAddressing, MessageSource):
+class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
 
     Config = GmailConfig
     provider = "gmail"
     durable_cursor = True
     page_size = PAGE_LIMIT
     pages_per_pass = 1
-    pages_backward = True
-    identity_config_key = "address"
-    #: Gmail's own ceiling is 25 MB a message, attachments together.
-    files = FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=25_000_000)
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=0,
+        people=People.RECIPIENTS,
+        files_in=True,
+        files_out=FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=25_000_000),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=True,
+        read_state=ReadState.FOLLOWED,
+        keeps_unread=True,
+        edits=Seen.NEVER,
+        deletes=Seen.POLL,
+        echoes_sends=False,
+        permalink=Link.FORMULA,
+        verify=True,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="address",
+    )
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        return tuple(a for a in (str(binding.config.get("address") or "").strip(),) if a)
 
     async def _open(self) -> None:
         await super()._open()
@@ -149,16 +210,24 @@ class GmailSource(EmailAddressing, MessageSource):
         """One IMAP login with the way the person set up: none yet, or one Google refuses, is a setup still owed."""
         try:
             mailbox = self._mailbox()
-            await self._imap(check_login, mailbox)
         except (AccessDenied, Rejected) as exc:
             return Verdict(ready=False, detail=exc.message)
+        try:
+            await self._imap(check_login, mailbox)
+        except AccessDenied as exc:
+            return Verdict(ready=False, detail=exc.message, refused=True)
         return Verdict(ready=True, detail=f"Reading {mailbox.address}.")
 
     @classmethod
-    def resume_at(cls, uid_validity: str, last_uid: int, modseq: int = 0) -> str:
+    def resume_at(cls, uid_validity: str, last_uid: int, modseq: int = 0, trash: str = "") -> str:
         """Where the next read starts: after ``last_uid``, and — when the server counts changes —
-        with the flag changes made since ``modseq``."""
-        return f"{_RESUME}{uid_validity}:{int(last_uid)}" + (f":{int(modseq)}" if modseq else "")
+        with the flag and label changes made since ``modseq`` and the mail trashed after ``trash``."""
+        fields = [uid_validity, str(int(last_uid))]
+        if modseq:
+            fields.append(str(int(modseq)))
+            if trash:
+                fields.append(trash)
+        return _RESUME + ":".join(fields)
 
     # ── what the application asks ───────────────────────────────────────────
     @classmethod
@@ -204,17 +273,19 @@ class GmailSource(EmailAddressing, MessageSource):
             # One page of history, newest first: no cursor read or written, no `since` window.
             snapshot = await self._imap(list_before, self._mailbox(), query.before, limit)
             return ChangePage(items=tuple(self._item(snapshot.uid_validity, message) for message in snapshot.messages))
-        validity, floor, modseq = _decode(cursor)
+        validity, floor, modseq, trash = _decode(cursor)
         since = query.since if cursor is None else None
-        snapshot = await self._imap(list_inbox, self._mailbox(), validity, floor, since, limit, modseq)
+        snapshot = await self._imap(list_inbox, self._mailbox(), validity, floor, since, limit, modseq, trash)
         floor = floor if validity == snapshot.uid_validity else 0
         last = max((message.uid for message in snapshot.messages), default=floor)
-        token = self.resume_at(snapshot.uid_validity, last, snapshot.modseq) if last else None
+        token = self.resume_at(snapshot.uid_validity, last, snapshot.modseq, snapshot.trash) if last else None
         return ChangePage(
             items=(
                 *(self._item(snapshot.uid_validity, message) for message in snapshot.messages),
                 *(self._read_item(snapshot.uid_validity, message) for message in snapshot.flagged),
+                *(self.archive_report(key, archived=not kept) for key, kept in snapshot.labelled),
             ),
+            removed=tuple(self.origin(key) for key in snapshot.trashed),
             next_cursor=token if snapshot.more and token else None,
             resume_cursor=token,
         )
@@ -241,7 +312,12 @@ class GmailSource(EmailAddressing, MessageSource):
 
     def _item(self, uid_validity: str, fetched: FetchedMessage) -> MessageItem:
         message = BytesParser(policy=policy.default).parsebytes(fetched.raw)
-        name, sender = parseaddr(str(message.get("From") or ""))
+        sender_header, to_header, subject = (header_text(message, h) for h in ("From", "To", "Subject"))
+        name, sender = parseaddr(sender_header)
+        if not sender_vouched(message, sender):
+            # Mail that only claims its sender names none: it is nobody's on an allowlist or a contact card.
+            # What it claimed stays in ``raw["from"]``.
+            name = sender = ""
         message_id = str(message.get("Message-ID") or "").strip()
         replied = str(message.get("In-Reply-To") or "").strip()
         thread = fetched.thread_id.strip()
@@ -253,9 +329,9 @@ class GmailSource(EmailAddressing, MessageSource):
                 blobs[origin] = payload
             file = MessageFileData(name=file_name, media_type=media_type, size=len(payload), as_=kind_of(media_type))
             attachments.append(FileItem(origin=origin, data=file))
-        pairs = getaddresses([str(message.get("To") or ""), str(message.get("Cc") or "")])
+        pairs = getaddresses([to_header, header_text(message, "Cc")])
         data = GmailMessageData(
-            subject=str(message.get("Subject") or "") or None,
+            subject=subject or None,
             text=body if (body := message_body(message)).strip() else None,
             conversation=self.thread_origin(thread) if thread else None,
             sender=UserProfile(origin=self.origin(sender), name=name or sender or None, address=sender) if sender else None,
@@ -266,8 +342,8 @@ class GmailSource(EmailAddressing, MessageSource):
             read=fetched.seen,
             raw={
                 "imap_uid": fetched.uid, "uid_validity": uid_validity, "gmail_thread_id": thread, "message_id": message_id,
-                "in_reply_to": replied, "from": str(message.get("From") or ""), "to": str(message.get("To") or ""),
-                "subject": str(message.get("Subject") or ""),
+                "in_reply_to": replied, "from": sender_header, "to": to_header,
+                "subject": subject,
             },
         )
         return MessageItem(origin=self.origin(key), data=data)
@@ -304,9 +380,7 @@ class GmailSource(EmailAddressing, MessageSource):
             if latest is None:
                 raise NotFound("no message in that Gmail thread to continue")
             return await self._reply_to(latest, data, None, conversation=data.conversation)
-        if len(data.recipients) != 1:
-            raise Unsupported("a Gmail send has exactly one recipient")
-        recipient = data.recipients[0].address or data.recipients[0].origin.key
+        recipient = ", ".join(addresses(data.recipients))
         sent = await self._smtp(recipient, data, subject=getattr(data, "subject", None) or "", in_reply_to="")
         found = await self._imap(find_message, self._mailbox(), sent.origin.key)
         thread = found.thread_id if found is not None else ""
@@ -322,28 +396,44 @@ class GmailSource(EmailAddressing, MessageSource):
             raise NotFound(f"no message {origin.key} in this mailbox", origin=origin)
         return await self._reply_to(answered, data, origin)
 
-    async def _reply_to(self, answered: FetchedMessage, data: MessageData, answered_origin: Optional[CloudOrigin], *, conversation: Optional[CloudOrigin] = None) -> MessageItem:
+    async def answer_invite(self, target: CloudOrigin, ics: str, subject: str, organizer: str) -> MessageItem:
+        """Mail ``ics`` (a ``METHOD:REPLY``) to the invite's ``organizer``, threaded under the invite."""
+        self._require_open()
+        answered = await self._imap(find_message, self._mailbox(), self._key_of(target))
+        if answered is None:
+            raise NotFound(f"no message {target.key} in this mailbox", origin=target)
+        data = EmailMessageData(text=subject, subject=subject)
+        return await self._reply_to(answered, data, target, recipient=organizer, calendar=ics)
+
+    async def _reply_to(
+        self, answered: FetchedMessage, data: MessageData, answered_origin: Optional[CloudOrigin], *,
+        conversation: Optional[CloudOrigin] = None, recipient: str = "", calendar: str = "",
+    ) -> MessageItem:
         headers = BytesParser(policy=policy.default).parsebytes(answered.raw, headersonly=True)
         message_id = str(headers.get("Message-ID") or "").strip()
         author = parseaddr(str(headers.get("Reply-To") or headers.get("From") or ""))[1]
-        if author.casefold() == self.address.casefold():
+        author = recipient or author
+        if not recipient and author.casefold() == self.address.casefold():
             # Answering our own message continues with whoever it was addressed to.
             author = next((addr for _, addr in getaddresses([str(headers.get("To") or "")]) if addr), author)
-        subject = getattr(data, "subject", None) or _reply_subject(str(headers.get("Subject") or ""))
-        sent = await self._smtp(author, data, subject=subject, in_reply_to=message_id)
+        subject = getattr(data, "subject", None) or _reply_subject(header_text(headers, "Subject"))
+        sent = await self._smtp(author, data, subject=subject, in_reply_to=message_id, calendar=calendar)
         thread = conversation or (self.thread_origin(answered.thread_id) if answered.thread_id else None)
         update = {"conversation": thread, "in_reply_to": answered_origin or self.origin(message_id)}
         return MessageItem(origin=sent.origin, data=sent.data.model_copy(update=update))
 
-    async def _smtp(self, recipient: str, data: MessageData, *, subject: str, in_reply_to: str) -> MessageItem:
+    async def _smtp(self, recipient: str, data: MessageData, *, subject: str, in_reply_to: str, calendar: str = "") -> MessageItem:
+        # Again here: an answered mail's Reply-To may have changed who it goes to.
+        copied = self.copies(", ".join(addresses(getattr(data, "cc", ()) or ())), to=recipient)
         # Built in a worker thread: the attachments are read from disk.
         message = await self._blocking(partial(
-            smtp_message, sender=self.address, recipient=recipient, text=data.text or "", subject=subject, in_reply_to=in_reply_to, files=data.attachments
+            smtp_message, sender=self.address, recipient=recipient, text=data.text or "", subject=subject, in_reply_to=in_reply_to, files=data.attachments,
+            calendar=calendar, cc=addresses(copied),
         ))
         try:
             await self._blocking(send_smtp, self._mailbox(self.config.get("smtp_host")), message)
         except smtplib.SMTPAuthenticationError as exc:
-            raise AccessDenied(f"Gmail refused the SMTP login: {exc}") from exc
+            raise self._refused(f"Gmail refused the SMTP login: {exc}") from exc
         except smtplib.SMTPRecipientsRefused as exc:
             raise Rejected(f"Gmail refused the recipient: {exc}") from exc
         except smtplib.SMTPException as exc:
@@ -360,6 +450,13 @@ class GmailSource(EmailAddressing, MessageSource):
             return Mailbox(self.address, "", host, token=self.credentials.token.get_secret_value())
         return Mailbox(self.address, self._password(), host)
 
+    def _refused(self, message: str) -> AccessDenied:
+        """A refused login: through the Google sign-in, that sign-in is refused (one Reconnect of Gmail fixes it);
+        through an app password, the password is wrong."""
+        if self.credentials.token is not None:
+            return SignInRefused(message, connection=ConnectionRef(provider="google", group="gmail"))
+        return AccessDenied(message)
+
     def _password(self) -> str:
         """``GMAIL_APP_PASSWORD``, with presentation whitespace dropped — Google shows an app password
         in four spaced groups."""
@@ -373,7 +470,7 @@ class GmailSource(EmailAddressing, MessageSource):
         try:
             return await self._blocking(fn, *args)
         except LoginRefused as exc:
-            raise AccessDenied(f"Gmail refused the login: {exc}") from exc
+            raise self._refused(f"Gmail refused the login: {exc}") from exc
         except (imaplib.IMAP4.error, EOFError) as exc:
             raise SourceUnavailable(f"IMAP: {exc}") from exc
 
@@ -413,25 +510,67 @@ def endpoint(spec: str, default_host: str, default_port: int) -> tuple[str, int,
     return host or default_host, int(port) if port.isdigit() else default_port, scheme.lower() not in ("imap", "smtp")
 
 
+def _free_on_stop(sock: socket.socket) -> socket.socket:
+    """Let the engine free this connection when it stops the read or send it is part of (its limit, a
+    person's Stop): shutting the socket returns a call blocked on it -- the TLS handshake, the greeting, a
+    FETCH the server never answers. The read limit is the one deadline; the socket gets none of its own."""
+
+    def shut() -> None:
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    on_stop(shut)
+    return sock
+
+
+class IMAP_PLAIN(imaplib.IMAP4):
+    def _create_socket(self, timeout):
+        return _free_on_stop(super()._create_socket(timeout))
+
+
+class IMAP_TLS(imaplib.IMAP4_SSL):
+    def _create_socket(self, timeout):
+        # Registered BEFORE the handshake: a server that accepts and never answers blocks right there.
+        sock = _free_on_stop(imaplib.IMAP4._create_socket(self, timeout))
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+
+
+class SMTP_PLAIN(smtplib.SMTP):
+    def _get_socket(self, host, port, timeout):
+        return _free_on_stop(super()._get_socket(host, port, timeout))
+
+
+class SMTP_TLS(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        sock = _free_on_stop(smtplib.SMTP._get_socket(self, host, port, timeout))
+        return self.context.wrap_socket(sock, server_hostname=self._host)
+
+
 def imap_client(host_spec: str = "") -> imaplib.IMAP4:
     host, port, tls = endpoint(host_spec, IMAP_HOST, IMAP_SSL_PORT)
-    return imaplib.IMAP4_SSL(host, port) if tls else imaplib.IMAP4(host, port)
+    return IMAP_TLS(host, port) if tls else IMAP_PLAIN(host, port)
 
 
 def smtp_client(host_spec: str = "") -> smtplib.SMTP:
     host, port, tls = endpoint(host_spec, SMTP_HOST, SMTP_SSL_PORT)
-    return smtplib.SMTP_SSL(host, port) if tls else smtplib.SMTP(host, port)
+    return SMTP_TLS(host, port) if tls else SMTP_PLAIN(host, port)
 
 
-def list_inbox(mailbox: Mailbox, saved_validity: str, floor: int, since: Optional[datetime], limit: int, modseq: int = 0) -> Snapshot:
-    """One page of new INBOX messages, and — given the change counter of the last read — the
-    messages whose flags changed since (read in Gmail, marked unread there)."""
+def list_inbox(
+    mailbox: Mailbox, saved_validity: str, floor: int, since: Optional[datetime], limit: int, modseq: int = 0, trash: str = ""
+) -> Snapshot:
+    """One page of new INBOX messages, and — given the change counter of the last read — what changed
+    since: the messages whose flags changed (read in Gmail, marked unread there), and the mail that
+    left the inbox (``_departed``). A mailbox where nothing changed is asked for the new mail only."""
     client, uid_validity = open_inbox(mailbox)
     try:
         floor = floor if saved_validity == uid_validity else 0
         current = _highest_modseq(client)
         flagged: tuple[FetchedMessage, ...] = ()
-        if modseq and current > modseq and saved_validity == uid_validity:
+        changed = bool(modseq) and current > modseq
+        if changed and saved_validity == uid_validity:
             status, parts = client.uid("FETCH", "1:*", f"{_FLAGGED} (CHANGEDSINCE {modseq})")
             _require_ok(status, "fetch changed flags")
             flagged = _parse_fetched(parts)
@@ -444,9 +583,70 @@ def list_inbox(mailbox: Mailbox, saved_validity: str, floor: int, since: Optiona
         _require_ok(status, "search INBOX")
         # `UID n:*` answers the highest UID even when nothing is newer: filter, never trust.
         uids = [uid for uid in _uids(data) if uid > floor]
-        return Snapshot(uid_validity, _fetch_messages(client, uids[:limit]), more=len(uids) > limit, modseq=current, flagged=flagged)
+        messages = _fetch_messages(client, uids[:limit])
+        # Last: these select other folders. The first read with a change counter only records where
+        # Trash stands; mail archived before it stays as it is.
+        trashed: tuple[str, ...] = ()
+        labelled: tuple[tuple[str, bool], ...] = ()
+        if current and (changed or not trash):
+            trashed, labelled, trash = _departed(client, modseq, trash)
+        return Snapshot(
+            uid_validity, messages, more=len(uids) > limit, modseq=current, flagged=flagged,
+            trashed=trashed, labelled=labelled, trash=trash,
+        )
     finally:
         close_inbox(client)
+
+
+def _departed(client: imaplib.IMAP4, modseq: int, trash: str) -> tuple[tuple[str, ...], tuple[tuple[str, bool], ...], str]:
+    """The mail that left the inbox since the last read, by Message-ID: ``(trashed, labelled, where
+    Trash was read up to)``. Gmail keeps one copy of a message: deleting moves it to Trash under a new,
+    higher UID, and archiving leaves it in All Mail with its inbox label gone and its change counter
+    raised. Neither folder is asked about a message that did not change. The first read of Trash
+    (``trash`` empty) names everything in it — Gmail empties it after 30 days."""
+    folders = _special_folders(client)
+    labelled: tuple[tuple[str, bool], ...] = ()
+    if modseq and (name := folders.get(rb"\all")):
+        _require_ok(client.select(name, readonly=True)[0], "select All Mail")
+        status, parts = client.uid("FETCH", "1:*", f"{_LABELLED} (CHANGEDSINCE {modseq})")
+        _require_ok(status, "fetch changed labels")
+        labelled = tuple(
+            (key, _IN_INBOX in metadata.lower()) for metadata, raw in _fetch_units(parts) if (key := _header(raw, "Message-ID"))
+        )
+    trashed: tuple[str, ...] = ()
+    # No Trash folder to follow: said once, so an idle mailbox is not asked for its folders on every read.
+    position = trash or "-"
+    if name := folders.get(rb"\trash"):
+        status, _ = client.select(name, readonly=True)
+        _require_ok(status, "select Trash")
+        validity = _uid_validity(client, name.strip('"'))
+        saved, _, last = trash.partition(".")
+        floor = int(last) if saved == validity and last.isdigit() else 0
+        status, data = client.uid("SEARCH", None, f"UID {floor + 1}:*" if floor else "ALL")
+        _require_ok(status, "search Trash")
+        uids = [uid for uid in _uids(data) if uid > floor]
+        trashed = tuple(key for message in _fetch_message_parts(client, uids, _NAMED) if (key := _header(message.raw, "Message-ID")))
+        position = f"{validity}.{max(uids, default=floor)}"
+    return trashed, labelled, position
+
+
+def _special_folders(client: imaplib.IMAP4) -> dict[bytes, str]:
+    """The account's folders by special-use flag (``\\all``, ``\\trash``), each as the quoted name
+    ``SELECT`` takes: Gmail shows these names in the account's language."""
+    status, lines = client.list()
+    _require_ok(status, "list folders")
+    found: dict[bytes, str] = {}
+    for line in lines or []:
+        match = _FOLDER_RE.match(line) if isinstance(line, bytes) else None
+        if match:
+            name = match.group("name").decode("utf-8", "replace").strip()
+            for flag in match.group("flags").lower().split():
+                found[flag] = name if name.startswith('"') else mailbox_arg(name)
+    return found
+
+
+def _header(raw: bytes, name: str) -> str:
+    return str(BytesParser(policy=policy.default).parsebytes(raw, headersonly=True).get(name) or "").strip()
 
 
 def find_reply_inbox(mailbox: Mailbox, message_id: str) -> Snapshot:
@@ -633,22 +833,27 @@ def _fetch_message_parts(client: imaplib.IMAP4, uids: list[int], query: str) -> 
     return messages
 
 
-def _parse_fetched(parts: Any) -> tuple[FetchedMessage, ...]:
-    """The messages of one FETCH response, by UID. A server may name an attribute before the
-    literal or after it, so each message's metadata is its opening line plus what follows the literal."""
+def _fetch_units(parts: Any) -> Iterator[tuple[bytes, bytes]]:
+    """``(metadata, literal)`` of each message in a FETCH response. A server may name an attribute
+    before the literal or after it, so the metadata is the opening line plus what follows the literal."""
     parts = list(parts or [])
-    messages: list[FetchedMessage] = []
     for index, part in enumerate(parts):
         if not isinstance(part, tuple) or len(part) < 2 or not isinstance(part[1], bytes):
             continue
         metadata = part[0] if isinstance(part[0], bytes) else str(part[0]).encode()
         after = parts[index + 1] if index + 1 < len(parts) else b""
-        metadata += b" " + after if isinstance(after, bytes) else b""
+        yield metadata + (b" " + after if isinstance(after, bytes) else b""), part[1]
+
+
+def _parse_fetched(parts: Any) -> tuple[FetchedMessage, ...]:
+    """The messages of one FETCH response, by UID."""
+    messages: list[FetchedMessage] = []
+    for metadata, raw in _fetch_units(parts):
         uid_match, thread_match, flags = _UID_RE.search(metadata), _THREAD_RE.search(metadata), _FLAGS_RE.search(metadata)
         if not uid_match:
             raise imaplib.IMAP4.error("fetch response carried no UID")
         messages.append(FetchedMessage(
-            int(uid_match.group(1)), thread_match.group(1).decode("ascii") if thread_match else "", part[1],
+            int(uid_match.group(1)), thread_match.group(1).decode("ascii") if thread_match else "", raw,
             seen=_SEEN.lower() in flags.group(1).lower().split() if flags else None,
         ))
     return tuple(sorted(messages, key=lambda message: message.uid))
@@ -688,14 +893,19 @@ def send_smtp(account: Mailbox, message: EmailMessage) -> None:
 
 
 def smtp_message(
-    *, sender: str, recipient: str, text: str, subject: str, in_reply_to: str, files: Sequence[FileItem] = ()
+    *, sender: str, recipient: str, text: str, subject: str, in_reply_to: str, files: Sequence[FileItem] = (), calendar: str = "",
+    cc: Sequence[str] = (),
 ) -> EmailMessage:
-    """An outbound message carrying the cross-transport reply headers, ``files`` as its attachments."""
+    """An outbound message to ``recipient`` (one address, or several comma-separated) carrying the
+    cross-transport reply headers, ``files`` as its attachments, and
+    ``calendar`` (an iTIP ``METHOD:REPLY`` body) as its calendar alternative. ``cc`` are copied openly."""
     if not str(recipient or "").strip():
-        raise ValueError("a Gmail send needs one recipient")
+        raise ValueError("a Gmail send needs a recipient")
     message = EmailMessage(policy=policy.default)
     message["From"] = sender
     message["To"] = recipient
+    if cc:
+        message["Cc"] = ", ".join(cc)
     message["Subject"] = subject
     message["Date"] = formatdate(localtime=False)
     message["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1] if "@" in sender else None)
@@ -703,6 +913,8 @@ def smtp_message(
         message["In-Reply-To"] = in_reply_to
         message["References"] = in_reply_to
     message.set_content(text)
+    if calendar:
+        add_calendar_reply(message, calendar)
     for file in files:
         maintype, _, subtype = (file.data.media_type or "application/octet-stream").partition("/")
         message.add_attachment(read_file(file), maintype=maintype, subtype=subtype or "octet-stream", filename=file.data.name or "file")
@@ -717,6 +929,10 @@ def message_attachments(message: Message) -> list[tuple[str, str, bytes]]:
     for index, part in enumerate(message.iter_attachments()):
         payload = part.get_payload(decode=True)
         out.append((part.get_filename() or f"attachment-{index}", part.get_content_type(), payload if isinstance(payload, bytes) else b""))
+    # An invite usually rides inline (text/calendar beside text/html), where iter_attachments never looks.
+    # Kept as a file, LAST, so the indexes the other files are addressed by do not move.
+    if not any(media in ("text/calendar", "application/ics") for _, media, _ in out) and (invite := calendar_part(message)):
+        out.append(("invite.ics", "text/calendar", invite))
     return out
 
 
@@ -724,17 +940,7 @@ def message_body(message: Message) -> str:
     part = message.get_body(preferencelist=("plain", "html")) if message.is_multipart() else message
     if part is None:
         return ""
-    try:
-        content = part.get_content()
-    except LookupError:  # a charset Python has no codec for, e.g. Hebrew mail's iso-8859-8-i
-        charset = re.sub(r"-[ie]$", "", part.get_content_charset() or "")
-        try:
-            codecs.lookup(charset)
-        except LookupError:
-            charset = "utf-8"
-        payload = part.get_payload(decode=True)
-        return payload.decode(charset, errors="replace") if isinstance(payload, bytes) else ""
-    return content.decode(part.get_content_charset() or "utf-8", errors="replace") if isinstance(content, bytes) else str(content)
+    return body_text(part)
 
 
 def message_date(message: Message) -> Optional[datetime]:
@@ -765,12 +971,12 @@ def _uids(data: Any) -> list[int]:
 
 
 def _in_reply_to_ids(raw: bytes) -> set[str]:
-    value = str(BytesParser(policy=policy.default).parsebytes(raw, headersonly=True).get("In-Reply-To") or "").strip().casefold()
+    value = _header(raw, "In-Reply-To").casefold()
     return set(re.findall(r"<[^>]+>", value) or ([value] if value else []))
 
 
 def _message_id_of(raw: bytes) -> str:
-    return str(BytesParser(policy=policy.default).parsebytes(raw, headersonly=True).get("Message-ID") or "").strip().casefold()
+    return _header(raw, "Message-ID").casefold()
 
 
 def _reply_subject(subject: str) -> str:
@@ -782,16 +988,22 @@ def _require_ok(status: Any, operation: str) -> None:
         raise imaplib.IMAP4.error(f"{operation} failed: {status}")
 
 
-def _decode(cursor: object) -> tuple[str, int, int]:
-    """``(uid_validity, last_uid, modseq)`` — ``modseq`` 0 for a cursor written before flags were followed."""
+def _decode(cursor: object) -> tuple[str, int, int, str]:
+    """``(uid_validity, last_uid, modseq, trash)`` — ``modseq`` 0 for a cursor written before flags
+    were followed, ``trash`` empty for one written before deleted mail was."""
     if cursor is None:
-        return "", 0, 0
+        return "", 0, 0, ""
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    validity, last, modseq = (cursor[len(_RESUME):].split(":") + ["0"])[:3] if cursor.startswith(_RESUME) else ("", "", "")
-    if not validity or not last.isdigit() or not modseq.isdigit() or cursor.count(":") > 3:
+    fields = cursor[len(_RESUME):].split(":") if cursor.startswith(_RESUME) else []
+    if not 2 <= len(fields) <= 4:
         raise InvalidCursor("not a Gmail cursor")
-    return validity, int(last), int(modseq)
+    validity, last, *later = fields
+    modseq = later[0] if later else "0"
+    trash = later[1] if len(later) > 1 else ""
+    if not validity or not last.isdigit() or not modseq.isdigit():
+        raise InvalidCursor("not a Gmail cursor")
+    return validity, int(last), int(modseq), trash
 
 
 def _check_outgoing(data: object) -> None:

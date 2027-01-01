@@ -14,6 +14,7 @@ import asyncio
 import json
 import shlex
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from dotenv import dotenv_values
@@ -24,7 +25,10 @@ from flow_sdk.builtin.credential import Credential
 from flow_sdk.builtin.credential_service import CredentialError, save_credential
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.cli.commands import credentials_cmd, project_cmd
+from flow_sdk.core.setup import execute_setup
+from flow_sdk.core.setup.derive import ProjectTree
 from flow_sdk.schema.data_spec.compute_op_spec import SETUP_TIMEOUT, AskOriginSpec
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.project_setup_spec import (
     REQUIREMENT_GAP,
     REQUIREMENT_PACK,
@@ -32,6 +36,7 @@ from flow_sdk.schema.data_spec.project_setup_spec import (
     SetupVarSpec,
 )
 from flow_sdk.schema.data_spec.returned_value_spec import CliResult
+from tests.unit.test_agent_tool_requirements import fake_tool
 from tests.unit.test_credential_asset._shipped import shipped_credential_folders
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
@@ -68,15 +73,19 @@ async def test_every_shipped_credential_carries_setup_instructions():
     folders = [*SHIPPED.values(), *(repo_packs.iterdir() if repo_packs.is_dir() else [])]
     manifests = [
         # setup.md beside the manifest; a pack written before that carries it inline (read the same way).
-        {**(doc := json.loads((f / "credential.json").read_text())),
-         "setup": (f / "setup.md").read_text() if (f / "setup.md").is_file() else str(doc.get("setup") or "")}
-        for f in folders if (f / "credential.json").is_file()
+        {
+            **(doc := json.loads((f / "credential.json").read_text())),
+            "setup": (f / "setup.md").read_text() if (f / "setup.md").is_file() else str(doc.get("setup") or ""),
+        }
+        for f in folders
+        if (f / "credential.json").is_file()
     ]
     assert manifests
     # An oauth credential is obtained by a person's consent click in the browser: no values to describe.
     bare = [m["name"] for m in manifests if m.get("kind") != "oauth" and not str(m.get("setup") or "").strip()]
     assert bare == [], "a credential Flowpad ships must say how to obtain and store its values"
-    for manifest in (m for m in manifests if m.get("kind") != "oauth"):
+    # One that is only a sign-in has no value to pipe either.
+    for manifest in (m for m in manifests if m.get("kind") != "oauth" and m.get("vars")):
         assert f"flow credentials set {manifest['name']} --stdin" in manifest["setup"], (
             f"{manifest['name']}: a value is piped in, never an argument (argv and the agent's transcript both keep it)"
         )
@@ -119,6 +128,22 @@ async def test_a_value_that_does_not_match_its_pattern_is_refused(project):
 # ── collect ──────────────────────────────────────────────────────────────────
 
 
+async def test_calendar_and_drive_check_separate_grants(project):
+    for driver in ("google_calendar", "gdrive"):
+        source = DataSource(name=driver, provider=driver, project_id=str(project.id), read_only=True)
+        await source.save()
+
+    rows = await project_setup.collect_requirements(project)
+    assert {r.group: r.used_by for r in rows if r.is_oauth} == {"calendar": ["google_calendar"], "drive": ["gdrive"]}
+    tree = await ProjectTree(project, connect_here=False).load()
+    for group in ("calendar", "drive"):
+        node = tree.nodes[f"connection:google:{group}"]
+        check = tree.ops[node.run.steps[0].ref].completion_check
+        assert check.requirement_step.startswith(f"connection:google:{group}:")
+    steps = {"connect-google-drive": CliResult.satisfied()}
+    assert [r.group for r in rows if project_cmd._requirement_done(r, steps)] == ["drive"]
+
+
 async def test_the_collector_reads_the_project_and_its_sources_drivers(project, templates, monkeypatch):
     await save_credential(
         manifest={
@@ -158,7 +183,9 @@ async def test_the_collector_reads_the_project_and_its_sources_drivers(project, 
     assert not telegram.declared and telegram.setup and telegram.used_by == ["telegram source"], "a driver's credential"
     # What it is needed for rides the requirement — from the declared row, and from a shipped template.
     assert (stripe.needed_for, stripe.justification) == (
-        "Charges cards at checkout.", "app/pay.py creates a charge on every checkout.")
+        "Charges cards at checkout.",
+        "app/pay.py creates a charge on every checkout.",
+    )
     declared_stripe = await Credential.get("stripe", project)
     on_disk = json.loads((Path(declared_stripe.asset_ref) / "credential.json").read_text())
     assert on_disk["needed_for"] == "Charges cards at checkout.", "declare writes it to credential.json"
@@ -194,7 +221,9 @@ async def test_a_credential_compiles_to_asks_with_ai_assist_then_a_store_on_one_
     wizard, ops = project_setup.compile_setup(project.id, reqs)
 
     assert [s.id for s in wizard.steps] == [
-        "connect-google", "ask-telegram-TELEGRAM_BOT_TOKEN", "store-telegram",
+        "connect-google-drive",
+        "ask-telegram-TELEGRAM_BOT_TOKEN",
+        "store-telegram",
     ], "AI Assist is the question's, not a step of its own"
     assert {s.on_fail for s in wizard.steps} == {"continue"}, "one credential nobody can provide stops nothing"
     ask = ops["ask-telegram-TELEGRAM_BOT_TOKEN"]
@@ -206,8 +235,9 @@ async def test_a_credential_compiles_to_asks_with_ai_assist_then_a_store_on_one_
     assert ask.exe_data.assist_agent == "provisioner"
     store = ops["store-telegram"]
     assert "credentials check telegram --project" in store.completion_check.command_for("linux")
-    assert "credentials test" not in ops["connect-google"].completion_check.command_for("linux")
-    assert "connections test google --scope" in ops["connect-google"].completion_check.command_for("linux")
+    check = ops["connect-google-drive"].completion_check.command_for("linux")
+    assert "credentials test" not in check
+    assert "connections test google --group drive --scope" in check
 
     _no_ai, plain = project_setup.compile_setup(project.id, reqs, ai=False)
     assert plain["ask-telegram-TELEGRAM_BOT_TOKEN"].exe_data.assist_agent == ""
@@ -222,7 +252,9 @@ async def test_with_a_secret_manager_the_values_are_fetched_before_anyone_is_ask
     assert [s.id for s in wizard.steps] == ["fetch-telegram", "ask-telegram-TELEGRAM_BOT_TOKEN", "store-telegram"]
     fetch = ops["fetch-telegram"]
     assert "secrets fetch telegram --project" in fetch.exe_data.command_for("linux")
-    assert fetch.completion_check == ops["ask-telegram-TELEGRAM_BOT_TOKEN"].completion_check, "a full fetch skips the asks"
+    assert fetch.completion_check == ops["ask-telegram-TELEGRAM_BOT_TOKEN"].completion_check, (
+        "a full fetch skips the asks"
+    )
 
     _w, at_deployment = project_setup.compile_setup(project.id, reqs, vaults=("team",), deployment_id="d-1")
     assert "fetch-telegram" not in at_deployment, "a fetch writes this computer's store only"
@@ -232,9 +264,14 @@ async def test_with_a_secret_manager_the_values_are_fetched_before_anyone_is_ask
 
 async def test_a_credentials_own_setup_timeout_rides_its_questions(project, templates):
     await save_credential(
-        manifest={"name": "slow-key", "setup": "Request a key; it takes a while to issue.", "setup_timeout_seconds": 1500,
-                  "vars": {"SLOW_KEY": {}}},
-        scope="project", project_id=project.id,
+        manifest={
+            "name": "slow-key",
+            "setup": "Request a key; it takes a while to issue.",
+            "setup_timeout_seconds": 1500,
+            "vars": {"SLOW_KEY": {}},
+        },
+        scope="project",
+        project_id=project.id,
     )
     reqs = await project_setup.collect_requirements(project)
 
@@ -478,7 +515,39 @@ def test_one_of_question_names_where_the_credential_comes_from():
     """The ways a credential offers are its declaring project's choice: the question carries that project as a
     chip (``origin``) that opens the credential there."""
     origin = AskOriginSpec(label="gtm-studio", project_id="p1", credential="credential-x")
-    req = SetupRequirementSpec(kind=REQUIREMENT_PACK, name="mail", origin=origin, vars=[
-        SetupVarSpec(env_var="A", required="ONE_OF", way="a"), SetupVarSpec(env_var="B", required="ONE_OF", way="b")])
+    req = SetupRequirementSpec(
+        kind=REQUIREMENT_PACK,
+        name="mail",
+        origin=origin,
+        vars=[
+            SetupVarSpec(env_var="A", required="ONE_OF", way="a"),
+            SetupVarSpec(env_var="B", required="ONE_OF", way="b"),
+        ],
+    )
     _, ops = project_setup.compile_setup("p1", [req])
     assert ops["ask-mail-one-of"].exe_data.origin == origin
+
+
+async def test_an_agents_missing_tool_is_a_setup_step_the_setup_installs(project, templates, monkeypatch, tmp_path):
+    _sources(monkeypatch)
+    agent = SimpleNamespace(
+        typeid="agent-ops",
+        id="ops",
+        name="ops",
+        asset_ref="",
+        dependencies={"gcloud": DependencySpec(kind="tool", match="gcloud")},
+    )
+
+    async def agents(_project):
+        return [agent]
+
+    monkeypatch.setattr(project_setup, "project_agents", agents)
+    fake_tool(monkeypatch, tmp_path / "installed")
+    (row,) = (await project_setup.readiness_of(project)).to_do
+    assert (row.kind, row.name, row.used_by) == ("tool", "gcloud", ["ops"])
+
+    tree = await ProjectTree(project).load()
+    await execute_setup(tree.root, resolve_node=tree.resolve_node, resolve_op=tree.resolve_op, approved=True)
+
+    assert (tmp_path / "installed").exists()
+    assert (await project_setup.readiness_of(project)).ready is True

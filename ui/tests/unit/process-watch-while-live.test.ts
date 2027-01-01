@@ -8,7 +8,7 @@
  * store, real `AgenticProcess` / `ComputeNode`, the socket reported connected; only the HTTP
  * calls are counted instead of sent.
  */
-import { AgenticProcess, ComputeNode, connectionManager, dataManager, ProcessStatus } from '@sdk';
+import { AgenticProcess, ComputeNode, connectionManager, dataManager, SessionStatus } from '@sdk';
 import { posts, settle, spyPost, store, watchedProcess } from './watch_test_utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,7 +16,7 @@ const PROCESS_ID = '7b1a0c2e-0000-4000-8000-0000000000f1';
 const { typeId, count, seedProcess } = watchedProcess(PROCESS_ID);
 
 /** The backend's save, as the store applies it. */
-const pushStatus = (status: ProcessStatus) =>
+const pushStatus = (status: SessionStatus) =>
   store.onDataOp(typeId.toString(), 'update', { type: AgenticProcess.type, id: PROCESS_ID, status });
 
 let post: ReturnType<typeof spyPost>;
@@ -44,18 +44,18 @@ describe('AgenticProcess.watchWhileLive', () => {
   });
 
   it('takes no lease on a process that already ended', async () => {
-    await seedProcess(ProcessStatus.FAILED).watchWhileLive();
+    await seedProcess(SessionStatus.ERROR_CRASHED).watchWhileLive();
     expect(AgenticProcess.hasLiveWatch(PROCESS_ID)).toBe(false);
     expect(count()).toBe(0);
     expect(posts('/watch')).toBe(0);
   });
 
   it('the process ending gives the count back and tells the backend once', async () => {
-    await seedProcess(ProcessStatus.NEW).watchWhileLive();
-    pushStatus(ProcessStatus.RUNNING);
+    await seedProcess(SessionStatus.STARTING).watchWhileLive();
+    pushStatus(SessionStatus.READY);
     await settle();
     expect(count()).toBe(1);
-    pushStatus(ProcessStatus.STOPPED);
+    pushStatus(SessionStatus.CLOSED);
     await settle();
     expect(AgenticProcess.hasLiveWatch(PROCESS_ID)).toBe(false);
     expect(count()).toBe(0);
@@ -65,12 +65,12 @@ describe('AgenticProcess.watchWhileLive', () => {
   it('every other status listener still hears the end the lease releases on', async () => {
     const proc = seedProcess();
     await proc.watchWhileLive();
-    const heard: ProcessStatus[] = [];
-    proc.on('status', (status: ProcessStatus) => heard.push(status));
-    proc.on('status', (status: ProcessStatus) => heard.push(status));
-    pushStatus(ProcessStatus.STOPPED);
+    const heard: SessionStatus[] = [];
+    proc.on('status', (status: SessionStatus) => heard.push(status));
+    proc.on('status', (status: SessionStatus) => heard.push(status));
+    pushStatus(SessionStatus.CLOSED);
     await settle();
-    expect(heard).toEqual([ProcessStatus.STOPPED, ProcessStatus.STOPPED]);
+    expect(heard).toEqual([SessionStatus.CLOSED, SessionStatus.CLOSED]);
     expect(count()).toBe(0);
   });
 
@@ -110,7 +110,7 @@ describe('AgenticProcess.watchWhileLive', () => {
 });
 
 describe('ComputeNode.createProcess', () => {
-  const created = { type: AgenticProcess.type, id: PROCESS_ID, status: ProcessStatus.NEW, pty_mode: false };
+  const created = { type: AgenticProcess.type, id: PROCESS_ID, status: SessionStatus.STARTING, pty_mode: false };
 
   it('watches the new process by default, and the count is back at zero once it ends', async () => {
     vi.spyOn(dataManager, 'callAction').mockResolvedValue(created as never);
@@ -120,11 +120,11 @@ describe('ComputeNode.createProcess', () => {
     expect(posts('/watch')).toBe(1);
 
     // First-turn status reaches the entity with no view watching.
-    pushStatus(ProcessStatus.RUNNING);
-    expect(proc.status).toBe(ProcessStatus.RUNNING);
+    pushStatus(SessionStatus.READY);
+    expect(proc.status).toBe(SessionStatus.READY);
     expect(count()).toBe(1);
 
-    pushStatus(ProcessStatus.STOPPED);
+    pushStatus(SessionStatus.CLOSED);
     await settle();
     expect(count()).toBe(0);
     expect(posts('/unwatch')).toBe(1);
@@ -134,7 +134,7 @@ describe('ComputeNode.createProcess', () => {
     vi.spyOn(dataManager, 'callAction').mockResolvedValue(created as never);
     const proc = await new ComputeNode({ id: '@local' }).createProcess({}, { visible: false, pty_mode: false });
     const viewRelease = await proc.watch();
-    pushStatus(ProcessStatus.STOPPED);
+    pushStatus(SessionStatus.CLOSED);
     await settle();
     expect(count()).toBe(1); // the view's own
     expect(posts('/unwatch')).toBe(0);

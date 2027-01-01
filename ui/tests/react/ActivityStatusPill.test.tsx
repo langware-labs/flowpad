@@ -13,7 +13,10 @@ vi.mock('@sdk/activity', async () => {
   return { ...actual, listActivities: () => Promise.resolve([]) };
 });
 const openDock = vi.fn();
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock } }) }));
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: { openDock } }),
+  useNavigationActions: () => ({ openDock }),
+}));
 
 import { __resetActivityStoreForTest, handleActivitySnapshot } from '@src/store/activity-store';
 import { ActivityStatusPill } from '@src/components/footer/ActivityStatusPill';

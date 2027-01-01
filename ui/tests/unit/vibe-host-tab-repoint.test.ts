@@ -1,10 +1,4 @@
-/**
- * A process is ONE tab whether it is shown as the Vibe host (`/dock/vibe/…`) or as
- * a shell (`/dock/shell/…`): the Vibe dock's tabHash folds onto the shell's. The
- * row's STORED pointer is what its chip reopens, so landing on the other
- * presentation re-points it — in the background (I4: nothing on screen waits), and
- * only when it actually changed (a warm revisit asks the backend for nothing).
- */
+/** Visits preserve the session's stored layout, including stale history URLs. */
 import { Tab, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { resetTabContentLifecycleForTests, setupTab } from '@src/tabs/tab-content-lifecycle';
@@ -16,15 +10,18 @@ const TAB_ID = '00000000-0000-4000-8000-00000000feed';
 const vibe = DockPointer.fromUrl(`/dock/vibe/${PTR}`);
 const shell = DockPointer.fromUrl(`/dock/shell/${PTR}`);
 
+/** The row as the backend lists it — merged into the one cached row, as every answer is. */
 function rowStoredAs(dock: DockPointer): Tab {
-  return new Tab({
-    id: TAB_ID,
-    pointer: dock.toJSON() ?? '',
-    target_type: 'agentic_process',
-    target_id: PROC,
-    project_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    visible: true,
-  });
+  return Tab.fromResponse([
+    {
+      id: TAB_ID,
+      pointer: dock.toJSON() ?? '',
+      target_type: 'agentic_process',
+      target_id: PROC,
+      project_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      visible: true,
+    },
+  ])[0];
 }
 
 afterEach(() => {
@@ -42,23 +39,38 @@ describe('Vibe host tab re-point', () => {
   it.each([
     ['shell → Vibe', shell, vibe],
     ['Vibe → shell', vibe, shell],
-  ])('%s re-points the stored pointer without blocking the open', async (_what, stored, landed) => {
-    const row = rowStoredAs(stored);
-    tabManager.adoptGlobal([row]);
-    vi.spyOn(Tab, 'listAll').mockResolvedValue([rowStoredAs(landed)]);
+  ])('%s is a visit and never re-points the stored tab', async (_what, stored, landed) => {
+    tabManager.adoptGlobal([rowStoredAs(stored)]);
     vi.spyOn(Tab, 'activateById').mockResolvedValue(undefined);
-    let release: () => void = () => {};
-    const ensure = vi.spyOn(Tab, 'getFromDockPointer').mockImplementation(
-      () => new Promise((resolve) => (release = () => resolve({ tabs: [rowStoredAs(landed)], created: false }))),
-    );
+    const ensure = vi.spyOn(Tab, 'getFromDockPointer');
+    const result = await setupTab(landed);
+    expect(result.tab?.dockPointer?.viewType).toBe(stored.viewType);
+    expect(ensure).not.toHaveBeenCalled();
+  });
 
-    const result = await setupTab(landed); // resolves while the re-point is still pending
+  it('coalesces duplicate switches and reads back the workspace on a lost response without replaying', async () => {
+    const tab = rowStoredAs(shell);
+    const send = vi.spyOn(Tab, 'transition').mockRejectedValue(new Error('lost response'));
+    const refresh = vi.spyOn(tabManager, 'refresh').mockResolvedValue([tab]);
+    const result = tabManager.transition(tab, 'vibe', 'switch');
+    expect(tabManager.transition(tab, 'vibe', 'switch')).toBe(result);
+    await expect(result).rejects.toThrow('lost response');
+    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'vibe', 'switch', tab.workspace_revision);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(tabManager.isTransitioning(tab.id)).toBe(false);
+  });
 
-    expect(result.tab?.id).toBe(TAB_ID);
-    expect(ensure).toHaveBeenCalledTimes(1);
-    expect((ensure.mock.calls[0][0] as DockPointer).toJSON()).toBe(landed.toJSON());
-    expect(ensure.mock.calls[0][1]?.pingCaller).toBeUndefined(); // no re-read follows: it needs its ping
-    release();
+  it('finishes the switch when the server committed it but the reply was lost', async () => {
+    const tab = rowStoredAs(vibe);
+    const revision = tab.workspace_revision;
+    const send = vi.spyOn(Tab, 'transition').mockRejectedValue(new Error('lost response'));
+    vi.spyOn(tabManager, 'refresh').mockImplementation(() => {
+      // A refresh updates the existing cached object in place.
+      Object.assign(tab, { session_mode: 'standard', workspace_revision: revision + 1 });
+      return Promise.resolve([tab]);
+    });
+    await tabManager.transition(tab, 'standard', 'switch');
+    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'standard', 'switch', revision);
   });
 
   it('a revisit in the same presentation asks the backend for nothing', async () => {

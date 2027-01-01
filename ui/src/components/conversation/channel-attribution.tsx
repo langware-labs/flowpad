@@ -5,7 +5,8 @@ import type { LucideIcon } from 'lucide-react';
 import { DataSource, type Conversation } from '@sdk';
 import type { IChannelSpec, ICloudOrigin, ICloudOriginLocal } from '@sdk';
 import { Badge } from '@src/components/ui/badge';
-import { sourceGlyphs, sourceIconName } from '@src/components/data-sources/source-icon';
+import { sourceIconName } from '@src/components/data-sources/source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { sourcesQuery, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
@@ -13,7 +14,7 @@ import { cn } from '@src/lib/utils';
 import { COMPACT } from './CategoryChips';
 import { deskChipLabel } from './conversation-category';
 import { humanizeType } from '@src/utils/humanize';
-import { AUTOMATIONS_CHANNEL, DIAGNOSIS_CHANNEL } from '@src/components/stream-inbox-view/channel-owner';
+import { APP_ACCESS_CHANNEL, AUTOMATIONS_CHANNEL, DIAGNOSIS_CHANNEL } from '@src/components/stream-inbox-view/channel-owner';
 
 /**
  * ONE resolver from a message's channel to its glyph + label, and the compact
@@ -40,12 +41,16 @@ export interface ChannelAttribution {
   /** Whose way it is, on the channel's mark (Flow on WhatsApp) — the same pair the source's own row shows. */
   badge: LucideIcon | null;
   label: string;
+  /** The data source that carries this channel, when one is set up here. */
+  sourceId?: string;
 }
 
 export function channelLabel(kind: string | undefined | null): string {
   const key = (kind || '').trim().toLowerCase();
   return key ? humanizeType(key) : '';
 }
+
+const NO_SOURCES: DataSource[] = [];
 
 /**
  * THE resolution rule from a message's origin to its DataSource — the exact
@@ -71,7 +76,8 @@ export function sourceForOrigin(
 export function useChannelAttribution() {
   const { t } = useLingui();
   const { specFor } = useSourceSpecs();
-  const { data: sources = [] } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const { data: sources = NO_SOURCES } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const glyphsOf = useSourceGlyphs();
 
   const attributionFor = useCallback(
     (
@@ -107,17 +113,24 @@ export function useChannelAttribution() {
         // Flowpad's own Diagnosis channel is named in the person's language, like its 🩺 mark.
         (kind === DIAGNOSIS_CHANNEL ? t`Diagnosis` : undefined) ||
         (kind === AUTOMATIONS_CHANNEL ? t`Automations` : undefined) ||
+        (kind === APP_ACCESS_CHANNEL ? t`App access` : undefined) ||
         // A channel no source delivers (the hub's Chat API thread) is named by the conversation's own spec.
         (channelSpec?.name === kind ? channelSpec.title : undefined) ||
         channelLabel(kind);
       // The first spec that names a glyph; none: a chat bubble, not the DataSource type's registry glyph.
       const ownSpec = channelSpec?.name === kind ? { icon_name: channelSpec.icon_name } : undefined;
       const spec = [sourceSpec, kindSpec, ownSpec].find((x) => sourceIconName(x, kind));
-      if (!spec) return { icon: MessageSquare, badge: null, label };
-      const { Base, Badge } = sourceGlyphs(spec, kind);
-      return { icon: Base, badge: Badge, label };
+      if (!spec) return { icon: MessageSquare, badge: null, label, sourceId: source?.id };
+      const { Base, Badge } = glyphsOf(spec, kind, source?.id);
+      return { icon: Base, badge: Badge, label, sourceId: source?.id };
     },
-    [sources, specFor, t],
+    [sources, specFor, glyphsOf, t],
+  );
+
+  /** A channel by its name alone: a profile's, a room's. */
+  const attributionForChannel = useCallback(
+    (channel: string) => attributionFor({ kind: channel, namespace: '', key: '', url: null }),
+    [attributionFor],
   );
 
   /** A whole conversation's channel — what its header names it by, before any message is read. */
@@ -133,7 +146,7 @@ export function useChannelAttribution() {
     [attributionFor],
   );
 
-  return { attributionFor, attributionForConversation };
+  return { attributionFor, attributionForChannel, attributionForConversation };
 }
 
 // Same compact treatment as CategoryChips — one visual language, no new pill.
@@ -156,10 +169,13 @@ export function SourceChip({
   className,
   iconOnly,
   expandOnHover,
+  room,
 }: {
   attribution: ChannelAttribution | null;
   className?: string;
   iconOnly?: boolean;
+  /** The room the conversation is held in: the chip reads logo + room name, always. */
+  room?: string | null;
   /** Icon alone until the host row (a `group`) is hovered, then icon + channel. */
   expandOnHover?: boolean;
 }) {
@@ -178,6 +194,21 @@ export function SourceChip({
       >
         <IconWithBadge Base={icon} Badge={badge} className="size-3.5 shrink-0 text-muted-foreground" />
       </span>
+    );
+  }
+  if (room) {
+    return (
+      <Badge
+        variant="outline"
+        className={cn(SOURCE_CHIP, className)}
+        data-chip-type="source"
+        data-room={room}
+        title={attribution.label}
+        aria-label={`${attribution.label} · ${room}`}
+      >
+        <IconWithBadge Base={icon} Badge={badge} className="size-4 shrink-0" />
+        {room}
+      </Badge>
     );
   }
   return (

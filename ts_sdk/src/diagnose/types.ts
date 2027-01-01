@@ -35,6 +35,7 @@ export interface FlowContextSpec {
   view: string;
   address: string;
   entity: string;
+  browser: string;
   session: SessionState | null;
   hub_login: string;
   other_sessions: SessionState[];

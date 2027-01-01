@@ -24,6 +24,7 @@ from flow_sdk.secrets import (
 from flow_sdk.sources.families import RecordSource
 from flow_sdk.secrets.managers import store_class
 from tests.utils.fake_gcp_secret_manager import serving_gcp_store
+from flow_sdk.dependencies.declared import dependencies_of_auth
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
@@ -228,7 +229,7 @@ def keyed_source():
     DataDriver.register(
         DataDriver.for_class(
             _GcpKeyedSource,
-            manifest=DataDriverSpec(name=_GcpKeyedSource.provider, schema=CURRENT_SCHEMA, auth=AuthSpec(env=["KEYED_API_KEY"])),
+            manifest=DataDriverSpec(name=_GcpKeyedSource.provider, schema=CURRENT_SCHEMA, dependencies=dependencies_of_auth(AuthSpec(env=["KEYED_API_KEY"]))),
         )
     )
 

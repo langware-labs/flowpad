@@ -6,11 +6,12 @@ import {
   PREF_REGISTRY,
   PrefKey,
   TypeId,
-  ViewModeEvent,
-  viewModeMemory,
+  tabManager,
+  WorkerMode,
 } from '@sdk';
 import { usePreferenceValue } from '@src/hooks/use-preference';
 import { defineGlobal } from '@sdk/utils';
+import { savedSessionMode } from '@sdk/tabs/view-mode-memory';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { NavigationType, useLocation, useNavigationType } from 'react-router';
 import { useCurrentDock } from '@src/navigation/useDockNavigation';
@@ -41,11 +42,7 @@ export enum ViewMode {
   Dev = 'dev',
 }
 
-// The stored `preferences.ui.view_mode` is kept as state (the session switch still
-// writes it, and view-mode memory reads it), but NO UI decides anything from it:
-// an address that states no mode shows `UNSTATED_VIEW_MODE`. The mode on screen is
-// reflected as a `data-view` attribute on the document root so CSS can react.
-
+// A surface switch is scoped to the session. The stored preference only supplies a fallback.
 // Strict validator: unknown/garbage reads as *unset* (null). Used directly for
 // values adopted from a Project's stored `last_mode`, where a default fallback
 // would silently launder bad data into a remembered preference.
@@ -75,6 +72,13 @@ export function surfaceForViewMode(mode: ViewMode): SessionSurface {
   return mode === ViewMode.Advanced || mode === ViewMode.Dev ? 'terminal' : 'chat';
 }
 
+/** Which of Terminal | Chat a session runs as: the transport it was asked for (a pick
+ *  still waiting counts), else the one it is on. Where leaving Vibe lands. */
+export function runsAsViewMode(asked: WorkerMode | null | undefined, isHeadless: boolean): ViewMode {
+  const onPty = asked ? asked === WorkerMode.Interactive : !isHeadless;
+  return onPty ? ViewMode.Advanced : ViewMode.Standard;
+}
+
 /** Transport for a mode: only the terminal surface runs an interactive PTY. */
 export function viewModePtyMode(mode: ViewMode): boolean {
   return surfaceForViewMode(mode) === 'terminal';
@@ -91,10 +95,7 @@ export function useSessionSurface(): SessionSurface {
 }
 
 const viewModeOverrideListeners = new Set<() => void>();
-// The mode a viewMode-carrying dock URL displays. Loading such a URL does NOT
-// save it into the persisted preference — only a switch does
-// (useDockViewModeOverrideSync) — so this can differ from the pref, and anything
-// that acts on "the current mode" must read getEffectiveViewMode(), not the pref.
+// The displayed mode is independent of the preference for future launches.
 let dockViewModeOverride: ViewMode | null = null;
 let flickerTimer: number | undefined;
 
@@ -107,13 +108,7 @@ function getViewModeOverrideSnapshot(): ViewMode | null {
   return dockViewModeOverride;
 }
 
-/**
- * The mode a surface shows when nothing STATES one. The stored `view_mode`
- * preference is kept (URLs still carry `?viewMode`, the session switch still
- * writes it) but no UI decides anything from it any more: everything is a tab,
- * a tab states its own surface in its URL, and an address that states none is
- * the app's one mode — Vibe.
- */
+/** A non-session address without a stated mode uses the Vibe chrome. */
 export const UNSTATED_VIEW_MODE = ViewMode.Vibe;
 
 /**
@@ -207,12 +202,7 @@ export function getViewMode(): ViewMode {
   return toViewMode(instancePreferences.get(PrefKey.VIEW_MODE));
 }
 
-// View-mode MEMORY (`last_mode` on a session or project) is read here and in
-// navigation, and written ONLY through the SDK's `viewModeMemory`, whose
-// `VIEW_MODE_STORE` policy decides which events mint it. Restoring a mode never
-// writes: a remembered mode reaches the screen by being stated on the URL.
-
-/** A target's remembered mode, or null when it has none (or garbage). */
+// The server commits session memory with tab membership.
 export function rememberedViewMode(target: { last_mode?: string | null } | null | undefined): ViewMode | null {
   return toViewModeOrNull(target?.last_mode ?? null);
 }
@@ -229,36 +219,35 @@ export function sessionIdForDock(dock: IDockPointer): string | null {
   return dock.pointer.startsWith(prefix) ? dock.pointer.slice(prefix.length) : null;
 }
 
-/**
- * The mode a session with no memory of its own opens in: the last one the user
- * SELECTED (the stored preference, which only a mode switch writes). Dev reads
- * as the terminal it showed.
- */
+/** Fallback for an unstated launch. Legacy Dev was an interactive terminal. */
 function lastSelectedViewMode(): ViewMode {
   const mode = getViewMode();
   return mode === ViewMode.Dev ? ViewMode.Advanced : mode;
 }
 
-/** The mode a session opens in when its address states none: its own memory,
- *  else the last mode the user selected. The ONE rule — the opener and the shell
- *  loader both ask it, so a warm open and a cold load cannot disagree. */
-export function sessionOpenViewMode(session: { last_mode?: string | null } | null | undefined): ViewMode {
-  return rememberedViewMode(session) ?? lastSelectedViewMode();
+export function sessionOpenViewMode(
+  session: { last_mode?: string | null; id?: string; pty_mode?: boolean } | null | undefined,
+  requested?: ViewMode | null,
+): ViewMode {
+  const tab = session?.id ? tabManager.sessionTab(session.id) : null;
+  return toViewModeOrNull(savedSessionMode(tab, session)) ?? requested ?? lastSelectedViewMode();
+}
+
+/** The mode a NEW chat opens in: Chat or Terminal, whichever the user last picked
+ *  as their default, Terminal until they pick one. */
+export function newSessionViewMode(): ViewMode {
+  return instancePreferences.get(PrefKey.NEW_SESSION_MODE) === ViewMode.Standard
+    ? ViewMode.Standard
+    : ViewMode.Advanced;
 }
 
 // A launch that names no transport starts on the one its new session opens in.
 AgenticProcess.defaultPtyMode = () => viewModePtyMode(sessionOpenViewMode(null));
 
-/**
- * THE mode switch: persist `val` as the last selected mode and record it on the
- * session `dock` shows. Every path that changes mode on purpose — the in-session
- * switch's navigation (via `useDockViewModeOverrideSync`), `window.setView` —
- * lands here, and nothing that merely opens or restores a tab does.
- */
-export function setViewMode(val: ViewMode, dock: IDockPointer | null = null): void {
+// Explicit preference API only. Session switches are backend tab transitions.
+export function setViewMode(val: ViewMode): void {
   instancePreferences.set(PrefKey.VIEW_MODE, val);
   applyAttribute(getEffectiveViewMode());
-  viewModeMemory.record(ViewModeEvent.ModeSwitch, { tab: viewModeMemory.targetFor(dock?.targetTypeId) }, val);
 }
 
 /**
@@ -371,18 +360,24 @@ const PinnedViewModeContext = createContext<ViewMode | null>(null);
 export function SessionPaneViewMode({
   active,
   pointer,
+  hosted = false,
   children,
 }: {
   active: boolean;
   pointer: string | null | undefined;
+  /** The pane is a workspace's session pane: it is in the Vibe layout on the workspace's own
+   *  address and on every child's, so neither the address's mode nor the one it was last shown
+   *  in as a tab applies. */
+  hosted?: boolean;
   children: ReactNode;
 }) {
   const live = useLiveViewMode(false);
   const here = useCurrentDock();
-  const onScreen = active && !!pointer && here?.pointer === pointer && DockPointer.isSessionView(here.viewType);
+  const onScreen =
+    !hosted && active && !!pointer && here?.pointer === pointer && DockPointer.isSessionView(here.viewType);
   const shown = useRef<ViewMode | null>(null);
   if (onScreen) shown.current = live;
-  const mode = onScreen ? live : (shown.current ?? live);
+  const mode = hosted ? ViewMode.Vibe : onScreen ? live : (shown.current ?? live);
   // `data-pane-view` pins the pane's TEXT METRICS (styles/index.css) to its own
   // mode: the document's skin follows the place on screen, and a hidden pane
   // whose font followed it reflowed — and lost the reader's scroll position.
@@ -428,16 +423,18 @@ export function isViewModeSwitchState(state: unknown): boolean {
 }
 
 /**
- * Sync the current DockPointer's viewMode override into useViewMode(), and turn
- * a mode SWITCH into `setViewMode`.
- *
- * The session switch only navigates (same pointer, another mode), so a
- * switch is read off the URL transition rather than written in the click path:
- * the SAME dock committing with a DIFFERENT mode. Any other load — opening a
- * tab, a seeded or explicit opener mode, a redirect that adds the mode to a bare
- * URL — only displays its mode. That is what keeps memory and the preference
- * from being minted by merely looking at something.
+ * Whether a mode switch `from` → `to` is ANIMATED: it enters or leaves Vibe (the
+ * session window moves between layouts, index.css), and the browser can animate it.
+ * The switch navigates with `viewTransition` (`NavigationActions`), and its
+ * animation stands in for the glow. A switch that stays on one side of Vibe
+ * (Chat ⇄ Terminal) is instant and keeps the glow. An unstated mode is the app's one.
  */
+export function animatesModeSwitch(from: ViewMode | null | undefined, to: ViewMode | null | undefined): boolean {
+  const vibe = (mode: ViewMode | null | undefined) => (mode ?? UNSTATED_VIEW_MODE) === ViewMode.Vibe;
+  return vibe(from) !== vibe(to) && typeof document.startViewTransition === 'function';
+}
+
+/** Painting an address never persists a preference. */
 export function useDockViewModeOverrideSync(): void {
   const currentDock = useCurrentDock();
   const override = currentDock?.viewMode ?? null;
@@ -457,16 +454,10 @@ export function useDockViewModeOverrideSync(): void {
       !!currentDock &&
       (prev.withViewMode(null).equals(currentDock.withViewMode(null)) ||
         (!!prev.hostProcessId && prev.hostProcessId === currentDock.pointer));
-    setDockViewModeOverride(override, samePlace);
-    if (!currentDock || !override) return;
-    // The mode a session is SHOWN in is the mode its tab remembers — however it
-    // got on screen (a switch, an address, Back/Forward) — so leaving and coming
-    // back never changes it.
-    viewModeMemory.record(ViewModeEvent.TabOpen, { tab: viewModeMemory.targetFor(currentDock.targetTypeId) }, override);
-    // SELECTING a mode is the user's own switch, and nothing else: it navigates
-    // with the marker. A redirect that states a mode, an address, and a
-    // Back/Forward step onto an old switch all only display.
-    if (marked && !replayed && samePlace && prev?.viewMode !== override) setViewMode(override, currentDock);
+    // The user's own switch into or out of Vibe is animated; that is its mark. The
+    // router replays the same animation on Back/Forward across it.
+    const animated = (marked || replayed) && animatesModeSwitch(prev?.viewMode, override);
+    setDockViewModeOverride(override, samePlace && !animated);
   }, [currentDock, override, marked, replayed]);
 
   useEffect(() => () => setDockViewModeOverride(null), []);

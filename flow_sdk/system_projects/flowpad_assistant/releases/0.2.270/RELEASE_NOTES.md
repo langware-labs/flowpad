@@ -20,3 +20,6 @@ source_hash: 99eca4b243af5625
 - **Setup** — the choose-one-way question shows where each credential comes from.
 - **Stream Inbox** — no empty state flashes while rows load, and an empty Stream Inbox offers every message channel, the same ones as the **+** dialog.
 - **Contact picker** — person and team rows have an open icon.
+
+## Fixed
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

@@ -26,9 +26,9 @@ import { FlowElementTypes } from '../flow_processing/flow-element-types';
 import { asyncSdkInit, initSdk } from '../main';
 import { TypeId } from '../models/TypeId';
 import type { AgenticProcess } from '../process/agentic-process';
-import { getDisplayStatus, isBusy } from '../process/agentic-types';
+import { SessionStatus, isWorking } from '../process/session-status';
 import { recencyOf, toMs } from '../process/last-chat';
-import { PROCESS_STATUS_LABEL, WORKER_STATUS_LABEL } from '../process/status-labels';
+import { sessionStatusLabel } from '../process/status-labels';
 import { appTypeId, resolveAppHost } from './host';
 
 export const AGENT_PANEL_TAG = 'flowpad-agent';
@@ -142,7 +142,6 @@ function ago(ms: number): string {
 }
 
 const MESSAGE_TYPES = new Set<string>([FlowElementTypes.USER_MESSAGE, FlowElementTypes.CHAT, FlowElementTypes.TEXT]);
-const LIVE_STATUSES = new Set(['working', 'thinking', 'tool_call', 'tool_running', 'initializing', 'starting', 'new']);
 
 /** One row of the chat, as the panel draws it. Exported for tests. */
 export type ChatRow =
@@ -203,12 +202,11 @@ function avatarHtml(agent: Agent): string {
 }
 
 function statusText(process: AgenticProcess): string {
-  const s = String(getDisplayStatus(process) ?? '');
-  return (WORKER_STATUS_LABEL as Record<string, string>)[s] || (PROCESS_STATUS_LABEL as Record<string, string>)[s] || s;
+  return sessionStatusLabel(process.status);
 }
 
 function working(process: AgenticProcess | null): boolean {
-  return !!process && (isBusy(process) || LIVE_STATUSES.has(String(getDisplayStatus(process))));
+  return !!process && (isWorking(process.status) || process.status === SessionStatus.STARTING);
 }
 
 function remembered(key: string): boolean {

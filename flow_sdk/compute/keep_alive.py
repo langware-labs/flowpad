@@ -105,7 +105,7 @@ async def send_keep_alive_if_in_use() -> bool:
     """One tick: report to the hub if this machine is a hub node and was in use. True if sent."""
     from flow_sdk.cloud_client.hub_proxy import HubProxy
     from flow_sdk.cloud_client.shared.errors import HubError
-    from flow_sdk.instance_settings.runtime import get_assigned_compute_node
+    from flow_sdk.instance_settings.runtime import get_assigned_compute_node, get_node_key
 
     node_typeid = get_assigned_compute_node()
     if node_typeid is None:
@@ -117,7 +117,9 @@ async def send_keep_alive_if_in_use() -> bool:
     try:
         # The hub addresses an entity by its bare id; the typeid form is a 422 there.
         node_id = node_typeid.removeprefix("compute_node-")
-        await HubProxy.call("POST", "compute_node", node_id, "keep-alive", payload={})
+        # A signed-out box presents its own machine key (hub ``machine_principal``); a signed-in one, its login.
+        key = get_node_key()
+        await HubProxy.call("POST", "compute_node", node_id, "keep-alive", payload={}, bearer=key, quiet=key is not None)
     except HubError as e:
         # Not retried: the next tick is a minute away, and a missed report costs at
         # most the difference between the active and idle windows.

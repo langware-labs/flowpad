@@ -73,7 +73,7 @@ export function isOwnChatAssetDock(dock: DockPointer): boolean {
 }
 
 /** How a viewer takes part in "chat with this doc" — the ONE table every chat
- *  control reads (the viewer toggle, `enterChat`):
+ *  control reads (the viewer toggle, `enterVibe({ doc })`):
  *  - `beside`  — editors: the chat opens beside the doc (`AssetVibeWorkspace`).
  *  - `display` — passive previews (html, image, pdf…): shown in the Vibe Display.
  *  - `own`     — the subject is itself a chat (agent): no doc chat.

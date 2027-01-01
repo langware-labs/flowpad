@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { AgenticProcess, connectionManager, dataContext, Shell, tabManager, Tab, toplog, TypeId } from '@sdk';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { Button } from '@src/components/ui/button';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
@@ -9,7 +10,8 @@ import { AlertTriangle, LoaderCircle, PlayCircle, RefreshCw } from 'lucide-react
 import React, { useEffect, useRef, useState } from 'react';
 import InteractiveTerminal from './interactive-terminal';
 import { SessionPaneViewMode } from '@src/contexts/view-mode-context';
-import { useProcessSurface } from './interactive-terminal/use-process-surface';
+import { showPanel } from './active-panels';
+import { SessionRunsAsSwitch } from './interactive-terminal/SessionRunsAsSwitch';
 import { retryFailedStart, TerminalRuntimeErrorBanner } from './interactive-terminal/TerminalRuntimeErrorBanner';
 import { estimateCols, estimateRows } from './interactive-terminal/terminalConfig';
 import { allowRename, cleanTitle, isProgramIdentityTitle } from './rename-rules';
@@ -91,17 +93,26 @@ export const TerminalPanelErrorState: React.FC<{
           </Button>
         </div>
       </div>
+      <PanelSwitchStrip process={liveProcess} />
     </div>
   );
 };
 
-const TerminalPanelStartingState: React.FC = () => (
-  <div
-    className="flex h-full w-full items-center justify-center gap-2 text-sm text-muted-foreground"
-    data-testid="terminal-panel-starting"
-  >
-    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-    <Trans>Starting session…</Trans>
+/** Chat | Terminal where the ribbon has it, for the states that draw no ribbon: the way out of a terminal that will not start. */
+const PanelSwitchStrip: React.FC<{ process: AgenticProcess | null | undefined }> = ({ process }) =>
+  process ? (
+    <div className="flex items-center px-4 py-1.5">
+      <SessionRunsAsSwitch process={process} />
+    </div>
+  ) : null;
+
+const TerminalPanelStartingState: React.FC<{ process: AgenticProcess | null | undefined }> = ({ process }) => (
+  <div className="flex h-full w-full flex-col" data-testid="terminal-panel-starting">
+    <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+      <Trans>Starting session…</Trans>
+    </div>
+    <PanelSwitchStrip process={process} />
   </div>
 );
 
@@ -190,11 +201,20 @@ const ShellStartFailedState: React.FC<{ message: string; onRetry: () => void }> 
 const TerminalPanelBody: React.FC<{
   tab: Tab;
   isActive: boolean;
-}> = ({ tab, isActive }) => {
+  /** Shown as a workspace's session pane: the terminal only (`InteractiveTerminal`'s `bare`). */
+  bare?: boolean;
+  /** This panel takes the automatic focus (`panelTakesFocus`). */
+  autoFocus?: boolean;
+}> = ({ tab, isActive, bare = false, autoFocus = true }) => {
   const isProcess = tab.target_type === AgenticProcess.type;
   const targetId = tab.target_id ?? '';
-  const { data: process } = useEntity<AgenticProcess>(
+  // Watched: keep the process subscribed continuously across headless <-> PTY
+  // surface switches (e.g. entering `?viewMode=advanced`), so unmounting
+  // `ChatComposerBar` never drops the watch and misses a live `on_show` or
+  // `last_shown` update while `switchMode` is in flight.
+  const { data: activeProcess } = useEntity<AgenticProcess>(
     isProcess && targetId ? new TypeId(AgenticProcess.type, targetId) : null,
+    { watch: true },
   );
   // Watched: the backend revives only terminals a UI has open (pty_recovery
   // `_recover_bare_shells`) — unwatched, a backend restart left this pane dead.
@@ -202,16 +222,15 @@ const TerminalPanelBody: React.FC<{
     watch: true,
   });
   const [runtimeStatus, setRuntimeStatus] = useState<ProcessRuntimeStatus>('idle');
-  // Transport reconciliation belongs to the always-mounted panel, not the
-  // InteractiveTerminal child hidden by the startup gate. This records the
-  // opening mode during `/open`, retains any URL mode change made meanwhile,
-  // and performs it only after the startup mutation is ready.
-  const reconciledProcess = useProcessSurface({
-    process: isActive ? process : null,
-    canSwitch: runtimeStatus === 'ready',
-    subscribeToProcess: false,
-  });
-  const activeProcess = reconciledProcess ?? process;
+  // The session's transport follows the view mode from ONE place above every
+  // layout (`SessionTransportSync`). This panel only says that it is the one
+  // showing the session, and whether its own `/open` is done: a mode change
+  // made meanwhile is kept and acted on once startup is over — failed included:
+  // Chat is the way out of a terminal that will not start.
+  const startupOver = runtimeStatus === 'ready' || runtimeStatus === 'failed';
+  useEffect(() => {
+    if (isActive && isProcess && targetId) return showPanel(targetId, startupOver);
+  }, [isActive, isProcess, targetId, startupOver]);
   const transportShellId = isProcess ? (activeProcess?.shell_id ?? '') : targetId;
   const processRef = useRef(activeProcess);
   processRef.current = activeProcess;
@@ -356,6 +375,17 @@ const TerminalPanelBody: React.FC<{
     void tabManager.setName(tab.id, clean).catch(() => {});
   };
 
+  const isStartingState =
+    switchingToPty ||
+    (isProcess &&
+      activeProcess &&
+      !activeProcess.isHeadless &&
+      (runtimeStatus === 'idle' || runtimeStatus === 'starting'));
+  const isHydratingProcess = isProcess && !activeProcess;
+  // Only identity/content reads hold the barrier (docs/boot.md); a session that is
+  // still starting must not delay the top bar, footer or harness login gate.
+  usePrimaryContentPending(isActive && isHydratingProcess);
+
   return (
     <div
       data-testid="terminal-panel"
@@ -363,31 +393,30 @@ const TerminalPanelBody: React.FC<{
       data-worker-session-id={isProcess ? (activeProcess?.session_id ?? '') : undefined}
       data-pty-mode={isProcess ? String(activeProcess?.pty_mode ?? '') : undefined}
       data-active={isActive ? 'true' : 'false'}
+      data-bare={bare ? 'true' : undefined}
       className="absolute inset-0 min-h-0 overflow-hidden"
       style={isActive ? { zIndex: 1 } : { visibility: 'hidden', zIndex: 0 }}
     >
       {/* A headless chat legitimately has NO shell (see AgenticProcess.isHeadless)
           — InteractiveTerminal renders SimpleChatPane without an xterm. Mount it
           shell-less. */}
-      {switchingToPty ||
-      (isProcess &&
-        activeProcess &&
-        !activeProcess.isHeadless &&
-        (runtimeStatus === 'idle' || runtimeStatus === 'starting')) ? (
-        <TerminalPanelStartingState />
+      {isStartingState ? (
+        <TerminalPanelStartingState process={activeProcess} />
       ) : !isProcess && shellStartError ? (
         <ShellStartFailedState message={shellStartError} onRetry={() => setShellStartAttempt((n) => n + 1)} />
       ) : transportShellId || (isProcess && activeProcess?.isHeadless) ? (
-        <SessionPaneViewMode active={isActive} pointer={tab.dockPointer?.pointer}>
+        <SessionPaneViewMode active={isActive} pointer={tab.dockPointer?.pointer} hosted={bare}>
           <InteractiveTerminal
             sessionId={transportShellId}
             className="h-full"
             active={isActive}
             process={isProcess ? (activeProcess ?? undefined) : undefined}
             onTitleChange={handleTitleChange}
+            bare={bare}
+            autoFocus={autoFocus}
           />
         </SessionPaneViewMode>
-      ) : isProcess && !activeProcess ? null /* process entity still hydrating */ : (
+      ) : isHydratingProcess ? null /* process entity still hydrating */ : (
         // Process loaded but has no shell and isn't headless (worker binary
         // missing / start_failure latch / drift): an unconditional visible
         // error + recovery instead of a silent blank panel.

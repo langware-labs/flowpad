@@ -1,4 +1,4 @@
-import { ContextEntitiesEnum, dataContext, DockPointerData, Shell, ViewType } from '@sdk';
+import { ContextEntitiesEnum, dataContext, DockPointerData, instancePreferences, PrefKey, Shell, ViewType } from '@sdk';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { openNewChat } from '@src/navigation/open-new-chat';
 import * as viewMode from '@src/contexts/view-mode-context';
@@ -49,14 +49,14 @@ describe('openNewChat + NavigationActions', () => {
   it('launches a Terminal-mode chat on a PTY, without eagerly starting it', async () => {
     const { createProcessSpy, startSpy } = stubComputeNode();
     vi.spyOn(viewMode, 'getEffectiveViewMode').mockReturnValue(viewMode.ViewMode.Advanced);
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openShell = vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
 
     const process = await openNewChat(navigation);
 
     expect(createProcessSpy).toHaveBeenCalledWith(
       { workdir: '/tmp/project', processType: 'chat' },
-      { watchProcess: false, visible: true, pty_mode: true },
+      { watchProcess: false, visible: true, pty_mode: true, startWorker: false },
     );
     expect(startSpy).not.toHaveBeenCalled();
     expect(process?.id).toBe('process-123');
@@ -65,28 +65,44 @@ describe('openNewChat + NavigationActions', () => {
     expect(embedMock).not.toHaveBeenCalled();
   });
 
-  it('an opener that names no surface opens a TERMINAL, whatever is on screen', async () => {
+  it('an opener that names no surface opens a TERMINAL until one is picked, whatever is on screen', async () => {
     // The top-bar quick launch, Quick create, Chats → New chat and Fork name no
-    // surface; they open a terminal like the strip's openers do. Neither the mode
-    // on screen (here Vibe) nor the saved preference decides it any more.
+    // surface; they open the last picked one like the strip's openers do. Neither the mode
+    // on screen (here Vibe) nor the saved view mode decides it.
     const { createProcessSpy } = stubComputeNode();
     vi.spyOn(viewMode, 'getViewMode').mockReturnValue(viewMode.ViewMode.Standard);
     vi.spyOn(viewMode, 'getEffectiveViewMode').mockReturnValue(viewMode.ViewMode.Vibe);
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openShell = vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
 
     await openNewChat(navigation);
 
     expect(createProcessSpy).toHaveBeenCalledWith(
       { workdir: '/tmp/project', processType: 'chat' },
-      { watchProcess: false, visible: true, pty_mode: true },
+      { watchProcess: false, visible: true, pty_mode: true, startWorker: false },
     );
     expect(openShell).toHaveBeenCalledWith('process-123', { viewMode: 'advanced' });
   });
 
+  it('an opener that names no surface opens a CHAT once Chat was the last pick', async () => {
+    instancePreferences.set(PrefKey.NEW_SESSION_MODE, viewMode.ViewMode.Standard);
+    try {
+      const { createProcessSpy } = stubComputeNode();
+      const navigation = new NavigationActions(vi.fn());
+      const openShell = vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
+
+      await openNewChat(navigation);
+
+      expect(createProcessSpy.mock.calls[0][1]).toMatchObject({ pty_mode: false });
+      expect(openShell).toHaveBeenCalledWith('process-123', { viewMode: 'standard' });
+    } finally {
+      instancePreferences.set(PrefKey.NEW_SESSION_MODE, viewMode.ViewMode.Advanced);
+    }
+  });
+
   it('launches a Chat-mode chat headless', async () => {
     const { createProcessSpy } = stubComputeNode();
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openShell = vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
 
     const process = await openNewChat(navigation, { mode: viewMode.ViewMode.Standard });
@@ -105,7 +121,7 @@ describe('openNewChat + NavigationActions', () => {
 
   it('launches a vibe chat headless and carries the vibe view mode', async () => {
     const { createProcessSpy } = stubComputeNode();
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openShell = vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
 
     await openNewChat(navigation, { mode: viewMode.ViewMode.Vibe });
@@ -131,7 +147,7 @@ describe('openNewChat + NavigationActions', () => {
   it('stamps the chat kind and the project target so every mode lists the session', async () => {
     const { createProcessSpy } = stubComputeNode({ id: 'proj-1' });
     vi.spyOn(viewMode, 'getEffectiveViewMode').mockReturnValue(viewMode.ViewMode.Advanced);
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
 
     await openNewChat(navigation);
@@ -145,14 +161,14 @@ describe('openNewChat + NavigationActions', () => {
         // string has to match or the two paths key the same list differently.
         targetVfsPath: 'project-proj-1',
       },
-      { watchProcess: false, visible: true, pty_mode: true },
+      { watchProcess: false, visible: true, pty_mode: true, startWorker: false },
     );
   });
 
   it('does not embed the chat persona in Dev mode', async () => {
     stubComputeNode();
     vi.spyOn(viewMode, 'getEffectiveViewMode').mockReturnValue(viewMode.ViewMode.Dev);
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
 
     await openNewChat(navigation);
@@ -182,7 +198,7 @@ describe('openNewChat + NavigationActions', () => {
     vi.spyOn(Shell, 'list').mockResolvedValue([] as any);
     vi.spyOn(Shell, 'create').mockReturnValue(fakeShell as any);
 
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openShellSpy = vi.spyOn(navigation, 'openShell').mockResolvedValue(fakeShell as any);
 
     const result = await navigation.openNewShell();
@@ -197,7 +213,7 @@ describe('openNewChat + NavigationActions', () => {
     window.history.pushState({}, '', '/dock/shell');
 
     const navigate = vi.fn();
-    const navigation = new NavigationActions(navigate, null);
+    const navigation = new NavigationActions(navigate);
     const pointer = new DockPointerData(ViewType.SHELL, 'agentic_process-process-123');
 
     navigation.openDock(pointer);
@@ -209,7 +225,7 @@ describe('openNewChat + NavigationActions', () => {
   it('releases a pending dock after its loader redirects to a canonical URL', () => {
     window.history.pushState({}, '', '/dock/home');
     const navigate = vi.fn();
-    const navigation = new NavigationActions(navigate, null);
+    const navigation = new NavigationActions(navigate);
     const pointer = new DockPointerData(ViewType.SHELL, 'agentic_process-p1');
 
     navigation.openDock(pointer);

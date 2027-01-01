@@ -23,9 +23,10 @@ import uuid
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -37,7 +38,7 @@ async def _make_ap() -> AgenticProcess:
         session_id="00000000-0000-0000-0000-0000000000d1",
         worker_type=WorkerType.CLAUDE_CODE,
     )
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     ap.pty_mode = False
     await ap.save(notify=False)
     return ap

@@ -154,10 +154,11 @@ effective tiers. A missing or invalid default fails rather than choosing another
 an explicit valid model can still run. Embeddings, catalogs and credential probes do not
 use this text-generation default.
 
-The Vibe picker calls omission **Endpoint default**. A new worker launch reads fresh hub
+The Vibe picker calls this **Default**. A new worker launch reads fresh hub
 model metadata and freezes its binding for that launch without persisting the derived
 choice as `cli_config.model`. Global model-size preferences do not override endpoint
-defaults. Device logins retain the harness's native default behavior.
+defaults. Device logins delegate to the worker unless a size or model was
+requested. Selecting Default (`na`) bypasses a saved device size for that session.
 
 ```python
 endpoint = await LLMEndpoint.ensure_for_secret("openrouter")   # the key stored in §2

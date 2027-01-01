@@ -1,0 +1,9 @@
+{
+  "type": "data_schema",
+  "fields": {
+    "title": {"shape": "?string", "description": "The chart's title, shown over the canvas."},
+    "levels": {"shape": "?[string]", "description": "The column names, left to right: level 1 (the building blocks) first."},
+    "kinds": {"shape": {"*": "string"}, "description": "How the legend names each kind used (value, store, spec, driver, runtime, project)."},
+    "components": {"shape": ["chartit.component_tree_component"], "description": "Every component; its level is worked out from what it contains."}
+  }
+}

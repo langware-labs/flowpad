@@ -68,6 +68,7 @@ describe('Trigger automation methods', () => {
     ['check', () => Trigger.check(ID), 'POST'],
     ['samples', () => Trigger.samples(ID), 'GET'],
     ['update', () => Trigger.setEnabled(ID, false), 'PATCH'],
+    ['cancel', () => Trigger.cancel(ID), 'POST'],
     ['delete', () => Trigger.remove(ID), 'DELETE'],
     ['trigger-content', () => Trigger.getCode(ID), 'GET'],
     ['log', () => Trigger.log(ID), 'GET'],
@@ -135,6 +136,7 @@ describe('Trigger automation methods', () => {
   it.each([
     ['update', () => Trigger.setEnabled(ID, false)],
     ['update', () => Trigger.updateAutomation(ID, { name: 'n' })],
+    ['cancel', () => Trigger.cancel(ID)],
     ['delete', () => Trigger.remove(ID)],
     ['test', () => Trigger.runOnce(ID)],
     ['fire', () => Trigger.fire(ID)],

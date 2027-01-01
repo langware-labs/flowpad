@@ -11,7 +11,10 @@
  */
 import { dataManager } from '../APIEntity';
 import { ActionInfo } from '../models/ActionInfo';
+import { targetOf } from '../tags/EventBus';
+import { onNews } from '../tags/on-news';
 import { isHubOnly } from '../utils/hub-runtime';
+import { CLOUD_DRIVER_CHANGED_TAG } from '../entities/selectable-driver';
 import type { CredentialRequirement, CredentialVarCommand, CredentialVarKind, CredentialWay } from '../entities/credential';
 
 export type CredentialScopeName = 'user' | 'project';
@@ -68,6 +71,14 @@ export interface CredentialVarStatus {
   shadowed_by: string | null;
 }
 
+/** `SignInVerdictSpec`: which sign-in method of a Credential is met; else what the one to offer lacks. */
+export interface SignInVerdict {
+  method: string;
+  met: boolean;
+  missing: string[];
+  connection?: { provider: string; group?: string; scopes?: string[] } | null;
+}
+
 export interface CredentialStatusRow {
   typeid: string;
   name: string;
@@ -87,23 +98,32 @@ export interface CredentialStatusRow {
   /** Where that deployment keeps this credential; `mixed` when its variables are split. */
   value_store: CredentialValueStore;
   lm_provider: string;
-  /** `env` (values are variables) or `oauth` (a provider's grant, held by the connection). */
-  kind?: CredentialKind;
-  /** oauth: the connection provider, the scopes the project needs, and those the held grant does not cover. */
-  provider?: string;
-  scopes?: string[];
-  missing_scopes?: string[];
-  /** `partial`: some values / a grant missing scopes; `needs_reauth`: oauth, the grant went stale. */
-  state: 'connected' | 'partial' | 'missing' | 'needs_reauth';
+  /** `partial`: some values are missing. */
+  state: 'connected' | 'partial' | 'missing';
   vars: CredentialVarStatus[];
   /** The ONE_OF way set up on this machine (the credential row's `setup_choice`); empty when none is chosen. */
   setup_choice?: string;
   /** `ONE_OF`: how each way of several variables is offered, by way name (`CredentialSpec.ways`). */
   ways?: Record<string, CredentialWay>;
+  /** A Credential with sign-in methods: the method met, else the one to offer and what it lacks. Worked out
+   *  by the backend (`satisfied_method`); a screen shows it, never recomputes it. */
+  signin?: SignInVerdict | null;
+  /** Its sign-in methods, one card each, the recommended one first (`CredentialMethodSpec`). */
+  methods?: CredentialMethod[];
   /** The credential declares a `test` (Test runs it; without one, Test asks an agent to write it). */
   has_test?: boolean;
   /** The last test run on this machine; absent = never tested here. */
   test_result?: CredentialTestResult | null;
+}
+
+/** One sign-in method of a Credential: values it is given by, or a connection to sign in to. */
+export interface CredentialMethod {
+  name: string;
+  label: string;
+  hint: string;
+  vars: string[];
+  connection?: { provider: string; group?: string; scopes?: string[] } | null;
+  recommended: boolean;
 }
 
 /** A credential test's answer — value-free. `untested`: it declares no test. */
@@ -116,8 +136,6 @@ export interface CredentialTestResult {
 /** What `credentials/test` answers: the result, and whether the credential declares a test at all. */
 export type CredentialTestAnswer = CredentialTestResult & { has_test: boolean };
 
-export type CredentialKind = 'env' | 'oauth';
-
 export interface DetectedEnvKey {
   key: string;
   line: number;
@@ -126,7 +144,7 @@ export interface DetectedEnvKey {
 /** A file a scope's env store falls back to: read, never written. */
 export interface CredentialEnvFallback {
   path: string;
-  /** As the project manifest declares it (`backend/.env`). */
+  /** As the project manifest declares it (`backend/.env`); empty for the person's home file on a named instance. */
   extra_path: string;
   exists: boolean;
   detected: DetectedEnvKey[];
@@ -156,6 +174,16 @@ export interface CredentialDeployment {
   this_computer: boolean;
 }
 
+/** A `credential.json` that is not read: where it is and why. */
+export interface CredentialFileRefused {
+  name: string;
+  path: string;
+  scope: string;
+  reason: string;
+  /** The file keeps a sign-in as a Credential: Rewrite removes it (the project's own moves to its flow.json). */
+  signin?: boolean;
+}
+
 export interface CredentialsStatus {
   project_id: string | null;
   /** The deployment this status was read for, and its environment. */
@@ -165,10 +193,9 @@ export interface CredentialsStatus {
   deployments: CredentialDeployment[];
   vault_enabled: boolean;
   credentials: CredentialStatusRow[];
+  /** Credential files in scope that are not read, each with a Rewrite (`CredentialFileRefusedSpec`). */
+  refused?: CredentialFileRefused[];
   files: CredentialScopeFile[];
-  /** The project's vault names (`secret_vaults` in project_manifest.json) — where a teammate's
-   *  values are published and fetched. Empty: none. */
-  secret_vaults?: string[];
 }
 
 /** What a write answers: which credential, and where it lives. */
@@ -209,23 +236,63 @@ export interface ActiveVault {
   name: string;
   vault: SecretVault;
   manager_title: string;
+  /** The manager's icon tag (`brands.1password`); "" when it has none or is unknown here. */
+  icon: string;
   /** The manager's command line when it is not on this computer, else "". */
   missing_tool: string;
-  /** This computer has the manager's command line. */
-  usable: boolean;
+  /** Where in its manager it points: the 1Password vault, the cloud project. */
+  place: string;
+  /** The person signs in to it in a browser, not in the manager's own app. */
+  in_browser: boolean;
+  /** Seconds without use after which it locks by itself; 0: it does not. */
+  idle_seconds: number;
+  /** Its access on this computer as last answered; null: nobody asked yet (`vaultAccess` asks). */
+  access: VaultAccessState | null;
   /** A project vault: it is the project's default. */
   is_default: boolean;
   /** The person chose it for this project on this computer; it wins over every other scope. */
   picked?: boolean;
 }
 
-/** Whether this computer can read a vault right now (`VaultAccess`, `flow_sdk/secrets/managers.py`). */
+/** A vault was opened or sealed, or which vaults there are changed (`CHANGED_TAG`, `flow_sdk/secrets/access.py`). */
+export const SECRETS_CHANGED_TAG = 'secrets.changed';
+
+/** A conversation's sealed values changed (`CHANGED_TAG`, `flow_sdk/secrets/sealed_transfer.py`). */
+export const SEALED_CHANGED_TAG = 'sealed_values.changed';
+
+/** Whether this computer can read a vault right now (`VaultAccess`, `flow_sdk/schema/data_spec/secret_vault_spec.py`). */
 export enum VaultAccess {
   OPEN = 'open',
   SEALED = 'sealed',
   NOT_INSTALLED = 'not_installed',
   /** The manager has no status of its own: only a read tells. */
   UNKNOWN = 'unknown',
+}
+
+/** Why the last open of a vault did not work (`OpenFailure`); `NONE` (`''`) when none failed. */
+export enum OpenFailure {
+  NONE = '',
+  DISMISSED = 'dismissed',
+  TIMED_OUT = 'timed_out',
+  OTHER = 'other',
+}
+
+/** Why a vault-has check answered no (`VaultKeyAnswer`); `HELD` (`''`) when the vault holds the key. */
+export enum VaultKeyAnswer {
+  HELD = '',
+  NOT_FOUND = 'not_found',
+  NOT_SIGNED_IN = 'not_signed_in',
+  UNKNOWN_VAULT = 'unknown_vault',
+  NO_KEY = 'no_key',
+}
+
+/** What `vaultHas` answers: whether the vault holds the key, and why not when it does not. */
+export interface VaultKeyCheck {
+  vault: string;
+  key: string;
+  found: boolean;
+  reason: VaultKeyAnswer;
+  detail: string;
 }
 
 /** A vault's access on this computer and what can be done about it (`VaultAccessSpec`). */
@@ -235,7 +302,20 @@ export interface VaultAccessState {
   can_close: boolean;
   /** Why an open or a close did not work. */
   detail: string;
+  /** An open runs: the person is being asked, in the manager's app or in a browser. */
+  waiting: boolean;
+  /** Why the last open did not work, until the next one or until it is open. */
+  failure: OpenFailure;
+  /** The signed-in account may not read this vault. */
+  denied: boolean;
+  /** Who is signed in, when the manager's cloud says it. */
+  account: string;
+  /** How many running sessions were refused a value since it was last open. */
+  sessions: number;
 }
+
+/** What is asked of a vault's access (`AccessChange`); '' only asks where it stands. */
+export type VaultAccessChange = '' | 'open' | 'close' | 'cancel';
 
 /** A vault by where it was declared: a project's by name, or this instance's (`SecretScope.GLOBAL`). */
 export interface VaultRef {
@@ -265,6 +345,56 @@ export interface SecretManagerInfo {
   login: Record<string, string>;
   check: string;
   grant: string;
+  /** Whose account signs in ("Google"), when that is not the title. */
+  vendor?: string;
+  /** How long an open vault lasts unused before the manager locks it by itself; 0: it does not. */
+  idle_seconds?: number;
+  /** The vault config field a person may change afterwards from the discovered choices. */
+  choice_field?: string;
+  /** The cloud whose projects this manager lists (`gcp`), and whose sign-in opens its vaults. */
+  cloud_provider?: string;
+}
+
+/** One thing a manager checked on this computer (`DiscoveryCheckSpec`). */
+export interface DiscoveryCheck {
+  id: string;
+  label: string;
+  state: 'ok' | 'missing' | 'signed_out' | 'failed' | 'pending';
+  detail: string;
+}
+
+/** A place a vault could point at (a 1Password vault, a cloud project). */
+export interface DiscoveryChoice {
+  value: string;
+  label: string;
+  detail: string;
+}
+
+/** What a manager found and proposes (`ManagerDiscoverySpec`); `needs` empty = ready to save. */
+export interface ManagerDiscovery {
+  checks: DiscoveryCheck[];
+  needs: '' | 'install' | 'sign_in' | 'pick';
+  name: string;
+  config: Record<string, string>;
+  choices: DiscoveryChoice[];
+  links_cloud: CloudProvider | '';
+  pick_label: string;
+  detail: string;
+}
+
+export type CloudProvider = 'gcp' | 'aws' | 'azure';
+
+/** A project's cloud project (`CloudLinkSpec`). */
+export interface CloudLink {
+  provider: CloudProvider;
+  project_id: string;
+}
+
+/** The project's link, this machine's default, and the one in use. */
+export interface CloudLinkState {
+  link: CloudLink | null;
+  default: CloudLink | null;
+  effective: CloudLink | null;
 }
 
 /** What `publish` copied into a vault — names only. `not_here`: no value on this computer. */
@@ -276,22 +406,6 @@ export interface SecretPublishResult {
 
 /** What `fetch` brought from the vaults — names only. `missing`: no ref or no value in the vault;
  *  `denied`: vaults this person may not read. */
-/** One step of a vault's setup wizard, as it ended. */
-export interface VaultSetupStep {
-  id: string;
-  label: string;
-  state: 'done' | 'already_done' | 'failed' | 'not_reached';
-  detail: string;
-}
-
-/** What `vault-setup` answers: whether the vault is readable here now, and each step. */
-export interface VaultSetupResult {
-  vault: string;
-  ready: boolean;
-  reason: string;
-  steps: VaultSetupStep[];
-}
-
 export interface SecretFetchResult {
   fetched: string[];
   missing: string[];
@@ -436,6 +550,13 @@ export class CredentialsService {
     return dataManager.callAction<unknown, CredentialSaved>(action);
   }
 
+  /** Write a refused `credential.json` as it is written today; its variables and values are untouched. */
+  async rewrite(name: string, projectId?: string | null): Promise<CredentialFileRefused> {
+    const action = this.action('rewrite', 'POST');
+    action.bodyParameters = { name, project_id: projectId ?? null };
+    return dataManager.callAction<unknown, CredentialFileRefused>(action);
+  }
+
   /** Copy this computer's values into a deployment's store — for a cloud deployment the hub, which
    *  places them on its machine. `names` omitted: every value it lacks. Names come back, never a value. */
   async useMine(deploymentId: string, names?: string[]): Promise<UseMineResult> {
@@ -454,12 +575,71 @@ export class CredentialsService {
     return res?.managers ?? [];
   }
 
-  /** The project's vaults described, this instance's global one and the one in use. Runs no manager,
-   *  so it never raises an unlock prompt. */
+  /** What `manager` finds on this computer and the vault it proposes for the project (none: the global vault).
+   *  Null: the manager cannot set itself up, and its config form is shown. May ask in the manager's app. */
+  async discoverManager(manager: string, projectId?: string | null): Promise<ManagerDiscovery | null> {
+    const action = this.action(`managers/${manager}/discover`, 'GET');
+    action.queryParameters = { project_id: projectId ?? '' };
+    const res = await dataManager.callAction<unknown, { discovery?: ManagerDiscovery | null }>(action);
+    return res?.discovery ?? null;
+  }
+
+  /** Sign this computer in to `manager` (its app or browser asks); `detail` says why not. */
+  async signInManager(manager: string): Promise<{ ok: boolean; detail: string }> {
+    const res = await dataManager.callAction<unknown, { ok?: boolean; detail?: string }>(this.action(`managers/${manager}/sign-in`, 'POST'));
+    return { ok: !!res?.ok, detail: res?.detail ?? '' };
+  }
+
+  /** Install `manager`'s command line on this computer. */
+  async installManager(manager: string): Promise<{ ok: boolean; detail: string }> {
+    const res = await dataManager.callAction<unknown, { ok?: boolean; detail?: string }>(this.action(`managers/${manager}/install`, 'POST'));
+    return { ok: !!res?.ok, detail: res?.detail ?? '' };
+  }
+
+  /** The project's cloud project, this machine's default, and the one in use. */
+  async cloudLink(projectId: string): Promise<CloudLinkState> {
+    const action = this.action('cloud-link', 'GET');
+    action.queryParameters = { project_id: projectId };
+    return this.asCloudLink(await dataManager.callAction<unknown, Partial<CloudLinkState>>(action));
+  }
+
+  /** Link the project to a cloud project (null unlinks); `asDefault` also makes it this machine's default. */
+  async setCloudLink(projectId: string, link: CloudLink | null, asDefault = false): Promise<CloudLinkState> {
+    const action = this.action('cloud-link', 'POST');
+    action.bodyParameters = { project_id: projectId, link, as_default: asDefault };
+    return this.asCloudLink(await dataManager.callAction<unknown, Partial<CloudLinkState>>(action));
+  }
+
+  private asCloudLink(res: Partial<CloudLinkState> | null | undefined): CloudLinkState {
+    return { link: res?.link ?? null, default: res?.default ?? null, effective: res?.effective ?? null };
+  }
+
+  /** `provider`'s projects, checked the way adding its vault is (CLI, sign-in, then the projects as
+   *  `choices`); null when no manager lists `provider`. */
+  async cloudProjects(provider: CloudProvider): Promise<ManagerDiscovery | null> {
+    const res = await dataManager.callAction<unknown, { discovery?: ManagerDiscovery | null }>(
+      this.action(`cloud/${provider}/projects`, 'GET'),
+    );
+    return res?.discovery ?? null;
+  }
+
+  /** The project's vaults described, this instance's global one and the one in use, each with its `access` as last
+   *  answered. Runs no manager, so it never raises an unlock prompt. */
   async vaultList(projectId: string): Promise<SecretVaultList> {
     const action = this.action('vaults', 'GET');
     action.queryParameters = { project_id: projectId };
     return this.asVaultList(await dataManager.callAction<unknown, Partial<SecretVaultList>>(action));
+  }
+
+  /** Call `handler` whenever `vaultList` must be read again, whoever made the change: the backend said so, or the
+   *  connection came back (an event missed, or a restarted backend that has asked no manager yet). */
+  onVaultsChanged(handler: () => void): () => void {
+    return onNews(SECRETS_CHANGED_TAG, handler);
+  }
+
+  /** The same for a cloud account's `access`. */
+  onCloudsChanged(handler: () => void): () => void {
+    return onNews(CLOUD_DRIVER_CHANGED_TAG, handler);
   }
 
   private asVaultList(res: Partial<SecretVaultList> | null | undefined): SecretVaultList {
@@ -505,17 +685,22 @@ export class CredentialsService {
   }
 
   /** The vault's access on this computer: as it is (asks nothing of the person), or after `change` — `open`
-   *  runs the manager's sign-in, which may ask the person in its own app or browser; `close` seals it. */
-  async vaultAccess(projectId: string, vault: VaultRef, change: '' | 'open' | 'close' = ''): Promise<VaultAccessState> {
+   *  runs the manager's sign-in, which may ask the person in its own app or browser; `close` locks it; `cancel` stops
+   *  an open that runs. */
+  async vaultAccess(projectId: string, vault: VaultRef, change: VaultAccessChange = ''): Promise<VaultAccessState> {
     const action = this.action('vault-access', 'POST');
     action.bodyParameters = { project_id: projectId, vault: vault.name, scope: vault.scope, change };
-    const res = await dataManager.callAction<unknown, Partial<VaultAccessState>>(action);
-    return { state: res?.state ?? VaultAccess.UNKNOWN, can_open: !!res?.can_open, can_close: !!res?.can_close, detail: res?.detail ?? '' };
+    return dataManager.callAction<unknown, VaultAccessState>(action);
   }
 
   /** Add or replace the project's vault `name`; answers every vault. */
   async addVault(projectId: string, name: string, vault: SecretVault): Promise<Record<string, SecretVault>> {
     return this.vaultWrite('vault-set', { project_id: projectId, name, spec: vault });
+  }
+
+  /** Forget the project's vault `name` (the manager keeps its secrets); answers every vault left. */
+  async removeVault(projectId: string, name: string): Promise<Record<string, SecretVault>> {
+    return this.vaultWrite('vault-remove', { project_id: projectId, name });
   }
 
   private async vaultWrite(verb: string, body: Record<string, unknown>): Promise<Record<string, SecretVault>> {
@@ -548,12 +733,12 @@ export class CredentialsService {
     };
   }
 
-  /** Run `vault`'s secret-manager setup wizard on this computer: install its CLI, sign in, check the vault. */
-  async vaultSetup(projectId: string, vault: string): Promise<VaultSetupResult> {
-    const action = this.action('vault-setup', 'POST');
-    action.bodyParameters = { project_id: projectId, vault };
-    const res = await dataManager.callAction<unknown, Partial<VaultSetupResult>>(action);
-    return { vault: res?.vault ?? vault, ready: !!res?.ready, reason: res?.reason ?? '', steps: res?.steps ?? [] };
+  /** Does `vault` hold `key`? A pure check: no value is read back; `reason` (`VaultKeyAnswer`) says why the answer is no. */
+  async vaultHas(projectId: string, vault: string, key: string): Promise<VaultKeyCheck> {
+    const action = this.action('vault-has', 'POST');
+    action.bodyParameters = { project_id: projectId, vault, key };
+    const res = await dataManager.callAction<unknown, Partial<VaultKeyCheck>>(action);
+    return { vault, key, found: !!res?.found, reason: res?.reason ?? VaultKeyAnswer.HELD, detail: res?.detail ?? '' };
   }
 
   /** Run credential `name`'s `test` with this computer's values; `untested` when it declares none. */
@@ -591,11 +776,21 @@ export class CredentialsService {
   }
 
   /** The conversation's secured transfers in ONE read: this device's cards and the sender's transfers. */
-  async sealedState(conversationId: string): Promise<{ incoming: SealedCard[]; sent: SealedSent[] }> {
+  async sealedState(
+    conversationId: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<{ incoming: SealedCard[]; sent: SealedSent[] }> {
     const action = this.action('sealed/state', 'GET');
     action.queryParameters = { conversation_id: conversationId };
+    if (signal) action.abortSignal = signal;
     const res = await dataManager.callAction<unknown, { incoming?: SealedCard[]; sent?: SealedSent[] }>(action);
     return { incoming: res?.incoming ?? [], sent: res?.sent ?? [] };
+  }
+
+  /** Call `handler` whenever `sealedState` must be read again, whoever made the change: a sealed value arrived, was
+   *  sent or answered from any window here, or was withdrawn; or this page's connection came back. */
+  onSealedChanged(conversationId: string, handler: () => void): () => void {
+    return onNews(SEALED_CHANGED_TAG, handler, targetOf('conversation', conversationId));
   }
 
   /** This device's cards in the conversation — what was sealed for it, names only. */

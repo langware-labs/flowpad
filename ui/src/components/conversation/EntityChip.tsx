@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties } from 'react';
 import { FileText } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { DataSource, TypeId, dataManager, workerFromSessionType, type AnyEntity } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
@@ -159,7 +160,8 @@ export function EntityChip({
 }: EntityChipProps) {
   const { navigation } = useDockNavigation();
   const resolved = resolveTypeAndId(entity);
-  const Icon = entity.icon ?? (resolved ? ICON_BY_TYPE[resolved.type] : undefined) ?? FileText;
+  const thingIcon = useThingIcon();
+  const Icon = entity.icon ?? (resolved ? thingIcon(resolved.type, { id: resolved.id }) : FileText);
   const label = entity.name ?? (resolved?.id || '(unnamed)');
   const typeWord = resolved ? resolved.type.charAt(0).toUpperCase() + resolved.type.slice(1).replace(/_/g, ' ') : '';
   const typeStyle = muted
@@ -210,7 +212,7 @@ export function EntityChip({
       data-testid={`entity-chip-${entity.type}-${entity.id}`}
       data-state={muted ? 'unavailable' : staged ? 'staged' : 'installed'}
       aria-label={collapsed ? label : undefined}
-      className={`${baseLayout} ${typeStyle}${muted ? 'cursor-default opacity-60' : ''}`}
+      className={`${baseLayout} min-w-0 max-w-full ${typeStyle}${muted ? 'cursor-default opacity-60' : ''}`}
     >
       <Icon className="h-3 w-3 shrink-0" />
       <span className={`truncate ${labelCls}`}>{label}</span>
@@ -239,14 +241,7 @@ interface ContextEntityChipProps {
  * hand-constructing each chip.
  */
 
-export function ContextEntityChip({
-  typeId,
-  inside,
-  onClick,
-  title,
-  size,
-  collapsed,
-}: ContextEntityChipProps) {
+export function ContextEntityChip({ typeId, inside, onClick, title, size, collapsed }: ContextEntityChipProps) {
   // Resolve the display name; navigation is owned by the single ``EntityChip``.
   // Asset types navigate by TypeId (the loader resolves the entity), so there's
   // no asset_ref to fetch and no deferral/prewarm dance — the chip just renders.

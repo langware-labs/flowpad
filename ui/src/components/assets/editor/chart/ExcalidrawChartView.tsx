@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@src/components/ui/dialog';
 import { downloadFile, FSRef, type Chart } from '@sdk';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AssetEditorHeader } from '@src/components/assets/editor/AssetEditorHeader';
 import { excalidrawToMermaid } from './excalidrawToMermaid';
 import { writeChartMermaid, autoNote, readFileAsDataUrl } from './chartDoc';
@@ -31,12 +32,22 @@ type LoadedExcalidrawLib = {
 };
 
 let cachedLib: LoadedExcalidrawLib | null = null;
-const loadExcalidrawLib = (): Promise<LoadedExcalidrawLib> => {
+let pendingLib: Promise<LoadedExcalidrawLib> | null = null;
+export const loadExcalidrawLib = (): Promise<LoadedExcalidrawLib> => {
   if (cachedLib) return Promise.resolve(cachedLib);
-  return import('@excalidraw/excalidraw').then((m) => {
-    cachedLib = m as unknown as LoadedExcalidrawLib;
-    return cachedLib;
-  });
+  if (!pendingLib) {
+    pendingLib = import('@excalidraw/excalidraw').then(
+      (m) => {
+        cachedLib = m as unknown as LoadedExcalidrawLib;
+        return cachedLib;
+      },
+      (err) => {
+        pendingLib = null;
+        throw err;
+      },
+    );
+  }
+  return pendingLib;
 };
 
 const ExcalidrawWithCustomMenu = lazy(() =>
@@ -97,6 +108,7 @@ interface ExcalidrawChartViewProps {
 }
 
 function ConnectingFallback() {
+  usePrimaryContentPending(true);
   return (
     <div
       data-testid="chart-loading"
@@ -221,6 +233,9 @@ export function ExcalidrawChartView({ fsRef, chart, actions }: ExcalidrawChartVi
 
   useEffect(() => {
     let cancelled = false;
+    // Start loading @excalidraw/excalidraw in parallel with reading board.json
+    // so client-side navigation doesn't serialize module fetch behind the file read.
+    void loadExcalidrawLib().catch(() => undefined);
     void (async () => {
       try {
         // A board that has never been saved has no `board.json`, and that is the

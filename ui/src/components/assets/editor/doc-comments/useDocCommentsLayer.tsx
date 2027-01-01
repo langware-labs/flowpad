@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { ClipboardList, ExternalLink, Loader2, MessageSquare, MessagesSquare, WandSparkles } from 'lucide-react';
-import { AgenticProcess, dataContext, ProcessKind } from '@sdk';
+import { AgenticProcess, dataContext, mostRecentProcess, ProcessKind } from '@sdk';
 import apiClient from '@sdk/client';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
@@ -18,7 +18,7 @@ import { useDocCommentThreads, type DocThread } from '@src/hooks/use-doc-comment
 import { useCurrentDock, useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer, TRANSCRIPT_TIME_PARAM } from '@src/navigation/DockPointer';
 import { useSideWindows } from '@src/navigation/useSideWindows';
-import { mostRecentProcess } from '@sdk';
+import { flash } from '@src/components/milkdown-editor/plugins/fence-render/on-screen';
 import { useDocChangesStore } from '@src/components/assets/editor/changes/use-doc-changes-store';
 import { buildCommentsPrompt, isReady } from './send';
 
@@ -60,9 +60,7 @@ function showInDoc(id: string) {
   const el = commentSlot(id);
   if (!el.isConnected) return;
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  el.classList.remove('flowpad-comment-flash');
-  void el.offsetWidth;
-  el.classList.add('flowpad-comment-flash');
+  flash(el);
 }
 
 function Reply({ r, onOpenChat }: { r: DocThread['replies'][number]; onOpenChat: (chat: NonNullable<DocThread['replies'][number]['chat']>) => void }) {

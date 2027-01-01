@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react';
+import { EVENT_ANSWER_TYPE, EVENT_INVITE_TYPE } from '@src/components/calendar-view/event-invite';
 import { FORM_ANSWERS_TYPE, MESSAGE_FORM_TYPE } from './message-form';
 import { FlowMessage, PROCESS_CALL_TYPE, PROMPT_RUN_SUMMARY_TYPE, RETURNED_VALUE_TYPE, TypeId, type HubClientErrorInfo } from '@sdk';
 import {
   AttachmentType,
   BodyStatus,
   attachmentDataString,
+  attachmentFileName,
   isAttachmentMissing,
   type Attachment,
   type AttachmentReference,
@@ -51,6 +53,11 @@ const STRUCTURAL_ATTACHMENT_TYPES = new Set([
   // A form on a message and its answers: the form / answers cards are their one rendering.
   MESSAGE_FORM_TYPE,
   FORM_ANSWERS_TYPE,
+  // An invitation to a Flowpad event and its answer: the event card is their one rendering.
+  EVENT_INVITE_TYPE,
+  EVENT_ANSWER_TYPE,
+  // What a message says happened to a task (an agent's `--outcome`): the task's own status shows it.
+  'task_outcome',
 ]);
 
 /** One downloadable attachment, resolved into everything a chip needs to render
@@ -131,9 +138,9 @@ export interface UseAttachments {
   download: () => Promise<void>;
 }
 
-/** Parse the non-structural TYPE_ID (entity) attachments into TypeIds. Shared
- *  by the transcript bubble and the context panel so both read one list. */
-function buildEntities(fm: FlowMessage | null | undefined): TypeId[] {
+/** Parse the non-structural TYPE_ID (entity) attachments into TypeIds. Shared by the transcript bubble,
+ *  the context panel and the conversation's app so all read one list. */
+export function attachedEntities(fm: FlowMessage | null | undefined): TypeId[] {
   if (!fm) return [];
   return (fm.attachment ?? [])
     .filter((a) => a.attachment_type === AttachmentType.TYPE_ID)
@@ -141,7 +148,11 @@ function buildEntities(fm: FlowMessage | null | undefined): TypeId[] {
       const d = attachmentDataString(a);
       const dash = d.indexOf('-');
       if (dash <= 0) return null;
-      return new TypeId(d.slice(0, dash), d.slice(dash + 1));
+      try {
+        return new TypeId(d.slice(0, dash), d.slice(dash + 1));
+      } catch {
+        return null; // a malformed id another sender wrote is skipped, never a crash of the whole Stream Inbox
+      }
     })
     .filter((t): t is TypeId => t !== null && !isStructural(t, fm));
 }
@@ -195,10 +206,10 @@ function buildItems(fm: FlowMessage | null | undefined, messageId: string): Atta
 /** What a message with no text carries, named for a one-line preview: the types it shares
  *  ("Claude Session"), then its file names. Empty when it carries nothing a person would name. */
 export function attachmentSummary(fm: FlowMessage | null | undefined): string {
-  const types = [...new Set(buildEntities(fm).map((t) => t.type))].map(labelForType);
+  const types = [...new Set(attachedEntities(fm).map((t) => t.type))].map(labelForType);
   const files = (fm?.attachment ?? [])
     .filter((a) => a.attachment_type === AttachmentType.FILE)
-    .map((a) => attachmentDataString(a).split('/').pop() ?? '')
+    .map(attachmentFileName)
     .filter(Boolean);
   return [...types, ...files].join(', ');
 }
@@ -240,7 +251,7 @@ export function useAttachments(fm: FlowMessage | null | undefined, messageId: st
   // Cheap to derive (a filter+map over a handful of attachments) and always
   // reflects the current fm — no memo/dep-array bookkeeping to keep in sync.
   const items = buildItems(fm, messageId);
-  const entities = buildEntities(fm);
+  const entities = attachedEntities(fm);
   const downloaded = fm?.body_downloaded ?? false;
   // Both prompt generations count: legacy PROMPT and entity-backed TYPE_ID.
   const hasPrompt = (fm?.attachment ?? []).some(isPromptAttachment);

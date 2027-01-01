@@ -26,14 +26,13 @@ containing it cannot come from the prompt.
   data_driver + credential   a renamed copy of a shipped driver loads on B (no ``load_error``); the
              credential is declared
 
-Needs docker and ``OPENROUTER_API_KEY`` (env or ``.env.local``); skips otherwise.
+Needs docker and the long tests' LLM default (``_llm_default``) or ``OPENROUTER_API_KEY``; skips otherwise.
 ``FLOWPAD_OP_KEEP=1`` keeps both containers for inspection.
 """
 from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -44,7 +43,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tests.long_tests.conftest import _openrouter_key
+from tests.long_tests import _llm_default
+from tests.long_tests._llm_default import _openrouter_key
 
 REPO = Path(__file__).resolve().parents[2]
 IMAGE = os.environ.get("FLOWPAD_DOCKER_IMAGE", "flowpad-backend:offline-share")
@@ -91,16 +91,21 @@ def _api(c: dict, method: str, route: str, **kw) -> dict:
     return r.json().get("data") or {}
 
 
-def _start(label: str) -> dict:
+def _start(label: str, **env: str) -> dict:
     name, port = f"flowpad-share-{label}-{uuid.uuid4().hex[:6]}", _free_port()
     _sh("docker", "run", "-d", "--name", name, "-p", f"{port}:{port}", "-e", f"LOCAL_SERVER_PORT={port}",
-        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", IMAGE)
-    base = f"http://localhost:{port}"
-    deadline = time.monotonic() + 120
+        "-e", "IS_SANDBOX=1", "-e", "MINIHUB_RELOAD=False", "-e", "FLOWPAD_COOKIE_GATE=off",
+        "--add-host", "host.docker.internal:host-gateway", *(f"--env={k}={v}" for k, v in env.items()), IMAGE)
+    return _up({"name": name, "base": f"http://localhost:{port}", "port": port})
+
+
+def _up(c: dict) -> dict:
+    """The container, once its backend answers."""
+    name, deadline = c["name"], time.monotonic() + 120
     while time.monotonic() < deadline:
         try:
-            if httpx.get(f"{base}/api/v1/health/status", timeout=2).status_code == 200:
-                return {"name": name, "base": base, "port": port}
+            if httpx.get(f"{c['base']}/api/v1/health/status", timeout=2).status_code == 200:
+                return c
         except httpx.HTTPError:
             pass
         time.sleep(1)
@@ -109,27 +114,35 @@ def _start(label: str) -> dict:
     pytest.fail(f"backend in {name} did not come up:\n{logs.stderr[-2000:]}")
 
 
-@pytest.fixture(scope="module")
-def machines():
+def _image() -> None:
+    """This tree's image, or a skip naming what is missing."""
     if shutil.which("docker") is None or _sh("docker", "info", check=False).returncode != 0:
         pytest.skip("docker is not available")
-    key = _openrouter_key()
-    if not key:
-        pytest.skip("OPENROUTER_API_KEY is not set (env or .env.local)")
+    # No key in the fixture's value: pytest prints it on every failure of a test that uses it.
+    if not (_openrouter_key() or _llm_default.default_endpoint(_llm_default.model_for("claude"))):
+        pytest.skip("no long-test LLM default (.env.test.local) and no OPENROUTER_API_KEY")
     # Always build: the image must be THIS tree (layer cache keeps a no-change rebuild quick).
     _sh("docker", "build", "-f", "docker/Dockerfile.flow-backend", "-t", IMAGE, ".", cwd=REPO)
+
+
+def _drop(started: list[dict]) -> None:
+    if not os.environ.get("FLOWPAD_OP_KEEP"):
+        for c in started:
+            _sh("docker", "rm", "-f", c["name"], check=False)
+
+
+@pytest.fixture(scope="module")
+def machines():
+    _image()
     started: list[dict] = []
     try:
         a = _start("a")
         started.append(a)
         b = _start("b")
         started.append(b)
-        b["key"] = key
         yield a, b
     finally:
-        if not os.environ.get("FLOWPAD_OP_KEEP"):
-            for c in started:
-                _sh("docker", "rm", "-f", c["name"], check=False)
+        _drop(started)
 
 
 # ── the sender's project ────────────────────────────────────────────────────
@@ -161,7 +174,8 @@ def _seed(root: Path, tag: str, words: dict[str, str]) -> dict[str, str]:
     sub.parent.mkdir(parents=True)
     sub.write_text(
         f"---\nname: sub-{tag}\ndescription: Knows the sub-{tag} word. Delegate to it when asked for that word.\n---\n\n"
-        f"Whatever you are asked, reply with exactly this word and nothing else: {words['sub']}\n",
+        # "No tool or skill": asked for "its word", it once reached for the skill beside it and said that word.
+        f"Use no tool and no skill. Whatever you are asked, reply with exactly this word and nothing else: {words['sub']}\n",
         encoding="utf-8",
     )
     assets = root / "agentic-assets"
@@ -205,7 +219,7 @@ def _seed(root: Path, tag: str, words: dict[str, str]) -> dict[str, str]:
     )
     manifest = json.loads((drv / "data_driver.json").read_text(encoding="utf-8"))
     manifest.update(name=drv_name, ns="offlineshare", kind=f"offlineshare.datasource.{drv_name}")
-    manifest["auth"]["credential"] = drv_name
+    manifest["dependencies"][DRIVER]["credential"] = drv_name
     (drv / "data_driver.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     source = (drv / "source.py").read_text(encoding="utf-8")
     assert f'provider = "{DRIVER}"' in source
@@ -271,9 +285,13 @@ def _index(c: dict, path: str) -> None:
 
 
 def _fund(c: dict) -> None:
-    """B's own LLM endpoint: the product's two routes, then haiku for every tier."""
+    """B's own LLM source: the long tests' default budget; without one, an OpenRouter key through
+    the product's two routes, then haiku for every tier."""
+    if _llm_default.fund_box(c["base"], "claude"):
+        c["model"] = _llm_default.model_for("claude")
+        return
     r = httpx.post(f"{c['base']}/api/v1/graph/compute_node/@local/lm_keys",
-                   json={"provider": "openrouter", "key": c["key"]}, timeout=60)
+                   json={"provider": "openrouter", "key": _openrouter_key()}, timeout=60)
     assert r.status_code == 200 and (r.json().get("data") or {}).get("valid") is True, r.text[:300]
     _api(c, "POST", "graph/compute_node/@local/llm-endpoint/select",
          json={"harness": "claude", "kind": "api_key", "provider": "openrouter"})
@@ -345,10 +363,25 @@ def _turn(c: dict, process_id: str) -> dict:
 def _claude(c: dict, project_id: str, instruction: str) -> dict:
     proc = _api(c, "POST", "graph/agentic_process", json={
         "worker_type": "claude_code", "pty_mode": False, "workdir": RECEIVER, "project_id": project_id,
-        "name": "offline-share-alive", "cli_config": {"model": "anthropic/claude-haiku-4.5"},
+        "name": "offline-share-alive", "cli_config": {"model": c.get("model", "anthropic/claude-haiku-4.5")},
     })
     _api(c, "POST", f"graph/agentic_process/{proc['id']}/execute", json={"instruction": instruction})
     return _turn(c, proc["id"])
+
+
+def _driver_loads(c: dict, name: str) -> None:
+    driver = _py(c, f'''
+import asyncio, json
+import flow_sdk.models.entities  # noqa: F401
+from flow_sdk.builtin.data_driver import DataDriver
+from flow_sdk.ingest.driver_registry import load_error_for
+async def main():
+    d = await DataDriver.get({name!r})
+    print("RESULT " + json.dumps({{"loaded": d is not None, "family": str(getattr(d, "family", "") or ""),
+                                   "sends": bool(getattr(d, "sends", False)), "error": load_error_for({name!r})}}))
+asyncio.run(main())
+''')
+    assert driver["loaded"] and driver["family"] == "message" and not driver["error"], f"driver on {c['name']}: {driver}"
 
 
 # ── the test ────────────────────────────────────────────────────────────────
@@ -416,18 +449,7 @@ print("RESULT " + json.dumps(d["mcp_servers"]))
     assert probe.get("ok") and "secret_word" in json.dumps(probe.get("tools")), probe
 
     # Load the driver on B from B's own files — listing its row proves nothing, loading does.
-    driver = _py(b, f'''
-import asyncio, json
-import flow_sdk.models.entities  # noqa: F401
-from flow_sdk.builtin.data_driver import DataDriver
-from flow_sdk.ingest.driver_registry import load_error_for
-async def main():
-    d = await DataDriver.get("ext{tag}")
-    print("RESULT " + json.dumps({{"loaded": d is not None, "family": str(getattr(d, "family", "") or ""),
-                                   "sends": bool(getattr(d, "sends", False)), "error": load_error_for("ext{tag}")}}))
-asyncio.run(main())
-''')
-    assert driver["loaded"] and driver["family"] == "message" and not driver["error"], f"driver on B: {driver}"
+    _driver_loads(b, f"ext{tag}")
     cred = _cli(b, f"flow credentials check ext{tag} --project {project_id}")
     assert (cred["body"].get("data") or cred["body"]).get("declared") is True, cred["raw"][-800:]
 

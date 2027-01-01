@@ -15,7 +15,6 @@ const BE = `http://localhost:${process.env.TAM_BE_PORT || '6004'}`;
 const AGENT_ID = process.env.TAM_AGENT_ID?.trim() ?? '';
 const SOURCE_ID = process.env.TAM_SOURCE_ID?.trim() ?? '';
 
-const AGENT_PATH = `/dock/assets/editor/agent/typeid/agent-${AGENT_ID}`;
 const MODELS_URL = `${BE}/api/v1/graph/llm_endpoint/${SOURCE_ID}/models`;
 
 test.beforeAll(async () => {
@@ -44,14 +43,15 @@ test('the model is picked from a searchable list of the models the source offers
   expect(relayed.status, 'the desk answers for a hub endpoint').toBe(200);
   const offered = [...new Set(((await relayed.json()).data as { id: string }[]).map((m) => m.id))].sort();
 
-  await page.goto(AGENT_PATH);
-  // "Deploy" opens the project's Deployments with this agent preset: New deployment is open there.
-  await page.getByTestId('agent-summary-new-deployment').click();
+  // The project's deployments page opens Publish with this agent preset, and keeps the Settings an agent's page hides.
+  const agent = await (await fetch(`${BE}/api/v1/graph/agent/${AGENT_ID}`)).json();
+  await page.goto(`/dock/project/${agent.data.project_id}/project-deployments?deploy_main_agent=${AGENT_ID}`);
   const dialog = page.getByTestId('new-deployment-dialog');
   await dialog.getByTestId('new-deployment-size-sm').click();
   await dialog.getByTestId('new-deployment-next').click();
-  // Setup is three tabs (aeb735d41): the token allocation lives with the machine's values.
-  await dialog.getByTestId('new-deployment-tab-values-button').click();
+  // "Who uses it" first; its Settings link opens Setup, whose Agent tab holds the token allocation.
+  await dialog.getByTestId('new-deployment-open-settings').click();
+  await dialog.getByTestId('new-deployment-tab-agent-button').click();
   await dialog.getByTestId('token-allocation-toggle').click();
   await dialog.getByTestId('token-allocation-source').selectOption(`llm_endpoint-${SOURCE_ID}`);
 

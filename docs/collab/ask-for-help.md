@@ -12,6 +12,31 @@ Built from 13 per-issue analyses (desk + hub), reconciled into one contract.
 
 **Rule.** Sign-in, network and hub health gate **delivery**, never **capture**. Only Local privacy mode refuses to capture.
 
+## Ask from an invited machine
+
+A machine signed in as its ContextGraph uses the deployment's configured desk.
+Open **Ask for help**, enter the question and choose **Send**. The message goes
+through the same outbox and shared conversation as a person's request. There is
+no personal sign-in step. With no configured desk, the dialog can save locally.
+
+An agent can ask from its session and use the existing reply callback.
+
+```sh
+flow conversation ask-for-help "Which lesson should I open?" --on-reply "Read the lesson number and open the lesson."
+```
+
+The result includes the conversation ID, message ID and delivery state. A local
+save may still be waiting for the hub. Continue in the same conversation with
+`flow conversation send`. A human or support agent can answer. Only an incoming
+answer marked by the hub as coming from the desk wakes the waiting process.
+A missed reply is recovered when the instance reconnects.
+
+The hub identifies the machine on the ticket. Optional context contains the
+node ID, provider and size. The machine does not collect a screenshot, session
+history, logs or diagnosis for the ticket. Files explicitly attached by the
+sender go with the message. A pending request keeps its original graph and
+desk. Changing the login or desk cannot redirect it.
+
 ## Why it fails today (one paragraph)
 
 Two channels — Vibe "Ask someone for help" and the help desk ticket — each make the hub the first durable write. The
@@ -29,7 +54,7 @@ whenever the desk ships an agent.
 | `AskForHelpRequest` | `conversation_id` (client-minted, adopted only via `is_valid_entity_id`, kept by the dialog across resubmits — the idempotency key); `recipient: HelpRecipient`; `title`; `text`; `project_id \| None` (where the user was; for listing only); `context: list[TypeId]` (exactly what the caller names; no server-side inference); `files` (multipart on the action); `origin: HelpOrigin{vibe, footer, portal, portal_agent_chat, load_failure}` |
 | `HubFailure` | `kind: HubFailureKind{offline, not_configured, signed_out, rejected, server_error}`; `status: int \| None`; `code: str \| None` (hub `error_code` such as `target_not_found`, `unauthenticated`; local codes `local_source_missing`, `hub_too_old`); `message` (one sentence, never HTML) |
 | `DeliveryState` | `header: DeliveryStatus`, `body: BodyStatus \| None`, `failure: HubFailure \| None` |
-| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Person ask: the task's status decides. Desk ask: the conversation's status decides. |
+| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Both kinds: the task's status decides — a desk ask's task is the hub's (`desk_id` set, minted with the ticket, pulled by `catch_up_desk_tasks`). A desk ask with no task here (not on the hub yet, or from before tickets had one) waits on the desk: it counts under "Open tasks", never as needing you. `help-requests` lists what I opened, never a ticket I only answered. |
 | `HelpdeskTarget` | becomes a frozen `DataSpec` schema (it is a NamedTuple today) |
 
 **Enums and fields**
@@ -199,26 +224,39 @@ drops the `kind` field (`derive_help_request_kind` re-derives it on arrival). Th
   chip (removable), people. Nobody picked: a private conversation that never leaves this computer.
 - **Recipients:** people share one conversation; a desk gets its own ticket. Both carry the same request, diagnosed once.
 - **Send once diagnosed** delivers now. **Review before sending** (and Share context off) keeps the context in
-  `<instance>/help_requests/<conversation id>/`; the message then shows `Context: Not shared → Share | Open`
+  `<instance>/help_requests/<conversation id>/`; the request then offers Share, and the panel lists each file
   (`help-request-context`, `help-request-share`, which sends the context as a help request message of its own).
 - **One review, both directions:** `ReviewShell` is the message review frame. The receiver's `AssetReviewDialog`
   (review before installing) and the sender's `ContentReviewDialog` (review before sending: Share / Leave out) are both it.
 - **The asker's side is a conversation:** no ticket state chip ("Waiting for pickup") and no Close ticket; those are the desk's.
 
-### One card: status, issue, root cause, three actions (2026-11-18)
+### Beside the chat: status, issue, root cause; on the request: the actions (2026-12-25)
 
-A help request and its diagnosis read as ONE card on the request's message (`DiagnosisCard`); the diagnosis
-message itself is not drawn beside a request (it still arrives, so its notification is raised).
+A conversation with a help request is shown through the Diagnosis conversation app
+(`agentic-assets/webapp/conversation-diagnosis`, `docs/snippets/conversation-apps.md`). The request stays an ordinary
+message with its buttons under it; the diagnosis messages fold into one line; the rest is the app's panel:
 
 ```
-Status       [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
-Issue        the request, one line (the conversation's title)
-Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
-› Details    [▷ Open <the diagnosis worker's session>]
-[Fix] [Ask for help] [Done]
+Status         [Open]            Diagnosing · Open · Fixing · Fixed · No problem found · Done
+Issue          the request in full, as the person wrote it
+Diagnosis      [Ready]           Not requested · On its way · Ready · Could not run
+Root cause     the diagnosis, one line (`DiagnosisSpec.title`); absent while there is none
+Suggested fix  `DiagnosisSpec.fix` ("What was done" once it is fixed)
+Details        what happened, the root cause, whose it is, the suspected bug, what else was noticed, the environment
+Not shared     each file kept here: its text, and Leave out
+[Open the diagnosis worker]
 ```
+
+Under the request, for its author: `[Fix] [Ask for help] [Share] [Done]`, each only where it applies.
+
+- **Once someone is asked** (`help_requested`) the Status line goes: the task bar below says where it stands.
+- **The files** on the message are named by `conversation/context-files.ts`, the same names the review dialog and the
+  task page use; a session says its title once its file is on this computer.
+- **The message carries no task chips.**
 
 - **The chip has one author:** `state` in `help-request-diagnosis` (`_state`).
+- **The Diagnosis line** is `availability` there (`_availability`): not requested and could not run mean none will
+  come; on its way means it still runs, or its file has not landed here yet. The help task's page shows it too.
 - **Fix** is offered only when the diagnosis says it can apply its own fix here (`DiagnosisSpec.local_fix`,
   `report.py --local-fix yes`). `help-request-fix` sends the turn into the SAME worker session
   (`_run_diagnose(fix_of=…)`); what that session records lands as the request's diagnosis.
@@ -227,8 +265,38 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
 - **Ask for help** is `help-request-report`: the request becomes a support conversation with the configured
   help desk (Flowpad support by default), whatever the cause.
 - **Done** archives the conversation and settles the warning or error it was started from.
-- **Details** holds the rest: the request in full, what happened, the root cause, the fix, whose it is, the
-  suspected bug, what else was noticed, the environment, and the context kept here (Share | Open).
+
+### The task bar: one line above the reply box (2026-12-21)
+
+`HelpRequestBar` (`ui/src/components/help/help-request.tsx`) stays as long as the conversation has a help task.
+A help request is a plain task there — no help-only buttons or forms:
+
+```
+Task · [New | In progress | Done] · owner · note                                              Claude
+```
+
+- **A change of the task is said in its conversation** (2026-12-21): a status, owner, title or description
+  changed by hand (the status control, the task editor, `flow task status`, `flow task edit`) is one line
+  there from whoever changed it, "<title> · Status: In progress" (`flow_sdk/builtin/task_changes.py`), so
+  everyone in the conversation reads it. A change a message itself made (an outcome, a hand-over) adds no
+  line: that message says it. A task's first owner adds none either: the message that carries the task does.
+- **The status is one click**; **Done** on a task someone else asked for asks more: the status
+  control asks for the closing line first — a usual one in one click, or one's own — sends it into the
+  conversation, then closes the task (`TaskDonePrompt`, `ui/src/components/conversation/task-it.tsx`). A send
+  that fails leaves the task as it was. The same holds for every shared task in a conversation, not help only;
+  the asker closing their own request is asked nothing.
+- **A message moves no task by who wrote it** (2026-12-21). The switch is New | In progress | Waiting for reply |
+  Done; **Waiting for reply** is offered when someone else asked for the task, and is one click like the rest.
+  An agent says it on its message: `flow conversation send --task-id <id> --outcome <word>` or `--hand-to`
+  (the words are `TASK_OUTCOMES`, `flow_sdk/schema/data_spec/task_spec.py`); the message carries a
+  `task_outcome` value; the sending machine moves that one task and pushes it to the hub, whose row the other
+  machine takes (`help_task_status.act_on`). Every send
+  answers `open_tasks`. `flow conversation close` refuses a Flowpad chat and `solved` anything but a ticket, and so does the hub's own
+  `close` / `reopen` action (400): a chat has nothing to settle.
+- **Claude** opens a session on the request's message, for the helper on their turn.
+- **The note** says who it waits for.
+- **The conversation's Tasks list** opens from the top bar only (`ConversationTasksButton`).
+- The check / question forms an older app sent (`help_result`, `help_answer`) are no longer read: they named no task.
 
 ### One backbone: minimal input → background → the conversation (2026-11-07)
 
@@ -240,6 +308,10 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
   The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
   delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
+  A sent message never changes, so its "Diagnosis: on its way" line is not shown as text: the bubble draws the
+  Diagnosis line there instead (`RequestDiagnosisStatus`), live from the conversation's `diagnosis` messages.
+  A quit ends the run: the next outbox flush says it could not run before it sends the request
+  (`settle_interrupted_request`).
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
   no window: `recipients: []`, `purpose: repair` (the repairing agent, told it was asked to fix and which folders are
   the project's dependencies). Private by design: nothing reaches the hub until **Report it**.
@@ -249,8 +321,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   dependency's desk>** (an adopted desk whose root is that dependency), or **Report it for me** (no desk: Flowpad
   support with `pass_on`). `help-request-report` turns the private conversation into that desk's ticket and sends
   what was held, in the same conversation; `help-request-diagnosis` says what the message offers.
-- **Ask for help** keeps its three steps; Send opens the conversation at once, and the request reaches the helper
-  once its diagnosis is folded in.
+- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent looks for the
+  root cause (below, "The diagnosis looks for the root cause") and records it in the same message. It repairs nothing.
 - Removed with this: the Diagnose window and its people picker, "Send report once done", `diagnose-send`, the
   `/graph/diagnose` stream and `flow_sdk/diagnose/share.py`.
 
@@ -283,6 +355,69 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
 - Steps: `helpdesk-ensure`, then index only if `never_indexed`, then open.
 - Any failure calls `onNoPortal` with the reason, and the ask dialog shows "Guides couldn't load — Retry guides".
 - On `not_configured`, the ask dialog opens on the person picker.
+
+### The diagnosis looks for the root cause (2026-12-16)
+
+A request sent to someone with a diagnosis is investigated first, by the same agent and skill as `flow diagnose`
+(`flow-diagnose`, `references/problem-types.md`): which kind of problem it is, when it happened, what proves the cause.
+The kinds live in the skill, not in code: a crash, a button that never works and a wording complaint need different proof.
+
+- It reads whatever it needs on this computer and changes nothing (`_run_diagnose(triage=True)`). The files the person
+  attached are handed to it by path.
+- The excerpts that prove the cause go into a temporary folder; the runner puts them first in the request's
+  `logs.value.json`. Every log line that travels loses secrets, emails, the name in a home folder, and addresses beyond
+  the kind of screen (`hide_personal`). Logs the person left out stay out, the excerpts too.
+- **It goes on until the cause is proven** (`report.py --proven`; `--cause` only says whose problem it is). Until then
+  the same session gets up to two more turns (`REVIEW_TURNS`), each told to answer its own open questions from this
+  computer. A turn that fails keeps the diagnosis recorded before it; one that records again replaces it.
+- **It asks the person nothing** (decided 2026-12-28). A question left open goes with the request, and only one that no
+  log, report or file on this computer answers: what the person did or saw, with two or three ready answers.
+- **What Flowpad said is checked too** (2026-12-28). "Stopped responding" is its own check's decision and can be wrong: the
+  fixed checks say for each freeze whether the window was in use and whether the page was caught stuck, and how often the
+  page did not answer all week. The desktop logs `[window] entered` / `left`, never which other app was used.
+- **An unproven cause never tells the person to close, delete or reinstall something.**
+- **The evidence is of the time of the fault.** The five newest window failures of the last 7 days
+  (`flow_sdk/diagnose/app_freezes.py`) travel, each with its report and the log lines around it, beside today's log tail.
+  The report holds the code the page was stuck in, or why there is none.
+- **Terminal output never travels** (2026-12-28). The agent reads it on this computer and writes only what it shows.
+- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks. Until then the
+  outbox leaves it alone, a reconnect to the hub included.
+
+### What the top bar button counts (2026-12-30)
+
+Each open request is in exactly one of two tabs of My tasks. The rule is `waitsOn`
+(`ui/src/hooks/use-my-vibe-tasks.ts`), and every screen lists and counts through `useMyRequests`
+(`ui/src/hooks/use-my-requests.ts`). The button lists and counts the first tab, less what the person dismissed or put
+off there ([the "needs you" list](../needs-you.md)); "New request" and the way to My tasks are beside it.
+
+| "Needs you" | Leaves it when |
+|---|---|
+| A request someone asked of me, or a desk ticket I picked up | I answer (`waiting_reply`), or it is done |
+| A request or a desk ticket I asked that was answered (`waiting_reply`), or a shared task I hold myself | I answer, reassign it, or it is done |
+| A plain task of this machine only, assigned to me or to nobody | it gets another assignee, or it is done or archived |
+
+"Open tasks" is the rest of them: what waits on the other side, and my desk tickets with no task here. A desk ticket's
+turn follows who wrote last, on the hub (`turn_ticket_task`). Never counted: a ticket I neither asked nor hold, a task
+assigned to someone else, a task an agent owns (delegated), a group task's member rows.
+
+**"Ask for help" in the footer (2026-12-29)** opens the same dialog as the top bar's icon (`ScreenAskForHelp`, one
+component for both). Its number is a different one: my open requests, the ones waiting for the other side included, so
+sending a request raises it at once. While there are any, a click lists exactly those (`OpenRequests`).
+
+### On the hub (2026-12-29)
+
+The hub's pages have the same icon, footer text and dialog. What differs, because no Claude runs there:
+
+- **No diagnosis, and only a help desk is asked**: Flowpad support first, then the desks this person added. A person or
+  a private conversation on "this computer" is not offered.
+- **What goes with it** is the page's title and address (never its query, which can carry a code that signs its reader
+  in), what is open on it, and the browser: `HelpScreen` (`help.screen`), sent as `screen.value.json`. The person's own
+  files go too, up to 25 MB.
+- **The message says so**: "Sent from the hub (<host>), page <address>" and "Diagnosis: not requested".
+- **The hub answers it itself**: `ask-for-help`, `help-request-preview` and `help-recipients`
+  (`flowpad/hub/app/actions/ask_for_help_actions.py`), for a signed-in person only. It opens an ordinary ticket, whose
+  task is what the button counts and lists.
+- **Not there**: opening a message's files. The desk's staff open them in the app.
 
 ## 7. Plan
 

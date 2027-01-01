@@ -27,7 +27,7 @@ export function useActiveWorkspace(): ActiveWorkspace {
   const { user } = useAuth();
   const { desktopInfo } = useContext();
   const urlId = useDockNavigation().currentDock?.options?.[WORKSPACE_PARAM] ?? null;
-  const result = useLazyAsset(LazyAsset.Workspaces, undefined, { enabled: !!user });
+  const result = useLazyAsset(LazyAsset.Workspaces, undefined, { enabled: !!user, priority: 'background' });
   const rows = result.data ?? NO_WORKSPACES;
   const reload = result.reload;
   const fallbackRoot = desktopInfo?.paths?.workspace ?? '';

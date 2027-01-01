@@ -3,9 +3,9 @@ and a one-shot whose time passed while nothing could run it still runs, once."""
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 
 from flow_sdk.builtin import trigger_callbacks
@@ -13,11 +13,11 @@ from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.hook_models import PromptProcessActionHandler, callback_text
 import flow_sdk.builtin.trigger as trigger_module
 from flow_sdk.builtin.trigger import Trigger, pending_callbacks, run_schedule_fire
-from flow_sdk.request_context import detached
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
 from flow_sdk.schema.data_spec.trigger_types import TriggerType
 from tests.pytest_plugin import async_context
+from tests.unit._detached_tasks import drain_detached
 from tests.unit.automations._helpers import rule
 
 pytestmark = pytest.mark.timeout(5)  # do not increase timeout without approval
@@ -121,9 +121,9 @@ async def test_an_overdue_one_shot_runs_once_when_armed():
 
     await trigger._register_schedule_job()
     await trigger._register_schedule_job()  # a re-index while the first fire is in flight
-    await asyncio.gather(*list(detached._DETACHED))
+    await drain_detached()
     await (await Trigger.get_by_id(trigger.id))._register_schedule_job()  # and one after it
-    await asyncio.gather(*list(detached._DETACHED))
+    await drain_detached()
 
     assert FIRED.count(trigger.id) == 1
 
@@ -173,6 +173,16 @@ async def test_a_repeating_callback_past_its_end_time_never_runs():
 
 
 @async_context
+async def test_an_update_cannot_take_the_end_off_a_repeating_callback(app):
+    trigger = await _repeating(await _session())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as api:
+        answer = await api.put(f"/api/v1/graph/trigger/{trigger.id}", json={"max_runs": None, "expires_at": None})
+        assert answer.status_code == 422 and "needs an end" in answer.text
+        assert (await Trigger.get_by_id(trigger.id)).max_runs == 3
+        assert (await api.put(f"/api/v1/graph/trigger/{trigger.id}", json={"max_runs": 5})).status_code == 200
+
+
+@async_context
 async def test_cancel_ends_it_and_keeps_the_row():
     from flow_sdk.automations.lifecycle import end, status  # noqa: PLC0415
 
@@ -182,3 +192,23 @@ async def test_cancel_ends_it_and_keeps_the_row():
     await _tick(trigger)
 
     assert status(await Trigger.get_by_id(trigger.id)) == "cancelled" and process.queue.read()["entries"] == []
+
+
+@async_context
+async def test_a_fired_callback_names_the_sessions_other_triggers_to_turn_off():
+    process = await _session()
+    follow_up = await _repeating(process)
+    other = await _callback(process, prompt="answer from Ami")
+    await _tick(follow_up)
+    line = process.queue.read()["entries"][0]["prompt"]
+    assert f"{other.id} (once)" in line and "flow process unschedule <id>" in line
+    assert f"{follow_up.id} (" not in line.split("still waiting:")[1]
+
+
+@async_context
+async def test_a_turn_holding_the_session_keeps_a_callback_set_during_it():
+    held = await _session()  # what a headless turn holds from its start
+    trigger = await _callback(await AgenticProcess.get_by_id(held.id))  # set from inside the turn
+    await held.take_stored_links()  # the turn's tail (cli_drivers/headless_turn) before its saves
+    await held.save()
+    assert [t.id for t in await pending_callbacks(await AgenticProcess.get_by_id(held.id))] == [trigger.id]

@@ -1,9 +1,14 @@
 {
-  "comment": "Shared truth table for the stream inbox unread rule. The backend owns unread: tests/unit/test_stream_inbox_unread_truth_table.py pins both the badge count (expected) and each conversation's is_unread flag (facets.isUnread) from flow_sdk.stream_inbox.project_unread; ui/tests/unit/stream-inbox-unread-truth-table.test.ts pins that the frontend facets RENDER that flag (and derive isArchived/isInvitation) rather than recompute it. One conversation contributes at most one; pending standalone invitations contribute one each. stream_inbox_owner (optional) scopes the count to that owner's stream inbox; a conversation owned by someone else is flagged but not counted.",
+  "comment": "Shared truth table for the stream inbox unread rule. The backend owns unread: tests/unit/test_stream_inbox_unread_truth_table.py pins both the badge count (expected) and each conversation's is_unread flag (facets.isUnread) from flow_sdk.stream_inbox.project_unread; ui/tests/unit/stream-inbox-unread-truth-table.test.ts pins that the frontend facets RENDER that flag (and derive isArchived/isInvitation) rather than recompute it. One conversation contributes at most one; pending standalone invitations contribute one each. stream_inbox_owner (optional) scopes the count to that owner's stream inbox; a conversation owned by someone else is flagged but not counted. facets.needsYou is the message the Messages needs-you list holds the conversation for (viewer.trusted are the people the user trusts), \"\" when it is not on that list.",
   "viewer": {
     "email": "me@local.test",
     "cloud_user_id": "me-cloud",
-    "local_user_id": "me-local"
+    "local_user_id": "me-local",
+    "trusted": [
+      "alice",
+      "no-reply@acme.test",
+      "support@acme.test"
+    ]
   },
   "now": "2026-07-15T12:00:00+00:00",
   "cases": [
@@ -42,7 +47,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 2
+        "unreadCount": 2,
+        "needsYou": "m2"
       }
     },
     {
@@ -80,7 +86,8 @@
         "isUnread": false,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 0
+        "unreadCount": 0,
+        "needsYou": ""
       }
     },
     {
@@ -110,7 +117,8 @@
         "isUnread": false,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 0
+        "unreadCount": 0,
+        "needsYou": ""
       }
     },
     {
@@ -164,7 +172,8 @@
         "isUnread": false,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 0
+        "unreadCount": 0,
+        "needsYou": ""
       }
     },
     {
@@ -225,7 +234,8 @@
         "isUnread": true,
         "isArchived": true,
         "isInvitation": false,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": ""
       }
     },
     {
@@ -263,7 +273,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": "m2"
       }
     },
     {
@@ -301,7 +312,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": true,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": "m1"
       }
     },
     {
@@ -339,7 +351,8 @@
         "isUnread": false,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 0
+        "unreadCount": 0,
+        "needsYou": ""
       }
     },
     {
@@ -385,7 +398,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": "m2"
       }
     },
     {
@@ -463,7 +477,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": "c-invite"
       }
     },
     {
@@ -570,7 +585,8 @@
         "isUnread": false,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 0
+        "unreadCount": 0,
+        "needsYou": ""
       }
     },
     {
@@ -617,7 +633,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": ""
       }
     },
     {
@@ -648,7 +665,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": "m1"
       }
     },
     {
@@ -710,7 +728,8 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 3
+        "unreadCount": 3,
+        "needsYou": "m5"
       }
     },
     {
@@ -756,7 +775,290 @@
         "isUnread": true,
         "isArchived": false,
         "isInvitation": false,
-        "unreadCount": 1
+        "unreadCount": 1,
+        "needsYou": "m3"
+      }
+    },
+    {
+      "name": "a teammate only looking at a ticket is not unread",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "alice",
+          "kind": "ticket_event",
+          "ticket_event": {
+            "event": "viewed",
+            "by": "desk"
+          }
+        }
+      },
+      "invitations": [],
+      "expected": 0,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": false,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 0,
+        "needsYou": ""
+      }
+    },
+    {
+      "name": "a look at a ticket does not hide the unread message before it",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            },
+            {
+              "fm": "m2",
+              "ts": "2026-07-15T11:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "alice"
+        },
+        "m2": {
+          "is_read": false,
+          "sender_id": "alice",
+          "kind": "ticket_event",
+          "ticket_event": {
+            "event": "viewed",
+            "by": "desk"
+          }
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": "m1"
+      }
+    },
+    {
+      "name": "a stranger's message is unread but does not need the user",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "stranger"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": ""
+      }
+    },
+    {
+      "name": "talk in a room does not need the user",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "room": "C1",
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "alice"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": ""
+      }
+    },
+    {
+      "name": "a tag in a room needs the user, however much is said after it",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "room": "C1",
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            },
+            {
+              "fm": "m2",
+              "ts": "2026-07-15T11:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "alice",
+          "mentions": [
+            "me-local"
+          ]
+        },
+        "m2": {
+          "is_read": false,
+          "sender_id": "alice"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 2,
+        "needsYou": "m1"
+      }
+    },
+    {
+      "name": "an automation's report does not need the user",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "channel": "automations",
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "alice"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": ""
+      }
+    },
+    {
+      "name": "mail nobody writes does not need the user, its sender trusted or not",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "channel": "gmail",
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "gmail:no-reply@acme.test"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": ""
+      }
+    },
+    {
+      "name": "a shared mailbox the user trusts may have a person behind it",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "channel": "gmail",
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "gmail:support@acme.test"
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1,
+        "needsYou": "m1"
       }
     }
   ]

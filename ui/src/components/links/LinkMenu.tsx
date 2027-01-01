@@ -8,10 +8,10 @@ import {
   MessageSquare,
   Monitor,
   PanelTop,
-  Sparkles,
   SquareTerminal,
   TerminalSquare,
 } from 'lucide-react';
+import { MODE_ICONS } from '@src/components/view-mode/mode-vocabulary';
 import {
   forwardRef,
   useCallback,
@@ -41,6 +41,7 @@ import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { BrowserProfileItems, ProfileLabel } from './BrowserProfileItems';
 import { browserProfileManager, useBrowserProfiles } from '@src/lib/browser-profiles';
 import { BrowserProfileMenu } from './BrowserProfileMenu';
+import { FileChoiceMenu, type FileChoiceHandle } from './FileChoiceMenu';
 import { commandOf, lightboxMediaName, linkKind } from '@src/lib/link-kind';
 import { COMMAND_MODES, linkActions, type CommandMode, type LinkActionId, type LinkSurface } from './link-actions';
 import type { LinkHandlers, LinkSource } from './link-events';
@@ -110,8 +111,10 @@ export function useLinks(
   const menuRef = useRef<LinkMenuHandle>(null);
   const previewRef = useRef<LinkPreviewHandle>(null);
   const confirmRef = useRef<CommandConfirmHandle>(null);
+  const filesRef = useRef<FileChoiceHandle>(null);
 
   return useMemo(() => {
+    let at = { x: 0, y: 0 }; // where the link was clicked: its file list opens there
     const plan = (link: string) =>
       linkActions({
         kind: linkKind(link, window.location.origin),
@@ -134,17 +137,20 @@ export function useLinks(
         source: source.current,
         host: processRef.current,
         preview: (media) => previewRef.current?.show(media),
+        pickFile: (files) => filesRef.current?.ask(files, at.x, at.y),
         commandBrowser: commandBrowser(),
       });
     };
     return {
       handlers: {
         activate: (event, link) => {
+          at = { x: event.clientX, y: event.clientY };
           const { primary, menu } = plan(link);
           if (primary) void run({ id: primary } as LinkAction, link);
           else menuRef.current?.open(link, event.clientX, event.clientY, menu, primary);
         },
         openMenu: (link, x, y) => {
+          at = { x, y };
           const { menu, primary } = plan(link);
           menuRef.current?.open(link, x, y, menu, primary);
         },
@@ -161,6 +167,7 @@ export function useLinks(
           />
           <CommandConfirm ref={confirmRef} />
           <LinkPreview ref={previewRef} />
+          <FileChoiceMenu ref={filesRef} />
         </>
       ),
     };
@@ -271,7 +278,7 @@ const ITEMS: Record<MenuItemId, { label: () => string; icon: typeof Copy }> = {
   copy: { label: () => t`Copy`, icon: Copy },
   'show-in-display': { label: () => t`Show in Display`, icon: Monitor },
   open: { label: () => t`Open in Flowpad`, icon: PanelTop },
-  vibe: { label: () => t`Vibe`, icon: Sparkles },
+  vibe: { label: () => t`Open in Vibe`, icon: MODE_ICONS.vibe },
   browser: { label: () => t`Open in browser`, icon: ExternalLink },
   'run-here': { label: () => t`Run in chat`, icon: MessageSquare },
   'run-flowpad': { label: () => t`Run in Flowpad terminal`, icon: SquareTerminal },

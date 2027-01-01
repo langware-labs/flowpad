@@ -1,11 +1,12 @@
 import { ARTIFACT_KINDS, TypeId, WebApp, kindMatches, type Project } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useCallback, useMemo } from 'react';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { appsQuery, EDITOR_APP_KIND } from '@src/hooks/flow-hooks/useAssetApps';
 import { useProjectDependencies } from '@src/hooks/use-project-dependencies';
 import { projectScope } from '@sdk/utils/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { appBrowserUrl } from '@src/hooks/flow-hooks/useAppDisplay';
 import { appOpenIn } from '@src/components/webapp-display/AppOpenInToggle';
 import { openExternal } from '@src/lib/open-external';
@@ -13,8 +14,10 @@ import { CONSUMER_PROJECT_PARAM, PROVIDER_PROJECT_PARAM } from '@src/project-hom
 
 /** Apps whose `kind` says they render a value inside another view, not a page of their own. */
 const VIEWER_APP_KIND = 'application.web.viewer';
-/** The kinds that make an app part of an ASSET (it edits or shows one) rather than of the project. */
-const ASSET_APP_KINDS = [EDITOR_APP_KIND, VIEWER_APP_KIND];
+/** Apps that are drawn beside a conversation (`components/conversation-app/`). */
+const CONVERSATION_APP_KIND = 'application.web.conversation';
+/** The kinds that make an app part of what it edits or shows, rather than of the project. */
+const ASSET_APP_KINDS = [EDITOR_APP_KIND, VIEWER_APP_KIND, CONVERSATION_APP_KIND];
 
 /** One of a project's apps, and the project that ships it (the project itself, or a dependency). */
 export interface ProjectApp {
@@ -34,7 +37,7 @@ export function pickProjectApps(apps: WebApp[], projectIds: string[]): ProjectAp
   const rank = (app: WebApp) => (app.audience === 'app' ? 0 : 2) + (app.isRoot ? 0 : 1);
   return projectIds.flatMap((providerProjectId) =>
     apps
-      .filter((app) => app.project_id === providerProjectId)
+      .filter((app) => app.project_id === providerProjectId && app.isInstalled)
       .filter((app) => !ASSET_APP_KINDS.some((kind) => kindMatches(kind, app.kind || ARTIFACT_KINDS.APPLICATION_WEB)))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
       .map((app) => ({ app, providerProjectId })),
@@ -43,8 +46,9 @@ export function pickProjectApps(apps: WebApp[], projectIds: string[]): ProjectAp
 
 /** The current project's apps — its own, then its dependencies'. */
 export function useProjectApps(project: Project | null | undefined): ProjectApp[] {
-  const { data: apps } = useEntitiesQuery<WebApp>(appsQuery);
-  const { dependencies } = useProjectDependencies(project);
+  const started = useAfterPrimaryContent();
+  const { data: apps } = useEntitiesQuery<WebApp>(appsQuery, { enabled: started });
+  const { dependencies } = useProjectDependencies(project, { fetchStates: started });
   const projectId = project?.id ? String(project.id) : '';
   // A string key: `dependencies` is a new array on every render.
   const providerKey = [...new Set([projectId, ...dependencies.map((dependency) => dependency.project_id ?? '')])]
@@ -78,7 +82,7 @@ export function appDock(webappId: string, providerProjectId: string, consumerPro
  * system browser at its address. One not served yet opens in a tab, which brings it up.
  */
 export function useOpenProjectApp(consumerProjectId: string): (entry: ProjectApp) => Promise<void> {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   return useCallback(
     async (entry: ProjectApp) => {
       const url = appOpenIn(entry.app) === 'browser' ? await appBrowserUrl(entry.app.id) : '';

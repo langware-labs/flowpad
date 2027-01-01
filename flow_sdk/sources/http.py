@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator, Callable, Mapping, Optional
 
 import httpx
 
-from flow_sdk.sources.errors import AccessDenied, NotFound, Rejected, SourceError, SourceUnavailable
+from flow_sdk.sources.errors import AccessDenied, NotFound, Rejected, SignInRefused, SourceError, SourceUnavailable
 from flow_sdk.sources.values.origin import CloudOrigin
 
 #: Ceiling for a single request. Not a retry or backoff budget.
@@ -68,12 +68,16 @@ def error_for_status(
     reason: str = "",
     origin: Optional[CloudOrigin] = None,
     headers: Optional[Mapping[str, str]] = None,
+    connection: Any = None,
 ) -> SourceError:
-    """One copy of the table, because a second one diverges: a 429 read as a refusal would stop
+    """``connection``: the ``ConnectionRef`` the call signed in with. Given, a 401 (the token refused) or a 403
+    saying the grant lacks a scope is a :class:`SignInRefused` naming it — only reconnecting fixes those.
+
+    One copy of the table, because a second one diverges: a 429 read as a refusal would stop
     a source over a rate limit. ``reason`` is the service's own words, always said; ``hint`` (where to
     look: the address, the key) only for a status the caller can fix -- a rate limit or a failing
     service is not its doing."""
-    limited = is_rate_limit(status, headers)
+    limited = is_rate_limit(status, headers, reason)
     if limited:
         hint = "the service is limiting how fast we call it; the next pass tries again"
     elif status >= 500:
@@ -81,6 +85,8 @@ def error_for_status(
     detail = " — ".join(part for part in (f"HTTP {status}", reason, hint) if part)
     if limited:
         return SourceUnavailable(detail, origin=origin)
+    if connection is not None and (status == 401 or (status == 403 and _short_of_scope(reason))):
+        return SignInRefused(detail, origin=origin, connection=connection)
     if status in (401, 403):
         return AccessDenied(detail, origin=origin)
     if status == 404:
@@ -90,9 +96,37 @@ def error_for_status(
     return Rejected(detail, origin=origin)
 
 
-def is_rate_limit(status: int, headers: Optional[Mapping[str, str]] = None) -> bool:
-    """A 429, or a 403 whose headers say "slow down"."""
-    return status == 429 or (status == 403 and rate_limited(headers))
+def _short_of_scope(reason: str) -> bool:
+    """A 403 whose words say the grant lacks a scope (Google: "insufficient authentication scopes")."""
+    words = reason.lower()
+    return "scope" in words or "insufficient" in words
+
+
+def is_rate_limit(status: int, headers: Optional[Mapping[str, str]] = None, reason: str = "") -> bool:
+    """A 429, or a 403 that says it is a rate limit — in its headers or in its words (a service's
+    secondary limit does not always carry the headers)."""
+    return status == 429 or (status == 403 and (rate_limited(headers) or "rate limit" in reason.lower()))
+
+
+def reason_of(response: httpx.Response) -> str:
+    """The service's own words for a failure: a JSON body's ``message``, else the start of the body."""
+    if "json" not in response.headers.get("content-type", ""):
+        return response.content[:200].decode(errors="replace").strip()
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    return str(body.get("message") or "")[:200] if isinstance(body, dict) else ""
+
+
+def error_for_response(
+    response: httpx.Response, hint: str = "", *, origin: Optional[CloudOrigin] = None, connection: Any = None
+) -> SourceError:
+    """:func:`error_for_status` for a read response, in the service's own words."""
+    return error_for_status(
+        response.status_code, hint, reason=reason_of(response), origin=origin, headers=response.headers,
+        connection=connection,
+    )
 
 
 async def request(
@@ -104,6 +138,7 @@ async def request(
     hint: str = "",
     origin: Optional[CloudOrigin] = None,
     rate_limit_retries: int = 0,
+    connection: Any = None,
     **kwargs: Any,
 ) -> httpx.Response:
     """One request; any failure is a contract error. ``ok_statuses`` names non-2xx codes the
@@ -117,11 +152,11 @@ async def request(
             raise SourceUnavailable(f"{method} {url}: {exc}", origin=origin) from exc
         if response.status_code < 400 or response.status_code in ok_statuses:
             return response
-        if waited < rate_limit_retries and is_rate_limit(response.status_code, response.headers):
+        if waited < rate_limit_retries and is_rate_limit(response.status_code, response.headers, reason_of(response)):
             waited += 1
             await asyncio.sleep(rate_limit_wait(response.headers))
             continue
-        raise error_for_status(response.status_code, hint, origin=origin, headers=response.headers)
+        raise error_for_response(response, hint, origin=origin, connection=connection)
 
 
 def rate_limit_wait(headers: Mapping[str, str]) -> float:
@@ -162,7 +197,8 @@ async def stream(
     try:
         async with http.stream("GET", url, headers=headers) as response:
             if response.status_code >= 400:
-                raise error_for_status(response.status_code, hint, origin=origin, headers=response.headers)
+                await response.aread()
+                raise error_for_response(response, hint, origin=origin)
             yield response.aiter_bytes(chunk_size)
     except httpx.HTTPError as exc:
         raise SourceUnavailable(f"GET {shown}: {str(exc).replace(redact, '<redacted>') if redact else exc}", origin=origin) from exc

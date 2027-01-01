@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { useEffect, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
-import { Check, ClipboardList, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { ClipboardList, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import type { Shell } from '@sdk';
 import { useSplitDrag } from '../use-split-drag';
@@ -287,16 +288,6 @@ export function PTYViewer({ open, onClose, shell }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [tableExpanded, setTableExpanded] = useState(false);
   const { splitPct, splitContainerRef, handleDragStart } = useSplitDrag(45);
-  const [copied, setCopied] = useState(false);
-
-  const handleCopyLog = useCallback(() => {
-    if (!data || !shell) return;
-    const text = buildLogText(shell.id, data, chunks);
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  }, [data, chunks, shell]);
 
   useEffect(() => {
     if (!open || !shell) return;
@@ -337,13 +328,12 @@ export function PTYViewer({ open, onClose, shell }: Props) {
                 <TooltipProvider delayDuration={300}>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button onClick={handleCopyLog} className="text-muted-foreground hover:text-foreground">
-                        {copied ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                        ) : (
-                          <ClipboardList className="h-3.5 w-3.5" />
-                        )}
-                      </button>
+                      <CopyButton
+                        value={() => (shell ? buildLogText(shell.id, data, chunks) : '')}
+                        icon={ClipboardList}
+                        iconClassName="h-3.5 w-3.5"
+                        className="text-muted-foreground hover:text-foreground"
+                      />
                     </TooltipTrigger>
                     <TooltipContent side="bottom" className="text-xs">
                       <Trans>Copy as log</Trans>

@@ -28,6 +28,8 @@ class HeadlessTurnRequest(BaseModel):
     model: Optional[str] = None
     workdir: Optional[str] = None
     llm: Optional[str] = None  # an endpoint typeid; the CLI resolves row numbers and names first
+    #: A browser id this one turn uses, as if the person chose it for the session.
+    browser: Optional[str] = None
 
 
 async def headless_turn(request: HeadlessTurnRequest) -> AsyncIterator[dict]:
@@ -49,6 +51,7 @@ async def headless_turn(request: HeadlessTurnRequest) -> AsyncIterator[dict]:
         # Flowpad's own skills (web-app-builder and its templates) come with the assistant.
         load_flowpad_assistant=True,
         llm_endpoint_typeid=request.llm,
+        context_data={"browser": request.browser, "browser_source": "user"} if request.browser else {},
     ).save()
     yield {"kind": "process", "id": str(ap.typeid)}
     answer = None

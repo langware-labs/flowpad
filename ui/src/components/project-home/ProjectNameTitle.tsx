@@ -1,12 +1,14 @@
 import { dataManager, type Project } from '@sdk';
+import { PageIcon } from '@src/components/icons/EntityIconPicker';
 import { EditableTitle } from '@src/components/organization/budgets/EditableTitle';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { useCallback } from 'react';
 import { useLingui } from '@lingui/react/macro';
 
 /**
- * The project's name on its home, editable in place (click → input; Enter or
+ * The project's icon (its picker, on a press) and its name on its home, the name editable in place (click → input; Enter or
  * blur commits, Escape cancels).
  *
  * A rename is an ordinary `project.save()`. Where it lands is decided by the
@@ -38,13 +40,18 @@ export function ProjectNameTitle({ project }: { project: Project }) {
   // Renaming is not permission-gated here: the hub is the authority for a
   // cloud-linked project and answers a refused rename with an error.
   return (
-    <EditableTitle
-      name={project.displayName}
-      onRename={onRename}
-      manage
-      editIcon
-      headingClassName="text-sm font-medium"
-      testIdPrefix="project"
-    />
+    <div className="flex min-w-0 items-center gap-1.5">
+      <PageIcon typeId={project.typeId} testId="project-home-icon" className="size-6 rounded hover:bg-muted">
+        <ProjectIcon projectId={project.id} className="h-4 w-4" />
+      </PageIcon>
+      <EditableTitle
+        name={project.displayName}
+        onRename={onRename}
+        manage
+        editIcon
+        headingClassName="text-sm font-medium"
+        testIdPrefix="project"
+      />
+    </div>
   );
 }

@@ -7,25 +7,38 @@
  * Proves the v1 contract AND the authorization hardening:
  *   1. The guest opens a ticket via `askForHelp` (to a desk) — routed through the
  *      hub help desk project, landing locally as a `kind=helpdesk`, remote
- *      conversation. The guest gets only a minimal `guest` role on it.
- *   2. A guest CANNOT enumerate the staff queue (`helpdesk_conversations`) or
- *      resolve anyone via the `members` lookup — the `guest` role grants neither.
+ *      conversation. The guest gets `reader` + `runner` on it.
+ *   2. A guest CANNOT enumerate the staff queue (`helpdesk_conversations`), and
+ *      the `members` lookups answer masked: nobody but the guest is named.
  *      (This is the exposure that the old `authenticated_role` broadcast opened;
  *      these assertions need only the guest and always run.)
- *   3. Staff (a real member of the help desk project — see HELPDESK_STAFF_EMAILS)
+ *   3. Staff (owner/member of the desk project — provisioned for this run via
+ *      `createDesk` so the test does not depend on hub-boot `HELPDESK_STAFF_EMAILS`)
  *      discover the ticket in the queue, pick it up, and reply.
  *   4. The guest receives the reply under the single BRAND identity
  *      (`sender_name === "Flowpad Support"`), NOT the staffer's name — while the
  *      real `sender_id` is kept on the wire, and the reply materialises on the
  *      guest even though the staffer is not in the guest's contacts.
  *
- * Requires the explicit SHARE_INST_1/SHARE_INST_2 pair and cycle hub. The staff
- * happy-path additionally requires the hub to have been started with the staff
- * instance's email in `HELPDESK_STAFF_EMAILS` (granted `editor` on the
- * help desk project at seed); missing staff authorization is a real failure.
+ * Requires the explicit SHARE_INST_1/SHARE_INST_2 pair and cycle hub. Test 1
+ * exercises guest authorization hardening against the deployment's canonical
+ * desk (`/health/version`). Test 2 creates a staff-owned desk for the run and
+ * deletes it in `afterAll`, so the staff happy-path does not need
+ * `HELPDESK_STAFF_EMAILS` at hub boot. The canonical queue's own case does: without
+ * the staff instance's email there it fails, it is never skipped.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { getAliceCreds, getBobCreds, hubAvailable, hubDefaultDeskId, HELPDESK_DISPLAY_NAME, hubLogin, HUB_URL } from './_hub';
+import {
+  createDesk,
+  getAliceCreds,
+  getBobCreds,
+  hubAvailable,
+  hubDefaultDeskId,
+  HELPDESK_DISPLAY_NAME,
+  hubLogin,
+  HUB_URL,
+  type HubLoginResult,
+} from './_hub';
 import { pollUntil } from './_matrix';
 import {
   HUB_INST_1 as GUEST_INSTANCE,
@@ -34,6 +47,14 @@ import {
   instanceAvailable,
   type ResolvedInstance,
 } from './_instances';
+
+/** A row of the hub's `members` / `list_members` answer. */
+interface RosterRow {
+  id?: string | null;
+  user_id?: string | null;
+  name?: string | null;
+  user_email?: string | null;
+}
 
 let skipReason: string | null = null;
 let guest: ResolvedInstance;
@@ -76,14 +97,14 @@ beforeAll(async () => {
     if (!probe?.conversation_id) {
       skipReason = 'help desk project advertised but a guest could not open a ticket';
     }
-  } catch {
+  } catch (e) { console.error("PROBE open", e);
     skipReason =
       'help desk project not usable on this hub (start_guest_conversation failed) — ' +
       'restart the hub from source with HELPDESK_STAFF_EMAILS to run the help desk suite';
   }
 }, 30_000);
 
-beforeEach((context: any) => {
+beforeEach((context: any) => { console.error("PROBE skip", skipReason);
   if (skipReason) context.skip();
 });
 
@@ -93,24 +114,70 @@ beforeEach((context: any) => {
  *  pushed helpdesk_ten_turns' live ticket past its window. The opener (guest) may
  *  close its own ticket. */
 const openedTickets: string[] = [];
+let disposeStaffDesk: (() => Promise<void>) | null = null;
 
-async function openTicket(text: string): Promise<{ conversation_id: string }> {
-  const started = await guest.sdk.askForHelp({ recipient: { kind: 'desk' }, text });
+/** askForHelp returns once the request is written here; opening it on the hub follows. The guest's local
+ *  conversation turns remote when the hub has answered — only then is the guest a member of the ticket. */
+async function waitForTicketOnHub(convId: string): Promise<any> {
+  return pollUntil(
+    async () => {
+      const conv: any = await guest.sdk.Conversation.getById(convId);
+      return conv?.remote ? conv : null;
+    },
+    3_000,
+    'guest local helpdesk conversation, opened on the hub',
+  );
+}
+
+async function openTicket(text: string, deskProjectId?: string): Promise<{ conversation_id: string }> {
+  const started = await guest.sdk.askForHelp({
+    recipient: { kind: 'desk', ...(deskProjectId ? { desk_project_id: deskProjectId } : {}) },
+    text,
+  });
   if (started?.conversation_id) openedTickets.push(started.conversation_id);
   return started;
 }
 
 afterAll(async () => {
-  if (!openedTickets.length) return;
-  const { token } = await hubLogin(guest.email, guestPassword);
-  for (const id of openedTickets) {
-    await fetch(`${HUB_URL}/api/v1/graph/conversation/${id}/close`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: '{}',
-    });
+  try {
+    if (openedTickets.length) {
+      const { token } = await hubLogin(guest.email, guestPassword);
+      for (const id of openedTickets) {
+        await fetch(`${HUB_URL}/api/v1/graph/conversation/${id}/close`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: '{}',
+        });
+      }
+    }
+  } finally {
+    if (disposeStaffDesk) await disposeStaffDesk();
   }
 });
+
+/** What the hub answers the holder of `token` for a roster read of the ticket (`members/<id>`, `list_members`). */
+async function readRoster(convId: string, suffix: string, token: string): Promise<RosterRow[]> {
+  const resp = await fetch(`${HUB_URL}/api/v1/graph/conversation/${convId}/${suffix}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(resp.status, suffix).toBe(200);
+  return ((await resp.json()) as { data: RosterRow[] }).data;
+}
+
+/** The guest's view of the ticket's people: themselves, and everyone else as ONE desk row with no id and no email. */
+async function expectStaffMasked(convId: string, guestAuth: HubLoginResult, staffId: string): Promise<void> {
+  // Looking up another person — a real staffer — reads as no membership at all.
+  expect(await readRoster(convId, `members/${staffId}`, guestAuth.token)).toEqual([]);
+
+  const listed = await readRoster(convId, 'list_members', guestAuth.token);
+  expect(listed).toHaveLength(2);
+  expect(listed[0].user_id).toBe(guestAuth.user.id);
+  expect(listed[1].name).toBe(HELPDESK_DISPLAY_NAME);
+  expect(listed[1].user_id ?? null).toBeNull();
+  expect(listed[1].id ?? null).toBeNull();
+  expect(listed[1].user_email ?? null).toBeNull();
+  expect(JSON.stringify(listed), 'no staff identity leaves the hub').not.toContain(staff.email);
+}
 
 describe('help desk — authorization', () => {
   it('a ticket guest cannot enumerate the queue or resolve members (exposure closed)', async () => {
@@ -118,15 +185,16 @@ describe('help desk — authorization', () => {
     const started = await openTicket(`negative-probe ${ts}`);
     const convId = started.conversation_id;
     expect(convId).toBeTruthy();
+    await waitForTicketOnHub(convId);
 
     const guestAuth = await hubLogin(guest.email, guestPassword);
     const authHeader = { Authorization: `Bearer ${guestAuth.token}` };
 
-    // The guest holds only the `guest` conversation role (read + add_message +
-    // leave). It does NOT allow `helpdesk_conversations` on the project, so the
-    // guest — an authenticated non-member — must be denied the staff queue.
-    // Denials surface as 401/403 (this hub returns 401 for "no authorizing
-    // role on target"); either is a hard deny.
+    // The guest holds `reader` + `runner` on their ticket: nothing on the desk project, so the staff queue
+    // is denied, and a roster that is answered but MASKED — every other person is one row under the desk's
+    // name, so a wire `sender_id` never resolves to a staffer's real name/email.
+    // Denials surface as 401/403 (this hub returns 401 for "no authorizing role on target"); either is a
+    // hard deny.
     const denied = [401, 403];
     const queueResp = await fetch(
       `${HUB_URL}/api/v1/graph/project/${helpdeskProjectId}/helpdesk_conversations`,
@@ -135,29 +203,37 @@ describe('help desk — authorization', () => {
     expect(queueResp.ok).toBe(false);
     expect(denied).toContain(queueResp.status);
 
-    // The `guest` role also does NOT allow the members lookup, so the guest
-    // cannot turn a wire `sender_id` into a staffer's real name/email — even on
-    // their OWN ticket. (Probe an arbitrary id; denial is role-level, not id-level.)
-    const membersResp = await fetch(
-      `${HUB_URL}/api/v1/graph/conversation/${convId}/members/${guestAuth.user.id}`,
-      { headers: authHeader },
-    );
-    expect(denied).toContain(membersResp.status);
+    // Their own membership is theirs to read.
+    const own = await readRoster(convId, `members/${guestAuth.user.id}`, guestAuth.token);
+    expect(own.map((m) => m.user_id)).toEqual([guestAuth.user.id]);
 
-    // list_members is likewise outside the guest role.
-    const listResp = await fetch(
-      `${HUB_URL}/api/v1/graph/conversation/${convId}/list_members`,
-      { headers: authHeader },
+    // No staffer is in this ticket yet; the third test repeats this once one is.
+    const staffAuth = await hubLogin(staff.email, staffPassword);
+    await expectStaffMasked(convId, guestAuth, staffAuth.user.id);
+  });
+
+  // The canonical queue is readable only by staff the hub was started with (HELPDESK_STAFF_EMAILS): a hub started
+  // without this instance's email fails here, on the first read.
+  it('a ticket that names no desk reaches the canonical staff queue', async () => {
+    await staff.sdk.listHelpdeskTickets();
+    const { conversation_id: convId } = await openTicket(`canonical desk ${Date.now()}`);
+    const queued = await pollUntil(
+      async () => (await staff.sdk.listHelpdeskTickets()).tickets.find((t) => t.conversation_id === convId) ?? null,
+      10_000,
     );
-    expect(denied).toContain(listResp.status);
+    expect(queued, 'the ticket never reached the canonical queue').toBeTruthy();
   });
 
   it('guest opens a ticket; staff discovers + picks up; reply is masked to the brand', async () => {
-    // Staff happy-path needs instance 2 to be a real member of the help desk project
-    // (granted via HELPDESK_STAFF_EMAILS at hub seed). If not onboarded, the
-    // queue read fails loudly; returning here would falsely pass the staff path.
+    const staffAuth = await hubLogin(staff.email, staffPassword);
+    const { deskId: staffDeskId, dispose } = await createDesk(staffAuth.token, HELPDESK_DISPLAY_NAME);
+    disposeStaffDesk = dispose;
+
+    // Staff happy-path needs instance 2 to be authorized on the help desk project.
+    // If not onboarded, the queue read fails loudly; returning here would falsely
+    // pass the staff path.
     try {
-      await staff.sdk.listHelpdeskTickets();
+      await staff.sdk.listHelpdeskTickets(null, staffDeskId);
     } catch (error) {
       throw new Error(
         `[help desk test] staff '${staff.email}' cannot read the help desk queue; ` +
@@ -170,24 +246,19 @@ describe('help desk — authorization', () => {
     const ticketText = `my printer is broken ${ts}`;
 
     // 1. Guest opens a support ticket — routes through the hub help desk project.
-    const started = await openTicket(ticketText);
+    const started = await openTicket(ticketText, staffDeskId);
     const convId = started.conversation_id;
     expect(convId).toBeTruthy();
 
     // It lands locally as a hub-mirrored helpdesk ticket.
-    const guestConv: any = await pollUntil(
-      () => guest.sdk.Conversation.getById(convId),
-      3_000,
-      'guest local helpdesk conversation',
-    );
+    const guestConv = await waitForTicketOnHub(convId);
     expect(guestConv.kind).toBe('helpdesk');
-    expect(guestConv.remote).toBe(true);
     const guestHubId: string = guestConv.created_by; // guest's hub id (initiated_by)
 
     // 2. Staff discover it in the help desk queue — unpicked, with a preview.
     const queued = await pollUntil(
       async () => {
-        const res = await staff.sdk.listHelpdeskTickets();
+        const res = await staff.sdk.listHelpdeskTickets(null, staffDeskId);
         return res.tickets.find((t) => t.conversation_id === convId) ?? null;
       },
       10_000,
@@ -200,7 +271,7 @@ describe('help desk — authorization', () => {
     await staff.sdk.pickupConversation(convId);
     const afterPickup = await pollUntil(
       async () => {
-        const res = await staff.sdk.listHelpdeskTickets();
+        const res = await staff.sdk.listHelpdeskTickets(null, staffDeskId);
         const row = res.tickets.find((t) => t.conversation_id === convId);
         return row?.picked_up ? row : null;
       },
@@ -209,9 +280,13 @@ describe('help desk — authorization', () => {
     );
     expect(afterPickup.picked_up).toBe(true);
 
+    // The staffer is in the ticket now, and reads so themselves — the guest still sees only the desk.
+    const seated = await readRoster(convId, `members/${staffAuth.user.id}`, staffAuth.token);
+    expect(seated.map((m) => m.user_id)).toEqual([staffAuth.user.id]);
+    await expectStaffMasked(convId, await hubLogin(guest.email, guestPassword), staffAuth.user.id);
+
     // 4. Staff reply — posted directly to the hub. Masking happens in the hub's
     //    add_message_action, whose response returns the stored (masked) FM.
-    const staffAuth = await hubLogin(staff.email, staffPassword);
     const replyText = `try restarting it ${ts}`;
     const replyResp = await fetch(`${HUB_URL}/api/v1/graph/conversation/${convId}/add_message`, {
       method: 'POST',

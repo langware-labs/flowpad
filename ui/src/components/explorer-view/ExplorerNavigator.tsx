@@ -4,7 +4,7 @@ import { Layers, User as UserIcon } from 'lucide-react';
 import { NavigatorPanel } from '@src/components/navigator-panel/NavigatorPanel';
 import type { NavigatorDescriptor } from '@src/components/navigator-panel/types';
 import { ScopeBar, type ScopeBarOption } from '@src/components/ui/scope-bar';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { useExplorerModel, type ExplorerScopeMode } from './useExplorerModel';
 
 /**
@@ -16,8 +16,7 @@ import { useExplorerModel, type ExplorerScopeMode } from './useExplorerModel';
 export function ExplorerNavigator() {
   const m = useExplorerModel();
 
-  // Per the type-icon rule, the Project scope icon comes from the type registry.
-  const ProjectIcon = useMemo(() => iconForType('project'), []);
+  const ProjectIcon = useThingIcon()('project', { id: m.projectId });
   const options = useMemo<ScopeBarOption<ExplorerScopeMode>[]>(
     () => [
       { value: 'all', label: t`All`, icon: Layers, title: t`Whole computer` },

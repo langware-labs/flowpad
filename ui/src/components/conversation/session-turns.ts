@@ -111,8 +111,9 @@ export function pendingPromptOf(messages: FlowMessage[]): string | null {
   return (prompt && !answered && promptTextOf(prompt).trim()) || null;
 }
 
-/** The session's newest reply — with `sent`, the newest one that went out (a held draft is skipped). */
-function newestReplyOf(messages: FlowMessage[], sent: boolean): FlowMessage | null {
+/** The session's newest reply — a draft while the host holds it back ("Run", review before sending; the guest
+ *  never gets one). With `sent`, the newest one that went out. */
+export function newestReplyOf(messages: FlowMessage[], sent = false): FlowMessage | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const fm = messages[i];
     if (resultTextOf(fm) !== null && !(sent && fm.is_draft)) return fm;
@@ -120,17 +121,25 @@ function newestReplyOf(messages: FlowMessage[], sent: boolean): FlowMessage | nu
   return null;
 }
 
-/** The answer the host SENT back — the newest non-draft reply's text (a held draft is not an update). */
-export function sentResultOf(messages: FlowMessage[]): string | null {
-  const reply = newestReplyOf(messages, true);
-  return reply ? resultTextOf(reply) : null;
-}
-
-/** The answer the host holds back — its newest reply while that is still a draft ("Run", review
- *  before sending). Null once it was sent, and on the guest, which never gets a draft. */
-export function heldResultOf(messages: FlowMessage[]): string | null {
-  const reply = newestReplyOf(messages, false);
-  return reply?.is_draft ? resultTextOf(reply) : null;
+/** The session's newest answered turn: what was sent and what came back. A held draft is not an answer. An answer
+ *  does not say which prompt it is to, and one the host discarded leaves no trace: with several prompts waiting
+ *  the prompt is left out ('') rather than guessed. */
+export function lastAnsweredTurnOf(messages: FlowMessage[]): { prompt: string; answer: string } | null {
+  const waiting: string[] = [];
+  let last: { prompt: string; answer: string } | null = null;
+  for (const fm of messages) {
+    const answer = resultTextOf(fm);
+    if (answer !== null) {
+      const prompt = waiting.length === 1 ? waiting[0] : '';
+      waiting.shift();
+      if (!fm.is_draft) last = { prompt, answer: answer.trim() };
+    } else if (sessionEventOf(fm) === 'failed') {
+      waiting.shift();
+    } else if (isPromptMessage(fm)) {
+      waiting.push(promptTextOf(fm).trim());
+    }
+  }
+  return last;
 }
 
 /** What the host's run did, as sent back with its answer. Null for an answer from a host that sends none. */

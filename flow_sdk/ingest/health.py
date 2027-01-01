@@ -5,7 +5,9 @@ that scope; ``transient_error`` never does.** A source whose credential expired
 or whose feed URL is not XML cannot be fixed by trying again, so retrying it
 every minute forever is pure waste and hides the real state behind a spinner. A
 5xx or a connection reset is retried at the ordinary cadence — the cadence *is*
-the retry rate, and no backoff ladder is introduced on top of it.
+the retry rate, and no backoff ladder is introduced on top of it. One transient
+failure ends as ``config_error``: a read its limit stopped several times in a row
+(``sync._read_stopped``), which would only stop the same way again.
 
 Unrecognised failures classify as transient. Guessing "permanent" on an error we
 have not seen before would silently stop a working source.
@@ -68,14 +70,16 @@ class SourceError(Exception):
 def classify(exc: BaseException) -> tuple[SourceHealth, str, str]:
     """``(health, code, detail)`` for any exception a driver may surface.
 
-    Drivers raise pre-classified ``SourceError``s; anything else reaching here is unrecognised, and an unrecognised failure is
+    A pre-classified ``SourceError`` answers for itself, and the contract's errors by their family;
+    anything else reaching here is unrecognised, and an unrecognised failure is
     transient — guessing "permanent" would silently stop a working source.
     """
     if isinstance(exc, SourceError):
         return exc.health, exc.code, exc.detail
     family = _contract_health(exc)
     if family is not None:
-        return family, re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower(), str(exc)
+        code = getattr(exc, "code", "") or re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower()
+        return family, code, str(exc)
     return SourceHealth.TRANSIENT_ERROR, type(exc).__name__, str(exc)
 
 

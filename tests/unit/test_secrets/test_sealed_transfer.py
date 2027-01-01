@@ -80,6 +80,8 @@ class FakeHub:
         if et == "conversation" and action == "remove_message":
             self.messages[entity_id] = [m for m in self.messages[entity_id] if m["id"] != payload["flow_message_id"]]
             return {}
+        if et == "conversation" and action == "messages":
+            return copy.deepcopy(self.messages[entity_id])
         if et == "flow_message" and scope:
             return copy.deepcopy(self.messages[scope[0][1]])
         raise AssertionError(f"unexpected hub call {method} {et} {action} {sub_path}")
@@ -695,3 +697,159 @@ async def test_a_typed_key_is_never_promised_to_a_member_without_a_key(world, mo
     with pytest.raises(SealedError) as e, inst["alice"].acting(monkeypatch):
         await st.seal_values(CONV, "not a name!", "x", ["bob"])
     assert e.value.code == "bad_name"
+
+
+async def test_hub_messages_prefers_conversation_messages_route_and_falls_back_on_404(monkeypatch):
+    """_hub_messages queries GET conversation/<id>/messages and falls back to flow_message only on 403/404."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    calls: list[tuple] = []
+
+    async def fake_call(method, entity_type, entity_id=None, action=None, sub_path=None, *, scope=None, **_):
+        et = str(getattr(entity_type, "value", entity_type))
+        calls.append((method, et, entity_id, action, scope))
+        if et == "conversation" and action == "messages":
+            raise HubError(404, "route absent on older hub")
+        if et == "flow_message" and scope == [("conversation", CONV)]:
+            return [{"id": "m-fallback", "kind": st.SEALED_KIND}]
+        raise AssertionError(f"unexpected call {(method, et, entity_id, action, scope)}")
+
+    monkeypatch.setattr(HubProxy, "call", classmethod(lambda cls, *a, **kw: fake_call(*a, **kw)))
+    rows = await st._hub_messages(CONV)
+    assert rows == [{"id": "m-fallback", "kind": st.SEALED_KIND}]
+    assert [c[1:4] for c in calls] == [("conversation", CONV, "messages"), ("flow_message", None, None)]
+
+    # Transport/server error (0 or 502) must NOT double-call the hub.
+    calls.clear()
+
+    async def fake_timeout(method, entity_type, entity_id=None, action=None, sub_path=None, *, scope=None, **_):
+        et = str(getattr(entity_type, "value", entity_type))
+        calls.append((method, et, entity_id, action, scope))
+        raise HubError(0, "ReadTimeout")
+
+    monkeypatch.setattr(HubProxy, "call", classmethod(lambda cls, *a, **kw: fake_timeout(*a, **kw)))
+    with pytest.raises(HubError):
+        await st._hub_messages(CONV)
+    assert len(calls) == 1
+
+
+async def test_conversation_message_sync_skips_hub_only_sealed_kinds(home, monkeypatch):
+    """Catch-up sync must never materialize hub-only sealed_* rows locally and must drop stray copies."""
+    from uuid import uuid4
+
+    from flow_sdk.app.actions.flow_message_action import (
+        _fetch_conversation_messages,
+        _process_single_hub_message,
+    )
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    conv = await Conversation(title="sealed-sync", remote=True).save()
+    stray = await FlowMessage(
+        id=str(uuid4()),
+        conversation_id=conv.id,
+        kind=st.SEALED_KIND,
+        text="",
+        remote=True,
+    ).save()
+    assert await FlowMessage.get_one({"id": stray.id}) is not None
+
+    # Direct _process_single_hub_message guard skips hub-only kinds and removes any stray row.
+    assert await _process_single_hub_message({"id": stray.id, "conversation_id": conv.id, "kind": st.SEALED_KIND}) is None
+    assert await FlowMessage.get_one({"id": stray.id}) is None
+
+    ids = {name: str(uuid4()) for name in ("pending", "request", "value", "ack", "note")}
+    hub_rows = [
+        {"id": ids["pending"], "kind": st.PENDING_KIND, "text": "", "created_date": "2026-12-14T10:00:00+00:00"},
+        {"id": ids["request"], "kind": st.REQUEST_KIND, "text": "", "created_date": "2026-12-14T10:00:01+00:00"},
+        {"id": ids["value"], "kind": st.SEALED_KIND, "text": "", "created_date": "2026-12-14T10:00:02+00:00"},
+        {"id": ids["ack"], "kind": st.ACK_KIND, "text": "", "created_date": "2026-12-14T10:00:03+00:00"},
+        {"id": ids["note"], "kind": st.NOTE_KIND, "text": "Bob shared public key", "created_date": "2026-12-14T10:00:04+00:00"},
+    ]
+
+    async def fake_hub_call(method, entity_type, entity_id=None, action=None, **_):
+        if action == "messages":
+            return copy.deepcopy(hub_rows)
+        return []
+
+    monkeypatch.setattr(HubProxy, "call", classmethod(lambda cls, *a, **kw: fake_hub_call(*a, **kw)))
+    assert await _fetch_conversation_messages(conv.id, f"user-{uuid4()}") is True
+
+    for key in ("pending", "request", "value", "ack"):
+        assert await FlowMessage.get_one({"id": ids[key]}) is None
+    note = await FlowMessage.get_one({"id": ids["note"]})
+    assert note is not None and note.kind == st.NOTE_KIND
+
+
+@pytest.fixture
+def card_reads():
+    """The conversations whose card every open window was told to read again."""
+    from flow_sdk.tags import on_tag
+
+    heard: list[str] = []
+    off = on_tag(st.CHANGED_TAG, lambda event: heard.append(event.target))
+    yield heard
+    off()
+
+
+async def test_every_send_and_answer_here_has_the_card_read_again(world, monkeypatch, card_reads):
+    hub, inst = world
+    for who in ("alice", "bob"):
+        await publish(inst[who], monkeypatch)
+    here = f"conversation:{CONV}"
+
+    await share(world, monkeypatch)
+    assert card_reads == [here]
+    card_reads.clear()
+    await share(world, monkeypatch, recipients=("carol",))  # no key yet: a promise
+    assert card_reads == [here]
+    card_reads.clear()
+
+    with inst["bob"].acting(monkeypatch):
+        (card,) = await st.incoming(CONV)
+        assert card_reads == []  # reading says nothing: it would never end
+        await st.decline(CONV, card["message_id"])
+    assert card_reads == [here]
+    card_reads.clear()
+
+    st.on_message_removed("an-ordinary-message")
+    assert card_reads == []
+    st.on_message_removed(card["message_id"])  # the sender withdrew it: the hub names the message alone
+    assert card_reads == [here]
+
+
+async def test_the_hub_bridge_has_the_card_read_again_and_leaves_the_conversation_alone(home, monkeypatch, card_reads):
+    """A sealed value that arrives, and one this person sent from another of their computers (an UPDATE, no CREATE),
+    and one its sender withdraws."""
+    from uuid import uuid4
+
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.cloud_client.hub_bridge import HubWsBridge
+
+    conv = await Conversation(title="sealed-live", remote=True).save()
+    announced: list[str] = []
+
+    async def announce(self, *_a, **_k):
+        announced.append(self.id)
+
+    monkeypatch.setattr(Conversation, "notify_updated", announce)
+    bridge = HubWsBridge()
+    for op, kind in (("create", st.SEALED_KIND), ("update", st.ACK_KIND)):
+        fm_id = str(uuid4())
+        await bridge._handle_flow_message_op(op, fm_id, {"id": fm_id, "kind": kind, "sender_id": "u-ann"}, conv.id)
+        for persist in list(bridge._inbound_persists.values()):
+            await persist
+    assert card_reads == [f"conversation:{conv.id}"] * 2 and announced == []
+
+    monkeypatch.setitem(st._drawn_from, fm_id, conv.id)  # the card was drawn from it; its sender withdraws it
+    await bridge._handle_flow_message_op("delete", fm_id, {"id": fm_id}, conv.id)
+    assert card_reads == [f"conversation:{conv.id}"] * 3
+
+
+async def test_the_signal_reaches_the_page_under_the_name_it_listens_for():
+    from flow_sdk.tags.ws_forward import FORWARDED_TAG_PATTERNS
+
+    client = (Path(__file__).parents[3] / "ts_sdk/src/services/credentials-service.ts").read_text(encoding="utf-8")
+    assert f"SEALED_CHANGED_TAG = '{st.CHANGED_TAG}'" in client and st.CHANGED_TAG in FORWARDED_TAG_PATTERNS

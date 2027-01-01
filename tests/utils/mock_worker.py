@@ -29,6 +29,7 @@ two instead of the 2 s a real CLI needs for its late tool writes.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import logging
@@ -149,7 +150,11 @@ class MockTurn:
     @property
     def owned_task_id(self) -> str:
         """The task this process was started to own, or ``""``."""
-        return str((getattr(self.process, "context_data", None) or {}).get("task_id") or "")
+        if self.process is None or not hasattr(self.process, "first_context_of_type"):
+            return ""
+        from flow_sdk.tasks.ledger import task_id_of  # noqa: PLC0415
+
+        return task_id_of(self.process)
 
     async def flow(self, *args: str) -> dict:
         """Run ``flow <args>`` as this process — the real CLI, route and backend."""
@@ -169,6 +174,17 @@ class MockTurn:
             raise MockUsageError(f"{name!r} is not in this worker's --agents roster {sorted(self.agents)}")
         self._tool("Agent", {"subagent_type": name, "prompt": prompt}, result)
         return result
+
+    @property
+    def result_path(self) -> Optional[Path]:
+        """The result file this turn's prompt asks for, or None when it asks for none."""
+        return result_path_in(self.prompt or "")
+
+    def report(self, outcome: str = "Did it.", *, error: str = "") -> None:
+        """Write that file: the work was done, or (*error*) it was not."""
+        said = {"status": "error", "summary": error, "error": error} if error else {
+            "status": "done", "summary": outcome, "data": {"outcome": outcome}}
+        self.write(self.result_path, json.dumps(said))
 
     # ── the process's folders ─────────────────────────────────────────────────────
 
@@ -246,18 +262,40 @@ class MockTurn:
         self._tool("Bash", {"command": f"ls -R '{target}'"}, "\n".join(names))
         return names
 
+    def say(self, text: str) -> None:
+        """Words in the middle of the turn, before it goes on working."""
+        self.entries.append(_assistant(self._session, [{"type": "text", "text": text}], stop_reason="tool_use"))
+
+    @property
+    def _session(self) -> str:
+        return getattr(self.process, "session_id", "") or ""
+
     def _tool(self, name: str, tool_input: dict, output: str) -> None:
         tool_id = f"toolu_{mint_uuid().replace('-', '')[:20]}"
-        session = getattr(self.process, "session_id", "") or ""
-        self.entries.append({
-            "type": "assistant", "sessionId": session,
-            "message": {"id": mint_uuid(), "role": "assistant", "stop_reason": "tool_use",
-                        "content": [{"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}]},
-        })
-        self.entries.append({
-            "type": "user", "sessionId": session,
-            "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tool_id, "content": output}]},
-        })
+        self.entries.append(_assistant(self._session, [{"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}],
+                                       stop_reason="tool_use"))
+        self.entries.append(_user(self._session, [{"type": "tool_result", "tool_use_id": tool_id, "content": output}]))
+
+
+def _user(session: str, content: "str | list[dict]") -> dict:
+    return {"type": "user", "sessionId": session, "message": {"role": "user", "content": content}}
+
+
+def _assistant(session: str, content: list[dict], *, stop_reason: str = "end_turn") -> dict:
+    return {"type": "assistant", "sessionId": session,
+            "message": {"id": mint_uuid(), "role": "assistant", "content": content, "stop_reason": stop_reason}}
+
+
+async def _reply_of(turn: "Optional[MockTurn]", prompt: str, *, behavior: "Optional[Behavior]",
+                    response_for: Callable[[str], str], turns: "Optional[list[MockTurn]]") -> str:
+    """What the turn answers: its behavior's reply, or the plain mock's."""
+    if behavior is None or turn is None:
+        return str(response_for(prompt))
+    turn.prompt = prompt
+    if turns is not None:
+        turns.append(turn)
+    reply = behavior(turn)
+    return str(await reply if inspect.isawaitable(reply) else reply)
 
 
 class MockWorker(AgenticWorker):
@@ -284,34 +322,11 @@ class MockWorker(AgenticWorker):
     async def execute(self, prompt: str, context: AgenticContext):
         self._session_id = context.session_id or mint_uuid()
         self._received_prompts.append(prompt)
-        tools: list[dict] = []
-        if self._behavior is not None and self._turn is not None:
-            self._turn.prompt = prompt
-            reply = self._behavior(self._turn)
-            if inspect.isawaitable(reply):
-                reply = await reply
-            tools = self._turn.entries
-            if self._turns is not None:
-                self._turns.append(self._turn)
-        else:
-            reply = self._response_for(prompt)
+        reply = await _reply_of(self._turn, prompt, behavior=self._behavior, response_for=self._response_for, turns=self._turns)
         entries = (
-            {
-                "type": "user",
-                "sessionId": self._session_id,
-                "message": {"role": "user", "content": prompt},
-            },
-            *tools,
-            {
-                "type": "assistant",
-                "sessionId": self._session_id,
-                "message": {
-                    "id": mint_uuid(),
-                    "role": "assistant",
-                    "content": [{"type": "text", "text": str(reply)}],
-                    "stop_reason": "end_turn",
-                },
-            },
+            _user(self._session_id, prompt),
+            *(self._turn.entries if self._behavior is not None and self._turn is not None else ()),
+            _assistant(self._session_id, [{"type": "text", "text": reply}]),
         )
         self.transcript_path.parent.mkdir(parents=True, exist_ok=True)
         with self.transcript_path.open("a", encoding="utf-8") as stream:
@@ -326,6 +341,74 @@ class MockWorker(AgenticWorker):
 
     def get_session_id(self) -> str | None:
         return self._session_id
+
+
+class MockStreamWorker(AgenticWorker):
+    """The same turn in a chat (the ``prompt`` action): the chat sees each thing it does as it does it, and the
+    transcript gets the same lines. Without it a chat message would start the real CLI."""
+
+    def __init__(self, driver: "_MockDriverMixin", process: Any) -> None:
+        self._driver = driver
+        self._process = process
+        self._session_id: str | None = None
+
+    async def execute(self, prompt: str, context: AgenticContext):
+        from flow_sdk.builtin.agentic_process.cli_drivers.claude.event_to_flowdata import convert_event  # noqa: PLC0415
+
+        driver, process = self._driver, self._process
+        self._session_id = context.session_id or process.session_id or mint_uuid()
+        path = driver._transcripts[process.id] = driver.transcript_root / f"{process.id}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        driver.received_prompts.append(prompt)
+        written: asyncio.Queue = asyncio.Queue()
+
+        async def think() -> str:
+            turn = await driver._mock_turn(process)
+            if turn is not None:
+                turn.entries = _Heard(written)
+            return await _reply_of(turn, prompt, behavior=driver.behavior, response_for=driver.response_for, turns=driver.turns)
+
+        def note(entry: dict) -> list[FlowData]:
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(entry) + "\n")
+            return convert_event(entry) or []
+
+        note(_user(self._session_id, prompt))
+        thinking = asyncio.create_task(think())
+        thinking.add_done_callback(lambda _task: written.put_nowait(None))
+        try:
+            while (entry := await written.get()) is not None:
+                for fd in note(entry):
+                    yield fd
+            reply = await thinking
+        finally:
+            thinking.cancel()
+        for fd in note(_assistant(self._session_id, [{"type": "text", "text": reply}])):
+            yield fd
+        for fd in convert_event({"type": "result", "subtype": "success", "is_error": False, "result": reply,
+                                 "session_id": self._session_id}) or []:
+            yield fd
+
+    def get_session_id(self) -> str | None:
+        return self._session_id
+
+
+class _Heard(list):
+    """A turn's entries, each also put on ``queue`` the moment it is made."""
+
+    def __init__(self, queue: "asyncio.Queue") -> None:
+        super().__init__()
+        self._queue = queue
+
+    def append(self, entry: dict) -> None:
+        super().append(entry)
+        self._queue.put_nowait(entry)
+
+
+def result_path_in(prompt: str) -> Optional[Path]:
+    """The result file a prompt asks for (``receipt.result_contract``), or None."""
+    asked = re.search(r"exactly this path:\s*\n\s*(\S[^\n]*)", prompt)
+    return Path(asked[1].strip()) if asked else None
 
 
 #: The context line a channel turn opens with (``agent_serve.turn_body``): where the message came from.
@@ -415,6 +498,9 @@ class _MockDriverMixin:
             context=context,
             logger=logger,
         )
+
+    def stream_worker(self, process) -> MockStreamWorker:
+        return MockStreamWorker(self, process)
 
     def transcript_descriptor(self, process) -> TranscriptDescriptor | None:
         path = self._transcripts.get(process.id)

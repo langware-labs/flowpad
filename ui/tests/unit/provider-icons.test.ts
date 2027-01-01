@@ -23,7 +23,7 @@ const MANIFEST_ROOT = join(
   '../../../flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver',
 );
 
-type Manifest = { name: string; title?: string; icon_name?: string; group_icon_name?: string };
+type Manifest = { name: string; title?: string; icon_name?: string; group_icon_name?: string; listed?: boolean };
 
 const manifests: Manifest[] = readdirSync(MANIFEST_ROOT, { withFileTypes: true })
   .filter((e) => e.isDirectory())
@@ -49,7 +49,8 @@ describe('provider icons', () => {
 
   it('gives every provider a glyph no other provider wears', () => {
     const byIcon = new Map<string, string[]>();
-    for (const m of manifests) {
+    // A driver the picker never offers (`listed: false` — Flowpad's own calendar) has nobody to be told apart from.
+    for (const m of manifests.filter((m) => m.listed !== false)) {
       // What the picker draws (sourceGlyphs): a grouped driver is its group's mark badged with its own glyph, so
       // Flow on WhatsApp (WhatsApp + Flowpad badge) and Flow on Slack (Slack + Flowpad badge) differ.
       const group = m.group_icon_name && m.group_icon_name !== m.icon_name ? m.group_icon_name : '';

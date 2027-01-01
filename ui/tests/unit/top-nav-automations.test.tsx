@@ -25,6 +25,7 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
     navigation: { openDock, goHome: vi.fn(), openTab: vi.fn() },
     currentDock: { tabHash: 'h1' },
   }),
+  useNavigationActions: () => ({ openDock, goHome: vi.fn(), openTab: vi.fn() }),
 }));
 vi.mock('@src/hooks/useContext', () => ({
   useContext: () => ({
@@ -41,7 +42,7 @@ vi.mock('@src/components/top-nav-bar/use-entity-breadcrumbs', () => ({
   useEntityBreadcrumbs: () => ({ crumbs: [], resolving: false, targetTypeId: null, targetTitle: '' }),
 }));
 vi.mock('@src/components/top-nav-bar/TopBarActions', () => ({ TopBarActions: () => null }));
-vi.mock('@src/components/top-nav-bar/TopBarAskForHelp', () => ({ TopBarAskForHelp: () => null }));
+vi.mock('@src/components/help/ScreenAskForHelp', () => ({ ScreenAskForHelp: () => null }));
 vi.mock('@src/components/top-nav-bar/RuntimeChip', () => ({ RuntimeChip: () => null }));
 vi.mock('@src/components/top-nav-bar/ProjectSetupButton', () => ({ ProjectSetupButton: () => null }));
 vi.mock('@src/components/top-nav-bar/AppButton', () => ({ AppButton: () => null }));

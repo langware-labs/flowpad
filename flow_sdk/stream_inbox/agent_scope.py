@@ -129,8 +129,8 @@ async def resolve_agent_stream_inbox_scope(agent_id: str) -> AgentStreamInboxSco
 
 
 async def resolve_local_stream_inbox_scope() -> AgentStreamInboxScope:
-    """The rows in the LOCAL USER's stream inbox: conversations the user owns or nobody
-    does (`stream_inbox.in_stream_inbox_of`), and the messages in them.
+    """The rows in the LOCAL USER's stream inbox: conversations the user owns, nobody
+    does, or that are help-desk tickets (`stream_inbox.in_stream_inbox_of`), and the messages in them.
 
     What a bulk action in the user's stream inbox must be bounded by. Without it
     "Mark all read", "Archive all" and "Delete archived" ran over every row on the
@@ -138,22 +138,26 @@ async def resolve_local_stream_inbox_scope() -> AgentStreamInboxScope:
     scoped by owner, but the bulk verbs still reached it. Same value shape as an
     Agent's scope, with no agent and no sources.
     """
-    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation, ConversationKind  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
 
     owner = await default_owner()
-    # `in_stream_inbox_of`'s rule, as the query: unowned, or owned by the local user.
+    # `in_stream_inbox_of`'s rule, as the query: unowned, a help-desk ticket, or owned by the local user.
     unowned = ExpressionNode(op=QueryOp.IS_NULL, operands=["owner"])
-    mine = unowned if owner is None else ExpressionNode(
-        op=QueryOp.OR, operands=[unowned, ExpressionNode(operands=["owner", str(owner)])],
-    )
+    ticket = ExpressionNode(operands=["kind", ConversationKind.HELPDESK.value])
+    listed = [unowned, ticket] if owner is None else [unowned, ticket, ExpressionNode(operands=["owner", str(owner)])]
+    mine = ExpressionNode(op=QueryOp.OR, operands=listed)
     conversation_ids = sorted(str(c.id) for c in await Conversation.get_all(QueryFilter(match=mine)))
-    messages = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conversation_ids])),
-        hydrate=False,
-    ) if conversation_ids else []
+    messages = (
+        await FlowMessage.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conversation_ids])),
+            hydrate=False,
+        )
+        if conversation_ids
+        else []
+    )
     return AgentStreamInboxScope(
         agent_id="",
         source_id=None,

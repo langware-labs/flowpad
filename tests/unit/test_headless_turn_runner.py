@@ -29,8 +29,12 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     WorkerSpawnError,
     get_driver,
 )
+from flow_sdk.builtin.agentic_process import session_status as ss
+from flow_sdk.builtin.agentic_process.launch_health import LaunchError
+from tests.utils.session_status import FakeStatusMixin, set_status
 
 _VENDORS = ("claude", "codex", "copilot", "opencode", "deepagents")
+TURN_END_YIELDS = 20
 
 
 def _driver_cls(vendor: str):
@@ -113,17 +117,19 @@ async def test_the_runner_owns_the_slot_for_the_whole_turn():
 
 
 @pytest.mark.asyncio
-async def test_a_turn_nothing_can_fund_ends_the_process_failed():
+async def test_a_turn_nothing_can_fund_ends_the_process_failed(tmp_path):
     """A driver's funding refusal runs as the turn's failure: the chat hears it, the process
-    latches FAILED, the worker never starts, and the slot is released like any turn's."""
+    latches FAILED, the worker never starts, no empty tee is pre-touched, and the slot is
+    released like any turn's."""
+    from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
 
     calls: list[str] = []
     emitted: list[dict] = []
     process = _FakeProcess(calls)
     process.emit_flow_data = lambda payload: _record(emitted, payload)  # type: ignore[method-assign]
     started: list[bool] = []
+    tee_path = tmp_path / "refused_transcript.jsonl"
 
     class _NeverWorker(_FakeWorker):
         async def execute(self, *, prompt, context):  # noqa: ARG002
@@ -131,15 +137,19 @@ async def test_a_turn_nothing_can_fund_ends_the_process_failed():
             return
             yield  # pragma: no cover
 
+    worker = _NeverWorker()
+    worker.transcript_path = tee_path
+
     try:
-        await _run(process, _NeverWorker(), setup_error=WorkerSpawnError("fakevendor", "no usable LLM source"))
+        await _run(process, worker, setup_error=WorkerSpawnError("fakevendor", "no usable LLM source"))
         for _ in range(20):
             if "end_headless_turn" in calls:
                 break
             await asyncio.sleep(0)
 
         assert started == []
-        assert process.status == ProcessStatus.FAILED.value
+        assert not tee_path.exists(), "a refused spawn must not pre-touch a 0-byte transcript tee"
+        assert process.status == ss.ERROR_CRASHED
         assert "no usable LLM source" in (process.start_failure or "")
         assert any("no usable LLM source" in str(fd.get("flow_value", "")) for fd in emitted)
         assert ap_mod.prompt_worker_active(process.id) is False
@@ -172,7 +182,7 @@ def test_claude_alone_skips_the_running_save():
     source = _headless_prompt_source("claude")
     assert "save_running_status=False" in source
     # …and the save really is still there, ahead of the delegation.
-    assert source.index("ProcessStatus.RUNNING") < source.index("run_headless_turn(")
+    assert source.index("StatusEvent.TURN_STARTED") < source.index("run_headless_turn(")
 
 
 @pytest.mark.parametrize("vendor", ["codex", "copilot", "opencode"])
@@ -237,12 +247,12 @@ class _FakeWorker:
         return None
 
 
-class _FakeProcess:
+class _FakeProcess(FakeStatusMixin):
     """Records the lifecycle calls the runner makes, in order."""
 
     def __init__(self, calls: list[str], *, adopter_boom: bool = False) -> None:
         self.id = "proc-headless-turn"
-        self.status = "running"
+        set_status(self, ss.READY)
         self.calls = calls
         self._adopter_boom = adopter_boom
 
@@ -250,7 +260,8 @@ class _FakeProcess:
         self.calls.append("save")
 
     def latch_launch_failure(self, error, **_):  # AgenticProcess's latch: legacy text + FAILED
-        self.status, self.start_failure = "failed", error.detail
+        set_status(self, ss.ERROR_CRASHED)
+        self.start_failure = error.detail
 
     async def notify_updated(self):
         self.calls.append("notify")
@@ -388,11 +399,43 @@ async def test_spawn_failure_latches_and_still_ends_the_turn():
             await asyncio.sleep(0)
 
         # Latched: the UI surfaces the message and auto-recovery stops.
-        assert process.status == "failed"
+        assert process.status == "error.crashed"
         assert "no binary on PATH" in (process.start_failure or "")
         # Caught, not propagated — the turn still reached its finally.
         assert "end_headless_turn" in calls
         assert ap_mod.prompt_worker_active(process.id) is False
+    finally:
+        _cleanup(process.id)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_spawn_answers_that_nothing_ran():
+    """``ran=False`` with the refusal's own words; a CLI that started and crashed did run."""
+    refused = ap_mod.AgenticProcess(pty_mode=False)
+    refused.latch_launch_failure(LaunchError.of("unknown", "no usable LLM source"))
+    crashed = ap_mod.AgenticProcess(pty_mode=False)
+    crashed.latch_launch_failure(LaunchError.of("cli_crashed", "segfault"))
+
+    answer = await ap_mod.build_run_result(refused)
+    assert (answer.ran, answer.detail) == (False, "no usable LLM source")
+    assert (await ap_mod.build_run_result(crashed)).ran is True
+
+
+@pytest.mark.asyncio
+async def test_the_next_turn_drops_the_earlier_spawn_refusal():
+    """Else a later turn that ran and failed would answer ``ran=False`` with the old cause."""
+    calls: list[str] = []
+    process = _FakeProcess(calls)
+    process.launch_failure = {"phase": "spawn", "code": "unknown", "detail": "no usable LLM source"}
+    process.clear_launch_failure = lambda: setattr(process, "launch_failure", None)
+    try:
+        await _run(process, _FakeWorker())
+        for _ in range(TURN_END_YIELDS):
+            if "end_headless_turn" in calls:
+                break
+            await asyncio.sleep(0)
+
+        assert process.launch_failure is None
     finally:
         _cleanup(process.id)
 

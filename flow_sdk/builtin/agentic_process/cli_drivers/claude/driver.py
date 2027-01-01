@@ -8,14 +8,17 @@ location, history loading, and the prompt-composition compatibility hook.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 from uuid import uuid4
+
+import psutil
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.assets.directory import AssetDir
@@ -24,12 +27,17 @@ from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.goal import goal_met
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.person_tasks import person_task_ids
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
+    get_session_jsonl_path,
+)
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.session_history import (
     load_session_history as _claude_load_session_history,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import (
     ClaudeCLIStreamWorker,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.teammates import idle_teammates
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
     AgenticContext,
     AgentOptions,
@@ -43,6 +51,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     run_worker_auth_probe,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import latest_model, observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
@@ -52,6 +61,7 @@ from flow_sdk.builtin.agentic_process.process_hooks import (
     build_process_hook_snapshot,
     normalize_process_hook_events,
 )
+from flow_sdk.builtin.agentic_process.worker_identity import MARKER_ENV
 from flow_sdk.builtin.flowpad_runner_wrapper import get_installed_flow_invocation
 from flow_sdk.builtin.hooks.capabilities import PROCESS_EVENTS, settings_file_scopes
 from flow_sdk.builtin.hooks.types import (
@@ -66,14 +76,16 @@ from flow_sdk.builtin.hooks.types import (
 )
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.flowpad_types.vendors import vendor_for
+from flow_sdk.instance_settings import ENV_FLOW_INSTANCE
 from flow_sdk.instance_settings.runtime import get_assigned_compute_node
+from flow_sdk.instances.atomic import read_json
 from flow_sdk.responses.response import ApiFailResponse
 from flow_sdk.transcript_analyzer import (
     TranscriptDescriptor,
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import USER_INPUT_TOOLS, WorkerStatus, _read_tail, _tail_status
+from flow_sdk.transcript_analyzer.worker_status import USER_INPUT_TOOLS, WorkerStatus, _tail_status
 
 VENDOR = vendor_for("claude")
 
@@ -163,9 +175,33 @@ _HOOK_CAPABILITIES: "HookCapabilities" = {
     HookScope.PROCESS: HookCapability(events=_PROCESS_EVENTS, response_events=_RESPONSE_EVENTS),
 }
 
-#: How much of the transcript's tail to read for the model: its last assistant entry is near the end,
-#: and a long session's whole file is not worth reading after every turn.
-_MODEL_TAIL_BYTES = 256 * 1024
+
+def _assistant_model(event: dict) -> str | None:
+    message = event.get("message")
+    if event.get("type") != "assistant" or event.get("isSidechain") or not isinstance(message, dict):
+        return None
+    model = message.get("model")
+    return model if model != "<synthetic>" else None
+
+
+def _configured_model(process: "AgenticProcess") -> str | None:
+    from flow_sdk.instance_settings import get_instance_settings
+
+    settings = get_instance_settings()
+    env = (process.cli_config or {}).get("env_vars") or {}
+    model = env.get("ANTHROPIC_MODEL", os.environ.get("ANTHROPIC_MODEL"))
+    if model:
+        return model
+    paths = [settings.claude_managed_settings_path]
+    if process.workdir:
+        project = Path(process.workdir) / ".claude"
+        paths.extend([project / "settings.local.json", project / "settings.json"])
+    paths.append(settings.claude_settings_json_path)
+    for path in paths:
+        config = read_json(path)
+        if model := (config.get("env") or {}).get("ANTHROPIC_MODEL") or config.get("model"):
+            return model
+    return None
 
 
 async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path | None) -> None:
@@ -179,33 +215,56 @@ async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path 
     """
     if process.resolved_model_slug or transcript is None:
         return
-    try:
-        lines = _read_tail(transcript, _MODEL_TAIL_BYTES, transcript.stat().st_size).splitlines()
-    except OSError:
-        return
-    for line in reversed(lines):
+    model = await asyncio.to_thread(latest_model, transcript, _assistant_model)
+    if model:
+        process.resolved_model_slug = model
         try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        model = (entry.get("message") or {}).get("model") if entry.get("type") == "assistant" else None
-        if model and model != "<synthetic>":
-            process.resolved_model_slug = str(model)
-            try:
-                await process.save()
-            except Exception:
-                logger.exception("ClaudeDriver: failed to record resolved_model_slug for %s", process.id)
-            return
+            await process.save()
+        except Exception:
+            logger.exception("ClaudeDriver: failed to record resolved_model_slug for %s", process.id)
 
 
-def headless_parent_model(cli_cfg: dict, env: Mapping[str, str]) -> str | None:
-    """The ``--model`` a headless claude turn passes, or None to pass none.
+def _running_worker(path: Path) -> tuple[psutil.Process | None, dict]:
+    """The worker of a ``sessions/<pid>.json`` and what it says there; nothing when it is gone or its pid was reused."""
+    try:
+        worker = psutil.Process(int(path.stem))
+        if path.stat().st_mtime >= worker.create_time():
+            return worker, read_json(path)
+    except (OSError, ValueError, psutil.Error):
+        pass
+    return None, {}
 
-    Defaults to sonnet (opus's parent-side latency blows the long-test budget). A shell that
-    names its own model (``eval "$(flow llm use …)"``) keeps it: a forced ``--model sonnet``
-    beats ANTHROPIC_MODEL and sends a bare id the endpoint's gateway rejects with a 400.
-    """
-    return cli_cfg.get("model") or (None if env.get("ANTHROPIC_MODEL") else "sonnet")
+
+def _settings_env(flags: list[str]) -> dict:
+    """The environment in the ``--settings`` of a worker's launch flags."""
+    try:
+        return json.loads(flags[flags.index("--settings") + 1])["env"]
+    except (ValueError, IndexError, KeyError, TypeError):
+        return {}
+
+
+def _holds_conversation(session_id: str) -> bool:
+    """Whether the session's file has a message. One just moved to the background has only its title there
+    until the next message, and Claude cannot resume it: the session it left is still the whole record."""
+    path = get_session_jsonl_path(session_id)
+    if path is None:
+        return False
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        return any('"type":"user"' in line for line in lines)
+
+
+def _continued_in(session_id: str) -> str | None:
+    """The session Claude continued ``session_id`` in, while nothing was said in the old one since."""
+    path, moved = get_session_jsonl_path(session_id), None
+    if path is None:
+        return None
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if line.startswith('{"type":"continued-in"'):
+                moved = json.loads(line).get("continuedInSessionId")
+            elif moved and '"type":"user"' in line:
+                moved = None
+    return moved
 
 
 class ClaudeDriver:
@@ -223,7 +282,9 @@ class ClaudeDriver:
     #: The worker can run a subagent itself (``--agents`` → Claude's Agent tool). A vendor without
     #: it gets its embedded agents as prompt text; a Chief of Staff on it delegates through tasks.
     spawns_subagents = True
-    pty_submits_on_paste = True
+    # Claude Code reads a single ``text + "\r"`` write as a paste with an invisible CR, which blocks submit
+    # until a second Enter. So send the text, settle, then a discrete Enter.
+    pty_submits_on_paste = False
     pty_shell_escape = "!"
     # Real Claude Code PTY captures expose two grounded blank-composer frames:
     # a fresh boot paints the rotating ``Try "…"`` placeholder (2.1.207+),
@@ -246,6 +307,13 @@ class ClaudeDriver:
         assistant/stop hooks — that row IS the end of the PTY turn."""
         return getattr(entry, "subtype", "") == "turn_duration"
 
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        return await observe_model(
+            process,
+            lambda: latest_model(self.transcript_path(process), _assistant_model, process=process),
+            lambda: _configured_model(process),
+        )
+
     def cli_options(self, process: "AgenticProcess") -> ClaudeAgentOptions:
         """Build a Claude CLI command for ``process``.
 
@@ -266,6 +334,12 @@ class ClaudeDriver:
         if cmd.session_id and self.transcript_path(process) is not None:
             cmd.resume = True
             cmd.fork_session_id = None
+        # A terminal opened from a chat keeps the chat's ``cli_config``. Its stream-json output, and the
+        # ``--verbose`` that comes with it, would print every tool's full output there. Headless turns are
+        # unaffected: ``ClaudeCLIStreamWorker`` always sets both.
+        if process.pty_mode and cmd.output_format == "stream-json":
+            cmd.output_format = None
+            cmd.verbose = False
         if cmd.workdir:
             cmd.env_vars.setdefault("CLAUDE_PROJECT_DIR", cmd.workdir)
         cmd.add_dirs = process.resolved_add_dirs
@@ -481,8 +555,6 @@ class ClaudeDriver:
         fork_source = cli_cfg.get("fork_session_id")
         if fork_source and self.transcript_path(process) is not None:
             fork_source = None
-        parent_model = headless_parent_model(cli_cfg, os.environ)
-        parent_effort = cli_cfg.get("effort")
         # Mirror PTY path's FLOWPAD_EXECUTION_SCOPE injection
         # (agentic_process.py:786-788) so headless workers can route
         # CLI calls (e.g. ``flow record``) back to this process.
@@ -500,12 +572,10 @@ class ClaudeDriver:
         except WorkerSpawnError as e:
             setup_error = e  # fails inside the turn: FAILED + start_failure, not a raise from here
 
-        context = AgenticContext(
+        context = AgenticContext.from_cli_config(
+            cli_cfg,
             workdir=process.workdir,
             env_vars=env_vars,
-            model=parent_model,
-            effort=parent_effort,
-            permission_mode=cli_cfg.get("permission_mode", "bypassPermissions"),
             disallowed_tools=cli_cfg.get("disallowed_tools") or [],
             allowed_tools=cli_cfg.get("allowed_tools") or [],
             ignore_user_instructions=bool(cli_cfg.get("ignore_user_instructions")),
@@ -521,10 +591,9 @@ class ClaudeDriver:
         await api_auth.stamp_api_model(context, process)
 
         # Lifecycle: flip to RUNNING before launching the worker.
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
-        if process.status != ProcessStatus.RUNNING.value:
-            process.status = ProcessStatus.RUNNING.value
+        if process.apply_status(StatusEvent.TURN_STARTED):
             try:
                 await process.save()
             except Exception:
@@ -537,6 +606,7 @@ class ClaudeDriver:
                 )
 
         worker = ClaudeCLIStreamWorker()
+        worker.launch_options = process.turn_launch_options(context.permission_mode, context.developer_instructions)
         composed = self.compose_prompt(instruction, process.get_agents_json())
 
         async def _strip_materialised_fork() -> None:
@@ -560,7 +630,11 @@ class ClaudeDriver:
 
         async def _after_turn() -> None:
             await _strip_materialised_fork()
-            await _fill_resolved_model_slug(process, self.transcript_path(process))
+            if not process.resolved_model_slug:
+                # The CLI can outlive its turn, so the row may have changed since ``process`` was read.
+                stored = await type(process).get_by_id(process.id) or process
+                await _fill_resolved_model_slug(stored, self.transcript_path(process))
+                process.resolved_model_slug = stored.resolved_model_slug
 
         # The three non-default arguments are claude's documented divergences;
         # each is explained once, on run_headless_turn's own docstring.
@@ -626,9 +700,10 @@ class ClaudeDriver:
         """Path to the Claude session JSONL — None when no session_id yet."""
         if not process.session_id:
             return None
+        from flow_sdk.builtin.agentic_process import transcript_cache  # noqa: PLC0415
         from flow_sdk.fs_store.indexer.functions.claude_sessions import find_claude_session_path
 
-        path = find_claude_session_path(process.session_id, process.workdir)
+        path = find_claude_session_path(process.session_id, process.workdir, search=transcript_cache.may_search())
         if path is None:
             return None
         return TranscriptDescriptor(
@@ -641,6 +716,56 @@ class ClaudeDriver:
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         descriptor = self.transcript_descriptor(process)
         return descriptor.path if descriptor else None
+
+    def live_session_id(self, pid: int) -> str | None:
+        """The session the running worker ``pid`` reports now, from ``<claude home>/sessions/<pid>.json``.
+
+        Claude can move a worker to a new session id by itself (a resume under another account, a
+        typed ``/branch``); this file is where it says so. The left arrow on an empty prompt moves the
+        conversation to a background session: the file keeps the old id and names that job
+        (``parkedJobId``), whose ``jobs/<job>/state.json`` has the new one, reported once it can be
+        resumed. None when the file is missing, unreadable or older than the process (a reused pid).
+        """
+        from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+        home = get_instance_settings().claude_home
+        _, reported = _running_worker(home / "sessions" / f"{pid}.json")
+        if job := reported.get("parkedJobId"):
+            moved = read_json(home / "jobs" / str(job) / "state.json")
+            if not moved or _holds_conversation(str(moved.get("sessionId"))):
+                reported = moved
+        session_id = reported.get("sessionId")
+        return session_id if isinstance(session_id, str) and is_valid_entity_id(session_id) else None
+
+    def continued_session_id(self, process: "AgenticProcess") -> str | None:
+        """The session that holds the conversation when Claude moved it off the process's own (left arrow)
+        and no worker was followed there: the old transcript ends with where it went. None when it did not move."""
+        session_id, seen = process.session_id, {process.session_id}
+        while (moved := _continued_in(session_id)) and moved not in seen and _holds_conversation(moved):
+            seen.add(moved)
+            session_id = moved
+        return session_id if session_id != process.session_id else None
+
+    def background_workers(self, process: "AgenticProcess") -> list[psutil.Process]:
+        """The background workers (left arrow) that run the session of ``process``.
+
+        Claude refuses to resume a session while one runs it. No argv names the session and its
+        environment is the supervisor's: its job says which session it runs, the one it left, and in
+        its launch flags whose it is (``ClaudeAgentOptions._emit_flags``).
+        """
+        from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+        settings, found = get_instance_settings(), []
+        for path in (settings.claude_home / "sessions").glob("*.json"):
+            worker, reported = _running_worker(path)
+            if reported.get("kind") != "bg":
+                continue
+            job = read_json(settings.claude_home / "jobs" / str(reported.get("jobId")) / "state.json")
+            env = _settings_env(job.get("respawnFlags") or [])
+            ours = (env.get(MARKER_ENV), env.get(ENV_FLOW_INSTANCE)) == (process.id, settings.instance_name)
+            if ours and process.session_id in (job.get("sessionId"), job.get("movedFromSessionId")):
+                found.append(worker)
+        return found
 
     def transcript_is_final(self, process: "AgenticProcess", path: Path) -> bool:
         """``<session_id>.jsonl`` is the session's only record; a live turn only appends to it."""
@@ -690,9 +815,25 @@ class ClaudeDriver:
         """Map the tail of the Claude JSONL to a WorkerStatus."""
         return _tail_status(transcript_path)
 
+    def status_detail(self, transcript_path: Path):
+        """Claude Code's own sentence for the turn that failed."""
+        from flow_sdk.transcript_analyzer.worker_status import tail_status_detail  # noqa: PLC0415
+
+        return tail_status_detail(transcript_path)
+
     def goal_met(self, transcript_path: Path) -> bool:
         """The session's ``/goal`` was judged met (newest goal check in the JSONL)."""
         return goal_met(transcript_path)
+
+    def work_in_progress(self, transcript_path: Path, tasks: list[dict]) -> list[dict]:
+        """*tasks* less those a ``Stop`` hook lists as running that are not the session's work in progress:
+        the person's own ``!`` commands (``person_tasks``) and idle teammates (``teammates``)."""
+        types = {t["type"] for t in tasks}
+        by_person = person_task_ids(transcript_path) if "shell" in types else ()
+        idle = idle_teammates(transcript_path) if "teammate" in types else ()
+        return [
+            t for t in tasks if t["id"] not in by_person and not (t["type"] == "teammate" and t["description"] in idle)
+        ]
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         from flow_sdk.fs_store.indexer.functions.claude_sessions import get_claude_session

@@ -38,6 +38,7 @@ ANALYZER_WORKER_KEY = {
     WorkerType.CLAUDE_CODE: "claude",
     WorkerType.CODEX: "codex",
     WorkerType.COPILOT: "copilot",
+    WorkerType.OPENCODE: "opencode",
 }
 
 # The instruction files each worker's process assets hold: every driver writes the
@@ -47,6 +48,7 @@ INSTRUCTION_FILES = {
     WorkerType.CLAUDE_CODE: ("CLAUDE.md",),
     WorkerType.CODEX: ("CLAUDE.md", "AGENTS.md"),
     WorkerType.COPILOT: ("CLAUDE.md", ".github/instructions/flowpad.instructions.md"),
+    WorkerType.OPENCODE: ("CLAUDE.md", "AGENTS.md"),
 }
 
 

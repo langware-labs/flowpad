@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import pytest
 
+from flow_sdk import wiki as wiki_links
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.claude_memory_entities import Docs
 from flow_sdk.builtin.skill import Skill
 from flow_sdk.builtin.wiki import Wiki, WikiEntry
+from flow_sdk.fs_store.operations import namespace_roots
 from flow_sdk.wiki.parser import canonicalize_word
+from flow_sdk.wiki.run_scope import link_scope
 from flow_sdk.wiki.service import (
     bind,
     default_wiki_id,
@@ -111,6 +114,34 @@ async def test_named_wiki_has_no_implicit_fallback(records_root, tmp_path):
     )
     await project.add_child(named)
     assert await resolve(named, "OnlyDefault") == {"kind": "missing"}
+
+
+async def test_a_namespaced_word_names_another_projects_page(records_root, tmp_path):
+    ns = "other_" + mint_uuid().replace("-", "")
+    here, there = tmp_path / "here", tmp_path / "there"
+    here.mkdir()
+    there.mkdir()
+    mine, other = await seed_wiki_project(here), await seed_wiki_project(there, "Other Project")
+    namespace_roots.remember(ns, there)
+    own_page = await seed_doc(mine, here, "Setup")
+    their_page = await seed_doc(other, there, "Setup", uname="Setup-2")
+    source = await seed_doc(mine, here, "Source")
+    body = f"[[Setup]] [[--{ns}--.Setup|Their setup]] [[--{ns}--.Gone]] [[--nobody--.Setup]]"
+
+    async def targets():
+        await wiki_links.index("markdown", source.id, body)
+        return {link.raw: link.target_id for link in await wiki_links.outgoing("markdown", source.id)}
+
+    expected = {
+        "Setup": own_page.id,
+        f"--{ns}--.Setup|Their setup": their_page.id,
+        f"--{ns}--.Gone": None,
+        "--nobody--.Setup": None,
+    }
+    assert await targets() == expected
+    async with link_scope():  # an index run answers the same from memory
+        assert await targets() == expected
+    assert [link.src_id for link in await wiki_links.backlinks("markdown", their_page.id)] == [source.id]
 
 
 @pytest.mark.parametrize(

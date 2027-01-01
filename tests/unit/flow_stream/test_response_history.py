@@ -10,6 +10,7 @@ and a 2x transient peak on every append.
 """
 
 import asyncio
+import re
 import tracemalloc
 
 from flow_sdk.core.flow.models.flow_data import FlowData, FlowElementType
@@ -47,6 +48,22 @@ async def test_late_and_post_end_consumers_replay_the_same_history():
     assert late_text == early_text
     assert after_text == early_text
     assert handler.get_history() == early_text
+
+
+async def test_two_agents_talking_back_to_back_stay_two_messages():
+    """The main agent and its subagents share one stream, and each frame names its subagent."""
+    handler = StreamingResponseHandler()
+    for text, owner in [("AA", "call-1"), ("A", "call-1"), ("MAIN", None), ("BBB", "call-2")]:
+        frame = _chat(text)
+        if owner:
+            frame.attributes["owned_by_agent"] = owner
+        await handler.on_flow_data(frame)
+    await handler.on_flow_data(None)
+
+    messages = re.findall(r"<flow-chat([^>]*)>([^<]*)</flow-chat>", handler.get_history())
+    assert [text for _, text in messages] == ["AAA", "MAIN", "BBB"]
+    owners = [re.findall(r'owned_by_agent="([^"]*)"', attributes) for attributes, _ in messages]
+    assert owners == [["call-1"], [], ["call-2"]]
 
 
 async def test_history_is_not_copied_per_chunk():

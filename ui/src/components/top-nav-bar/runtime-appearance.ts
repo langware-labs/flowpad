@@ -1,4 +1,4 @@
-import { Bot, CloudUpload, Globe, Monitor, type LucideIcon } from 'lucide-react';
+import { Bot, Cloud, CloudUpload, Globe, Laptop, Monitor, type LucideIcon } from 'lucide-react';
 import { RuntimeKind } from '@sdk';
 
 /**
@@ -30,12 +30,16 @@ import { RuntimeKind } from '@sdk';
  * `heading` is the section's TITLE as written in the wiki page; the chip slugs
  * it with `gfmSlug` to deep-link. The text, not the slug, is what a doc editor
  * sees and greps for.
+ *
+ * `place` is the same fact on a phone, where the bottom bar wears it (`phone-shell/PlaceBadge`): the
+ * machine's glyph as its card draws it, and the runtime's color as the bar's line and tint.
  */
 export interface RuntimeAppearance {
   className: string;
   base: LucideIcon;
   badge?: LucideIcon;
   heading: string;
+  place: { icon: LucideIcon; bar: string };
 }
 
 export const RUNTIME_APPEARANCE: Record<RuntimeKind, RuntimeAppearance> = {
@@ -43,27 +47,35 @@ export const RUNTIME_APPEARANCE: Record<RuntimeKind, RuntimeAppearance> = {
     className: 'bg-neutral-600 !text-neutral-50 dark:bg-neutral-300 dark:!text-neutral-900',
     base: CloudUpload,
     heading: 'Hub — grey banner',
+    place: {
+      icon: Cloud,
+      bar: '[--place:theme(colors.neutral.600)] [--place-tint:7%] dark:[--place:theme(colors.neutral.300)]',
+    },
   },
   [RuntimeKind.SANDBOX]: {
     className: 'bg-blue-600 !text-white',
     base: CloudUpload,
     heading: 'Cloud Sandbox — blue banner',
+    place: { icon: Monitor, bar: '[--place:theme(colors.blue.600)] [--place-tint:24%]' },
   },
   [RuntimeKind.AGENT]: {
     className: 'bg-purple-600 !text-white',
     base: Bot,
     heading: 'Agent — purple banner',
+    place: { icon: Bot, bar: '[--place:theme(colors.purple.600)] [--place-tint:24%]' },
   },
   [RuntimeKind.DESKTOP]: {
     className: 'bg-green-600 !text-white',
     base: Monitor,
     heading: 'Desktop — green banner',
+    place: { icon: Laptop, bar: '[--place:theme(colors.green.600)] [--place-tint:20%]' },
   },
   [RuntimeKind.BROWSER]: {
     className: 'bg-green-700 !text-white',
     base: Monitor,
     badge: Globe,
     heading: 'Local Browser — green banner',
+    place: { icon: Laptop, bar: '[--place:theme(colors.green.700)] [--place-tint:20%]' },
   },
 };
 

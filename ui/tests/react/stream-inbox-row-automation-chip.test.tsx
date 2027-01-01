@@ -1,6 +1,6 @@
 /**
- * The automation mark on a Stream Inbox row: ⚡ + who, tinted by the session's state; its click opens the
- * session by URL alone, while the row itself still opens the conversation.
+ * The automation mark on a Stream Inbox row: the session's button (where it stands + Open); its click opens
+ * the session, while the row itself still opens the conversation.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,22 +12,24 @@ import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 
 const openDock = vi.hoisted(() => vi.fn());
+const openAgenticProcess = vi.hoisted(() => vi.fn());
+vi.mock('@src/navigation/agentic-process-open', () => ({ openAgenticProcess }));
 vi.mock('@sdk/react/hooks', () => ({
   useAuth: () => ({ cloudUser: { id: 'me-id', email: 'me@example.com' }, currentUser: null }),
   useCloudStatus: () => ({ isLoggedIn: true }),
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => null,
-  // The chip opens on whichever page the Stream Inbox is on (desk or hub) — `openDockOnThisPage`.
   useDockNavigation: () => ({ navigation: { openDock, openDockOnThisPage: openDock }, currentDock: null }),
+  useNavigationActions: () => ({ openDock }),
 }));
 
 import { ConversationListRow } from '@src/components/stream-inbox-view/StreamInboxView';
-import { DockPointer } from '@src/navigation/DockPointer';
 
 afterEach(() => {
   cleanup();
   openDock.mockClear();
+  openAgenticProcess.mockClear();
 });
 
 function renderRow(mark?: AgenticProcess) {
@@ -45,6 +47,7 @@ function renderRow(mark?: AgenticProcess) {
           cloudUserId="me-id"
           onVisibilityChange={vi.fn()}
           attributionFor={() => null}
+          known={() => ({ name: '', isMe: false, trusted: false })}
           refSetter={() => {}}
           automationMark={mark}
         />
@@ -59,14 +62,17 @@ describe('Stream Inbox row automation mark', () => {
     expect(screen.queryByTestId('stream-inbox-row-automation')).toBeNull();
   });
 
-  it('shows ⚡ + who, tinted by state, and opens the session by URL alone', () => {
-    const process = new AgenticProcess({ id: 'p-1', name: 'Billing helper', status: 'running' } as never);
-    renderRow(process);
+  it('is the session button: Working while it runs, Open alone once done, and it opens the session, not the row', () => {
+    const { unmount } = renderRow(new AgenticProcess({ id: 'p-1', name: 'Billing helper', status: 'working' } as never));
     const mark = screen.getByTestId('stream-inbox-row-automation');
-    expect(mark.textContent).toContain('Billing helper');
-    expect(mark.getAttribute('data-status')).toBe('running');
+    expect(mark.textContent).toBe('WorkingOpen');
+    expect(mark.getAttribute('data-status')).toBe('working');
+    expect(mark.title).toContain('Billing helper');
     fireEvent.click(mark);
-    expect(openDock).toHaveBeenCalledTimes(1);
-    expect(openDock.mock.calls[0][0].toUrl('/')).toBe(DockPointer.forProcessRuns({ run: 'p-1' }).toUrl('/'));
+    expect(openAgenticProcess.mock.calls[0][0]).toBe('p-1');
+    expect(openDock).not.toHaveBeenCalled();
+    unmount();
+    renderRow(new AgenticProcess({ id: 'p-1', name: 'Billing helper', status: 'ready.done' } as never));
+    expect(screen.getByTestId('stream-inbox-row-automation').textContent).toBe('Open');
   });
 });

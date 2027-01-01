@@ -1,6 +1,7 @@
 """Typed boundaries of non-Python blocks, through the runner's external seams."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -40,17 +41,19 @@ async def test_navigate_validates_output_and_uses_typed_pointer(returned, expect
 
 
 @pytest.mark.parametrize("explicit_workdir", [False, True])
-async def test_agent_typed_input_overrides_legacy_scope_and_uses_effective_workdir(tmp_path, explicit_workdir):
+async def test_agent_typed_input_overrides_legacy_scope_and_runs_value_only_call_in_its_own_folder(tmp_path, explicit_workdir):
+    """A value-only agent call never runs in the caller's folder, overridden or not."""
     context_dir = tmp_path / "context"
     override_dir = tmp_path / "override"
-    expected_dir = override_dir if explicit_workdir else context_dir
     context = CallContext(asset_folder=tmp_path, workdir=context_dir)
 
     async def launch(**kwargs):
-        assert kwargs["workdir"] == expected_dir
+        workdir = Path(kwargs["workdir"])
+        assert workdir not in (context_dir, override_dir) and workdir.name.startswith("flowpad-sample-")
         assert isinstance(kwargs["input"], DataSpec)
         assert kwargs["input"].input == [1, 2]
-        path = expected_dir / "steps" / f"sample-{kwargs['context_data']['call_id']}" / "result.json"
+        path = workdir / "steps" / f"sample-{kwargs['context_data']['call_id']}" / "result.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"status": "done", "data": {"value": None}}))
         return PromptResult.satisfied()
 

@@ -1,6 +1,50 @@
 import { ActionInfo, Agent, dataManager } from '@sdk';
 import { ConnectionManager } from '@sdk/websocket';
-import type { ConversationScope } from './channel-owner';
+import type { ConversationScope, StreamInboxViewMode } from './channel-owner';
+
+export interface StreamInboxGroup {
+  id: string;
+  /** False when the parent is only context for a matching child. */
+  matches: boolean;
+  count: number;
+  /** Matching child ids, only for expanded groups. */
+  children: string[];
+  /** A matching child is unread. */
+  unread?: boolean;
+  recency: string;
+}
+
+export interface StreamInboxGroupPage {
+  groups: StreamInboxGroup[];
+  older: string | null;
+  newer: string | null;
+  has_older: boolean;
+  source_before: string | null;
+}
+
+export interface StreamInboxGroupRequest {
+  view: StreamInboxViewMode;
+  among?: readonly string[];
+  source_ids?: readonly string[];
+  channels?: readonly string[];
+  since?: string;
+  before?: string;
+  expanded: string[];
+}
+
+export function fetchStreamInboxGroups(params: StreamInboxGroupRequest, signal: AbortSignal): Promise<StreamInboxGroupPage> {
+  const action = new ActionInfo('stream-inbox-groups', null, null, 'POST');
+  action.bodyParameters = { ...params };
+  action.abortSignal = signal;
+  return dataManager.callAction<StreamInboxGroupRequest, StreamInboxGroupPage>(action);
+}
+
+/** Group a conversation under another, move it to another group, or take it out (null). */
+export async function groupConversation(conversationId: string, parentId: string | null): Promise<void> {
+  const action = new ActionInfo('stream-inbox-group', null, null, 'POST');
+  action.bodyParameters = { conversation_id: conversationId, parent_conversation_id: parentId };
+  await dataManager.callAction(action);
+}
 
 export interface UpdateResult {
   id: string;
@@ -28,21 +72,27 @@ export async function updateMessage(
  * The backend (`conversation-message-sync`) lists the conversation's child
  * FlowMessages in a single request and refreshes only the stale ones (LWW by
  * updated_date), so the local live query reflects the hub on resolve.
+ * `missing`: the messages it is asked for — the hub is not read when all of them are here already.
  */
-export async function syncConversationMessages(conversationId: string): Promise<void> {
+export async function syncConversationMessages(conversationId: string, agentId?: string, missing?: string[]): Promise<void> {
   const action = new ActionInfo('conversation-message-sync', null, null, 'POST');
   // The route reads only `conversation_id`; scoping there is the hub's authorization.
-  action.bodyParameters = { conversation_id: conversationId };
+  action.bodyParameters = { conversation_id: conversationId, ...(missing ? { missing } : {}) };
   await dataManager.callAction(action);
 }
 
-/** Bulk mark all read / unread / archive all */
+/** Bulk mark read / unread / archive — the given messages in one call, or all when `messageIds` is omitted. */
 export async function bulkUpdateMessages(
   patch: { is_read?: boolean; is_archived?: boolean },
   agentId?: string,
+  messageIds?: string[],
 ): Promise<BulkUpdateResult> {
   const action = new ActionInfo('stream-inbox-bulk-update', null, null, 'POST');
-  action.bodyParameters = { ...patch, ...(agentId ? { agent_id: agentId } : {}) };
+  action.bodyParameters = {
+    ...patch,
+    ...(agentId ? { agent_id: agentId } : {}),
+    ...(messageIds ? { flow_message_ids: messageIds } : {}),
+  };
   const result = await dataManager.callAction<typeof patch, BulkUpdateResult>(action);
   return result ?? { updated: 0 };
 }

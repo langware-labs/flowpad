@@ -211,7 +211,7 @@ unsupported event may therefore store nothing.
 
 ## Implementation references
 
-* [Source setup and route actions](../../flow_sdk/builtin/data_source.py): `step`, `_public_webhook`, `_hub_claim`, `set_route_action`.
+* [Source setup steps](../../flow_sdk/builtin/source_setup_steps.py): `step`, `_public_webhook`, `_hub_claim`; [route actions](../../flow_sdk/app/actions/source_route_action.py): `set_route_action`.
 
 * [Receiving routes](../../flow_sdk/server/routes/data_source_webhook.py): provider signature versus source-ID delivery.
 

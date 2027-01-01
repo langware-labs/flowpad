@@ -439,3 +439,23 @@ async def test_context_manager_starts_and_closes():
     from flow_sdk.builtin.shell import Shell as S
     retrieved = await S.get_one({"id": shell_id})
     assert retrieved is None
+
+
+def test_a_worker_moved_to_the_requested_session_is_not_respawned():
+    """A harness can move a live worker off the session id on its argv. Asked to open the session
+    it runs now, the shell keeps that worker; asked for any other session, it does not."""
+    import os
+
+    shell = Shell(id=str(uuid.uuid4()), compute_node_id="local-node")
+    fake_compute_node = MagicMock()
+    fake_compute_node.compute_provider.get_pty_shell_pid.return_value = os.getpid()
+    launched, moved_to = str(uuid.uuid4()), str(uuid.uuid4())
+    proc = MagicMock()
+    proc.cmdline.return_value = ["claude", "--resume", launched]
+    requested = ["claude", "--resume", moved_to]
+
+    with patch.object(Shell, "compute_node", new_callable=PropertyMock, return_value=fake_compute_node), \
+         patch("flow_sdk.builtin.shell.psutil.Process", return_value=proc):
+        assert shell._live_pty_matches_spawn_args(requested, moved_to)
+        assert not shell._live_pty_matches_spawn_args(requested)
+        assert not shell._live_pty_matches_spawn_args(requested, str(uuid.uuid4()))

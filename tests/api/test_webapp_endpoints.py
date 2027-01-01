@@ -63,6 +63,9 @@ async def _webapp(project, folder, *, name="shop", build=".", mounts=None, servi
         services=services or [],
     )
     await app.save()
+    from flow_sdk.builtin import webapp_setup  # noqa: PLC0415
+
+    await webapp_setup.allow_commands(app)  # a person let its commands run here; an Open alone is not that
     return app
 
 

@@ -17,10 +17,11 @@ job, never the bus's).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections import deque
-from typing import Any
+from typing import Any, Callable, Optional
 
 from flow_sdk.tags.bus import event_bus
 from flow_sdk.tags.envelope import FlowEvent
@@ -92,6 +93,18 @@ logger = logging.getLogger(__name__)
 # bootstrap already hands every page. An open tab starts, reconfigures or stops Sentry without a reload.
 # `agent.no_token_source` says nothing can fund a process's harness: one frame per refused turn or spawn
 # (docs/flow-events.md).
+# `secrets.changed` says a secret vault was opened or sealed here, or which vaults there are changed: one frame
+# per CHANGE (asking and getting the same answer emits nothing), carrying nothing. The key menu reads again.
+# `cloud_driver.changed` says the same of a cloud's command line (signed in or out, its login's browser).
+# `browsers.changed` says the same of this computer's browsers: the menu and every channel's browser read again.
+# `asset_exchange.changed` says an asset of one conversation (the target) began installing, arrived, failed, went, or
+# the hub answered about it: one frame per such change, carrying nothing; the conversation reads its assets again.
+# `context.changed` says what an entity (the target) is linked to changed, in either direction: one frame per save that
+# adds or removes a link, carrying nothing; its list reads again. Passed on only while a page watches the entity.
+# `dependencies.changed` says a project's (the target) packages are done being fetched: one frame per project open,
+# package added or fetch asked for, carrying nothing; a page answered meanwhile reads them again, any other does nothing.
+# `sealed_values.changed` says the sealed values of one conversation (the target) changed: one frame per such message
+# that arrived, was sent here or was withdrawn, carrying nothing; the conversation's card reads again.
 FORWARDED_TAG_PATTERNS: list[str] = [
     "app.ready",
     "graph_workflow.*",
@@ -108,7 +121,18 @@ FORWARDED_TAG_PATTERNS: list[str] = [
     "deployment.synced",
     "dataset.rows.changed",
     "sentry_info.changed",
+    "secrets.changed",
+    "cloud_driver.changed",
+    "browsers.changed",
+    "asset_exchange.changed",
+    "sealed_values.changed",
+    "context.changed",
+    "dependencies.changed",
 ]
+
+#: Said of far more entities than any page shows (a mail sync links messages by the thousand): passed on only for a
+#: target some page watches.
+WATCHED_ONLY = frozenset({"context.changed"})
 
 #: Envelopes retained for the Signals feed's initial paint. Bounded because the
 #: bus persists nothing (law 4) — this is a debug tail, never a log.
@@ -124,6 +148,8 @@ MAX_RETAINED_DATA_CHARS = 2_000
 _recent: "deque[dict[str, Any]]" = deque(maxlen=RECENT_EVENTS_CAP)
 
 _started = False
+#: The server's loop: the only place a tag's forwarding can run (:func:`on_app_loop`).
+_loop: Optional[asyncio.AbstractEventLoop] = None
 
 
 def forwarding_started() -> bool:
@@ -133,14 +159,28 @@ def forwarding_started() -> bool:
 
 
 def start_tag_forwarding() -> None:
-    """Idempotent; called once from server startup."""
-    global _started
+    """Called from every server startup: subscribes once, and takes that startup's loop — a server started again
+    in the same process runs on a new one, and what is said on the old one reaches nobody."""
+    global _started, _loop
+    try:
+        _loop = asyncio.get_running_loop()
+    except RuntimeError:  # armed outside a loop: what is said is said where it is said
+        _loop = None
     if _started:
         return
     _started = True
     for pattern in FORWARDED_TAG_PATTERNS:
         event_bus.on(pattern, _forward)
     logger.info("tags: backend→app forwarding armed for %s", FORWARDED_TAG_PATTERNS)
+
+
+def on_app_loop(say: Callable[[], Any]) -> None:
+    """Run ``say`` — an emit — on the server's loop, from any of its threads: emitted in a worker thread it would
+    reach no client (the forwarding is a loop task)."""
+    if _loop is None or _loop.is_closed():
+        say()
+    else:
+        _loop.call_soon_threadsafe(say)
 
 
 def recent_events() -> list[dict[str, Any]]:
@@ -167,6 +207,11 @@ def _retainable(event: FlowEvent) -> dict[str, Any]:
 
 
 async def _forward(event: FlowEvent) -> None:
+    if event.tag in WATCHED_ONLY:
+        from flow_sdk.app.actions.watch_registry import get_watched_by
+
+        if not get_watched_by(event.target):
+            return
     # Recorded before the send: what reached the app is not the interesting
     # question here, and a client-side failure must not blind the feed.
     _recent.append(_retainable(event))
@@ -181,12 +226,12 @@ async def _forward(event: FlowEvent) -> None:
 
 def reset_for_tests() -> None:
     """Drop the started latch (the bus itself is cleared by the test)."""
-    global _started
-    _started = False
+    global _started, _loop
+    _started, _loop = False, None
     _recent.clear()
 
 
 __all__ = [
     "FORWARDED_TAG_PATTERNS", "RECENT_EVENTS_CAP",
-    "start_tag_forwarding", "recent_events", "reset_for_tests",
+    "start_tag_forwarding", "on_app_loop", "recent_events", "reset_for_tests",
 ]

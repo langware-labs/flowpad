@@ -194,7 +194,7 @@ describe('dockForScopeEntry — unknown last tab is never guessed (A)', () => {
       key === ContextEntitiesEnum.CurrentProjectTypeId ? ({ id: OTHER_PROJECT } as Project) : null,
     );
     const navigate = vi.fn();
-    const navigation = new NavigationActions(navigate, null);
+    const navigation = new NavigationActions(navigate);
 
     navigation.openDock(DockPointer.forShell(`agentic_process-${PROC_ID}`));
 

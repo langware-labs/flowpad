@@ -59,9 +59,10 @@ MARKERS: dict[L, str] = {
     L.AGENTS: "<<agents-block>>",  # resolved per row: persona header or catalogue header
     L.AUTO_OPEN: "# Opened for you at session start",
     L.LANGUAGE: "# Language\nAlways respond in Hebrew.",
-    L.BROWSER: "# Your browser",
+    L.BROWSER: "# Browser control",
     L.CREDENTIALS: "Credentials:\n",
     L.SECRET_MANAGER: "1Password — vault `team`",
+    L.PLUGINS: "# The support-kit plugin",
     L.SUBJECT: "The user opened this chat from the file `/w/docs/report/index.html`.",
 }
 PERSONA_HEADER = "# You are the '{name}' agent"
@@ -79,6 +80,9 @@ def shipped_layers(tmp_path, monkeypatch):
     root.mkdir()
     (root / "common.md").write_text(f"---\nid: {uuid.uuid4()}\n---\n{MARKERS[L.COMMON]}\n", encoding="utf-8")
     (root / "common_ui.md").write_text(MARKERS[L.COMMON_UI] + "\n", encoding="utf-8")
+    # The one browser file: a session with a browser, and one with none.
+    browser = "".join(f"<!-- part: {part} -->\n{MARKERS[L.BROWSER]}\n" for part in ("browser", "none"))
+    (root / "browser_control.md").write_text(browser, encoding="utf-8")
     monkeypatch.setattr(system_prompt, "SHIPPED_INSTRUCTIONS_DIR", root)
     return root
 
@@ -146,9 +150,11 @@ class Row:
     persona: str | None = None
     #: The flow_sdk files whose process-creation sites this row stands for.
     sites: tuple[str, ...] = ()
+    #: The agents this row is for; empty: all of them.
+    only: tuple[str, ...] = ()
 
     def __post_init__(self):
-        # Every session has a browser, so every row carries its block — at its place in the order.
+        # Every session is told its browser, or that it has none: every row carries the block.
         object.__setattr__(self, "layers", tuple(sorted({*self.layers, L.BROWSER}, key=list(L).index)))
 
 
@@ -199,6 +205,14 @@ async def _live_session(e: Env) -> AgenticProcess:
     return await process.save()
 
 
+async def _remote_control_chat(e: Env) -> AgenticProcess:
+    from flow_sdk.core.compute.remote_control_chat import _assistant_process
+
+    process = await _assistant_process(f"conversation-{uuid.uuid4()}")
+    process.worker_type = e.worker_type
+    return await process.save()
+
+
 async def _graph_workflow_agent(e: Env) -> AgenticProcess:
     # ``GraphWorkflowManager`` agent node — mirrored: the node's definition rides the PTY instruction.
     return await AgenticProcess(worker_type=e.worker_type, workdir=e.workdir(), visible=False,
@@ -240,6 +254,18 @@ async def _project_always_use_skills(e: Env) -> AgenticProcess:
     workdir = Path(e.workdir())
     (workdir / "flow.json").write_text(json.dumps({"always_use_skills": ["help-desk"]}), encoding="utf-8")
     return await AgenticProcess(worker_type=e.worker_type, workdir=str(workdir), pty_mode=False).save()
+
+
+async def _try_plugin(e: Env) -> AgenticProcess:
+    from flow_sdk.builtin.agent_plugin import AgentPlugin  # noqa: PLC0415
+    from tests.utils import support_kit  # noqa: PLC0415
+
+    project = await e.project()
+    plugin = await AgentPlugin.index_file(support_kit.write_plugin(support_kit.write_project(Path(project.fs_storage_mount_path))), project.id)
+    process = await AgenticProcess(worker_type=e.worker_type, workdir=e.workdir(), project_id=project.id, pty_mode=False,
+                                   context_data={"plugin": {"id": plugin.id, "name": plugin.name}}).save()
+    await process.prepare_process_assets()
+    return process
 
 
 async def _ts_sdk_script(e: Env) -> AgenticProcess:
@@ -330,6 +356,7 @@ ROWS: tuple[Row, ...] = (
     Row("chief_of_staff", partial(_agent_deployment, chief_of_staff=True), (L.COMMON, L.INSTRUCTIONS, L.COS_TASKS)),
     Row("task_dispatch", _task_dispatch, (L.COMMON, L.INSTRUCTIONS), sites=("flow_sdk/tasks/dispatch.py",)),
     Row("live_session", _live_session, (L.COMMON,), sites=("flow_sdk/app/actions/execute_prompt.py",)),
+    Row("remote_control_chat", _remote_control_chat, (L.COMMON,), sites=("flow_sdk/core/compute/remote_control_chat.py",)),
     Row("graph_workflow_agent", _graph_workflow_agent, (L.COMMON,),
         sites=("flow_sdk/graph_workflow_manager/manager.py",)),
     Row("trigger", _trigger, (L.COMMON,), sites=("flow_sdk/automations/compat.py",)),
@@ -337,6 +364,8 @@ ROWS: tuple[Row, ...] = (
     Row("project_credentials", _project_credentials, (L.COMMON, L.CREDENTIALS)),
     Row("project_secret_vault", _project_secret_vault, (L.COMMON, L.SECRET_MANAGER)),
     Row("project_always_use_skills", _project_always_use_skills, (L.COMMON, L.ALWAYS_USE_SKILLS)),
+    # Told in words only to the agent that cannot load a plugin for one session (``flow_sdk/plugins/session.py``).
+    Row("try_plugin", _try_plugin, (L.COMMON, L.PLUGINS), only=("codex",)),
     Row("ts_sdk_script", _ts_sdk_script, (L.COMMON,), sites=("flow_sdk/builtin/faas/scan_actions.py",)),
     Row("app_vibe", _app_vibe, (L.COMMON, L.COMMON_UI, L.AGENTS), persona="vibe"),
     Row("app_doc_chat", _app_doc_chat, (L.COMMON, L.COMMON_UI, L.AGENTS, L.SUBJECT), persona="vibe"),
@@ -443,7 +472,7 @@ def assert_layers(text: str, row: Row, where: str) -> None:
             assert marker not in text, f"{where}: unexpected layer {layer.value!r} ({marker!r}) in:\n{text}"
 
 
-CELLS = [pytest.param(row, vendor, id=f"{row.name}-{vendor.key}") for row in ROWS for vendor in VENDORS]
+CELLS = [pytest.param(row, vendor, id=f"{row.name}-{vendor.key}") for row in ROWS for vendor in VENDORS if vendor.key in (row.only or (vendor.key,))]
 
 
 @pytest.mark.parametrize(("row", "vendor"), CELLS)
@@ -511,6 +540,8 @@ async def test_the_shipped_layers_load_from_the_wheel_path(monkeypatch):
     common_ui = system_prompt.shipped_layer("common_ui")
     assert common and not common.startswith("---")
     assert common_ui and "**Language:**" in common_ui and "flow show" in common_ui
+    parts = system_prompt._browser_parts()
+    assert all(parts[name].startswith(MARKERS[L.BROWSER]) for name in ("browser", "none")) and parts["tab_managed"] and parts["tab_own"]
 
 
 async def test_session_adopted_from_the_app_is_an_app_launch(tmp_path, monkeypatch, tmp_records_root):

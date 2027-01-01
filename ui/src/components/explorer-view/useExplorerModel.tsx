@@ -4,7 +4,7 @@ import { HardDrive, User as UserIcon } from 'lucide-react';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { allScope, projectScope, userScope, type ScopeFilter } from '@sdk/utils/scope-filter';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { fsFolderRoot } from '@src/components/browseable-tree/adapters/fsFolderRoot';
 import { contextFoldersRoot } from '@src/components/browseable-tree/adapters/contextFoldersRoot';
 import type { BrowseableRoot } from '@src/components/browseable-tree/types';
@@ -60,14 +60,12 @@ export function useExplorerModel() {
     switch (scopeMode) {
       case 'user':
         return <UserIcon className="h-4 w-4 flex-shrink-0 text-muted-foreground" />;
-      case 'project': {
-        const ProjectIcon = iconForType('project');
-        return <ProjectIcon className="h-4 w-4 flex-shrink-0 text-muted-foreground" />;
-      }
+      case 'project':
+        return <ProjectIcon projectId={projectId} className="h-4 w-4" />;
       default:
         return <HardDrive className="h-4 w-4 flex-shrink-0 text-muted-foreground" />;
     }
-  }, [scopeMode]);
+  }, [scopeMode, projectId]);
 
   const roots = useMemo<BrowseableRoot[]>(() => {
     if (!typeId || !locatorTypeId) return [];
@@ -120,6 +118,7 @@ export function useExplorerModel() {
     scopeMode,
     handleSelectMode,
     projectDisabled: !projectAvailable,
+    projectId,
     projectName,
   } as const;
 }

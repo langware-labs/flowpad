@@ -10,14 +10,18 @@ import asyncio
 import logging
 import os
 import re
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal, Mapping
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING, AsyncIterator, Iterable, Literal, Mapping
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from flow_sdk.schema.data_spec.returned_value_spec import CliResult
+from flow_sdk.utils.git_folder import OnConflict
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.faas.compute_node import ComputeNode
@@ -386,6 +390,15 @@ build/
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class _Committed:
+    """What staging and committing came to: the commit, or why there is none."""
+
+    sha: str | None = None
+    error: str | None = None
+    warning: str | None = None
+
+
 class GitRepo:
     """Run git operations for a specific working directory via a ComputeNode."""
 
@@ -564,23 +577,33 @@ class GitRepo:
         git_dir = found.stdout.strip()
         if not found.ok or not git_dir:
             return {}
-        scratch = f"{git_dir.rstrip('/')}/flowpad-status-{uuid4().hex}"
-        index_path, pathspec_path = f"{scratch}.index", f"{scratch}.paths"
-        # The paths travel in a file, not on the command line: a worktree of new
-        # files would overrun cmd.exe's 8191-char limit. Literal, so a file named
-        # ``*.md`` names itself and not every markdown file.
-        env = {"GIT_INDEX_FILE": index_path, "GIT_LITERAL_PATHSPECS": "1"}
+        index_path = f"{git_dir.rstrip('/')}/flowpad-status-{uuid4().hex}.index"
+        env = {"GIT_INDEX_FILE": index_path}
         try:
-            await self._folder.executor.write_bytes(pathspec_path, listed.stdout.encode())
-            await self._git("add", "-N", f"--pathspec-from-file={pathspec_path}", "--pathspec-file-nul", env=env)
+            async with self._pathspec_file([n for n in listed.stdout.split("\0") if n], git_dir) as pathspec:
+                await self._git("add", "-N", *pathspec, env=env)
             counted = await self._git("diff", "--numstat", env=env)
             return _parse_numstat(counted.stdout) if counted.ok else {}
         finally:
-            for path in (index_path, pathspec_path):
-                try:
-                    await self._folder.executor.remove(path)
-                except Exception:
-                    logger.debug("could not remove temporary git file %s", path, exc_info=True)
+            await self._remove_scratch(index_path)
+
+    async def _remove_scratch(self, path: str) -> None:
+        try:
+            await self._folder.executor.remove(path)
+        except Exception:
+            logger.debug("could not remove temporary git file %s", path, exc_info=True)
+
+    @asynccontextmanager
+    async def _pathspec_file(self, paths: list[str], git_dir: str = "") -> AsyncIterator[list[str]]:
+        """The arguments that hand git exactly ``paths``, in a file: a worktree of new files would overrun the
+        command line's limit. Literal, so a file named ``*.md`` names itself and not every markdown file."""
+        git_dir = git_dir or (await self._git("rev-parse", "--absolute-git-dir")).stdout.strip()
+        path = f"{git_dir.rstrip('/')}/flowpad-{uuid4().hex}.paths"
+        try:
+            await self._folder.executor.write_bytes(path, "\0".join(f":(literal){p}" for p in paths).encode())
+            yield [f"--pathspec-from-file={path}", "--pathspec-file-nul"]
+        finally:
+            await self._remove_scratch(path)
 
     async def _unborn_line_counts(self) -> dict[str, tuple[int | None, int | None]]:
         """A repo with no commits: every path, staged or not, is an addition.
@@ -872,8 +895,15 @@ class GitRepo:
         if not resolved.ok:
             raise ValueError(resolved.stderr.strip() or "Could not read commit")
         return (
-            "show", "--format=", "--root", "--diff-merges=first-parent",
-            "--no-ext-diff", "--no-textconv", "--relative", "-M", resolved.stdout.strip(),
+            "show",
+            "--format=",
+            "--root",
+            "--diff-merges=first-parent",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--relative",
+            "-M",
+            resolved.stdout.strip(),
         )
 
     async def _get_commit_status(self, revision: str, *, line_counts: bool) -> GitStatus:
@@ -913,9 +943,14 @@ class GitRepo:
                 display_path = f"{path} → {new_path}"
                 path = new_path
             added, removed = counts.get(path, (None, None))
-            files.append(GitStatusFile(
-                status=status[0], path=display_path, insertions=added, deletions=removed,
-            ))
+            files.append(
+                GitStatusFile(
+                    status=status[0],
+                    path=display_path,
+                    insertions=added,
+                    deletions=removed,
+                )
+            )
         return GitStatus(files=files)
 
     async def get_file_diff(self, file_path: str, status: str, *, revision: str | None = None) -> GitFileDiff:
@@ -1227,33 +1262,75 @@ class GitRepo:
             return GitRestoreResult(ok=False, message=staged.stderr.strip() or "Stage failed")
         return GitRestoreResult(ok=True, message=f"Staged {file_path}")
 
-    async def commit(self, paths: list[str] | None = None) -> GitRestoreResult:
-        """Commit without pushing: every change (``paths=None``) or just ``paths``.
-
-        Scoped commits pass the pathspec to ``git commit`` too, so anything else
-        already staged stays staged and out of this commit. Refused while the
-        tree is stuck in a conflict — staging would commit the markers.
-        """
+    async def commit(self, paths: list[str] | None = None, message: str | None = None) -> GitRestoreResult:
+        """Commit without pushing: every change (``paths=None``) or just ``paths`` (see ``_commit_changes``).
+        Refused while the tree is stuck in a conflict — staging would commit the markers."""
         stuck = await self._conflict_state()
         if stuck.open:
             return GitRestoreResult(ok=False, message=self._still_open(stuck))
-        pathspec = [] if paths is None else ["--", *paths]
-        added = await self._git("add", "-A", *pathspec)
-        if not added.ok:
-            return GitRestoreResult(ok=False, message=_said(added) or "Stage failed")
-        if (await self._git("diff", "--cached", "--quiet", *pathspec)).ok:
-            return GitRestoreResult(ok=True, message="Nothing to commit")
-        error = await self._commit_staged(pathspec)
-        return GitRestoreResult(ok=error is None, message=error or "Committed")
+        made = await self._commit_changes(paths, message)
+        if made.error:
+            return GitRestoreResult(ok=False, message=made.error)
+        return GitRestoreResult(ok=True, message="Committed" if made.sha else "Nothing to commit")
 
-    async def _commit_staged(self, pathspec: list[str], message: str | None = None) -> str | None:
-        """Commit what is staged under ``pathspec`` — with ``message``, or the
+    async def _commit_changes(self, paths: list[str] | None, message: str | None) -> _Committed:
+        """Stage and commit everything, or exactly ``paths``: anything else already staged stays staged and out of
+        this commit. No sha and no error when there was nothing to commit."""
+        warning: str | None = None
+        pathspec: list[str] = []
+        if paths is None:
+            staging = await self._git("add", "-A")
+            if not staging.ok:
+                return _Committed(error=_said(staging) or "Could not stage the changes")
+            ours = await self._staged()
+        else:
+            # Asked of git, not the filesystem, so it holds on any compute node: a path is there when git lists it
+            # (or something under it) as tracked or untracked — a tracked file deleted from disk still is.
+            listed = self._under(await self._names("ls-files", "--cached", "--others", "--exclude-standard"))
+            # A deletion already staged is in neither list, and there is nothing left to add: it is only committed.
+            deleted = self._under(await self._staged("--relative", "--diff-filter=D"))
+            wanted = {path: path.rstrip("/") for path in paths}
+            to_add = [path for path, name in wanted.items() if name in listed]
+            missing = [path for path, name in wanted.items() if name not in listed and name not in deleted]
+            if len(missing) == len(wanted):
+                return _Committed(error=f"none of the given paths exist in {self.work_dir}: {_some(missing)}")
+            if missing:
+                warning = f"not found, so not committed: {_some(missing)}"
+            if to_add:
+                async with self._pathspec_file(to_add) as added:
+                    staging = await self._git("add", *added)
+                if not staging.ok:
+                    return _Committed(error=_said(staging) or "Could not stage the changes")
+            named = set(wanted.values())
+            ours = [name for name in await self._staged("--relative") if named & self._under([name])]
+            # Someone else's staged work stays staged: only then are ours named to the commit. It reads a named path
+            # from disk, so a file taken out of git but kept on disk would come back: that one waits.
+            if ours and len(ours) < len(await self._staged()):
+                kept = [
+                    name
+                    for name in ours
+                    if name not in listed and await self._folder.executor.exists(f"{self.work_dir}/{name}")
+                ]
+                if kept:
+                    warning = f"still on disk, so its removal was not committed: {_some(kept)}"
+                pathspec = ours = [name for name in ours if name not in kept]
+        if not ours:
+            return _Committed(warning=warning)
+        if pathspec:
+            async with self._pathspec_file(pathspec) as only:
+                error = await self._commit_staged(len(ours), only, message)
+        else:
+            error = await self._commit_staged(len(ours), [], message)
+        if error:
+            return _Committed(error=error, warning=warning)
+        return _Committed(sha=(await self._git("rev-parse", "HEAD")).stdout.strip() or None, warning=warning)
+
+    async def _commit_staged(self, count: int, pathspec: list[str], message: str | None = None) -> str | None:
+        """Commit the index, or only what ``pathspec`` names — with ``message``, or the
         friendly "Flowpad: save changes (n files)" one. Returns an error, or None."""
         if message is None:
-            names = (await self._git("diff", "--cached", "--name-only", *pathspec)).stdout
-            n = len([ln for ln in names.splitlines() if ln.strip()])
             stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-            message = f"Flowpad: save changes ({n} file{'s' if n != 1 else ''}) — {stamp}"
+            message = f"Flowpad: save changes ({count} file{'s' if count != 1 else ''}) — {stamp}"
         made = await self._git("commit", "-m", message, *pathspec)
         return None if made.ok else (_said(made) or "Commit failed")
 
@@ -1267,27 +1344,13 @@ class GitRepo:
     # ------------------------------------------------------------------
     # Conflicts: ONE detector for every sync this repo does (push, pull, share,
     # task receive, dependency refresh). A sync that conflicts leaves the tree
-    # as git left it — never auto-aborted — for the resolve agent to finish.
+    # as git left it for the resolve agent to finish, unless its caller says otherwise (``OnConflict``).
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _unmerged_paths(ls_files_unmerged: str) -> list[str]:
-        """Distinct conflicted paths from ``git ls-files --unmerged`` output.
-
-        Each line looks like ``<mode> <sha> <stage>\\t<path>``; collapse the
-        stage entries (1/2/3) down to the unique paths, order-preserving.
-        """
-        paths = {
-            line.split("\t", 1)[1].strip(): None
-            for line in ls_files_unmerged.splitlines()
-            if "\t" in line and line.split("\t", 1)[1].strip()
-        }
-        return list(paths)
-
     async def _unmerged(self) -> list[str]:
-        """The paths git left unmerged — all a step that just ran needs to ask."""
-        listed = await self._git("ls-files", "--unmerged")
-        return self._unmerged_paths(listed.stdout) if listed.ok else []
+        """The paths git left unmerged, each once — all a step that just ran needs to ask."""
+        listed = await self._names("ls-files", "--unmerged")  # ``<mode> <sha> <stage>\t<path>``, up to three a path
+        return list(dict.fromkeys(entry.split("\t", 1)[1] for entry in listed if "\t" in entry))
 
     async def _open_operation(self) -> ConflictOperation | None:
         """The rebase, merge or cherry-pick this tree is stopped in, if any.
@@ -1296,8 +1359,12 @@ class GitRepo:
         the git dir first), never ``REBASE_HEAD``: that ref outlives a finished
         rebase, and would read a clean tree as stuck forever.
         """
-        probes = (("rebase-merge/onto", "rebase"), ("rebase-apply/onto", "rebase"), ("MERGE_HEAD", "merge"),
-                  ("CHERRY_PICK_HEAD", "cherry-pick"))
+        probes = (
+            ("rebase-merge/onto", "rebase"),
+            ("rebase-apply/onto", "rebase"),
+            ("MERGE_HEAD", "merge"),
+            ("CHERRY_PICK_HEAD", "cherry-pick"),
+        )
         found = await asyncio.gather(*(self._git("rev-parse", "-q", "--verify", ref) for ref, _ in probes))
         return next((op for (_, op), hit in zip(probes, found) if hit.ok), None)
 
@@ -1360,9 +1427,13 @@ class GitRepo:
             return "network"
         return "generic"
 
-    async def _sync_failure(self, failed: CliResult, fallback: str) -> tuple[PushKind, str, list[str]]:
+    async def _sync_failure(
+        self, failed: CliResult, fallback: str, on_conflict: OnConflict = OnConflict.LEAVE
+    ) -> tuple[PushKind, str, list[str]]:
         """``(kind, message, conflicted)`` for a failed rebase/push/pull step."""
         paths = await self._unmerged()
+        if on_conflict is not OnConflict.LEAVE:  # also a merge that stopped without a conflict: a hook, a signature
+            await self._git("merge", "--abort")
         if paths:
             return "conflict", f"Merge conflict while syncing with the remote. Conflicted: {_listed(paths)}", paths
         said = _said(failed)
@@ -1380,27 +1451,30 @@ class GitRepo:
     def _still_open(stuck: GitConflict) -> str:
         return f"An earlier sync is still waiting to be merged. Conflicted: {stuck.describe()}"
 
-    async def _present_paths(self, paths: list[str]) -> tuple[list[str], list[str]]:
-        """Split ``paths`` into those git can stage and those that are not there.
+    async def _names(self, verb: str, *args: str) -> list[str]:
+        # ``-z``: names verbatim; git quotes a non-ASCII one otherwise, and it would read as missing.
+        listed = await self._git(verb, "-z", *args)
+        return [name for name in listed.stdout.split("\0") if name] if listed.ok else []
 
-        Asked of git, not the filesystem, so it holds on any compute node: a
-        path is present when git lists it (or something under it) as tracked or
-        untracked — a tracked file deleted from disk still is, so its deletion
-        can be committed.
-        """
-        listed = await self._git("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths)
-        known = [ln for ln in listed.stdout.splitlines() if ln.strip()] if listed.ok else []
-        present, missing = [], []
-        for path in paths:
-            prefix = path.rstrip("/") + "/"
-            (present if any(f == path or f.startswith(prefix) for f in known) else missing).append(path)
-        return present, missing
+    async def _staged(self, *flags: str) -> list[str]:
+        return await self._names("diff", "--cached", "--name-only", "--no-renames", *flags)
+
+    @staticmethod
+    def _under(names: Iterable[str]) -> set[str]:
+        """``names`` and every folder that holds one: what a caller may call them by."""
+        return {prefix for name in names for prefix in (name, *(str(p) for p in PurePosixPath(name).parents))}
 
     # ------------------------------------------------------------------
-    # Greedy "non-tech" push: stage → commit → fetch + rebase → push
+    # Greedy "non-tech" push: stage → commit → fetch + bring the remote in → push
     # ------------------------------------------------------------------
 
-    async def push(self, paths: list[str] | None = None, message: str | None = None) -> GitPushResult:
+    async def push(
+        self,
+        paths: list[str] | None = None,
+        message: str | None = None,
+        *,
+        on_conflict: OnConflict = OnConflict.LEAVE,
+    ) -> GitPushResult:
         """Stage, commit, sync with the remote, and push.
 
         ``paths=None`` stages everything — the footer's one-click Publish.
@@ -1408,15 +1482,14 @@ class GitRepo:
         couple of known files out of a tree it does not own never sweeps in
         someone else's dirty or staged work.
 
-        A conflict (``kind="conflict"``) is left in place for the resolve agent,
-        and a tree already stuck in one is refused before anything is staged —
-        staging over conflict markers would commit them.
+        A conflict (``kind="conflict"``) is left in place for the resolve agent
+        (or as ``on_conflict`` says), and a tree already stuck in one is refused
+        before anything is staged — staging over conflict markers would commit them.
         """
         if not await self.is_init():
             return GitPushResult(ok=False, kind="no_repo", branch=None, message="Not a git repository")
         branch = await self.get_branch() or "HEAD"
-        warning: str | None = None
-        committed, sha = False, None
+        made = _Committed()
 
         def result(kind: PushKind, msg: str, conflicted: list[str] | None = None) -> GitPushResult:
             return GitPushResult(
@@ -1425,30 +1498,14 @@ class GitRepo:
                 branch=branch,
                 message=msg,
                 conflicted=conflicted or [],
-                committed=committed,
-                sha=sha,
-                warning=warning,
+                committed=made.sha is not None,
+                sha=made.sha,
+                warning=made.warning,
             )
 
         stuck = await self._conflict_state()
         if stuck.open:
             return result("conflict", self._still_open(stuck), stuck.paths)
-
-        # 1. Stage — everything, or exactly the given paths.
-        pathspec: list[str] = []
-        if paths is None:
-            await self._git("add", "-A")
-        else:
-            present, missing = await self._present_paths(paths)
-            if not present:
-                return result("generic", f"none of the given paths exist in {self.work_dir}: {paths}")
-            if missing:
-                warning = f"not found, so not committed: {', '.join(missing)}"
-            pathspec = ["--", *present]
-            await self._git("add", *pathspec)
-
-        # 2. Anything staged — of OURS? `--quiet` exits 1 when there are staged diffs.
-        has_staged = not (await self._git("diff", "--cached", "--quiet", *pathspec)).ok
 
         # Upstream presence + how far ahead we already are.
         has_upstream = (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok
@@ -1461,24 +1518,23 @@ class GitRepo:
                 except ValueError:
                     ahead = 0
 
-        # 3. Nothing to do: no staged changes and nothing un-pushed. A scoped
+        # 1–2. Stage and commit — everything, or exactly the given paths.
+        made = await self._commit_changes(paths, message)
+        if made.error:
+            return result("generic", made.error)
+
+        # 3. Nothing to do: nothing committed and nothing un-pushed. A scoped
         #    push with nothing of its own to commit stops here too — it must not
         #    publish commits it did not make.
-        if not has_staged and (paths is not None or (has_upstream and ahead == 0)):
+        if made.sha is None and (paths is not None or (has_upstream and ahead == 0)):
             return result("nothing", "Nothing to push")
 
-        # 4. Commit, with the caller's message or a friendly, non-technical one.
-        if has_staged:
-            error = await self._commit_staged(pathspec, message)
-            if error:
-                return result("generic", error)
-            committed = True
-            sha = (await self._git("rev-parse", "HEAD")).stdout.strip() or None
+        # 4–5. Sync with the remote, then push.
+        return result(
+            *await self._sync_and_push(branch, has_upstream, scoped=paths is not None, on_conflict=on_conflict)
+        )
 
-        # 5–6. Sync with the remote, then push.
-        return result(*await self._sync_and_push(branch, has_upstream, scoped=paths is not None))
-
-    async def push_commits(self) -> GitPushResult:
+    async def push_commits(self, *, on_conflict: OnConflict = OnConflict.LEAVE) -> GitPushResult:
         """Push the commits already made — stage and commit NOTHING.
 
         The share's "push" fix: the shared asset is committed but not on the
@@ -1490,30 +1546,136 @@ class GitRepo:
         branch = await self.get_branch() or "HEAD"
         stuck = await self._conflict_state()
         if stuck.open:
-            return GitPushResult(ok=False, kind="conflict", branch=branch, message=self._still_open(stuck),
-                                 conflicted=stuck.paths)
+            return GitPushResult(
+                ok=False, kind="conflict", branch=branch, message=self._still_open(stuck), conflicted=stuck.paths
+            )
         has_upstream = (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok
-        kind, msg, conflicted = await self._sync_and_push(branch, has_upstream, scoped=True)
+        kind, msg, conflicted = await self._sync_and_push(branch, has_upstream, scoped=True, on_conflict=on_conflict)
         sha = (await self._git("rev-parse", "HEAD")).stdout.strip() or None
-        return GitPushResult(ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg,
-                             conflicted=conflicted, sha=sha)
+        return GitPushResult(
+            ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg, conflicted=conflicted, sha=sha
+        )
 
-    async def _sync_and_push(self, branch: str, has_upstream: bool, *, scoped: bool) -> tuple[PushKind, str, list[str]]:
-        """Rebase onto the remote (so the push fast-forwards), then push —
+    async def publish_tree(self, files: str, *, branch: str, message: str, tag: str, tag_message: str) -> GitPushResult:
+        """Make the folder ``files`` the next commit of ``branch`` on the remote, tagged ``tag``, in ONE push.
+
+        The checkout is not touched: HEAD, the index, the working tree and the person's branches stay as they
+        are. The commit is written through an index of its own and only its hash is pushed, so ``branch`` never
+        has to exist here. A tag the remote already has is never moved: with these same files it is ``nothing``, so
+        publishing again after a push whose answer was lost is not a second release.
+        """
+
+        def result(kind: PushKind, said: str, sha: str | None = None) -> GitPushResult:
+            return GitPushResult(ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=said, sha=sha)
+
+        tracking, tag_ref = f"refs/remotes/origin/{branch}", f"refs/tags/{tag}"
+        listed = await self._git("ls-remote", "origin", f"refs/heads/{branch}", tag_ref)
+        if not listed.ok:
+            return result(self._classify_sync_error(_said(listed)), _said(listed) or "Could not reach the remote")
+        there = [ref for ref in (f"refs/heads/{branch}", tag_ref) if ref in listed.stdout]
+        if there:
+            fetched = await self._git(
+                "fetch", "origin", *(f"+{ref}:{tracking if ref != tag_ref else ref}" for ref in there)
+            )
+            if not fetched.ok:
+                return result(self._classify_sync_error(_said(fetched)), _said(fetched))
+        git_dir = (await self._git("rev-parse", "--absolute-git-dir")).stdout.strip()
+        index = f"{git_dir}/flowpad-{uuid4().hex}.index"
+        identity = await self._fallback_identity()
+        env = {**(identity or {}), "GIT_INDEX_FILE": index}
+        try:
+            # The bytes go in as they are: no line-ending conversion, no ignore rule of this machine.
+            added = await self._git(
+                "-C",
+                files,
+                "-c",
+                "core.autocrlf=false",
+                f"--git-dir={git_dir}",
+                f"--work-tree={files}",
+                "add",
+                "-A",
+                "-f",
+                ".",
+                env=env,
+            )
+            tree = await self._git("write-tree", env=env) if added.ok else added
+        finally:
+            await self._remove_scratch(index)
+        if not tree.ok:
+            return result("generic", _said(tree) or "Could not write the release")
+        if tag_ref in there:
+            same = (await self._git("rev-parse", f"{tag_ref}^{{tree}}")).stdout.strip() == tree.stdout.strip()
+            return result(
+                *(
+                    ("nothing", f"{tag} is already there")
+                    if same
+                    else ("generic", f"{tag} is already there, with other files")
+                )
+            )
+        parent = ["-p", tracking] if there else []
+        commit = await self._git("commit-tree", tree.stdout.strip(), *parent, "-m", message, env=env)
+        if not commit.ok:
+            return result("generic", _said(commit) or "Could not write the release")
+        sha = commit.stdout.strip()
+        # A tag of a push that never landed is this method's own leftover, so it may be replaced.
+        tagged = await self._git("tag", "-f", "-a", tag, sha, "-m", tag_message, env=identity)
+        if not tagged.ok:
+            return result("generic", _said(tagged) or "Could not tag the release")
+        pushed = await self._git("push", "--atomic", "origin", f"{sha}:refs/heads/{branch}", tag_ref)
+        if not pushed.ok:
+            await self._git("tag", "-d", tag)
+            kind, said, _ = await self._sync_failure(pushed, "Push failed")
+            return result(kind, said)
+        await self._git("update-ref", tracking, sha)
+        return result("pushed", "Pushed", sha)
+
+    async def _bring_in(self, upstream: str, on_conflict: OnConflict = OnConflict.LEAVE) -> CliResult | None:
+        """Bring ``upstream`` into HEAD; ``None`` when HEAD already holds it.
+
+        Nothing new on the remote is no sync at all. Unpushed history that holds
+        a merge is merged, never rebased: a rebase drops the merge and replays
+        the commits under it, so the conflicts it settled come back one by one.
+        """
+        if (await self._git("merge-base", "--is-ancestor", upstream, "HEAD")).ok:
+            return None
+        if on_conflict is not OnConflict.LEAVE:
+            return await self._merge_whole(upstream, on_conflict)
+        if (await self._git("rev-list", "--merges", "--max-count=1", f"{upstream}..HEAD")).stdout.strip():
+            return await self._git("merge", "--autostash", "--no-edit", upstream, env=await self._fallback_identity())
+        return await self._git("rebase", "--autostash", upstream)
+
+    async def _merge_whole(self, upstream: str, on_conflict: OnConflict) -> CliResult:
+        """Merge ``upstream`` or nothing at all. Never a rebase (one step of it could not be undone alone) and never a
+        stash: it may run with nobody watching, so a file edited here that the merge would write over stops it instead."""
+        side = {OnConflict.MINE: "ours", OnConflict.THEIRS: "theirs"}.get(on_conflict)
+        identity = await self._fallback_identity()
+        flags = ["-X", side] if side else []
+        merged = await self._git("merge", "--no-edit", "--allow-unrelated-histories", *flags, upstream, env=identity)
+        if merged.ok or not side or not (paths := await self._unmerged()):
+            return merged
+        for path in paths:  # what no line decides: one side deleted the file the other changed
+            kept = await self._git("checkout", f"--{side}", "--", path)
+            await self._git(*(("add",) if kept.ok else ("rm", "-qf")), "--", path)
+        return await self._git("commit", "--no-edit", env=identity)
+
+    async def _sync_and_push(
+        self, branch: str, has_upstream: bool, *, scoped: bool, on_conflict: OnConflict = OnConflict.LEAVE
+    ) -> tuple[PushKind, str, list[str]]:
+        """Bring the remote in (so the push fast-forwards), then push —
         never forced. ``scoped``: the rest of the tree may be dirty, so the
         autostash may have something to put back."""
         # --autostash: a scoped push leaves the rest of the tree dirty.
         if has_upstream:
-            # Fetch into the tracking ref and rebase onto IT — never ``git pull``,
+            # Fetch into the tracking ref and sync with IT — never ``git pull``,
             # which reads the shared FETCH_HEAD file: any other fetch in this
             # .git at that moment makes it fail ("Cannot rebase onto multiple
             # branches").
             tracking = f"refs/remotes/origin/{branch}"
             synced = await self._git("fetch", "origin", f"+refs/heads/{branch}:{tracking}")
             if synced.ok:
-                synced = await self._git("rebase", "--autostash", tracking)
+                synced = await self._bring_in(tracking, on_conflict) or synced
             if not synced.ok and "couldn't find remote ref" not in _said(synced):
-                return await self._sync_failure(synced, "Could not sync with the remote")
+                return await self._sync_failure(synced, "Could not sync with the remote", on_conflict)
             # Only a scoped push leaves anything for the autostash to put back.
             clash = await self._autostash_clash("the remote's changes") if scoped else None
             if clash:
@@ -1566,15 +1728,20 @@ class GitRepo:
                 return status
         return await self.get_status()
 
-    async def pull(self, branch: str | None = None) -> GitPullResult:
-        """Bring the upstream's commits in: fetch, then ``rebase --autostash``.
+    async def pull(
+        self, branch: str | None = None, *, commit: str | None = None, on_conflict: OnConflict = OnConflict.LEAVE
+    ) -> GitPullResult:
+        """Bring the upstream's commits in: fetch, then rebase (or merge, see ``_bring_in``).
 
-        Uncommitted work is stashed around the rebase and put back, so a pull
+        Uncommitted work is stashed around the sync and put back, so a pull
         never asks the user to commit first. A conflict is left in place for
         the resolve agent, exactly as ``push`` leaves one.
 
         ``branch`` names the branch the caller expects to be on; a tree checked
         out on another one is refused rather than merged into the wrong branch.
+
+        ``commit`` is what to bring in instead of the upstream: one already
+        fetched here, whatever repository it came from.
         """
         if not await self.is_init():
             return GitPullResult(ok=False, kind="no_repo", branch=None, message="Not a git repository")
@@ -1591,18 +1758,18 @@ class GitRepo:
             return GitPullResult(
                 ok=False, kind="conflict", branch=current, message=self._still_open(stuck), conflicted=stuck.paths
             )
-        if not (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok:
+        if not commit and not (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok:
             return GitPullResult(
                 ok=False, kind="no_remote", branch=current, message="No upstream is configured for this branch"
             )
         before = (await self._git("rev-parse", "HEAD")).stdout.strip()
-        # Fetch, then rebase onto the upstream ref — not ``git pull``, which
+        # Fetch, then sync with the upstream ref — not ``git pull``, which
         # reads the shared FETCH_HEAD (see ``_sync_and_push``).
-        pulled = await self._git("fetch")
+        pulled = await self._git("rev-parse", commit) if commit else await self._git("fetch")
         if pulled.ok:
-            pulled = await self._git("rebase", "--autostash", "@{upstream}")
+            pulled = await self._bring_in(commit or "@{upstream}", on_conflict) or pulled
         if not pulled.ok:
-            kind, msg, conflicted = await self._sync_failure(pulled, "Pull failed")
+            kind, msg, conflicted = await self._sync_failure(pulled, "Pull failed", on_conflict)
             return GitPullResult(ok=False, kind=kind, branch=current, message=msg, conflicted=conflicted)
         # Re-applying the autostash can conflict, and git still exits 0 — the
         # pull "worked" but the user's own edits are now conflicted.
@@ -1621,7 +1788,12 @@ class GitRepo:
         if (await self._git("config", "user.email")).stdout.strip():
             return None
         name, email = dict(GIT_INIT_CONFIG)["user.name"], dict(GIT_INIT_CONFIG)["user.email"]
-        return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
+        return {
+            "GIT_AUTHOR_NAME": name,
+            "GIT_AUTHOR_EMAIL": email,
+            "GIT_COMMITTER_NAME": name,
+            "GIT_COMMITTER_EMAIL": email,
+        }
 
     async def cherry_pick(self, commits: list[str]) -> GitPullResult:
         """Apply ``commits`` (oldest first) onto the checked-out branch with
@@ -1695,7 +1867,9 @@ class GitRepo:
         if sub == "set-upstream":
             if method.upper() != "POST":
                 return ApiFailResponse(message="git-ops/set-upstream requires POST", status_code=405)
-            return ApiSuccessResponse(data=(await self.set_upstream(params.get("branch", ""))).model_dump(by_alias=True))
+            return ApiSuccessResponse(
+                data=(await self.set_upstream(params.get("branch", ""))).model_dump(by_alias=True)
+            )
         if sub == "push":
             if method.upper() != "POST":
                 return ApiFailResponse(message="git-ops/push requires POST", status_code=405)
@@ -1835,7 +2009,12 @@ def _listed(paths: list[str]) -> str:
     return ", ".join(paths) or "see git status"
 
 
+def _some(paths: list[str]) -> str:
+    """The first few of ``paths``, and how many more there are."""
+    return ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
+
+
 def _said(result: CliResult) -> str:
     """What a failed git call said: stderr, else stdout (``commit`` reports
     "nothing to commit" there), stripped."""
-    return (result.stderr.strip() or result.stdout.strip())
+    return result.stderr.strip() or result.stdout.strip()

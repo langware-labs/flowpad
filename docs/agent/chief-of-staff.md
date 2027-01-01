@@ -67,6 +67,18 @@ chief turn ──flow conversation reply──▶ the person's own channel
 
 A delegated task is never hub-synced (the ledger refuses a shared parent); a kept one can be shared.
 
+## Recaps (My tasks)
+
+A recap is a small agent's two-line reading of a task and its conversation, with the next steps it suggests. The
+last one is kept on the task as `Task.recap` (`task.recap.saved`), private to this machine: never in git, in a
+share or on the hub, and saving it does not move `updated_date`.
+
+- `POST task/<id>/start-recap` starts it (`flow_sdk/tasks/recap.py`, three agents at once) and a second start
+  joins the run. `recap_call` names that run; `GET task/<id>/recap-call` reads it. A failed run keeps the last recap.
+- The recap carries what it was based on: title, status, owner and the conversation's message count. The page
+  compares them with the task now, says what changed, and hides the suggested buttons of an out-of-date recap.
+  A changed description alone is not noticed. Nothing re-runs by itself.
+
 ## CLI
 
 `flow task create | list | show | start | note | ask | reply | done | fail | cancel | keep` — one

@@ -20,6 +20,7 @@ import { TaskChips, type TaskPeople } from '@src/components/conversation/task-it
 const ME = 'alice@x.com';
 const BOB = 'bob@x.com';
 const DANA = 'dana@x.com';
+const GIL_ID = '7b1d3c7e-52a4-4d0b-9a55-0c1f6f1f7a10';
 
 function makeTask(fields: Partial<Task> = {}): Task {
   return new Task({ id: crypto.randomUUID(), type: 'task', title: 'Set up the studio', status: 'to_do', assignee: ME, ...fields } as never);
@@ -33,6 +34,8 @@ const people: TaskPeople = {
     { user_id: 'cloud-bob', email: BOB, name: 'Bob' },
     { user_id: 'cloud-dana', email: DANA, name: null },
     { user_id: 'whatsapp-1', email: null, name: '+972 50 000' },
+    // The hub names a member by user id and never discloses their email.
+    { user_id: GIL_ID, email: null, name: 'Gil' },
   ],
 };
 
@@ -96,11 +99,15 @@ describe('the status chip', () => {
 });
 
 describe('the owner chip hands the task over', () => {
-  it("offers the conversation's members — never me, never someone with no address", () => {
+  it("offers the conversation's members — never me, never someone the hub does not know", () => {
     show(makeTask());
     fireEvent.click(screen.getByTestId('task-owner-chip'));
     const members = within(screen.getByTestId('task-owner-members'));
-    expect(members.getAllByTestId('task-owner-member').map((b) => b.getAttribute('data-email'))).toEqual([BOB, DANA]);
+    const offered = members.getAllByTestId('task-owner-member');
+    expect(offered.map((b) => b.getAttribute('data-email'))).toEqual([BOB, DANA, '']);
+    expect(offered[2]).toHaveTextContent('Gil'); // known by hub user id alone
+    fireEvent.click(offered[2]);
+    expect(vi.mocked(Task.prototype.assign).mock.calls[0][0]).toMatchObject({ user_id: GIL_ID });
     expect(screen.queryByTestId('task-owner-me')).toBeNull(); // it is already mine
   });
 
@@ -126,7 +133,7 @@ describe('the owner chip hands the task over', () => {
   it('a task given away can be taken back by me', () => {
     show(makeTask({ remote: true, assignee: BOB }));
     fireEvent.click(screen.getByTestId('task-owner-chip'));
-    expect(screen.getAllByTestId('task-owner-member').map((b) => b.getAttribute('data-email'))).toEqual([DANA]);
+    expect(screen.getAllByTestId('task-owner-member').map((b) => b.getAttribute('data-email'))).toEqual([DANA, '']);
     fireEvent.click(screen.getByTestId('task-owner-me'));
     expect(vi.mocked(Task.prototype.assign).mock.calls[0][0]).toMatchObject({ email: ME });
   });

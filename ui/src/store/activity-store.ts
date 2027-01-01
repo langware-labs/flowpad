@@ -17,7 +17,7 @@
  * * **Key children by `path`.** An index key would reshuffle React rows the moment a child
  *   appears mid-run.
  *
- * Shaped after `pending-actions-store`: a module-level map, a listener set, and
+ * A module-level map, a listener set, and
  * `useSyncExternalStore` hooks, with one exported ingestion point so a test can drive the
  * real pipeline with synthetic snapshots instead of standing up a WS bus.
  */
@@ -213,7 +213,7 @@ export function __resetActivityStoreForTest(): void {
  * Every live root, most recently updated first — the plain read.
  *
  * Exported alongside the hooks so a test (and any non-React caller) can read the store
- * without rendering, the way `pending-actions-store` exposes `buildWorkerEntries`.
+ * without rendering.
  */
 export function getActivities(): ReadonlyArray<ActivityProgressSpec> {
   return snapshot;

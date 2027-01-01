@@ -78,11 +78,13 @@ def flow_env() -> dict[str, str]:
     that is running it — not whichever ``flow`` is first on PATH, and not the ``prod`` instance an
     unset ``FLOW_INSTANCE`` means. PATH is left alone: a check such as "is python3 on PATH" must
     see the machine's PATH, not this install's.
+
+    What it takes to reach the same instance is the settings' own answer (``child_env``).
     """
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
     script = Path(sys.executable).parent / ("flow.exe" if sys.platform == "win32" else "flow")
-    env = {"FLOW_INSTANCE": get_instance_settings().instance_name, "FLOWPAD_PYTHON": sys.executable}
+    env = {**get_instance_settings().child_env(), "FLOWPAD_PYTHON": sys.executable}
     if script.exists():
         env["FLOWPAD_FLOW"] = str(script)
     return env

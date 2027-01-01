@@ -21,7 +21,7 @@ function paints() {
 it('waits through the primary read waterfall and a paint, including StrictMode cleanup', () => {
   const paint = paints();
   const wrapper = ({ children }: { children: ReactNode }) =>
-    <StrictMode><PrimaryContentProvider navigationKey="one"><PrimaryContentRegion>{children}</PrimaryContentRegion></PrimaryContentProvider></StrictMode>;
+    <StrictMode><PrimaryContentProvider><PrimaryContentRegion>{children}</PrimaryContentRegion></PrimaryContentProvider></StrictMode>;
   const mounted = renderHook(({ pending }) => { usePrimaryContentPending(pending); useAsyncSdkInit(); }, {
     wrapper, initialProps: { pending: true },
   });
@@ -42,7 +42,7 @@ it('waits through the primary read waterfall and a paint, including StrictMode c
 it('cancels scheduled prefetch when the view unmounts', () => {
   const paint = paints();
   const mounted = renderHook(() => useAsyncSdkInit(), {
-    wrapper: ({ children }) => <PrimaryContentProvider navigationKey="one">{children}</PrimaryContentProvider>,
+    wrapper: ({ children }) => <PrimaryContentProvider>{children}</PrimaryContentProvider>,
   });
   paint(); mounted.unmount(); paint();
   expect(start).not.toHaveBeenCalled();

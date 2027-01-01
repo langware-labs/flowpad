@@ -16,11 +16,11 @@ cd ui && FLOW_INSTANCE=auto-7 VITE_PORT=5056 AUTOMATIONS_SHOTS=/tmp/stream-inbox
   npx playwright test --config tests/manual_regression/automations/playwright.config.ts stream_inbox
 ```
 
-## 1. A message arrives; its quick ⚡ opens the two-box screen prefilled
+## 1. A message arrives; its menu opens a new automation beside a chat
 
 - Deliver a message through the double, sync the source, open the Stream Inbox: the row is there.
-- Open the conversation, hover the message: the ⚡ beside the star is the door.
-- It lands on `/dock/automations?creating=message&source=<id>`, the channel chip pressed.
+- Open the conversation, open the message's ⋮ menu: "Automate messages like this…" is the door.
+- It opens Vibe: a new automation's page, beside a chat that asks what should happen with messages like it.
 
 ## 2. Sentence, agent, prompt; the fast test and Try answer; Save turns it on
 
@@ -33,7 +33,7 @@ cd ui && FLOW_INSTANCE=auto-7 VITE_PORT=5056 AUTOMATIONS_SHOTS=/tmp/stream-inbox
 ## 3. A second message is caught
 
 - Deliver another refund message. The rule's runs show one caught fire with a session.
-- The stream inbox row wears "⚡ Billing helper"; the message shows the chip; the lifecycle line reads
+- The stream inbox row wears the session's **Open** button; the message shows the chip; the lifecycle line reads
   *Handling* then *Replied* (the mock worker answers at once).
 - The chip opens the session (`/dock/process-runs?run=…`).
 - The automations list row shows "N caught · M passed over" and a mark.

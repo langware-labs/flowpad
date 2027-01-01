@@ -42,4 +42,14 @@ describe('useMarkLatestRead', () => {
     rerender({ m: message('r2', 'ami') });
     expect(updateMessage.mock.calls.map((c) => c[0])).toEqual(['r1', 'r2']);
   });
+
+  it('marks a message that arrives again, not one the person marked unread', () => {
+    const at = (sent_at: string, is_read = false) => ({ m: { ...message('p1', 'app_access:unknown', is_read), sent_at } as FlowMessage });
+    const { rerender } = renderHook(({ m }) => useMarkLatestRead(m, 'me-cloud', 'me-local'), { initialProps: at('10:00') });
+    rerender(at('10:00', true));
+    rerender(at('10:00'));
+    expect(updateMessage).toHaveBeenCalledTimes(1);
+    rerender(at('10:05'));
+    expect(updateMessage).toHaveBeenCalledTimes(2);
+  });
 });

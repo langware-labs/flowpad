@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ConversationParticipant, HelpOrigin, HelpRecipient, TypeId } from '@sdk';
+import { rereadMyRequests } from '@src/hooks/use-my-requests';
 
 /** What the Ask for help dialog opens with when another surface hands it a request to finish. */
 export interface AskDraft {
@@ -26,5 +27,8 @@ interface AskForHelpState {
 export const useAskForHelpStore = create<AskForHelpState>((set) => ({
   draft: null,
   open: (draft) => set({ draft }),
-  close: () => set({ draft: null }),
+  close: () => {
+    set({ draft: null });
+    void rereadMyRequests();
+  },
 }));

@@ -16,3 +16,6 @@ source_hash: b3634f798a38bd13
 ## Improved
 - **Agent deployments** — a new deployment now signs in under its own identity by default, whether you deploy from the New deployment dialog, the first-agent setup or `flow agent deploy`. Changing an existing deployment's token allocation keeps the identity it already has.
 - **Conversation page** — opens on a machine signed in as an agent instead of asking for a login. A signed-out person still gets the sign-in prompt.
+
+## Fixed
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

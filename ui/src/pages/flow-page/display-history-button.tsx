@@ -6,17 +6,17 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/c
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import type { IconComp } from '@src/components/graph-view/icons/IconWithBadge';
 import { isCustomIconName, lucideByName } from '@src/lib/lucide-by-name';
-import { VIEWER_REGISTRY, type ViewType } from '@src/types/ViewType';
+import { viewerIconName } from '@src/types/ViewType';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { displayFilePath, latestPerTarget } from './display-stack';
 import { FileText, FolderOpen, Globe, History } from 'lucide-react';
 import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
-/** Human label for a display target — an app's name, a file's basename, or the
+/** Human label for a display target — an app's name (a nano-app's too), a file's basename, or the
  *  entity's type/id. */
 function entryLabel(entry: DisplayEntry): string {
-  if (entry.kind === 'app' && entry.name) return entry.name;
+  if ((entry.kind === 'app' || entry.kind === 'vfs') && entry.name) return entry.name;
   if (entry.path) return entry.path.split('/').pop() || entry.path;
   if (entry.type && entry.id) return `${entry.type} · ${entry.id.slice(0, 8)}`;
   return entry.typeid || entry.type || 'display';
@@ -27,7 +27,7 @@ function entryLabel(entry: DisplayEntry): string {
 export function displayEntryIcon(entry: DisplayEntry): IconComp {
   if (entry.kind === 'app') return Globe;
   if (entry.type) return iconForType(entry.type);
-  const viewIcon = entry.view_type && VIEWER_REGISTRY[entry.view_type as ViewType]?.iconName;
+  const viewIcon = viewerIconName(entry.view_type, entry.pointer);
   return (viewIcon && isCustomIconName(viewIcon) && lucideByName(viewIcon)) || FileText;
 }
 

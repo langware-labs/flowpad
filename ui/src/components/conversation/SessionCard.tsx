@@ -23,6 +23,8 @@ export interface SessionCardProps {
   /** URL-first: the caller navigates (`openDock(DockPointer.forLiveSession)`). */
   onOpen: () => void;
   /** Host + pending only: approve this live session only, for the kinds of turn left ticked. */
+  /** The other side's name as this viewer may read it (a ticket's requester reads the desk's, never a staffer's). */
+  otherName?: string | null;
   onApprove?: (turnKinds: string[]) => Promise<void>;
   onDecline?: () => Promise<void>;
   /** Either side, while live: end the session. */
@@ -42,12 +44,14 @@ export interface SessionCardProps {
   resultText?: string | null;
   /** Prompt request, done: run the same prompt again — the guest sends a new request, the host runs it at once. */
   onRunAgain?: () => Promise<void>;
-  /** Host only: that answer is still a draft here — it ran with Run, nothing went back yet. */
-  resultHeld?: boolean;
+  /** Host only, while that answer is still a draft here (it ran with Run, nothing went back): send it as it is. */
+  onSendResult?: () => Promise<void>;
   /** Prompt request: the prompt that was sent. */
   promptText?: string | null;
   /** Prompt request, guest + done: what the host's run did, as sent back with the answer — opens from View run. */
   runSummary?: PromptRunSummary | null;
+  /** On a ticket: the live session's newest answered turn, shown under the line to everyone on the ticket. */
+  lastTurn?: { prompt: string; answer: string } | null;
 }
 
 const TONE: Record<SessionCardState, string> = {
@@ -106,6 +110,7 @@ function useSessionExpired(session: RemoteWorkerSession | null): boolean {
  */
 export function SessionCard({
   sessionId,
+  otherName,
   session,
   role,
   promptCount,
@@ -120,15 +125,16 @@ export function SessionCard({
   chatProcessId,
   onRun,
   resultText,
-  resultHeld,
+  onSendResult,
   onRunAgain,
   promptText,
   runSummary,
+  lastTurn,
 }: SessionCardProps) {
   const [runOpen, setRunOpen] = useState(false);
   const { t } = useLingui();
   const [busy, setBusy] = useState<
-    'approve' | 'decline' | 'disconnect' | 'retry' | 'run-update' | 'run' | 'run-again' | 'open' | null
+    'approve' | 'decline' | 'disconnect' | 'retry' | 'run-update' | 'run' | 'run-again' | 'send' | 'open' | null
   >(null);
   // Past the length cap the session is over on this side too, whatever the row says.
   const expired = useSessionExpired(session);
@@ -142,7 +148,7 @@ export function SessionCard({
   const running = state === 'active' && (session?.status === RemoteWorkerSessionStatus.RUNNING || !!promptLine);
   const host = session?.host_name?.trim() || t`the host`;
   const guest = session?.guest_name?.trim() || t`the guest`;
-  const other = role === 'host' ? guest : host;
+  const other = otherName || (role === 'host' ? guest : host);
   const Icon = iconForType(RemoteWorkerSession.type);
   // The host answering a request; a failed prompt on a live session.
   const answering = role === 'host' && state === 'pending';
@@ -292,13 +298,14 @@ export function SessionCard({
                 </button>
               )}
               {done && chatProcessId && <OpenSessionChatButton processId={chatProcessId} />}
-              {(state === 'active' || done) && button('open', async () => onOpen(), secondary, <Trans>Open</Trans>)}
+              {(state === 'active' || done) &&
+                button('open', () => Promise.resolve(onOpen()), secondary, <Trans>Open</Trans>)}
               {((role === 'guest' && (state === 'pending' || state === 'requesting')) || state === 'active') &&
                 button('disconnect', onDisconnect, secondary, <Trans>Cancel</Trans>)}
             </span>
           </>,
         )}
-        {done && role === 'host' && session.effectiveReplyPolicy === SessionReplyPolicy.AUTO && (
+        {done && role === 'host' && resultText && !onSendResult && (
           <span className="px-2 text-xs text-emerald-700 dark:text-emerald-300" data-testid="session-card-update-sent">
             <Trans>✓ Update sent to {guest}</Trans>
           </span>
@@ -308,13 +315,21 @@ export function SessionCard({
             className="me-2 ms-6 max-w-2xl rounded-md border border-emerald-500/40 bg-emerald-500/5 px-3 py-2 text-sm"
             data-testid="session-card-update"
           >
-            <span className="block text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              {role === 'guest' ? (
-                <Trans>Update from {host}</Trans>
-              ) : resultHeld ? (
-                <Trans>Your answer · not sent to {guest} yet</Trans>
-              ) : (
-                <Trans>Your answer</Trans>
+            <span className="flex items-center gap-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="min-w-0 truncate">
+                {role === 'guest' ? (
+                  <Trans>Update from {host}</Trans>
+                ) : onSendResult ? (
+                  <Trans>Your answer · not sent to {guest}</Trans>
+                ) : (
+                  <Trans>Your answer</Trans>
+                )}
+              </span>
+              {button(
+                'send',
+                onSendResult,
+                'shrink-0 bg-blue-600 text-white hover:bg-blue-500',
+                <Trans>Send now</Trans>,
               )}
             </span>
             <span className="whitespace-pre-wrap text-foreground/90">{resultText}</span>
@@ -334,7 +349,7 @@ export function SessionCard({
     );
   }
 
-  return row(
+  const line = row(
     'live',
     state,
     t`Open the live session`,
@@ -382,7 +397,7 @@ export function SessionCard({
           approvedKinds={approved.length > 1 ? kindsLine(approved) : undefined}
         />
       )}
-      {role === 'guest' && session && (state === 'active' || state === 'pending') && (
+      {role !== 'host' && session && (state === 'active' || state === 'pending') && (
         <HostApprovalChip hostName={host} pending={state === 'pending'} />
       )}
       {failedLive && (
@@ -422,5 +437,18 @@ export function SessionCard({
           )}
       </span>
     </>,
+  );
+  if (!lastTurn) return line;
+  return (
+    <div className="flex flex-col gap-0.5">
+      {line}
+      <div
+        className="me-2 ms-6 max-w-2xl border-s-2 border-border ps-3 font-mono text-xs"
+        data-testid="session-card-last-turn"
+      >
+        {lastTurn.prompt && <p className="truncate text-foreground">❯ {sessionTitle(lastTurn.prompt, 200)}</p>}
+        <p className="line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground">{lastTurn.answer}</p>
+      </div>
+    </div>
   );
 }

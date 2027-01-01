@@ -35,19 +35,25 @@ from flow_sdk.builtin.mcp import Mcp
 from flow_sdk.builtin.project import Project
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.ingest.driver_runtime import DRIVERS
 from flow_sdk.responses.response import ApiSuccessResponse
+from flow_sdk.dependencies.declared import dependencies_of_auth
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
 #: Row fields that are the receiver's own by construction, so they are not
 #: compared across the hop (clocks restamp on install; ``name`` of a derived
-#: row is compared through the spec it is derived from).
-_RECEIVER_OWN = {"created_date", "updated_date", "content_digest", "indexed_at", "last_indexed_at"}
+#: row is compared through the spec it is derived from), and what a driver's row
+#: says off its code: installing loads it, and this sender never used its own.
+_RECEIVER_OWN = {"created_date", "updated_date", "content_digest", "indexed_at", "last_indexed_at", "family", "is_system_of_record"}
 
 
 @pytest.fixture(autouse=True)
 def _isolated_records_root(tmp_records_root):
-    return tmp_records_root
+    before = {name for name, _ in DRIVERS.items()}
+    yield tmp_records_root
+    for name in {name for name, _ in DRIVERS.items()} - before:
+        DRIVERS.unregister(name)
 
 
 class _Upload:
@@ -58,6 +64,15 @@ class _Upload:
 
     async def read(self) -> bytes:
         return self._bytes
+
+
+#: A driver that loads: installing one loads it.
+DRIVER_SOURCE = """from flow_sdk.sources.families import RecordSource
+
+
+class SharedSource(RecordSource):
+    provider = "{name}"
+"""
 
 
 def _seed(root: Path, tag: str) -> dict[str, Path]:
@@ -106,10 +121,10 @@ def _seed(root: Path, tag: str) -> dict[str, Path]:
     drv = assets / "data_driver" / name
     drv.mkdir(parents=True)
     (drv / "data_driver.json").write_text(
-        json.dumps({"schema": 1, "name": name, "ns": "sharetest", "title": "Share driver", "auth": {"credential": name, "vars": {"api_key": "SHARE_KEY"}}}),
+        json.dumps({"schema": 1, "name": name, "ns": "sharetest", "title": "Share driver", "dependencies": dependencies_of_auth({"credential": name, "vars": {"api_key": "SHARE_KEY"}})}),
         encoding="utf-8",
     )
-    (drv / "source.py").write_text("# the driver's source\n", encoding="utf-8")
+    (drv / "source.py").write_text(DRIVER_SOURCE.format(name=name), encoding="utf-8")
 
     cred = assets / "credential" / name
     cred.mkdir(parents=True)
@@ -254,10 +269,10 @@ async def test_an_asset_nested_in_another_asset_lands_once_at_its_nested_place(t
     drv.mkdir(parents=True)
     (drv / "data_driver.json").write_text(
         json.dumps({"schema": 1, "name": name, "ns": "sharetest", "title": "Nested driver",
-                    "auth": {"credential": name, "vars": {"api_key": "NESTED_KEY"}}}),
+                    "dependencies": dependencies_of_auth({"credential": name, "vars": {"api_key": "NESTED_KEY"}})}),
         encoding="utf-8",
     )
-    (drv / "source.py").write_text("# the driver's source\n", encoding="utf-8")
+    (drv / "source.py").write_text(DRIVER_SOURCE.format(name=name), encoding="utf-8")
     cred = drv / "agentic-assets" / "credential" / name
     cred.mkdir(parents=True)
     (cred / "credential.json").write_text(

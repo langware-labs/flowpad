@@ -173,6 +173,24 @@ async def test_record_diagnosis_issue_creates_record_and_support():
 
 
 @pytest.mark.asyncio
+async def test_a_diagnosis_recorded_again_by_the_same_run_leaves_nothing_of_the_first():
+    from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
+    from flow_sdk.cli.commands.diagnose_cmd import _drop_superseded
+    from flow_sdk.fs_store.fs_record import FSRecord
+
+    first = await report.record_diagnosis(title="Could not tell", status="needs_action", cause="unknown")
+    assert FSRecord.load_or_none("flowpad_diagnosis", first["diagnosis_id"]) is not None
+
+    await _drop_superseded(first)
+
+    assert await FlowpadDiagnosis.get_by_id(first["diagnosis_id"]) is None
+    assert FSRecord.load_or_none("flowpad_diagnosis", first["diagnosis_id"]) is None, "a rescan would bring it back"
+    assert await Conversation.get_by_id(first["conversation_id"]) is None
+    assert await FlowMessage.get_by_id(first["flow_message_id"]) is None
+
+
+@pytest.mark.asyncio
 async def test_record_diagnosis_clean_sweep_records_no_support():
     """A clean sweep (--status ok) records the diagnosis for history but creates NO
     support conversation — nothing for the user to act on."""

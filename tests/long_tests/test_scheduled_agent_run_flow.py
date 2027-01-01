@@ -29,6 +29,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests.long_tests._llm_default import defaults_for
+
 pytestmark = [
     pytest.mark.asyncio,
     pytest.mark.timeout(240),  # budget — do not raise
@@ -86,7 +88,7 @@ async def test_a_schedule_one_second_ahead_runs_the_agent_headlessly(tmp_path: P
             "type": "agent",
             "name": agent_name,
             "worker_type": "claude",
-            "model": "haiku",
+            **defaults_for("claude").cli_config(),
             "system_prompt": "You are a terse test agent. Answer in one word.",
         })
         agent_id = agent["id"]

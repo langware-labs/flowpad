@@ -97,7 +97,7 @@ placement gives it that store (`Agent.plan_deployment(environment)` →
 adopted here). Every write, delete, placement and token handed out is audited on the hub
 (`SecretEvent`: who, which deployment, which name, when — never a value).
 
-**Use mine** (`credential_service.use_mine`, `POST …/credentials/use-mine`,
+**Use mine** (`readiness.use_mine`, which copies through `credential_service.copy_mine`, `POST …/credentials/use-mine`,
 `flow credentials use-mine <deployment> [--name VAR]`) copies this computer's values into
 a deployment's store — by default what its agent needs and the store lacks (per variable:
 a value the store holds, such as the webhook URL the hub stored for the deployment, is never
@@ -139,10 +139,10 @@ the authorizations — names only; the cloud place's **Secrets** tab shows it.
 ## An agent's project — one secret store, every placement
 
 The **names** are the project's Credential assets (`agentic-assets/credential/<name>/credential.json`, value-free);
-an agent requires them by name in `agent.json` `requirements`. The **values** live in one place: the project's
+an agent requires them by name in `agent.json` `dependencies` (`{"e2b": {"credential": "e2b"}}`). The **values** live in one place: the project's
 secret store on the hub (the Project row's env vars, `project/<id>/env-var`, `builtin/project_secrets.py`) —
 write-only, read back as names; the owner and project admins write it. A deployment may override a value on top
-(its **Secrets**: Override here / Reset to project).
+(its **Settings**, under Credentials: Change / Reset to project).
 
 Every placement of the agent — deployments, private placements, invite and visitor boxes — gets the project's
 values for its required credentials plus its own overrides. On the machine, `credential_service.place_values` files
@@ -150,9 +150,9 @@ them under the project that declares them: the hub's project id when this machin
 main agent's project, else the one local project whose Credentials declare the names. A deployment on this
 machine's own node resolves as this computer (`Placement.of`). Processes read the values at spawn.
 
-The agent's **Env** tab (also on the hub page, which finds the project from the agent's hub repo) lists each required
-credential — Credential / Variables / Status / Placed — with Declare, a write-only Set and Use mine
-(`POST project/<id>/secrets_use_mine`); changing a placed value asks **Update all machines** or **Only new machines**
+The agent's **Settings**, under **Environment** (also on the hub page, which finds the project from the agent's hub
+repo), has a row for each required credential — set, and on how many of its machines — with Declare, a write-only Set
+value / Change and Use mine (`POST project/<id>/secrets_use_mine`); changing the value of an agent with machines asks **Update all machines** or **Only new machines**
 (`project/<id>/credentials-changed`). A required credential the project does not declare is a project setup issue.
 
 The agent knows its credentials by name only: `flow credentials list [--text]` (name, variables, available) and a
@@ -168,8 +168,10 @@ A credential's values travel from one person to another ONLY through one of the 
 (`{manager, config}` — an installed `agentic-assets/secret_manager/<name>/`, e.g. `gcp` or
 `onepassword`; the hub vault is not offered yet). A vault names a place, never a value, and travels
 with every clone; `credential_store.vaults_of(project)` is the one reader. Each variable may carry a
-**secret ref** (`vars.<VAR>.secret_ref` = `{vault, key}`) — where its value lives. It is not where
-any process reads: a process still reads its deployment's binding (above).
+**secret ref** (`vars.<VAR>.secret_ref` = `{vault, key}`) — where its value lives. A process still
+gets its deployment's binding (above) in its environment, plus the variables its deployment points at a
+vault (`FLOWPAD_VAULT_REFS`, read when the process starts); a ref is what `read_from_vault` reads a
+missing variable from (the active vault, below).
 
 - **Publish** (`credential_service.publish`, `flow secrets publish`,
   `POST …/credentials/publish`): this computer's values into a vault; a variable with no ref gets `{vault, key: VAR}`.
@@ -203,39 +205,114 @@ the vault its variables point into), else its **project**'s default (`default_se
 vault (`preferences.secrets.vault` in `preferences.json`, written by `set_global_vault`, which refuses an
 unknown manager). `active_vault_of(target)` returns it as an `ActiveVaultSpec` (title, `usable` here,
 `is_default`); it runs no manager, so reading it never raises an unlock prompt. `read_from_vault(names,
-target)` is the read: from that vault, never a write, refused as `sealed` before the manager is asked.
+target)` is the read — never a write, each vault refused as `sealed` before its manager is asked. Each
+name is read from the first place that points it at one of the project's vaults, under that place's key:
+
+1. **The deployment's vault choices**, on the machine it runs on. The deploy dialog's "Set value → from
+   a vault" sends `{VAR: {vault, key}}` with the deploy as the deployment's own `FLOWPAD_VAULT_REFS`
+   value (`secrets/hub.py:save_vault_refs`, `VAULT_REFS_VAR`) — names only, placed on the machine like
+   any other value; no project file changes and nothing is committed. A variable typed directly in
+   the dialog drops its choice.
+2. **The person's pick** on their own computer: it wins over a credential's own ref, as it wins over
+   every other scope.
+3. **The credential's `secret_ref`.**
+4. Anything else: **the active vault**, under its own name.
+
+A ref naming a vault the project does not declare is ignored; a name the chosen vault lacks raises
+`MissingSecrets`.
 
 An agent that lacks a secret in its environment reads it from there (the rule is in
 `instructions/common.md`): `flow secrets run NAME[,NAME] -- <command>` hands the values to that one
-command and saves nothing; `flow secrets active` says which vault is in use and prints its manager's
+command and saves nothing (a value stored here for the project is used first, then the vault: the one read,
+`credential_service.load`, that a data source's values also come through). When the open vault holds **another**
+value for that name, the one here is still used and the command warns on stderr, by name (`conflicts`):
+`flow secrets fetch <credential>` takes the vault's, `flow secrets publish <credential> --vault <vault>` keeps this
+computer's. A locked vault is not asked, and a data source's poll does not compare. `flow credentials load <credential>` prints which names a Credential gives and
+that command, never a value; `flow secrets active` says which vault is in use and prints its manager's
 own instructions (`agentic-assets/secret_manager/<name>/instructions.md`) — the same text a session
 gets in its system prompt at launch (the `SECRET_MANAGER` layer, `docs/agent/system-prompt-layers.md`). `flow secrets vault default
 <name>` names the project's default. `GET …/credentials/active?project_id=&target=<typeid>` is the same
 answer over HTTP. `GET …/credentials/vaults` lists a project's vaults described (`rows`), the `global` one
 and the `active` one in one answer; the footer's key chip (`useSecretManager`) renders it.
 
-### Open or sealed — a manager's access
+### Unlocked or locked — a manager's access
 
-A manager's access on a machine is **open** or **sealed** (`VaultAccess`, `flow_sdk/secrets/managers.py`):
-1Password seals itself a few minutes after the last approval, Google Cloud is open while its sign-in holds.
-It is part of every manager's own API, declared in its `secret_manager.json`: `status` (exits 0 while open,
-never prompts), `login` (opens it) and `close` (seals it; empty when the manager cannot). `access_of`,
-`open_access` and `close_access` run them and answer a `VaultAccessSpec` (`state`, `can_open`, `can_close`,
-`detail`). `flow secrets status|open|close [vault]` and `POST …/credentials/vault-access {vault, scope,
-change}` are the same three; with no vault they act on the active one, and `scope: global` names this
-instance's. The footer chip shows the state per vault with Open / Close. A read from a sealed vault is
-refused (`flow secrets run` exits `sealed`, naming `flow secrets open`).
+A manager's access on a machine is unlocked or locked. In code the two are `open` and `sealed` (`VaultAccess`; also
+`not_installed` and `unknown`), and so are the CLI's answers and codes; a sentence a person reads says unlocked and
+locked. 1Password locks itself 10 minutes after its last use, Google is unlocked while its sign-in holds. One value
+carries it through every layer, `VaultAccessSpec` (`flow_sdk/schema/data_spec/secret_vault_spec.py`): `state`,
+`can_open`, `can_close`, `detail`, and what a person needs to see beside the state:
+
+| field | says | ends when |
+|---|---|---|
+| `waiting` | an unlock runs, the person is being asked | it ends, or it is cancelled |
+| `failure` | why the last unlock did not work: `dismissed`, `timed_out`, `other` | the next unlock, or it opens |
+| `denied` | this account may not read **this** vault | a read works, another sign-in, a lock |
+| `account` | who is signed in, when the manager's cloud can say | sign-out |
+| `sessions` | how many sessions were refused a value since it locked | it opens, or the session ends |
+
+* **The store answers it.** Every `SecretStore` has `access()`, `open()` and `close()`; a local store is always
+  open. A manager's store extends `ManagedStore` (`flow_sdk/secrets/managers.py`), which runs the commands its
+  `secret_manager.json` declares: `status` (exits 0 while open, never prompts), `login` (opens it) and `close`
+  (locks it; empty when the manager cannot). Why a `login` failed is the manager's own knowledge
+  (`ManagedStore.why_not_opened`).
+* **`flow_sdk/secrets/access.py` keeps it.** `access_of(vault)` asks, `change_access(vault, change)` opens, closes
+  or cancels, `last_access(vault)` is the last answer and runs nothing. The answer is the sign-in's: vaults whose
+  `status` is the same command share it, except `denied`, which is each vault's own.
+* **One unlock at a time** (`flow_sdk/core/pending_change.py`, shared with [cloud accounts](cloud-drivers.md)): a
+  second one joins the first, closing the window that asked does not stop it, and `cancel` stops
+  waiting: a cloud's login is stopped, while a manager's own app keeps its question up, so its answer still counts and
+  the next unlock takes the same question up.
+* **A manager on a cloud has that cloud's one sign-in.** When `cloud_provider` names a cloud driver, unlocking the
+  vault is the driver's login and locking it is the driver's logout, so the two always agree. A command that can sign the machine in runs inside `using(vault)`, which
+  asks again after it, however it ended. When an answer changes, and when a vault is added, removed or picked, it
+  says `secrets.changed` once, and the app reads the vaults again.
+* **It is never polled**, because asking may count as a use and would hold 1Password open. A manager that locks
+  itself declares `idle_seconds`; it is asked once, just after that long without a use.
+* **Every description of a vault carries it.** `ActiveVaultSpec` has the manager's `icon` and `access`, the last
+  answer (null: nobody asked yet), so `flow secrets active`, `flow secrets vault list` and `GET …/credentials/vaults`
+  say the type and the state together.
+
+`flow secrets status|open|close [vault]` and `POST …/credentials/vault-access {vault, scope, change}` ask, unlock
+and lock (the route also takes `cancel`); with no vault they act on the active one, and `scope: global` names this instance's. When the person takes
+longer to approve than a request waits, `flow secrets open` answers `waiting` (exit 1), the backend goes on, and the
+footer turns when they approve. A read from a locked vault is refused (`flow secrets run` exits `sealed`, naming
+`flow secrets open`), and the session that asked is counted in `sessions` until it opens. Opening it does not
+continue that session by itself.
+
+**What a person sees.** `ui/src/components/credentials/access-look.ts` is the one table that turns a state into a
+dot, a word and at most one button, for vaults and cloud accounts alike:
+
+| state | word | button |
+|---|---|---|
+| not installed | Not installed | Install |
+| locked / signed out | Locked / Signed out, grey | Unlock / Sign in |
+| the same, and somebody waits | Locked · 1 session waits, amber | Unlock / Sign in, the main button |
+| waiting | Approve in 1Password / Finish in your browser | Cancel |
+| unlocked / signed in | Unlocked / Signed in, green | none |
+| denied | No access, and why | Request access |
+| failed | Did not unlock / Did not sign in, and why | Try again |
+
+One row draws it (`AccessRow`, as `VaultRow` or `CloudAccountRow`) in the footer's key menu, the credential page, a
+conversation's credential popover, the deploy dialog and its settings, and the project's Customize page. Everything
+else a vault can do is in the row's ⋯ menu. The footer icon is the active vault's manager: its logo in colour while
+unlocked, grey otherwise, with a dot when it needs the person, a key when no vault is set.
 
 **One holder per instance.** A manager's sign-in can belong to the process session that asked for it
 (1Password's CLI does this), so every call to a manager is made by the instance's backend: status, open,
-close, and the read behind `flow secrets run` (`POST …/credentials/vault-read {names}` — the ONE route that
-answers values; everything else answers names). A wizard's commands stay in the session that runs the
+close, and the read behind `flow secrets run` (`POST …/credentials/vault-read {names}`; every other
+vault route answers names). A wizard's commands stay in the session that runs the
 wizard (`flow_sdk/core/compute/exec.py`), so its steps share one sign-in. Still its own session:
 `flow secrets setup` typed in a terminal, which runs its wizard in that terminal.
 
-The `gcp` manager reads this machine's Google **application default** credentials (`gcloud auth
-application-default login`), not the person's own `gcloud` login, so closing it
-(`application-default revoke`) leaves every other terminal signed in.
+**Who may read a stored value.** Two routes answer one: `vault-read`, and a connection's token
+(`GET …/oauth/<provider>/token`). Both answer only a caller on this machine: the CLI, the SDK, an agent
+(`page_state.machine_only`). A page shown in Flowpad, and the app's own window, get a 403: they run with a key
+every other `/api` route accepts.
+
+The `gcp` manager reads with this machine's Google **application default** credentials. The one Google sign-in
+(`gcloud auth login --update-adc`) sets them together with the command line's own, replacing the ones that were there
+(a quota project included). Locking the vault signs both out, in every terminal.
 
 The `onepassword` secret manager (`agentic-assets/secret_manager/onepassword/store.py`) runs the `op` CLI as whoever is signed in
 on the machine; a value never rides its command line (writes go as a JSON template on stdin).
@@ -281,6 +358,9 @@ and picks **Secured transfer** or **Secret manager** (above). Secured transfer n
   share time (`credentials/sealed/track` → `sent.json`, `route: "vault"`); both sides name it by
   `vault_transfer_id` — a digest of conversation + credential, so the hub never sees the name. A receiver on an
   older Flowpad sends only `filled`: shown "Delivered · not reported".
+- **When the card is read again** — each read fetches the conversation's whole message list from the hub, so an open
+  card reads only on open, on `sealed_values.changed` and when the hub or this page's connection is back
+  (`credentialsService.onSealedChanged`, `cloudManager.onHubBack`); an ordinary message never makes it read.
 - **CLI**: `flow credentials secure [--on|--off] [--rotate]` — receiving on this install and its key (id only).
   Sharing, filling in and getting values are clicks in Flowpad, never the CLI.
 
@@ -298,9 +378,14 @@ hub `flowpad/hub/builtin/device_key.py`. Tests: `tests/unit/test_secrets/test_se
    may not declare the same variable; saving refuses it.
 3. The machine's attachment map (`ComputeNode.attached_secrets`) filters the set.
 4. Each value is read from the store the process's deployment keeps it in;
-   failures are logged by name and skipped. Nothing declared — the common case —
+   failures are logged by name and skipped. A named instance (`oss`, `dev-1`) keeps the user scope's
+   `.env.local` in its own folder (`<instance_dir>/home/`) and only reads `~/.env.local` after it: a key stored
+   for a test never replaces the person's. Nothing declared — the common case —
    returns before any deployment lookup.
 5. An explicitly set process variable still wins (`setdefault`).
+6. An agent whose `cli_options` set `ignore_user_env` gets none of this: its worker starts with no stored
+   credential and only the OS part of the backend's environment (`OS_ENV` in `cli_worker_base_driver.py`).
+   For an agent that only reads what someone else wrote (`contact_match`). Claude workers only.
 
 Call sites: worker spawn (`apply_worker_secret_env`), terminals
 (`shell._with_attached_project_secrets`), compute-node connector init
@@ -373,13 +458,15 @@ An agent's **requirements** (`AgentSpec.requirements`, `builtin/readiness.py`)
 are what it needs anywhere — a credential is named by an explicit object
 `{"kind": "credential", "name": "MY_API_KEY", "vars": ["MY_API_KEY"]}` (a bare string parses as kind
 `variable`): the credentials its data sources read, their
-permissions, each MCP server's `${VAR}`, and anything authored — written into
-`agent.json` when it is published, so they travel with it. **Readiness**
+permissions, each MCP server's `${VAR}`, and anything authored in its `dependencies` — kept on its row, never in
+`agent.json`, and sent to the hub's row when it is published (`Agent.ensure_on_hub`): the hub places the project's
+values on its machines by the variable names in them. **Readiness**
 (`GET agent/<id>/readiness?deployment_id=`) answers per requirement at one
 deployment: `verified` (an OAuth grant holding the mapped scopes), `declared` (a
 value present — what a key allows cannot be checked) or `missing`, with the one
 fix as a sentence and as a `remedy` a screen acts on (`use_mine`, `authorize`). At a cloud
-deployment a value counts only in its store, and a connection only when authorized for it.
+deployment a value counts in its store, or in the project's hub store for a variable the agent reads (the hub places
+it there), and a connection only when authorized for it — a credential whose method in use is a connection included.
 
 A cloud deployment also gets one **funding** item, asked of the hub (`Deployment.funding()` →
 `GET deployment/<id>/funding`). It names what pays for its model turns: its token allocation (the deploy
@@ -393,12 +480,14 @@ nothing.
 deployment's values).
 
 Credentials and variables are advisory too (`ADVISORY_KINDS`): a missing secret never refuses a deploy — the
-readiness step ends with `Secret <name> missing` and the machine gets the value once it is set (Env tab, "Update all
-machines"). The deploy dialog shows one **Secrets** line (✓ / ⚠ missing) with Launch anyway. Readiness still
+readiness step ends with `Secret <name> missing` and the machine gets the value once it is set (the agent's
+Settings > Environment, "Update all machines"). The deploy dialog shows one **Secrets** line (✓ / ⚠ missing) with Launch anyway. Readiness still
 **gates a cloud deploy** on the remaining blocking items: `agent_cloud_deploy.run_deployment_steps` publishes, plans the
 placement, and raises `NotReady` (HTTP 409, `code: not_ready`, with the readiness and the
 planned deployment) before any machine is paid for; the hub checks the same names again
-(`require`). The deploy dialog renders that refusal with Use mine / Authorize per item.
+(`require`). The deploy dialog renders that refusal with Use mine per item and one Connect or Authorize per
+connection, and "Publish anyway" sends the deploy again with `accept_missing`: it goes on, and its readiness step
+says what it went without.
 `flow agent deploy <agent> [--environment E]` exits 1 on it; `flow credentials check|set
 --deployment D` and `flow credentials diff <A|here> <B|here>` (which names each holds) work on
 one deployment's values.

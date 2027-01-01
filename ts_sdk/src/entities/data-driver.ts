@@ -63,11 +63,20 @@ export interface ConfigSchema {
   required?: string[];
 }
 
-/** What a driver's items ARE — the base its source class extends (files, records, messages). */
-export type DataSourceFamily = 'object' | 'record' | 'message';
+/** What a driver's items ARE — the base its source class extends (files, records, messages, calendar entries). */
+export type DataSourceFamily = 'object' | 'record' | 'message' | 'calendar';
 
-/** One channel a multi-channel driver offers as a choice of its own (`DriverOfferSpec`): a tile that
- *  opens the driver's form already set (`preset`) and asking only for `fields`. */
+/** A driver's limits as the engine applies them (`DriverLimitsSpec`); null = none. */
+export interface DriverLimits {
+  read_seconds?: number | null;
+  send_seconds?: number | null;
+  concurrent_reads?: number | null;
+  concurrent_sends?: number | null;
+}
+
+/** A choice of its own a driver offers (`DriverOfferSpec`): it opens the driver's form already set (`preset`) and
+ *  asking only for `fields`. One with a `preset` is a tile; one with none is a way to connect the driver's own
+ *  channel, a card. */
 export interface DriverOffer {
   key: string;
   title: string;
@@ -76,7 +85,13 @@ export interface DriverOffer {
   description?: string;
   preset?: Record<string, string>;
   fields?: string[];
+  /** What a field's hint says in this choice, in place of the driver's own. */
+  hints?: Record<string, string>;
+  /** What a source made from this choice needs in place of the driver's entry of the same name: its own sign-in. */
+  dependencies?: Record<string, DriverDependency>;
   featured?: boolean;
+  /** Where a person signs in to this channel, for one read through a browser: what "Sign in" opens there. */
+  sign_in_url?: string;
 }
 
 /** One declared setup stage: its id, what the UI calls it, and the wizard that completes it. */
@@ -110,6 +125,14 @@ export interface DriverProfile {
   detail?: string;
 }
 
+/** One need of a driver or an agent (``DependencySpec``): a connection, or a credential by name or inline. */
+export interface DriverDependency {
+  connection?: { provider?: string; group?: string; scopes?: string[]; write_scopes?: string[] } | null;
+  credential?: string | Record<string, unknown> | null;
+  vars?: Record<string, string>;
+  [key: string]: unknown;
+}
+
 export interface IDataDriver extends IEntity {
   /** The definition's folder on this machine. */
   asset_ref?: string;
@@ -130,6 +153,10 @@ export interface IDataDriver extends IEntity {
   group_icon_name?: string;
   /** The name a new source starts with ("Flow WhatsApp agent"); blank → the title. */
   default_name?: string;
+  /** How long one read or send may take and how many run at once, as the manifest declares them. */
+  limits?: DriverLimits;
+  /** What the engine runs them under: `limits` with the family's defaults filled (a message channel: 30s). */
+  applied_limits?: DriverLimits;
   /** The record kind a source row carries (`datasource.api.slack`). */
   kind?: string;
   /** Always `source`: the folder's own `source.py`. */
@@ -137,8 +164,17 @@ export interface IDataDriver extends IEntity {
   /** `object` (files, reflected to disk), `record` (SourceItem rows) or `message` (records threaded into
    *  the stream inbox). Absent for a driver the backend has not loaded. */
   family?: DataSourceFamily;
+  /** False for a driver whose sources are always the person's own (a calendar): "Saved for" is not asked. */
+  supports_projects?: boolean;
+  /** The calendar Flowpad's own events live on: made here, one per person, created by itself. */
+  own_events?: boolean;
+  /** A calendar whose invitations can be answered Yes / No / Maybe from here. */
+  answers_entries?: boolean;
   /** A message source that answers on its channel: it sends and replies. */
   sends?: boolean;
+  /** Who a source of this driver can open a conversation with: anybody with an `email` (a mailbox); somebody by the
+   *  `address` the channel knows them by (a contact's profile on it); empty: nobody, it only answers. */
+  starts_with?: '' | 'address' | 'email';
   /** A source of this driver can be a data store: a dataset's rows can live in it (an object store). */
   holds_rows?: boolean;
   /** A source of this driver is a system of record: it holds the truth of the fields mapped to it. */
@@ -152,7 +188,8 @@ export interface IDataDriver extends IEntity {
   config?: Record<string, SpecConfigField>;
   /** The rules for those fields: the JSON Schema of the driver's `Config` (backend-validated). */
   config_schema?: ConfigSchema;
-  auth?: Record<string, unknown> | null;
+  /** What it needs, in the one dependency shape; the first entry is the one its sources sign in with. */
+  dependencies?: Record<string, DriverDependency>;
   requires?: Record<string, string>;
   manifest_schema?: number;
   /** Offered in the add-source picker; an unlisted provider still loads and polls. */
@@ -166,12 +203,12 @@ export interface IDataDriver extends IEntity {
   /**
    * How a person starts a call on a source of this driver: `webrtc` (this browser's mic and
    * speakers), `clip` (a recorded sound file), `dial` (a number the agent calls). Empty: no calls.
-   * Mirrors `DataDriverSpec.calls`; the UI offers the matching control from this alone.
+   * Its class's `capabilities.calls`; the UI offers the matching control from this alone.
    */
   calls?: CallStart | '';
 }
 
-/** The ways a call starts on a source that takes calls (`DataDriverSpec.calls`). */
+/** The ways a call starts on a source that takes calls (the class's `capabilities.calls`). */
 export type CallStart = 'webrtc' | 'clip' | 'dial';
 
 // `implements IDataDriver` only checks the class; it contributes no members, so every
@@ -208,13 +245,15 @@ export class DataDriver extends APIEntity<DataDriver> implements IDataDriver {
   default_name: string = '';
   /** Channels of this driver that are tiles of their own in the add picker. */
   offers: DriverOffer[] = [];
+  limits: DriverLimits = {};
+  applied_limits: DriverLimits = {};
   kind: string = '';
   runtime: string = 'source';
   load_error: string = '';
   sign_in_title: string = '';
   reflect: string[] = [];
   config: Record<string, SpecConfigField> = {};
-  auth: Record<string, unknown> | null = null;
+  dependencies: Record<string, DriverDependency> = {};
   requires: Record<string, string> = {};
   manifest_schema: number = 1;
   listed: boolean = true;
@@ -250,6 +289,16 @@ export class DataDriver extends APIEntity<DataDriver> implements IDataDriver {
   constructor(json: IDataDriver | undefined = undefined) {
     super(json as never);
     if (json) dataManager.deepAssign(this, json);
+  }
+
+  /** What its sources sign in with: its first dependency's connection (provider, group) or named credential. */
+  signIn(): { connector: string; group: string; credential: string } {
+    const first = Object.values(this.dependencies ?? {})[0];
+    return {
+      connector: first?.connection?.provider ?? '',
+      group: first?.connection?.group ?? '',
+      credential: typeof first?.credential === 'string' ? first.credential : '',
+    };
   }
 
   /** This way of connecting as a card, right now (a group's setup phase). `{}` when the driver has none. */

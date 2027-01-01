@@ -27,17 +27,38 @@ import {
 } from '@src/components/ui/context-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { TabTipBodyContext, TabTooltipName } from '@src/components/tabs/TabTooltipName';
+import {
+  DragOutOverlay,
+  dropGapAt,
+  dropSpotAt,
+  TAB_DROP_TARGET,
+  trackChipDrag,
+  type DropGap,
+  type ShowDragOut,
+} from '@src/components/tabs/tab-drag-out';
 import { TabFavoriteStar } from '@src/components/tabs/TabFavoriteStar';
-import type { FavoriteRef } from '@src/hooks/use-favorites';
+import { useFavorites, type FavoriteRef } from '@src/hooks/use-favorites';
 import type { Annotation } from '@sdk';
 import {
-  deleteNote,
+  clearTabColor,
   notesByTarget,
+  setTabIcon,
   setTabMark,
+  tabMarkColor,
+  tabMarkIcon,
   useNotesAndMarks,
   type NoteTarget,
 } from '@src/hooks/use-entity-notes';
+import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
+import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
+import { dataManager } from '@sdk';
+import { useOwnIcon } from '@src/hooks/use-shown-types';
+import { isCustomIconName } from '@src/lib/lucide-by-name';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
+import { MakeIconButton } from '@src/components/icons/MakeIconButton';
+import { IconColorPicker } from '@src/components/notes/IconColorPicker';
+import { ColoredIcon } from '@src/components/notes/NoteIcon';
 import { NoteColorPicker } from '@src/components/notes/NoteViews';
 import { TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
 import { useLocaleInfo } from '@src/contexts/locale-context';
@@ -47,10 +68,20 @@ import { animateGlow } from '@src/lib/animate-glow';
 import { chipSizing } from '@src/components/tabs/close-freeze';
 import { useCloseFreeze } from '@src/components/tabs/use-close-freeze';
 import { consumeTabHighlight, TAB_HIGHLIGHT_MS, useTabHighlights } from '@src/tabs/tab-highlight';
-import { ExternalLink, Maximize2, Plus, X, type LucideIcon } from 'lucide-react';
+import { ExternalLink, Maximize2, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { StickyNoteShape } from '@src/components/notes/StickyNoteShape';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Trans } from '@lingui/react/macro';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Plural, Trans } from '@lingui/react/macro';
+import { useProjectName } from '@src/hooks/use-project-name';
 import { toplog } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 
@@ -65,23 +96,52 @@ import { useLingui } from '@lingui/react/macro';
  */
 export const TAB_LINE_HEIGHT_CLASS = 'h-[35px]';
 
+/** Closes the card around it: a link in the card leads away, and the pointer resting on it would keep it open. */
+const CloseCardContext = createContext<() => void>(() => {});
+
 /**
  * A chip's hover card. It is hoverable (it carries a copy button), and Radix
  * dismisses it on a press elsewhere in this document — but a press inside a
  * web app tab's iframe never reaches the document, so that closes it too.
+ * `opensOnClick`: a click on the selected tab has nothing to select, so it opens
+ * the card at once instead of waiting for the hover delay.
  */
-function TabChipTooltip({ trigger, children }: { trigger: React.ReactNode; children: React.ReactNode }) {
+function TabChipTooltip({
+  trigger,
+  opensOnClick,
+  hidden = false,
+  children,
+}: {
+  trigger: React.ReactNode;
+  opensOnClick: () => boolean;
+  /** The icon picker is open: no card shows, and none comes back by itself when it closes. */
+  hidden?: boolean;
+  children: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   useCloseOnIframeFocus(open, close);
+  useLayoutEffect(() => setOpen(false), [hidden]);
 
   return (
-    <Tooltip open={open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      {children}
+    <Tooltip open={open && !hidden} onOpenChange={setOpen}>
+      <TooltipTrigger
+        asChild
+        onClick={(e) => {
+          if (!opensOnClick()) return;
+          e.preventDefault(); // Radix closes the card on a click otherwise
+          setOpen(true);
+        }}
+      >
+        {trigger}
+      </TooltipTrigger>
+      <CloseCardContext.Provider value={close}>{children}</CloseCardContext.Provider>
     </Tooltip>
   );
 }
+
+/** Another tab, named in a tab's card: its name and icon, and what a click on it opens. */
+export type TabLink = Pick<TabStripItem, 'key' | 'title' | 'icon' | 'notes'> & { open: () => void };
 
 /** One chip in the strip. Kind-agnostic: terminals, entity tabs, and the
  *  transient preview tab all render through this shape. */
@@ -96,21 +156,23 @@ export interface TabStripItem {
   icon?: React.ReactNode;
   /** Extra inline markers after the icon (e.g. worktree badge). */
   badge?: React.ReactNode;
+  /** The tab's session is on the "Needs you" list: a plain blue dot on the icon. */
+  needsYou?: boolean;
   isDisabled?: boolean;
   hasError?: boolean;
   statusReason?: string;
   /** Set on a GUEST tab — its content belongs to another project than the tab.
-   *  The chip gets a green underline and this line in its tip. */
-  guestNote?: string;
+   *  The chip is drawn in the guest accent with the content project's name, and
+   *  its card offers to open the content in that project. */
+  guest?: { projectId: string; homeProjectId: string; open?: () => void };
+  /** The tab this one is nested in: its card names it under the title. Called only by an open card. */
+  parentTab?: () => TabLink | null;
+  /** The tabs nested in this one: its card lists them last. Called only by an open card. */
+  childTabs?: () => TabLink[];
   /** Rename capability — present iff the tab has a target entity (Part 3 §3). */
   renameable?: boolean;
-  /** What this chip DISPLAYS while standing in for something else — the ancestor
-   *  chip showing the workspace child that fills the panel. `key` and `title`
-   *  keep meaning "the row I am", so select/close/rename stay pointed at this
-   *  tab; only the rendered icon and label defer. */
-  standsFor?: { icon?: React.ReactNode; title: string };
   /** What bookmarking THIS tab means (`favoriteTargetForDock`) — present iff the
-   *  tab is bookmarkable; the chip then leads with its own star. */
+   *  tab is bookmarkable; its card then carries the star, and a bookmarked chip a small star mark. */
   favorite?: FavoriteRef | null;
   /** The entity this tab's sticky notes sit on — present iff the tab can carry
    *  notes; its hover card then offers the color and "Add a note", the chip a notes badge. */
@@ -177,6 +239,11 @@ export interface TabStripProps {
   onReorderPreview?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCommit?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCancel?: () => void;
+  /** A chip of this NESTED strip was dropped on the global strip, in that gap (its chip keys).
+   *  Dropped anywhere else, it is a reorder. */
+  onDragOut?: (key: string, gap: DropGap) => void;
+  /** This strip is where a nested strip's chips can be dropped. */
+  acceptsDraggedOutTabs?: boolean;
   testId?: string;
 }
 
@@ -191,12 +258,10 @@ const CHIP_MAX_PX = 200;
 /** Icon-only floor — chips never shrink below this; past it the row clips. */
 const CHIP_MIN_PX = 40;
 const ICON_ONLY_BELOW_PX = 64;
-/** Hover time before a tab's icon turns into its favorite star, so a plain tab click never lands on the star. 0 = immediate. */
-const TAB_STAR_HOVER_DELAY_MS = 1500;
-/** Visibility flips after the hover delay; leaving the tab flips it back at once. */
+/** The mark on the chip icon's corner: the "Needs you" dot, else the bookmarked star. */
+const CORNER_MARK = 'pointer-events-none absolute -end-1 -top-1 h-2 w-2';
 /** Shared empty list: a chip without notes gets the same array every render. */
 const NO_NOTES: readonly Annotation[] = [];
-const TAB_STAR_SWAP = 'transition-[visibility] duration-0 group-hover:[transition-delay:var(--tab-star-delay)]';
 
 export const TabStrip: React.FC<TabStripProps> = ({
   items,
@@ -214,9 +279,13 @@ export const TabStrip: React.FC<TabStripProps> = ({
   onReorderPreview,
   onReorderCommit,
   onReorderCancel,
+  onDragOut,
+  acceptsDraggedOutTabs,
   testId = 'terminal-tab-bar',
 }) => {
   const { t } = useLingui();
+  const thingIcon = useThingIcon();
+  const ownIcon = useOwnIcon();
   // One ordered list (backend-owned) — projectless tabs are inline, no section.
   const allVisibleItems = items;
   // `item.tooltip` is the Advanced/Dev body of a tab's tip; `item.card` shows in every mode.
@@ -252,8 +321,26 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const notesFor = useMemo(() => notesByTarget(allNotes), [allNotes]);
   // A colour-only save marks the tab: its chip takes the note's paper, text in the note's ink.
   const marksFor = useMemo(() => notesByTarget(marks), [marks]);
+  const markOf = (tab: Pick<TabStripItem, 'notes'> | undefined) =>
+    tab?.notes ? marksFor.get(tab.notes.typeId.toString())?.[0] : undefined;
+  // The tab's own icon (set from its card) wins over the type's.
+  const iconOf = (tab: Pick<TabStripItem, 'icon' | 'notes'>, size?: number) => {
+    const own = tabMarkIcon(markOf(tab));
+    return own ? <ColoredIcon {...own} size={size} /> : tab.icon;
+  };
   const [notesView, setNotesView] = useState<TabNotesView | null>(null);
   const notesItem = notesView ? items.find((i) => i.key === notesView.key) : undefined;
+  // The chip whose icon picker is open. ONE popover for the strip, under the chip: it takes the place of
+  // the hover card, whether the card's icon or the selected chip's own icon opened it.
+  const [iconPickerKey, setIconPickerKey] = useState<string | null>(null);
+  const iconPickerItem = iconPickerKey ? items.find((i) => i.key === iconPickerKey) : undefined;
+  const iconPickerTarget = iconPickerItem?.notes;
+  const iconPickerMark = markOf(iconPickerItem);
+  const iconPickerIcon = tabMarkIcon(iconPickerMark);
+  const iconPickerAnchor = useMemo(
+    () => ({ current: (iconPickerKey && tabRefs.current[iconPickerKey]) || null }),
+    [iconPickerKey],
+  );
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -402,74 +489,76 @@ export const TabStrip: React.FC<TabStripProps> = ({
   // ── Native pointer-drag reorder (no dnd dependency) ─────────────────────────
   // The strip never reorders its own array: it emits the predicted drop-gap
   // anchors and the owner repaints from the backend-owned store (so the dragged
-  // chip flows under the cursor). Commit on drop; a no-move release is just a
-  // click (suppressed so it doesn't navigate after a drag).
+  // chip flows under the cursor). Commit on drop. A drag that moved the chip
+  // suppresses the click that follows it; one that ends where it began (a click
+  // whose pointer drifted past the threshold) is still a click.
   const [dragKey, setDragKey] = useState<string | null>(null);
-  const movedRef = useRef(false);
   const justDraggedRef = useRef(false);
+  const showDragOut = useRef<ShowDragOut>(null);
+  // The dragged chip holds the pointer, so the drag goes on over a web app's iframe. Reordering
+  // moves the chip in the DOM, which lets go of it: taken again as soon as the new order is there.
+  const holdPointer = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    holdPointer.current?.();
+  }, [items]);
 
   const anchorsAt = useCallback(
-    (clientX: number, draggedKey: string): { after: string | null; before: string | null } => {
-      // Single pass over the (non-dragged) chips: the gap is between the last
-      // chip the cursor has passed (`after`) and the first one still ahead
-      // (`before`) — "passed" follows the reading direction.
-      let after: string | null = null;
-      let before: string | null = null;
-      for (const it of items) {
-        if (it.key === draggedKey) continue;
-        const el = tabRefs.current[it.key];
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        const mid = r.left + r.width / 2;
-        if (dir === 'rtl' ? clientX <= mid : clientX >= mid) {
-          after = it.key;
-        } else {
-          before = it.key;
-          break;
-        }
-      }
-      return { after, before };
+    (clientX: number, draggedKey: string): DropGap => {
+      const chips = items.flatMap((it): [string, Element][] => {
+        const el = it.key === draggedKey ? null : tabRefs.current[it.key];
+        return el ? [[it.key, el]] : [];
+      });
+      return dropGapAt(chips, clientX, dir);
     },
     [items, dir],
   );
 
-  const startDrag = useCallback(
-    (e: React.PointerEvent, key: string, isDisabled: boolean) => {
-      if (!onReorderPreview || isDisabled || editingKey) return;
-      if ((e.target as HTMLElement).closest('button,input')) return;
-      const startX = e.clientX;
-      movedRef.current = false;
-      const onMove = (ev: PointerEvent) => {
-        if (!movedRef.current && Math.abs(ev.clientX - startX) < 5) return;
-        if (!movedRef.current) {
-          movedRef.current = true;
-          setDragKey(key);
-        }
+  const startDrag = (e: React.PointerEvent, key: string, title: string) => {
+    if (!onReorderPreview) return;
+    const chip = e.currentTarget;
+    const { pointerId } = e;
+    const home = anchorsAt(e.clientX, key);
+    const outAt = (ev: PointerEvent) => (onDragOut ? dropSpotAt(ev.clientX, ev.clientY, dir) : null);
+    trackChipDrag(e, {
+      distance: onDragOut ? Math.hypot : Math.abs,
+      onStart: () => {
+        setDragKey(key);
+        holdPointer.current = () => chip.isConnected && chip.setPointerCapture?.(pointerId);
+        holdPointer.current();
+      },
+      onMove: (ev) => {
+        const spot = outAt(ev);
+        showDragOut.current?.(spot && { title, x: ev.clientX, y: ev.clientY, line: spot.line });
+        if (spot) return;
         const { after, before } = anchorsAt(ev.clientX, key);
         onReorderPreview(key, after, before);
-      };
-      const onUp = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        if (movedRef.current) {
-          const { after, before } = anchorsAt(ev.clientX, key);
-          onReorderCommit?.(key, after, before);
+      },
+      onEnd: (ev, dropped) => {
+        holdPointer.current = null;
+        setDragKey(null);
+        showDragOut.current?.(null);
+        const spot = dropped ? outAt(ev) : null;
+        const { after, before } = anchorsAt(ev.clientX, key);
+        // A held pointer clicks the chip wherever it is released.
+        const r = chip.getBoundingClientRect();
+        const offChip = ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+        if (offChip || after !== home.after || before !== home.before) {
           justDraggedRef.current = true;
           setTimeout(() => (justDraggedRef.current = false), 0);
         }
-        setDragKey(null);
-        movedRef.current = false;
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    },
-    [onReorderPreview, onReorderCommit, anchorsAt, editingKey],
-  );
+        if (spot) onDragOut?.(key, spot);
+        else if (dropped) onReorderCommit?.(key, after, before);
+        else onReorderCancel?.();
+      },
+    });
+  };
 
   const activeIndex = allVisibleItems.findIndex((i) => i.key === activeKey);
+  // One read for the whole strip: a chip only needs "is it bookmarked".
+  const { isFavorited } = useFavorites();
 
-  // Full screen + open external sit in the tab's hover card, beside its name;
-  // the chip itself keeps only close.
+  // Full screen + open external sit in the tab's hover card, beside its name and
+  // its bookmark star; the chip itself keeps only close.
   const renderCardAction = (
     key: string,
     isDisabled: boolean,
@@ -531,15 +620,16 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const isDisabled = !!item.isDisabled;
     const hasError = !!item.hasError;
     const isEditing = editingKey === key;
-    const displayTitle = item.standsFor?.title ?? item.title;
+    const displayTitle = item.title;
     const iconOnly = density === 'icon' && !isEditing;
     const closable = item.closable !== false;
-    // On the active tab only, the bookmark star takes the icon's place on hover.
-    const showStar = !!item.favorite && !isEditing && isActive;
     const noteTarget = !isEditing ? item.notes : null;
     const chipNotes = (noteTarget && notesFor.get(noteTarget.typeId.toString())) || NO_NOTES;
-    const mark = item.notes ? marksFor.get(item.notes.typeId.toString())?.[0] : undefined;
-    const tint = mark && !isDisabled && !hasError ? noteColor(mark.data?.color) : null;
+    const mark = markOf(item);
+    const markColor = tabMarkColor(mark);
+    const tint = markColor && !isDisabled && !hasError ? noteColor(markColor) : null;
+    // A guest chip is marked by a green line along its bottom, never a fill (a fill means selected).
+    const guestLine = !!item.guest && !tint && !isDisabled && !hasError;
 
     // Chrome model: equal flex share for every chip — all tabs stay visible and
     // shrink in lockstep; the strip never scrolls. Inline style (not Tailwind
@@ -558,7 +648,9 @@ export const TabStrip: React.FC<TabStripProps> = ({
         }}
         // Only the SELECTED colored chip is filled with its paper (3px border in the fold shade);
         // an unselected one shows its color as a line along its bottom edge, so a fill always means selected.
-        style={tint && isActive ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 } : sizing}
+        style={
+          tint && isActive ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 } : sizing
+        }
         data-tab-color={tint?.token}
         // `border-t-2` on EVERY state, colored only when active: the accent has
         // to follow the `rounded-t-lg` curve, and a border does that natively.
@@ -584,7 +676,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
                   // active chip so activation never shifts neighbors.
                   'cursor-pointer border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
         } ${dragKey === key ? 'opacity-60' : ''}`}
-        onPointerDown={(e) => startDrag(e, key, isDisabled)}
+        onPointerDown={(e) => {
+          if (e.button || isDisabled || editingKey || (e.target as HTMLElement).closest('button,input')) return;
+          startDrag(e, key, displayTitle);
+        }}
         onClick={(e) => {
           if (isDisabled) return;
           if (justDraggedRef.current) return; // a drag just ended — don't navigate
@@ -605,17 +700,31 @@ export const TabStrip: React.FC<TabStripProps> = ({
       >
         <span
           className="relative inline-flex shrink-0 items-center justify-center"
-          style={{ '--tab-star-delay': `${TAB_STAR_HOVER_DELAY_MS}ms` } as React.CSSProperties}
+          data-testid={`tab-chip-icon-${key}`}
+          onClick={(e) => {
+            // The selected tab has nothing to select: a click on its icon changes the icon.
+            if (!isActive || isDisabled || !noteTarget || justDraggedRef.current) return;
+            e.stopPropagation();
+            setIconPickerKey(key);
+          }}
         >
-          <span className={`inline-flex ${showStar ? `${TAB_STAR_SWAP} group-hover:invisible` : ''}`}>
-            {item.standsFor?.icon ?? item.icon}
-          </span>
-          {item.favorite && showStar && (
+          {iconOf(item)}
+          {/* One corner mark: "Needs you" wins, else the bookmarked star, else nothing. */}
+          {item.needsYou ? (
             <span
-              className={`invisible absolute inset-0 flex items-center justify-center ${TAB_STAR_SWAP} group-hover:visible`}
-            >
-              <TabFavoriteStar favorite={item.favorite} chip={() => tabRefs.current[key] ?? null} />
-            </span>
+              aria-hidden
+              data-testid="tab-needs-you"
+              className={`${CORNER_MARK} rounded-full bg-blue-600`}
+            />
+          ) : (
+            item.favorite &&
+            isFavorited(item.favorite.entityType, item.favorite.entityId) && (
+              <Star
+                aria-hidden
+                data-testid="tab-favorite-mark"
+                className={`${CORNER_MARK} fill-amber-500 text-amber-500`}
+              />
+            )
           )}
         </span>
         {!iconOnly && item.badge}
@@ -638,18 +747,20 @@ export const TabStrip: React.FC<TabStripProps> = ({
           />
         ) : (
           !iconOnly && (
-            <span
-              // The active chip's close button is persistent (overlay) — keep
-              // the title clear of it; inactive titles reclaim the full width.
-              className={`min-w-0 flex-1 truncate text-sm font-medium ${isActive && chipNotes.length === 0 ? 'pe-4' : ''} ${item.titleClassName ?? ''}`}
-              onDoubleClick={(e) => {
-                if (!item.renameable) return;
-                e.stopPropagation();
-                startRename(key, item.title);
-              }}
-            >
-              {displayTitle}
-            </span>
+            <>
+              <span
+                // The active chip's close button is persistent (overlay) — keep
+                // the title clear of it; inactive titles reclaim the full width.
+                className={`min-w-0 flex-1 truncate text-sm font-medium ${isActive && chipNotes.length === 0 ? 'pe-4' : ''} ${item.titleClassName ?? ''}`}
+                onDoubleClick={(e) => {
+                  if (!item.renameable) return;
+                  e.stopPropagation();
+                  startRename(key, item.title);
+                }}
+              >
+                {displayTitle}
+              </span>
+            </>
           )
         )}
         {!iconOnly && chipNotes.length > 0 && (
@@ -668,7 +779,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
             style={{ background: tint.fold }}
           />
         )}
-        {item.guestNote && (
+        {guestLine && (
           <span
             aria-hidden
             data-testid="tab-guest-underline"
@@ -707,13 +818,36 @@ export const TabStrip: React.FC<TabStripProps> = ({
       <React.Fragment key={key}>
         {separator}
         <ContextMenu>
-          <TabChipTooltip trigger={<ContextMenuTrigger asChild>{tabContent}</ContextMenuTrigger>}>
+          <TabChipTooltip
+            trigger={<ContextMenuTrigger asChild>{tabContent}</ContextMenuTrigger>}
+            opensOnClick={() => isActive && !isDisabled && !isEditing && !justDraggedRef.current}
+            hidden={!!iconPickerTarget}
+          >
             {(displayTitle || tipBody) && (
               <TooltipContent side="bottom" className="p-0">
                 {displayTitle && (
                   <div className="px-3 py-1.5">
                     <div className="flex items-center gap-1">
+                      {noteTarget && (
+                        <button
+                          type="button"
+                          title={t`Change icon`}
+                          aria-label={t`Change icon`}
+                          data-testid={`tab-change-icon-${key}`}
+                          className="flex shrink-0 items-center rounded p-0.5 hover:bg-muted"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIconPickerKey(key);
+                          }}
+                        >
+                          {iconOf(item, 16)}
+                        </button>
+                      )}
                       <TabTooltipName name={displayTitle} className={tipBody ? undefined : 'text-base font-normal'} />
+                      {item.favorite && (
+                        <TabFavoriteStar favorite={item.favorite} chip={() => tabRefs.current[key] ?? null} />
+                      )}
                       {onFullScreen &&
                         renderCardAction(
                           key,
@@ -733,13 +867,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
                           ExternalLink,
                         )}
                     </div>
-                    {item.guestNote && (
-                      <p className="text-[11px] text-emerald-500" data-testid="tab-guest-note">
-                        {item.guestNote}
-                      </p>
-                    )}
+                    {item.guest && <GuestNote guest={item.guest} />}
                   </div>
                 )}
+                {item.parentTab && <ParentTabRow find={item.parentTab} iconOf={iconOf} />}
                 {noteTarget && (
                   <div className="flex items-center gap-1.5 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
                     <span className="flex-1">
@@ -752,10 +883,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <NoteColorPicker
-                        value={mark ? noteColor(mark.data?.color).token : null}
+                        value={markColor}
                         onChange={(c) => {
                           if (c) void setTabMark(noteTarget, c, mark);
-                          else if (mark) void deleteNote(mark);
+                          else if (mark) void clearTabColor(mark);
                         }}
                       />
                     </span>
@@ -784,6 +915,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                     <TabTipBodyContext.Provider value>{tipBody}</TabTipBodyContext.Provider>
                   </div>
                 )}
+                {item.childTabs && <ChildTabList find={item.childTabs} iconOf={iconOf} />}
               </TooltipContent>
             )}
           </TabChipTooltip>
@@ -850,21 +982,53 @@ export const TabStrip: React.FC<TabStripProps> = ({
     // One tooltip provider for the whole strip: the first tip waits, and sliding
     // on to the next chip shows its tip at once.
     <TooltipProvider delayDuration={600}>
+      {onDragOut && <DragOutOverlay ref={showDragOut} />}
+      {iconPickerTarget && (
+        <Popover open onOpenChange={(o) => !o && setIconPickerKey(null)}>
+          <PopoverAnchor virtualRef={iconPickerAnchor as React.RefObject<HTMLElement>} />
+          <PopoverContent
+            side="bottom"
+            align="start"
+            sideOffset={8}
+            className="w-[344px] p-2"
+          >
+            <IconColorPicker
+              icon={iconPickerIcon?.icon ?? null}
+              color={iconPickerIcon?.color ?? null}
+              typeIcon={React.createElement(thingIcon(iconPickerTarget.typeId.type, { id: iconPickerTarget.typeId.id }), {
+                className: 'h-3.5 w-3.5 shrink-0',
+              })}
+              typeTitle={labelForType(iconPickerTarget.typeId.type)}
+              action={<MakeIconButton typeId={iconPickerTarget.typeId} tab onOpen={() => setIconPickerKey(null)} />}
+              onChange={(icon, color) => {
+                // A colour picked before any icon colours the one the tab has: its thing's own, else its type's.
+                const { type, id } = iconPickerTarget.typeId;
+                const own = ownIcon({ type, id })?.icon;
+                const now = isCustomIconName(own) ? own : dataManager?.iconForType?.(type);
+                void setTabIcon(iconPickerTarget, { icon: icon ?? (now || 'FileText'), color }, iconPickerMark);
+              }}
+              onReset={() => void setTabIcon(iconPickerTarget, null, iconPickerMark)}
+            />
+          </PopoverContent>
+        </Popover>
+      )}
       {notesView && notesItem?.notes && (
         <TabNotesPopover
           view={notesView}
           target={notesItem.notes}
           notes={notesFor.get(notesItem.notes.typeId.toString()) ?? NO_NOTES}
-          mark={marksFor.get(notesItem.notes.typeId.toString())?.[0]}
+          mark={markOf(notesItem)}
           anchor={tabRefs.current[notesView.key] ?? null}
           onView={setNotesView}
           onClose={() => setNotesView(null)}
         />
       )}
       <div
-        className={`flex min-w-0 max-w-full items-end bg-muted ${TAB_LINE_HEIGHT_CLASS}`}
+        // On a phone there is no rail to line up with: a strip with nothing in it takes no room.
+        className={`flex min-w-0 max-w-full items-end bg-muted ${TAB_LINE_HEIGHT_CLASS} ${items.length === 0 && !trailing ? 'max-md:hidden' : ''}`}
         ref={stripRef}
         data-testid={testId}
+        {...(acceptsDraggedOutTabs ? { [TAB_DROP_TARGET]: '' } : {})}
         onPointerLeave={onPointerLeave}
         onPointerEnter={onPointerEnter}
       >
@@ -934,3 +1098,91 @@ export const TabStrip: React.FC<TabStripProps> = ({
 };
 
 export default TabStrip;
+
+/** The guest line in a tab's card: whose content it is, and a way to open it there. */
+function GuestNote({ guest }: { guest: NonNullable<TabStripItem['guest']> }): React.ReactElement {
+  const from = useProjectName(guest.projectId) ?? '…';
+  const here = useProjectName(guest.homeProjectId) ?? '…';
+  const { open } = guest;
+  return (
+    <p className="text-[11px] text-foreground" data-testid="tab-guest-note">
+      <Trans>
+        From{' '}
+        <span className="font-medium" style={{ color: 'hsl(var(--guest))' }}>
+          {from}
+        </span>{' '}
+        · not in {here}
+      </Trans>
+      {open && (
+        <>
+          {' · '}
+          <button
+            type="button"
+            className="underline hover:text-primary"
+            data-testid="tab-guest-open"
+            onClick={(e) => {
+              e.stopPropagation();
+              open();
+            }}
+          >
+            <Trans>Open in {from}</Trans>
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
+type LinkIcon = (link: TabLink) => React.ReactNode;
+
+/** The parent tab, in a nested tab's card. */
+function ParentTabRow({ find, iconOf }: { find: () => TabLink | null; iconOf: LinkIcon }): React.ReactElement | null {
+  const parent = find();
+  if (!parent) return null;
+  return (
+    <div className="flex items-center gap-1 border-t border-border p-1 text-[11px]" data-testid="tab-card-parent">
+      <span className="shrink-0 ps-1.5 text-muted-foreground">
+        <Trans>Parent tab</Trans>
+      </span>
+      <TabLinkRow link={parent} icon={iconOf(parent)} />
+    </div>
+  );
+}
+
+/** The child tabs, in their parent's card: about six rows, the rest scroll. */
+function ChildTabList({ find, iconOf }: { find: () => TabLink[]; iconOf: LinkIcon }): React.ReactElement | null {
+  const links = find();
+  if (!links.length) return null;
+  return (
+    <div className="border-t border-border p-1 text-[11px]" data-testid="tab-card-children">
+      <p className="px-1.5 py-1 text-muted-foreground">
+        <Plural value={links.length} one="# child tab" other="# child tabs" />
+      </p>
+      <div className="flex max-h-40 max-w-[320px] flex-col overflow-y-auto">
+        {links.map((link) => (
+          <TabLinkRow key={link.key} link={link} icon={iconOf(link)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TabLinkRow({ link, icon }: { link: TabLink; icon: React.ReactNode }): React.ReactElement {
+  const closeCard = useContext(CloseCardContext);
+  return (
+    <button
+      type="button"
+      title={link.title}
+      data-testid="tab-card-link"
+      className="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-start hover:bg-muted"
+      onClick={(e) => {
+        e.stopPropagation();
+        closeCard();
+        link.open();
+      }}
+    >
+      {icon}
+      <span className="min-w-0 truncate">{link.title}</span>
+    </button>
+  );
+}

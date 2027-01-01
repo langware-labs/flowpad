@@ -207,6 +207,33 @@ async def test_messages_already_seen_are_not_ingested_again(serve):
     assert result.cursor == TeamsSource.resume_after("2026-09-01T11:00:00Z")
 
 
+async def test_more_than_a_page_is_walked_across_passes_and_a_chain_lifted_meanwhile_is_read_whole(monkeypatch):
+    """A pass reads one page and keeps its place; a root a reply lifted off a page not yet read is
+    read with that reply by the next walk, which stops at the first chain with nothing new."""
+    teams = DataDriver.loaded("teams")
+    first = {"value": [_message("400", "newest", created="2026-09-01T14:00:00Z")], "@odata.nextLink": "placeholder"}
+    second = {"value": [_message("200", "older", created="2026-09-01T12:00:00Z"), _message("100", "seen", created="2026-09-01T10:00:00Z")]}
+    lifted = _message("300", "lifted", created="2026-09-01T13:00:00Z")
+    lifted["replies"] = [dict(_message("301", "late", created="2026-09-01T15:00:00Z"), replyToId="300")]
+    third = {"value": [lifted, first["value"][0]], "@odata.nextLink": "placeholder"}
+    pages, asked = [first, second, third], []
+
+    def graph(path, headers):
+        if path.endswith("/me"):
+            return 200, json.dumps({"id": "ME"}).encode(), {"Content-Type": "application/json"}
+        asked.append(unquote(path))
+        return 200, json.dumps(pages.pop(0)).encode(), {"Content-Type": "application/json"}
+
+    with local_http_server(graph) as base:
+        monkeypatch.setattr(teams_source, "GRAPH_API_BASE", base)
+        first["@odata.nextLink"] = third["@odata.nextLink"] = f"{base}/next"
+        one = await teams.traverse(_source(), _view(TeamsSource.resume_after("2026-09-01T10:00:00Z")))
+        two = await teams.traverse(_source(), _view(one.cursor))
+        three = await teams.traverse(_source(), _view(two.cursor))
+    assert [[i.external_id for i in found.items] for found in (one, two, three)] == [["400"], ["200"], ["300", "301"]]
+    assert asked[1] == "/next" and len(asked) == 3 and three.cursor == TeamsSource.resume_after("2026-09-01T15:00:00Z")
+
+
 def _open_source() -> TeamsSource:
     return TeamsSource(SourceBinding(config={"channel": CONTAINER}, credentials=ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr("t"))))
 

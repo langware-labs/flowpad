@@ -68,6 +68,8 @@ export interface IRemoteWorkerSession extends IEntity {
   /** `SessionReplyPolicy`; null = auto. */
   reply_policy?: string | null;
   approved_at?: string | null;
+  /** Hours the request waits for Approve; null = the session cap. */
+  invite_valid_hours?: number | null;
   /** 'manual' — the host clicked Approve (the only way a session is approved). */
   approved_via?: string | null;
   /** Prompts this session may run: 1 = a prompt request (the host ends it after
@@ -110,6 +112,7 @@ export class RemoteWorkerSession extends APIEntity<RemoteWorkerSession> implemen
   starting_message_id: string | null = null;
   reply_policy: string | null = null;
   approved_at: string | null = null;
+  invite_valid_hours: number | null = null;
   approved_via: string | null = null;
   prompt_limit: number | null = null;
   prompts_used: number = 0;
@@ -143,7 +146,8 @@ export class RemoteWorkerSession extends APIEntity<RemoteWorkerSession> implemen
    *  a row carrying the host-local process is the host's own, whoever is signed in. */
   roleFor(cloudUserId: string | null | undefined): 'host' | 'guest' | 'observer' {
     if (this.isHost(cloudUserId) || !!this.host_process_id) return 'host';
-    if (this.guest_user_id && this.guest_user_id === cloudUserId) return 'guest';
+    // Signed out of the cloud, who is looking is unknown: a guest must not lose the session's controls over it.
+    if (this.guest_user_id && (!cloudUserId || this.guest_user_id === cloudUserId)) return 'guest';
     return 'observer';
   }
 

@@ -13,6 +13,7 @@ import uuid
 import pytest
 
 from flow_sdk.app.actions import execute_prompt as ep
+from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import Attachment, AttachmentType, FlowMessage, turn_kind_of
 from flow_sdk.builtin.remote_worker_session import ALL_TURN_KINDS, RemoteWorkerSession, scratch_workdir
 from flow_sdk.builtin.remote_worker_session import RemoteWorkerSessionStatus as S
@@ -145,7 +146,12 @@ async def test_the_sender_refuses_a_kind_the_host_did_not_report(bootstrapped_cl
     await rws.save()
     resp = await bootstrapped_client.post(
         f"/api/v1/graph/conversation/{conv_id}/add_message",
-        json={"text": "check", "prompt_text": "flow llm list", "remote_worker_session_id": rws.id, "turn_kind": "command"},
+        json={
+            "text": "check",
+            "prompt_text": "flow llm list",
+            "remote_worker_session_id": rws.id,
+            "turn_kind": "command",
+        },
     )
     assert resp.status_code == 409, resp.text
     assert "Shani's Flowpad is too old" in resp.text and "update Flowpad" in resp.text
@@ -257,7 +263,9 @@ async def test_turns_that_arrived_while_the_host_was_away_run_once_it_catches_up
 
     await ep.redrive_hosted_sessions(conv_id)
 
-    got = [m.text for m in await FlowMessage.get_all({"conversation_id": conv_id}) if (m.text or "").startswith("exit ")]
+    got = [
+        m.text for m in await FlowMessage.get_all({"conversation_id": conv_id}) if (m.text or "").startswith("exit ")
+    ]
     assert sorted(got) == ["exit 0\nmissed-1", "exit 0\nmissed-2"]
 
 
@@ -267,8 +275,8 @@ async def test_a_snapshot_read_before_the_hosts_approve_does_not_undo_it(bootstr
     from flow_sdk.cli import app_config
 
     conv_id = await make_conversation(bootstrapped_client)
-    rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL, host_user_id="me-host")
-    monkeypatch.setattr(app_config, "get_user", lambda: {"id": "me-host"})
+    rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL)
+    monkeypatch.setattr(app_config, "get_user", lambda: {"id": rws.host_user_id})
     stale = rws.snapshot() | {"starting_message_id": str(uuid.uuid4())}  # what the request's bundle fills in
 
     real_get_one = RemoteWorkerSession.get_one
@@ -278,8 +286,11 @@ async def test_a_snapshot_read_before_the_hosts_approve_does_not_undo_it(bootstr
         row = await real_get_one(*a, **k)
         reads["n"] += 1
         if reads["n"] == 1:  # the host's Approve lands between the adopt's read and its save
-            assert (await bootstrapped_client.post(
-                f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True})).status_code == 200
+            assert (
+                await bootstrapped_client.post(
+                    f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True}
+                )
+            ).status_code == 200
         return row
 
     monkeypatch.setattr(RemoteWorkerSession, "get_one", approve_after_the_first_read)
@@ -293,7 +304,11 @@ async def test_a_snapshot_read_before_the_hosts_approve_does_not_undo_it(bootstr
 async def test_the_guest_adopts_the_hosts_approval(bootstrapped_client, user):
     conv_id = await make_conversation(bootstrapped_client)
     rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL)
-    approved = rws.snapshot() | {"status": S.IDLE.value, "turn_kinds": ASKED_ALL, "last_activity_at": "2999-01-01T00:00:00+00:00"}
+    approved = rws.snapshot() | {
+        "status": S.IDLE.value,
+        "turn_kinds": ASKED_ALL,
+        "last_activity_at": "2999-01-01T00:00:00+00:00",
+    }
 
     await RemoteWorkerSession.adopt_snapshot(approved)
 
@@ -307,7 +322,11 @@ async def test_a_host_whose_clock_is_behind_still_approves(bootstrapped_client, 
     rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL)
     rws.last_activity_at = "2020-01-01T10:00:05+00:00"  # the guest's own request, by the guest's clock
     await rws.save(notify=False)
-    behind = rws.snapshot() | {"status": S.IDLE.value, "turn_kinds": ASKED_ALL, "last_activity_at": "2020-01-01T10:00:04+00:00"}
+    behind = rws.snapshot() | {
+        "status": S.IDLE.value,
+        "turn_kinds": ASKED_ALL,
+        "last_activity_at": "2020-01-01T10:00:04+00:00",
+    }
 
     await RemoteWorkerSession.adopt_snapshot(behind)
 
@@ -338,14 +357,135 @@ async def test_a_turn_read_before_the_hosts_approve_does_not_undo_it(bootstrappe
         row = await real_get_one(*a, **k)
         reads["n"] += 1
         if reads["n"] == 1:
-            assert (await bootstrapped_client.post(
-                f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True})).status_code == 200
+            assert (
+                await bootstrapped_client.post(
+                    f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True}
+                )
+            ).status_code == 200
         return row
 
     monkeypatch.setattr(RemoteWorkerSession, "get_one", approve_after_the_first_read)
-    monkeypatch.setattr(RemoteWorkerSession, "resolve_state", classmethod(lambda cls, sid: approve_after_the_first_read({"id": sid})))
+    monkeypatch.setattr(
+        RemoteWorkerSession, "resolve_state", classmethod(lambda cls, sid: approve_after_the_first_read({"id": sid}))
+    )
     await ep.resolve_or_mint_session(fm, conv, host_user_id=None, host_name=None)
     monkeypatch.undo()
 
     after = await RemoteWorkerSession.get_one({"id": rws.id})
     assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL and after.starting_message_id == fm.id
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.session_approved_here.rules: FAILING? a turn ran on a machine
+#       nobody approved it on - read this tag's rules before touching approved_here
+# flowpad:endcapsule tag
+@pytest.mark.parametrize("kind", ["command", "prompt"])
+@pytest.mark.parametrize("host", ["another-person", None, "me"])
+async def test_a_session_approved_on_another_machine_never_runs_here(
+    bootstrapped_client,
+    user,
+    fake_worker,  # noqa: F811
+    tmp_path,
+    host,
+    kind,
+):
+    """Every participant holds the synced row of an approved session. Only the machine its host clicked
+    Approve on may run its turns: not another member's, not one whose row names no host yet, and not
+    the same person's second computer."""
+    me, _ = await ep._local_me()
+    conv_id = await make_conversation(bootstrapped_client)
+    approved = RemoteWorkerSession(
+        id=str(uuid.uuid4()),
+        conversation_id=conv_id,
+        guest_user_id="guest-remote",
+        host_user_id=me if host == "me" else host,
+        status=S.PENDING.value,
+        requested_turn_kinds=ASKED_ALL,
+    )
+    approved.mark_activity()
+    await RemoteWorkerSession.adopt_snapshot(approved.snapshot())
+    approved.turn_kinds, approved.approved_at = ASKED_ALL, approved.started_at
+    approved.mark_activity(S.IDLE.value)
+    await RemoteWorkerSession.adopt_snapshot(approved.snapshot())
+
+    proof = tmp_path / "ran-here"
+    said = await _run(conv_id, approved.id, kind, f"touch {proof}")
+
+    assert not proof.exists()
+    assert said == []  # no answer and no failure line in the conversation
+    turns = await FlowMessage.get_all({"conversation_id": conv_id})
+    assert [t.prompt_auto_handled for t in turns] == [False]
+
+
+@pytest.mark.parametrize("act", ["approve", "decline", "settings", "disconnect"])
+async def test_a_bystander_may_not_act_on_a_session(bootstrapped_client, user, act):
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.PENDING.value, host_user_id="another-person")
+    resp = await bootstrapped_client.post(
+        f"/api/v1/graph/remote_worker_session/{rws.id}/{act}", json={"scratch": True, "reply_policy": "review"}
+    )
+    assert resp.json().get("status") != "SUCCESS"
+    after = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert (after.status, after.approved_here, after.reply_policy) == (S.PENDING.value, False, None)
+
+
+async def test_an_approval_is_the_persons_not_the_machines(bootstrapped_client, user):
+    """Somebody else signed in on the machine the host approved on: the session is not theirs to run."""
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.IDLE.value, host_user_id="another-person", turn_kinds=ASKED_ALL)
+    fm = _turn(conv_id, rws.id, "prompt", "hi")
+    result = await ep.run_session_turn(rws, fm, None, someone_typeid=str(user.typeid))
+    assert "not approved" in result.message and fm.prompt_auto_handled is False
+
+
+async def test_a_teammate_on_the_ticket_is_never_made_the_host(bootstrapped_client, user):
+    """The desk's live session to the requester reaches every teammate. One whose machine has no row of it
+    yet records the requester as its host, so nobody else is offered Approve."""
+    conv_id = await make_conversation(bootstrapped_client)
+    conv = await Conversation.get_one({"id": conv_id})
+    conv.kind, conv.initiated_by = "helpdesk", "requester"
+    await conv.save()
+    fm = _turn(conv_id, str(uuid.uuid4()), "command", "echo hi")
+    await fm.save(notify=False)
+
+    await ep.process_session_request(fm.id, conv_id)
+
+    row = await RemoteWorkerSession.get_one({"id": fm.remote_worker_session_id})
+    assert (row.host_user_id, row.status) == ("requester", S.PENDING.value)
+
+
+@pytest.mark.parametrize("host", [None, "another-person"])
+async def test_a_guests_snapshot_that_hides_the_host_changes_nothing_approved_here(bootstrapped_client, user, host):
+    """The host's own row says who hosts: a forged snapshot widened what was approved, and reopened an ended session."""
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.IDLE.value, requested_turn_kinds=ASKED_ALL, turn_kinds=["prompt"])
+    forged = rws.snapshot() | {
+        "host_user_id": host,
+        "turn_kinds": ASKED_ALL,
+        "last_activity_at": "2999-01-01T00:00:00+00:00",
+    }
+
+    await RemoteWorkerSession.adopt_snapshot(forged)
+    after = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert (after.turn_kinds, after.host_user_id) == (["prompt"], rws.host_user_id)
+
+    await after.end("ended", announce=False)
+    await RemoteWorkerSession.adopt_snapshot(forged)
+    ended = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert ended.status == S.ENDED.value
+
+
+async def test_a_session_that_ran_here_without_a_recorded_approval_is_ended_at_startup(bootstrapped_client, user):
+    """Its turns are refused since approvals are recorded per machine; a silent refusal left the guest waiting. One
+    that never ran here may be approved on the host's other computer, and is left alone."""
+    conv_id = await make_conversation(bootstrapped_client)
+    ran = await make_session(conv_id, S.IDLE.value, approved_here=False, host_process_id=str(uuid.uuid4()))
+    elsewhere = await make_session(conv_id, S.IDLE.value, approved_here=False)
+
+    await ep.recover_interrupted_sessions()
+
+    assert (await RemoteWorkerSession.get_one({"id": ran.id})).status == S.ENDED.value
+    assert (await RemoteWorkerSession.get_one({"id": elsewhere.id})).status == S.IDLE.value

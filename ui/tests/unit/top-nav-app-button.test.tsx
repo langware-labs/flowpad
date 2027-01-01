@@ -12,11 +12,15 @@ const openDock = vi.hoisted(() => vi.fn());
 const launch = vi.hoisted(() => vi.fn());
 vi.mock('@src/components/agents/use-agent-launcher', () => ({ useAgentLauncher: () => ({ launch, busyId: null }) }));
 const dock = vi.hoisted(() => ({ current: null as unknown }));
-const agents = vi.hoisted(() => ({ current: [] as unknown[] }));
-vi.mock('@src/hooks/use-project-agents', () => ({ useProjectAgents: () => ({ agents: agents.current }) }));
+const agents = vi.hoisted(() => ({ current: [] as unknown[], listed: [] as unknown[] }));
+vi.mock('@src/hooks/use-project-agents', () => ({
+  useProjectAgents: () => ({ agents: agents.current }),
+  useListedAgents: () => agents.listed,
+}));
 const apps = vi.hoisted(() => ({ current: [] as unknown[] }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock }, currentDock: dock.current }),
+  useNavigationActions: () => ({ openDock }),
 }));
 const browserUrl = vi.hoisted(() => ({ current: '' }));
 const openExternal = vi.hoisted(() => vi.fn());
@@ -58,6 +62,7 @@ beforeEach(() => {
   dock.current = DockPointer.forAutomations();
   apps.current = [];
   agents.current = [];
+  agents.listed = [];
 });
 afterEach(cleanup);
 
@@ -66,6 +71,20 @@ describe('the apps button', () => {
     mount();
     expect(screen.queryByTestId('top-nav-app')).toBeNull();
     expect(screen.queryByTestId('top-nav-apps')).toBeNull();
+  });
+
+  it("lists an agent that comes with Flowpad after the project's own, with nothing to edit; a lone app still opens directly", async () => {
+    agents.listed = [new Agent({ id: DEP, name: 'icon-builder', shipped: true })];
+    apps.current = [shop];
+    const { unmount } = mount();
+    expect(screen.queryByTestId('top-nav-app')).not.toBeNull();
+    unmount();
+
+    agents.current = [new Agent({ id: SHOP, name: 'helper' })];
+    mount();
+    await userEvent.click(screen.getByTestId('top-nav-apps'));
+    const rows = screen.getAllByTestId(/^top-nav-agent-/).map((row) => row.dataset.testid);
+    expect(rows).toEqual(['top-nav-agent-helper', 'top-nav-agent-edit-helper', 'top-nav-agent-icon-builder']);
   });
 
   it.each([false, true])('lists agents with or without apps (with apps: %s)', async (withApps) => {

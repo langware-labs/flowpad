@@ -9,21 +9,37 @@ only — the sync runtime (``flow_sdk.ingest``), the stream inbox and the pipes 
 built on it, never dependencies of it. See ``docs/data-management/source-contract-boundary.md``.
 """
 
-from flow_sdk.sources.base import Altitude, CollectionSource, Family, Source
+from flow_sdk.sources.base import Altitude, CollectionSource, Family, Source, on_stop, reads_as, report_progress
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    EventCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 from flow_sdk.sources.errors import (
     AccessDenied,
+    AccountChanged,
+    BrowserRefused,
+    BrowserUnavailable,
     Conflict,
     InvalidCursor,
     NotFound,
     OutcomeUnknown,
     Rejected,
+    SignInRefused,
     SourceError,
     SourceUnavailable,
     Unsupported,
 )
-from flow_sdk.sources.families import MessageSource, ObjectSource, RecordSource
+from flow_sdk.sources.families import CalendarSource, EventChannel, MessageChannel, MessageSource, ObjectSource, RecordSource
 from flow_sdk.sources.files import FileSupport, local_file, read_file
 from flow_sdk.sources.folder import FolderSource
 from flow_sdk.sources.memory import MemoryMessages, MemorySource, MemoryStore
@@ -48,6 +64,8 @@ from flow_sdk.sources.protocols import (
 )
 from flow_sdk.sources.values import (
     DEFAULT_PAGE_SIZE,
+    CalendarAttendeeSpec,
+    CalendarEntryData,
     ChangeHandler,
     ChangePage,
     CloudOrigin,
@@ -62,9 +80,9 @@ from flow_sdk.sources.values import (
     FileItem,
     FileKind,
     MessageData,
-    MessageMarkSpec,
     MessageFileData,
     MessageItem,
+    MessageMarkSpec,
     MessageQuery,
     Move,
     ObjectQuery,
@@ -72,6 +90,8 @@ from flow_sdk.sources.values import (
     ReactionData,
     ReactionItem,
     ReactionMode,
+    ArchiveData,
+    ArchiveItem,
     ReadData,
     ReadItem,
     RecordData,
@@ -82,11 +102,26 @@ from flow_sdk.sources.values import (
 )
 
 __all__ = [
+    "Arrival",
+    "Calls",
+    "ChannelCapabilitiesSpec",
+    "EventCapabilitiesSpec",
+    "History",
+    "Link",
+    "People",
+    "ReadState",
+    "Seen",
+    "Threads",
+    "AccountChanged",
+    "BrowserRefused",
+    "BrowserUnavailable",
     "FileKind",
     "MessageFileData",
     "ReactionData",
     "ReactionItem",
     "ReactionMode",
+    "ArchiveData",
+    "ArchiveItem",
     "ReadData",
     "ReadItem",
     "FileSupport",
@@ -98,6 +133,7 @@ __all__ = [
     "read_file",
     "DEFAULT_PAGE_SIZE",
     "AccessDenied",
+    "SignInRefused",
     "Conflict",
     "Altitude",
     "AuthShape",
@@ -113,6 +149,8 @@ __all__ = [
     "DataSourceEvent",
     "Drafting",
     "EmailMessageData",
+    "CalendarAttendeeSpec",
+    "CalendarEntryData",
     "FeedItemData",
     "EventKind",
     "Family",
@@ -130,6 +168,9 @@ __all__ = [
     "MessageMarkSpec",
     "MessageItem",
     "MessageQuery",
+    "CalendarSource",
+    "EventChannel",
+    "MessageChannel",
     "MessageSource",
     "Messaging",
     "Move",
@@ -147,6 +188,9 @@ __all__ = [
     "RecordSource",
     "Rejected",
     "Source",
+    "on_stop",
+    "reads_as",
+    "report_progress",
     "SourceBinding",
     "SourceError",
     "SourceItemSpec",

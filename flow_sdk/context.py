@@ -34,12 +34,12 @@ async def current_project(cwd: Optional[str] = None) -> Optional["Project"]:
     if cwd is None and _IN_SERVER:
         return None
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
-    from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_cwd  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_folder  # noqa: PLC0415
 
     # Canonicalized once: the parents of a resolved path are already canonical.
     start = Path(canonical_posix_path(cwd or os.getcwd()))
     for folder in (start, *start.parents):
-        if not is_valid_project_cwd(str(folder), include_temp=True):
+        if not is_valid_project_folder(str(folder)):
             continue
         owners = await Project._mount_owners(folder.as_posix())
         if owners:

@@ -368,6 +368,12 @@ async def run_op(spec: ComputeOpSpec, *, input: Any = MISSING, asset_folder: Opt
         # The one place a call becomes a call: a context that already names one is its caller's.
         context = replace(context, call_id=call_id or str(mint_uuid()), workdir=workdir,
                           parent_call_id=context.call_id or context.parent_call_id)
+        if context.project and not context.shipped:
+            # A project's own op is started with the project's own Credentials (never a person's); what the
+            # caller hands it wins. One of Flowpad's own ops run for a project gets none.
+            from flow_sdk.builtin.credential_resolver import project_own_env  # noqa: PLC0415
+
+            kwargs["env"] = {**await project_own_env(context.project), **(kwargs.get("env") or {})}
     needs_folder = input is not MISSING and spec.exe_data.INPUT_FOLDER
     with tempfile.TemporaryDirectory(prefix="flowcall-input-") if needs_folder else nullcontext(None) as folder:
         if input is not MISSING:
@@ -684,16 +690,17 @@ async def _attempt(
         seams.say(f"{spec.display_label}: agent, again")
         # The same process, told only what it could not see: what the check said. The task
         # is already in its session.
-        told = exe.model_copy(update={"prompt": _check_still_fails(answer.check)})
+        told = exe.model_copy(update={"prompt": _check_still_fails(answer.check, answer.detail)})
         again = spec.model_copy(update={"exe_data": told})
         answer = await _call_and_check(again, before, executor=answer.executor, seams=seams)
     return answer
 
 
-def _check_still_fails(check: Optional[CliResult]) -> str:
-    """The retry prompt: the check's command, its exit code, and the tail of what it printed."""
+def _check_still_fails(check: Optional[CliResult], detail: str = "") -> str:
+    """The retry prompt: the check's command, its exit code, and the tail of what it printed. With no
+    check, what failed was the result itself (a value that is not the declared output): ``detail`` says why."""
     if check is None:
-        return "The completion check still fails. Find out why and fix it, then run the check yourself."
+        return f"Your result was not taken: {detail}\n\nWrite it again, fixed, as \"Your result\" below says."
     output = ((check.stderr or "").strip() or (check.stdout or "").strip())[-800:]
     return (
         f"The completion check still fails. It ran:\n\n    {check.command}\n\n"
@@ -785,7 +792,7 @@ async def _call_and_check(
     return call.model_copy(update={"exit_code": ExitCode.NOT_YET, "value": None, "check": after, "detail": detail})
 
 
-#: `_build_run_result`'s bare boilerplate, with no cause appended — the discriminator between
+#: `build_run_result`'s bare boilerplate, with no cause appended — the discriminator between
 #: "the agent said nothing more" and "the agent's own detail names the real reason".
 _AGENT_BOILERPLATE = {"The agent finished.", "The agent ended error.", "The agent ended interrupted."}
 
@@ -798,7 +805,7 @@ def _why(call: Any) -> str:
     its exit code and last line of output travel with the verdict.
 
     A CliResult's exit code/output IS that word; a PromptResult (the agent rung) has neither
-    — its own ``detail`` is the equivalent one, when `_build_run_result` found a real reason
+    — its own ``detail`` is the equivalent one, when `build_run_result` found a real reason
     (a model an endpoint's chain refused, a budget exceeded) to append past the bare
     boilerplate. Without this, ``the agent call ran, but the check still fails`` says nothing
     a person can act on even when the transcript held the answer all along.
@@ -993,6 +1000,32 @@ def fill(text: str, env: Optional[dict]) -> str:
 def placeholders(text: str) -> "set[str]":
     """The value names *text* shows through ``{{name}}`` — what :func:`fill` would look up."""
     return {match.group(1) for match in _PLACEHOLDER.finditer(text or "")}
+
+
+def with_answers(prompt: str, values: Optional[dict]) -> str:
+    """An agent's prompt with each ``{{NAME}}`` replaced by the TEXT an earlier step answered under that name. Only a
+    text: what started the run (a message's state, an event) is a value, never words of the prompt. Any other name
+    stays as written: a rule's are refused before it runs (``automations.then``), and what an earlier attempt printed
+    may hold braces of its own."""
+    def one(match: "re.Match[str]") -> str:
+        answer = (values or {}).get(match.group(1))
+        return answer if isinstance(answer, str) and not match.group(2) else match.group(0)
+
+    return _PLACEHOLDER.sub(one, prompt or "")
+
+
+#: A command at the very start of a prompt (``/pr review``, ``/plugin:skill``) -- not a path (``/tmp/x``).
+_COMMAND = re.compile(r"/[A-Za-z][\w-]*(?::[\w-]+)*(?=\s|$)")
+
+
+#: What stands where a prompt's words would, when it is only a command and something is said before them.
+DO_THE_COMMAND = "Do what the command at the top says."
+
+
+def split_command(prompt: str) -> tuple[str, str]:
+    """A prompt's command line and the words after it; ("", the prompt) when it opens with no command."""
+    line, _, words = (prompt or "").strip().partition("\n")
+    return (line.strip(), words.strip()) if _COMMAND.match(line) else ("", prompt)
 
 
 #: How often a Windows call checks for an open permission prompt or installer window.
@@ -1345,13 +1378,40 @@ async def _box_llm() -> Any:
         candidates = await list_llm_candidates(str(await resolve_default_worker_type()))
     except Exception:  # noqa: BLE001 — no source is an answer, not a crash
         return None
-    chosen = pick_llm_candidate(
-        [c for c in candidates if c.endpoint.kind != LLMEndpointKind.DEVICE and c.endpoint.dialect is not None]
-    )
+    def _can_answer_api(candidate: Any) -> bool:
+        endpoint = candidate.endpoint
+        if endpoint.kind == LLMEndpointKind.DEVICE or endpoint.dialect is None:
+            return False
+        # ``list_llm_candidates`` marks hub endpoints eligible from the plaintext user record
+        # (``hub_auth_available``) so UI status polls stay keychain-safe. Before choosing a hub
+        # endpoint for a real API call, verify this process can actually resolve a credential
+        # (public bindings resolve ``PUBLIC_ENDPOINT_TOKEN`` and need no hub login).
+        if (
+            endpoint.kind == LLMEndpointKind.HUB
+            and getattr(candidate, "source", None) is not None
+            and (not endpoint.resolve_api_key() or not endpoint._hub_invoke_url())
+        ):
+            return False
+        return True
+
+    chosen = pick_llm_candidate([c for c in candidates if _can_answer_api(c)])
     return chosen.endpoint if chosen is not None else None
 
 
-async def _agent(
+async def _agent(spec: ComputeOpSpec, *, workdir: Path, **kwargs: Any) -> PromptResult:
+    """An agent call. One that only answers a value (a declared output, no check) changes nothing
+    where it runs: it runs in a folder of its own, gone once its result is read — never the
+    caller's folder, which would collect a ``steps/<op>-<call>/result.json`` per call."""
+    if spec.output_shape is None or spec.convergent:
+        return await _agent_in(spec, workdir=workdir, **kwargs)
+    scratch = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix=f"flowpad-{spec.name or 'op'}-"))
+    try:
+        return await _agent_in(spec, workdir=scratch, **kwargs)
+    finally:
+        await asyncio.to_thread(shutil.rmtree, scratch, True)
+
+
+async def _agent_in(
     spec: ComputeOpSpec,
     *,
     workdir: Path,
@@ -1375,7 +1435,7 @@ async def _agent(
     # BEFORE the launch, always: a previous run's receipt read as this run's
     # result reports the last run's success for a call that did nothing.
     clear_receipt(path)
-    prompt = spec.exe_data.prompt if executor else _prompt_for(spec, platform=platform, workdir=workdir)
+    prompt = spec.exe_data.prompt if executor else _prompt_for(spec, values, platform=platform, workdir=workdir)
     if spec.output_shape is not None:
         prompt += result_contract(path, VALUE_KEY, _output_form(spec))
     mounted, agent_context = _agent_scope(spec.exe_data, values, input=input)
@@ -1481,7 +1541,7 @@ async def _endpoint(
     return await endpoint_op(exe, request, out_dir=workdir)
 
 
-def _prompt_for(spec: ComputeOpSpec, *, platform: str, workdir: Path) -> str:
+def _prompt_for(spec: ComputeOpSpec, values: Optional[dict], *, platform: str, workdir: Path) -> str:
     """The goal, how a person does it by hand, what is asked, and the bar.
 
     The bar names the directory it is judged in. Every launched agent is also
@@ -1503,10 +1563,12 @@ def _prompt_for(spec: ComputeOpSpec, *, platform: str, workdir: Path) -> str:
         f"You are done only when this exits 0, run from `{workdir}` — the caller "
         f"runs it there after you stop, so the goal lands there, not in your output folder:\n\n    {check}"
     )
+    command, words = split_command(with_answers(spec.exe_data.prompt, values))
     parts = [
+        command,  # first, or the worker reads it as words and not as a command
         f"Goal: {spec.display_label}." if spec.display_label else "",
         spec.description,
-        spec.exe_data.prompt,
+        words or (DO_THE_COMMAND if command and spec.description else ""),
         f"How this is done by hand:\n\n{spec.setup}" if spec.setup else "",
         bar if check else "",
     ]

@@ -4,7 +4,7 @@
  * and answers with the agent row. The field must read that as "no catalog", never map over it.
  */
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { Agent, dataManager } = await import('@sdk');
@@ -31,14 +31,14 @@ describe('AgentAssistantSkillsField', () => {
     expect(await agent.assistantSkillCatalog()).toEqual([]);
 
     render(<AgentAssistantSkillsField agent={agent} value={null} onCommit={() => {}} />);
-    await waitFor(() => expect(screen.getByTestId('agent-assistant-skills')).not.toHaveTextContent('Loading'));
-    expect(screen.getByTestId('agent-assistant-skills')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('agent-assistant-skills')).toHaveTextContent('All skills'));
   });
 
   it('lists the skills when the desktop answers with its catalog', async () => {
     answer([{ name: 'web-tester', description: 'Test pages' }]);
     const agent = new Agent({ id: AGENT_ID, name: 'game-builder' });
     render(<AgentAssistantSkillsField agent={agent} value={null} onCommit={() => {}} />);
+    fireEvent.keyDown(screen.getByTestId('agent-assistant-skills'), { key: 'Enter' });
     expect(await screen.findByText('web-tester')).toBeInTheDocument();
   });
 });

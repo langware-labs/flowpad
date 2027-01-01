@@ -7,6 +7,7 @@ import { FileText } from 'lucide-react';
 import { useMemo } from 'react';
 import { contentAssetTargetForDock } from '@src/navigation/content-asset-dock';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useEntity } from '@src/hooks/entity-hooks';
 
 /** The doc a chat is ABOUT (`target_typeid_str`), when it is one — not a project or agent chat. */
 export function docTargetOf(process: AgenticProcess | null | undefined): string | null {
@@ -36,12 +37,14 @@ export function VibeDocChip({ process }: { process: AgenticProcess | null | unde
   const { currentDock, navigation } = useDockNavigation();
   const target = docTargetOf(process);
   const doc = useMemo(() => (target ? docDockForTarget(target) : null), [target]);
+  // An entity is called by its name; a file by its file name.
+  const { data: entity } = useEntity(doc?.targetTypeId ?? null);
   if (!process || !target || !doc) return null;
   const beside =
     currentDock?.hostProcessId === process.typeId.toString() &&
     contentAssetTargetForDock(currentDock)?.targetVfsPath === target;
   if (beside) return null;
-  const name = basename(target) || target;
+  const name = entity?.displayName || basename(target) || target;
   return (
     <button
       type="button"

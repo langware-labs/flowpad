@@ -56,6 +56,19 @@ STATUS = {
 # ------------------------------------------------------------------ the list
 
 
+def test_size_defaults_to_worker_and_can_be_reset(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk import instance_settings
+
+    monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: SimpleNamespace(instance_dir=tmp_path))
+    for args, expected in [([], "na"), (["md"], "md"), ([], "md"), (["na"], "na"), ([], "na")]:
+        result = runner.invoke(llm_cmd.llm_app, ["size", *args])
+        assert result.exit_code == 0, result.output
+        assert result.stdout.strip() == expected
+    assert runner.invoke(llm_cmd.llm_app, ["size", "unknown"]).exit_code == 2
+
+
 def test_rows_are_numbered_in_the_pickers_own_order():
     rows = llm_cmd._rows(STATUS)
 
@@ -328,6 +341,19 @@ def test_shell_use_reads_the_binding_and_never_writes(recorder):
     assert [call[0] for call in recorder.calls] == ["POST"]
     assert recorder.calls[0][1].endswith("/llm-endpoint/binding")
     assert recorder.calls[0][2]["harness"] == "claude"
+
+
+def test_the_model_is_tested_as_the_endpoint_names_it(recorder):
+    """opencode addresses a model as ``openrouter/<model>``; an endpoint refuses that name, so a working one read as broken."""
+    status = {**STATUS, "sources": {"harness.opencode.cli": STATUS["sources"]["harness.codex.cli"]}}
+    recorder.data = {"harnesses": {"opencode": {"model": "openrouter/google/gemini-4-neon"}}}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(llm_cmd, "_status", lambda project_id="": status)
+        result = runner.invoke(app, ["llm", "test", "1", "--harness", "opencode"])
+
+    assert result.exit_code == 0, result.output
+    assert recorder.calls[-1][1].endswith("/llm-endpoint/test")
+    assert recorder.calls[-1][2]["model"] == "google/gemini-4-neon"
 
 
 def test_user_use_posts_select_once_per_harness(recorder):

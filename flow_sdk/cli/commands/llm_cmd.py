@@ -471,22 +471,22 @@ def _use_shell(
 
 @llm_app.command(
     "size",
-    help="Show or set the device-login model size preference (sm/md/lg). "
+    help="Show or set the device-login model size. Use na to let the worker choose (default). "
     "API-key and hub sources use their endpoint default (or sm when unset) when no model is named.",
 )
 def size_cmd(
-    size: Annotated[Optional[str], typer.Argument(help="sm, md or lg. Omit to show the current one.")] = None,
+    size: Annotated[Optional[str], typer.Argument(help="na, sm, md or lg. Omit to show the current one.")] = None,
 ) -> None:
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import default_size  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process.model_tiers import is_model_tier  # noqa: PLC0415
-    from flow_sdk.preferences import PREF_LLM_DEFAULT_SIZE, write_instance_pref  # noqa: PLC0415
+    from flow_sdk.preferences import NATIVE_MODEL, PREF_LLM_DEFAULT_SIZE, write_instance_pref  # noqa: PLC0415
 
     if size is None:
         typer.echo(default_size())
         return
     size = size.strip().lower()
-    if not is_model_tier(size):
-        typer.echo(f"unknown size {size!r}: use sm, md or lg", err=True)
+    if size != NATIVE_MODEL and not is_model_tier(size):
+        typer.echo(f"unknown size {size!r}: use na, sm, md or lg", err=True)
         raise typer.Exit(2)
     if not write_instance_pref(PREF_LLM_DEFAULT_SIZE, size):
         typer.echo("could not write the preference", err=True)
@@ -512,13 +512,17 @@ def _test(
     ] = "claude",
     model: Annotated[Optional[str], typer.Option("--model", "-m", help="Test this model slug instead.")] = None,
 ) -> None:
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec  # noqa: PLC0415
+
     row = _pick(_rows(_status()), ref)
     if not model and row.kind == "endpoint":
         # The model the harness would actually spend, so a green verdict is about that model
         # rather than whichever one the hub finds cheapest.
         binding = _op("binding", {"endpoint_typeid": row.typeid, "harness": harness})
         entry = (binding.get("harnesses") or {}).get(harness) or {}
-        model = entry.get("model")
+        # The harness's own spelling (opencode's "openrouter/<model>") is not the endpoint's: opencode drops it too.
+        spec = driver_api_auth_spec(harness)
+        model = (entry.get("model") or "").removeprefix(spec.slug_prefix if spec else "")
     verdict = _op("test", {"endpoint_typeid": row.typeid, "model": model or ""})
     _ok({"source": row.name, **verdict})
 

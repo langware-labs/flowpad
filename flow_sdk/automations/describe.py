@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import logging
 import os
+import re
+from datetime import datetime
 from functools import lru_cache
 from typing import Any, Optional
 
 from flow_sdk.schema.data_spec.automation_spec import (
+    READY_STEPS,
     AutomationKind,
     EventWhen,
     FileWhen,
@@ -61,6 +64,13 @@ def describe_event(pattern: str, target: Optional[str] = None,
     return EventWhen(pattern=pattern, title=title, description=description, target=target or None)
 
 
+def day_and_time(moment: datetime) -> str:
+    """"Dec 5, 14:30" in this machine's time zone. The day is not ``%-d``: that is glibc-only and
+    Windows' strftime rejects it with "Invalid format string"."""
+    local = moment.astimezone()
+    return f"{local:%b} {local.day}, {local:%H:%M}"
+
+
 def life_words(trigger: Any) -> str:
     """" · ran 2 of 4 · until 08:00" while it runs; " · done, ran 3 times" / " · expired" once it ended."""
     from flow_sdk.automations import lifecycle  # noqa: PLC0415
@@ -75,7 +85,7 @@ def life_words(trigger: Any) -> str:
     parts = [f"ran {runs} of {limit}" if limit else (f"ran {runs}" if runs else "")]
     until = getattr(trigger, "expires_at", None)
     if until:
-        parts.append(f"until {until.astimezone().strftime('%b %-d, %H:%M')}")
+        parts.append(f"until {day_and_time(until)}")
     return "".join(f" · {p}" for p in parts if p)
 
 
@@ -90,14 +100,19 @@ def describe_when(trigger: Any, catalog: Optional[dict[str, tuple[str, str]]] = 
     if kind == "event" and getattr(trigger, "awaits_reply", None):
         event = describe_event(str(trigger.tag_pattern or ""), trigger.tag_target, catalog)
         until = getattr(trigger, "expires_at", None)
-        when = f" · until {until.astimezone().strftime('%b %-d, %H:%M')}" if until else ""
+        when = f" · until {day_and_time(until)}" if until else ""
         return WhenPart(kind=kind, text=f"When the message is answered{when}", event=event)
     if kind == "event":
         event = describe_event(str(trigger.tag_pattern or ""), trigger.tag_target, catalog)
         subject = for_pattern(event.pattern)
         tags = list(getattr(trigger, "message_tags", None) or [])
+        if tags or subject is not None:
+            event = event.model_copy(update={
+                "message_tags": tags,
+                "condition": str((trigger.gate or {}).get("sentence") or ""),
+                "channels": list(trigger.tag_scope or []),
+            })
         if tags:
-            event = event.model_copy(update={"message_tags": tags})
             return WhenPart(kind=kind, text=f"When a message is tagged {' or '.join(tags)}", event=event)
         if subject is not None and subject.when_text:
             return WhenPart(kind=kind, text=subject.when_text, event=event)
@@ -136,18 +151,39 @@ class _Names:
         self._cache[typeid] = found
         return found
 
+    async def agent(self, ref: Optional[str]) -> Optional[str]:
+        """An agent step's agent: by TypeId, or by the name a "Prompt" step is saved with (``prompt-runner``)."""
+        from flow_sdk.automations.then import agent_name  # noqa: PLC0415
 
-#: The shipped block a rule's "Mark as read" step names.
-MARK_READ_OP = "mark-message-read"
+        key = f"agent:{ref}"
+        if key not in self._cache:
+            self._cache[key] = await self.name(ref) or await agent_name(ref or "") or None
+        return self._cache[key]
+
+
+
+#: The form's "Run a skill": the shipped prompt worker told to use one skill, then what the person told it
+#: (`skillPrompt` in `ts_sdk/src/entities/trigger.ts` is its one writer; this is its one reader).
+_SKILL_PROMPT = re.compile(r"Use the (\S+) skill\.(?:\n(.*))?", re.S)
+
+
+def _agent_part(target: Optional[str], who: Optional[str], prompt: Optional[str]) -> ThenPart:
+    """An agent step in words; one that is the form's "Run a skill" also names the skill."""
+    from flow_sdk.core.compute.process_call import PROMPT_AGENT  # noqa: PLC0415
+
+    told = _SKILL_PROMPT.fullmatch(prompt or "") if who == PROMPT_AGENT else None
+    if told:
+        return ThenPart(kind="run_agent", text=f"Run the {told[1]} skill", target=target, target_name=who,
+                        skill=told[1], prompt=told[2] or "")
+    return ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}", target=target, target_name=who, prompt=prompt)
 
 
 async def _describe_then_wizard(spec: Any, *, names: _Names, parent_type_id: str = "") -> list[ThenPart]:
     """A ``then`` wizard in words: the sugar's one agent or script, else the steps."""
     if spec.run_agent is not None:
         target = spec.run_agent.agent or parent_type_id or None
-        who = await names.name(target)
-        return [ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}", target=target, target_name=who,
-                         prompt=spec.run_agent.prompt)]
+        who = await names.agent(target)
+        return [_agent_part(target, who, spec.run_agent.prompt)]
     if spec.run_script is not None:
         return [ThenPart(kind="run_script", text=f"Run {spec.run_script}", target_name=spec.run_script)]
     if spec.ref:
@@ -160,12 +196,12 @@ async def _describe_then_wizard(spec: Any, *, names: _Names, parent_type_id: str
     parts: list[ThenPart] = []
     for step in spec.steps:
         op = ops.get(step.ref)
-        if step.ref == MARK_READ_OP:
-            parts.append(ThenPart(kind="mark_read", text="Mark as read"))
+        if step.ref in READY_STEPS:
+            kind, text = READY_STEPS[step.ref]
+            parts.append(ThenPart(kind=kind, text=text))
         elif op is not None and op.subkind is OpSubkind.AGENT:
-            who = await names.name(op.exe_data.agent) or op.exe_data.agent
-            parts.append(ThenPart(kind="run_agent", text=f"Run {who}", target=op.exe_data.agent, target_name=who,
-                                  prompt=op.exe_data.prompt))
+            who = await names.agent(op.exe_data.agent)
+            parts.append(_agent_part(op.exe_data.agent, who, op.exe_data.prompt))
         elif op is not None and op.subkind is OpSubkind.CLI:
             command = next(iter(op.exe_data.commands.values()), "")
             parts.append(ThenPart(kind="run_script", text=f"Run {command}", target_name=command))
@@ -180,7 +216,12 @@ async def describe_then(trigger: Any, *, names: Optional[_Names] = None,
     from flow_sdk.automations.then import then_of  # noqa: PLC0415
 
     names = names or _Names()
-    then = then_of(trigger)
+    try:
+        then = then_of(trigger)
+    except ValueError:
+        # One rule whose steps cannot be read is that rule's problem, never the whole list's.
+        return [ThenPart(kind="nothing", text="Do nothing yet",
+                         problem="The steps of this automation can't be read. Choose what it does again and save.")]
     if then is not None:
         parts = await _describe_then_wizard(then, names=names, parent_type_id=str(trigger.parent_type_id or ""))
     else:
@@ -205,12 +246,16 @@ async def _describe_actions(trigger: Any, names: _Names) -> list[ThenPart]:
 
             # An agent's own schedule names no target: it runs the agent it belongs to.
             target = target or agent_of(trigger)
-            who = await names.name(target)
-            parts.append(ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}",
-                                  target=target, target_name=who, prompt=action.prompt))
+            who = await names.agent(target)
+            parts.append(_agent_part(target, who, action.prompt))
         elif atype == ActionType.PROMPT_PROCESS.value:
             who = await names.name(target)
             parts.append(ThenPart(kind="run_process", text=f"Run process {who or 'a session'} with prompt",
+                                  target=target, target_name=who, prompt=action.prompt))
+        elif atype == ActionType.REMIND_PROCESS.value:
+            who = await names.name(target)
+            then = ", then send the prompt" if action.prompt else ""
+            parts.append(ThenPart(kind="run_process", text=f"Put {who or 'a session'} back on Needs you{then}",
                                   target=target, target_name=who, prompt=action.prompt))
         elif atype == ActionType.CALLBACK.value:
             cb = action.callback_name or ""

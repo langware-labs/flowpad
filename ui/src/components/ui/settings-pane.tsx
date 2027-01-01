@@ -29,6 +29,7 @@ const SettingsPane = React.forwardRef<HTMLDivElement, SettingsPaneProps>(
     return (
       <div
         ref={ref}
+        {...(!isOpen && { inert: '' })}
         className={cn(
           'fixed right-0 top-0 z-[100] h-full w-80 transform border-s bg-background shadow-lg transition-transform duration-300 ease-in-out',
           isOpen ? 'translate-x-0' : 'translate-x-full',

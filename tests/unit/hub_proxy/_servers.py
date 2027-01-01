@@ -129,12 +129,16 @@ class EchoHub:
             await self._answer_page(rec, respond)
         elif (rec.method, rec.raw_path) in self.scripted and "x-echo-mode" not in h:
             data = self.scripted[(rec.method, rec.raw_path)]
-            await respond(json.dumps({"status": "SUCCESS", "message": "success", "data": data}).encode(), "application/json")
+            await respond(
+                json.dumps({"status": "SUCCESS", "message": "success", "data": data}).encode(), "application/json"
+            )
         elif mode == "json":
             await respond(json.dumps(envelope).encode(), "application/json")
         elif mode == "answer":
             data = json.loads(h.get("x-echo-answer", "null"))
-            await respond(json.dumps({"status": "SUCCESS", "message": "success", "data": data}).encode(), "application/json")
+            await respond(
+                json.dumps({"status": "SUCCESS", "message": "success", "data": data}).encode(), "application/json"
+            )
         elif mode == "detail":
             await respond(json.dumps({"detail": f"refused {status}"}).encode(), "application/json")
         elif mode == "text":
@@ -142,9 +146,13 @@ class EchoHub:
         elif mode == "binary":
             size = int(h.get("x-echo-size", "1024"))
             content = bytes((i * 31) % 256 for i in range(size))
-            await respond(content, "application/octet-stream", [(b"content-disposition", b'attachment; filename="b.bin"')])
+            await respond(
+                content, "application/octet-stream", [(b"content-disposition", b'attachment; filename="b.bin"')]
+            )
         elif mode == "gzip":
-            await respond(gzip.compress(json.dumps(envelope).encode()), "application/json", [(b"content-encoding", b"gzip")])
+            await respond(
+                gzip.compress(json.dumps(envelope).encode()), "application/json", [(b"content-encoding", b"gzip")]
+            )
         elif mode == "cookies":
             await respond(b"{}", "application/json", [(b"set-cookie", b"a=1; Path=/"), (b"set-cookie", b"b=2; Path=/")])
         elif mode == "redirect":
@@ -158,7 +166,9 @@ class EchoHub:
         elif mode == "sse":
             n = int(h.get("x-echo-events", "5"))
             gap = float(h.get("x-echo-gap", "0.05"))
-            await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/event-stream")]})
+            await send(
+                {"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/event-stream")]}
+            )
             gone = asyncio.Event()
 
             async def watch():  # uvicorn drops writes to a closed peer silently: ask receive()
@@ -249,6 +259,7 @@ def build_desktop_app():
 
     from fastapi import FastAPI
 
+    import flow_sdk.actions.fs.main_fs_action  # noqa: F401 — the entity ``fs`` action, as ``load_actions`` registers it
     import flow_sdk.app.actions  # noqa: F401 — side-effect registration
     import flow_sdk.builtin as builtin_pkg
     from flow_sdk.schema.type_info import register_all

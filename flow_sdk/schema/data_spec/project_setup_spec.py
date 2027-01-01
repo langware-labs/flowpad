@@ -5,20 +5,34 @@ One requirement per thing a person has to provide:
 * ``pack`` — a credential (a Credential) the project declares or a data source names: an ``env`` one with the
   values it still lacks in development, or an ``oauth`` one (a connection a source acts through, declared with
   the union of the scopes its requesters need) that is not connected yet;
+* ``tool`` — a command-line tool an agent declares (``requirement_spec.REQUIREMENT_TOOL``), installed by
+  Flowpad's own ``<name>-on-path`` op;
 * ``gap`` — something the project needs that nothing declares how to provide. Reported, never run.
 
 Names and presence only: no value ever appears in these shapes.
 """
+
 from __future__ import annotations
 
-from typing import ClassVar, Optional
+from typing import Any, ClassVar, Optional
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, computed_field, model_validator
 
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
-from flow_sdk.schema.data_spec.compute_op_spec import AskOriginSpec
-from flow_sdk.schema.data_spec.credential_contract import CredentialRequirement, CredentialVarKind, Requirement, is_valid_env_var
-from flow_sdk.schema.data_spec.credential_status_spec import CredentialTestResultSpec, CredentialWaySpec, group_held
+from flow_sdk.schema.data_spec.compute_op_spec import AskChoiceSpec, AskOriginSpec
+from flow_sdk.schema.data_spec.credential_contract import (
+    CredentialRequirement,
+    CredentialVarKind,
+    Requirement,
+    is_valid_env_var,
+)
+from flow_sdk.schema.data_spec.credential_status_spec import (
+    CredentialTestResultSpec,
+    CredentialWaySpec,
+    SignInVerdictSpec,
+    group_held,
+)
+from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_CONNECTION, RequirementSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 REQUIREMENT_PACK = "pack"
@@ -91,6 +105,17 @@ class SetupVarSpec(DataSpec):
         return self.required is CredentialRequirement.ONE_OF
 
 
+class SignInQuestionSpec(DataSpec):
+    """What a person gives for one credential, asked by a screen before anything that needs it is made (setup asks
+    the same of what exists already). No ``ways``: it is declared and holds what it needs."""
+
+    ways: list[AskChoiceSpec] = []
+    #: How a person gets what is typed (the credential's setup instructions); empty for a sign-in.
+    guide: str = ""
+    #: Why it is asked again: the provider refused what it holds, in its own words.
+    refused: str = ""
+
+
 #: What a root is — the installed asset kinds a need can come from.
 ROOT_SOURCE = "data_source"
 ROOT_AGENT = "agent"
@@ -123,28 +148,29 @@ class SetupRequirementSpec(DataSpec):
     spec_kind: ClassVar[str] = "project.setup.requirement"
     model_config = ConfigDict(frozen=True)
 
-    #: ``pack`` / ``gap`` / ``dependency`` / ``source`` / ``webapp`` / ``automation``.
+    #: ``pack`` / ``gap`` / ``dependency`` / ``tool`` / ``source`` / ``webapp`` / ``automation``.
     kind: str
-    #: The credential's name (pack), the dependency's, the source's or the web app's.
+    #: The credential's name (pack), the dependency's, the tool's, the source's or the web app's.
     name: str
     title: str = ""
     #: pack: what the credential is needed for, in one line, and the full reason (``CredentialSpec``).
     needed_for: str = ""
     justification: str = ""
-    #: The record this requirement IS (a Credential, DataSource, WebApp; the Project for a dependency).
+    #: The record this requirement IS (a Credential, DataSource, WebApp; the Project for a dependency or a tool).
     typeid: str = ""
     #: pack: ``env`` (values to provide) or ``oauth`` (a provider's grant to connect).
     credential_kind: str = "env"
-    #: pack, oauth: the connection provider.
-    provider: str = ""
-    #: pack, oauth: every scope a requester needs.
-    scopes: list[str] = []
+    #: pack, oauth: the need this row sets up — a ``connection`` requirement (provider, group, every scope a
+    #: requester needs). The row holds it; ``provider`` / ``group`` / ``scopes`` are read from it.
+    requirement: Optional[RequirementSpec] = None
     #: pack: the values it needs in development.
     vars: list[SetupVarSpec] = []
     #: pack: the ONE_OF way chosen here (``Credential.chosen``) — it alone settles the group.
     setup_choice: str = ""
     #: pack: how each ONE_OF way of several values is offered (``CredentialSpec.ways``).
     ways: dict[str, CredentialWaySpec] = {}
+    #: pack: the status's sign-in verdict (``CredentialStatusRowSpec.signin``) — the method met, else the one to offer.
+    signin: Optional[SignInVerdictSpec] = None
     #: pack: how an agent obtains and stores the values (``CredentialSpec.setup``); empty = no AI Assist.
     setup: str = ""
     #: pack: how long an agent following ``setup`` gets (``CredentialSpec.setup_timeout_seconds``).
@@ -163,7 +189,7 @@ class SetupRequirementSpec(DataSpec):
     #: The project does not work without it. ``False``: it turns a feature on (an env credential with only
     #: OPTIONAL values, a dependency flow.json marks optional) — listed, never counted toward "Setup required".
     required: bool = True
-    #: Skipped in this project's setup on this machine — read off its record (``core/setup/skip_mark``).
+    #: Skipped in this project's setup on this machine — read off its record (``core/entity/setup_skip_mark``).
     skipped: Optional[SetupSkipSpec] = None
     #: Whether "Skip → Always" can remove it from the project (its asset is the project's own), and if not, why.
     can_skip_always: bool = False
@@ -186,9 +212,50 @@ class SetupRequirementSpec(DataSpec):
         held = group_held(self.vars, self.setup_choice)
         return [v for v in self.vars if (not held if v.is_one_of else not v.present)]
 
+    @computed_field
+    @property
+    def provider(self) -> str:
+        return self.requirement.name if self.requirement is not None else ""
+
+    @computed_field
+    @property
+    def group(self) -> str:
+        return self.requirement.group if self.requirement is not None else ""
+
+    @computed_field
+    @property
+    def scopes(self) -> list[str]:
+        return list(self.requirement.scopes) if self.requirement is not None else []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _need_of_a_connection(cls, data: Any) -> Any:
+        """A row as the API sends it (``provider`` / ``group`` / ``scopes`` beside the row) reads back into its
+        ``requirement``; a row that names no provider holds no need."""
+        if not isinstance(data, dict) or not {"provider", "group", "scopes"} & data.keys():
+            return data
+        data = dict(data)
+        provider, group, scopes = data.pop("provider", ""), data.pop("group", ""), data.pop("scopes", []) or []
+        if provider and data.get("requirement") is None:
+            data["requirement"] = RequirementSpec(
+                kind=REQUIREMENT_CONNECTION, name=provider, group=group or "", scopes=list(scopes)
+            )
+        return data
+
     @property
     def is_oauth(self) -> bool:
         return self.kind == REQUIREMENT_PACK and self.credential_kind == "oauth"
+
+    @property
+    def connection_key(self) -> str:
+        """One setup step per provider and scope group. Keep the original key for an unnamed group."""
+        provider = self.provider or self.name
+        return f"{provider}:{self.group}" if self.group else provider
+
+    @property
+    def connect_step(self) -> str:
+        """The setup wizard step that checks this connection's grant."""
+        return f"connect-{self.provider or self.name}" + (f"-{self.group}" if self.group else "")
 
 
 class ProjectReadinessSpec(DataSpec):
@@ -209,5 +276,5 @@ class ProjectReadinessSpec(DataSpec):
     gaps: list[SetupRequirementSpec] = []
     #: What is set up already (not skipped) — what the Project setup page lists as Ready.
     set_up: list[SetupRequirementSpec] = []
-    #: Dependencies Flowpad cloned that are behind their remote. Never part of ``ready``: updates wait.
+    #: Dependencies (cloned by Flowpad, or Local) that are behind their remote. Never part of ``ready``: updates wait.
     updates: int = 0

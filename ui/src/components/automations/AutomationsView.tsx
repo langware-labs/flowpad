@@ -13,6 +13,7 @@ import { AutomationPage } from './AutomationPage';
 import { AutomationsList } from './AutomationsList';
 import { parseAutomationsRoute } from './automations-pointer';
 import { BusView } from './BusView';
+import { MessageRuleDrafts } from './message-rule-drafts';
 import { RunsView } from './RunsView';
 
 export function AutomationsView() {
@@ -22,6 +23,10 @@ export function AutomationsView() {
   if (route.place === 'runs') return <RunsView route={route} />;
   if (route.place === 'bus') return <BusView route={route} />;
   if (route.trigger || route.creating)
-    return <AutomationPage key={route.trigger ?? `new-${route.creating}`} route={route} />;
+    return (
+      <MessageRuleDrafts>
+        <AutomationPage key={route.trigger ?? `new-${route.creating}-${route.message ?? ''}`} route={route} />
+      </MessageRuleDrafts>
+    );
   return <AutomationsList />;
 }

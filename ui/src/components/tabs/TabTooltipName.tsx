@@ -33,7 +33,6 @@ export function TabTooltipName({ name, className }: { name: string; className?: 
         testId="tab-tooltip-copy-name"
         stopPropagation
         className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-        copiedIconClassName="text-emerald-500"
       />
     </div>
   );

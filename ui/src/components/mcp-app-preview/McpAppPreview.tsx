@@ -2,7 +2,7 @@ import { AppRenderer } from '@mcp-ui/client';
 import type { McpUiHostCapabilities, McpUiMessageRequest, McpUiMessageResult, McpUiUpdateModelContextRequest } from '@modelcontextprotocol/ext-apps/app-bridge';
 import type { CallToolRequest, CallToolResult, JSONRPCRequest, ReadResourceRequest } from '@modelcontextprotocol/sdk/types.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { isReadyForInput, type AgenticProcess } from '@sdk';
+import { acceptsPrompt, type AgenticProcess } from '@sdk';
 import { useAgentContext } from '@src/contexts/agent-context';
 import {
   MCP_APP_MIME_TYPE,
@@ -73,7 +73,7 @@ function buildAgentPrompt(
 }
 
 function processReadyForPrompt(process: AgenticProcess): boolean {
-  return !process.isPrompting && isReadyForInput(process);
+  return !process.isPrompting && acceptsPrompt(process);
 }
 
 function isPromptBusyError(error: unknown): boolean {

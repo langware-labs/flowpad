@@ -42,7 +42,7 @@ export const matchesProjectQuery = (project: ProjectListItem, q: string): boolea
 
 /** Abbreviate the host home directory to `~` for the compact path subscript;
  *  the full path stays on the tooltip and in the details popover. */
-function tildePath(path: string): string {
+export function tildePath(path: string): string {
   const home = dataContext.bootstrapInfo?.desktop_info?.paths?.home;
   if (!home) return path;
   const h = canonicalPath(home);
@@ -121,7 +121,6 @@ function ProjectDetailsPopover({
               value={project.cwd}
               title={t`Copy project path`}
               iconClassName="h-3.5 w-3.5"
-              copiedIconClassName="text-green-500"
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             />
           )}

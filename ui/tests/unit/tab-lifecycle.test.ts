@@ -338,6 +338,25 @@ describe('switching to an already-open tab', () => {
   });
 });
 
+describe('opening a new session', () => {
+  it('shows its tab beside its neighbour before the full list answers, keeping other projects', async () => {
+    const row = (id: string): Tab => {
+      const d = new DockPointer(ViewType.SHELL, `agentic_process-5a1d7c3e-3333-4333-8333-${id}`);
+      return new Tab({ id: nextTabId(), pointer: d.toJSON() ?? '', target_type: 'agentic_process', visible: true });
+    };
+    const [neighbour, elsewhere, opened] = [row('333333333331'), row('333333333332'), row('333333333333')];
+    tabManager.adoptGlobal([neighbour, elsewhere]);
+    vi.spyOn(Tab, 'getFromDockPointer').mockResolvedValue({ tabs: [neighbour, opened], created: true });
+    const listAll = vi.spyOn(Tab, 'listAll').mockReturnValue(new Promise(() => {}));
+
+    const result = await setupTab(new DockPointer(opened.dockPointer!));
+
+    expect(result.tab?.id).toBe(opened.id);
+    expect(tabManager.getSnapshot().map((tab) => tab.id)).toEqual([neighbour.id, opened.id, elsewhere.id]);
+    expect(listAll).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('workspace child adoption guard', () => {
   // The vibe workspace registers its PROCESS tab in the global parent slot; the
   // chokepoint may adopt ONLY content-asset docks. A process/project dock
@@ -373,7 +392,8 @@ describe('workspace child adoption guard', () => {
     tabManager.adoptGlobal([
       new Tab({
         id: PARENT,
-        pointer: DockPointer.forShell(HOST).toJSON() ?? '',
+        // A host is a session IN VIBE (one stored as a terminal is re-pointed — tested below).
+        pointer: DockPointer.forShell(HOST).withViewMode('vibe').toJSON() ?? '',
         target_type: 'agentic_process',
         target_id: MD,
         visible: true,
@@ -478,9 +498,7 @@ describe('workspace child adoption guard', () => {
     expect((mint.mock.calls[0][1] as { parentTabId?: string | null } | undefined)?.parentTabId).toBeNull();
   });
 
-  it('a row grouped under a workspace leaves it when opened with no workspace in the URL', async () => {
-    // A workspace's tabs are keyed `|@<host>`, so a plain dock finding a grouped row means an
-    // old row: it is opened as its own tab now (`""` = detach).
+  it('a legacy grouped row keeps its parent on an ordinary visit', async () => {
     const d = shellDock();
     const existing = new Tab({
       id: nextTabId(),
@@ -494,7 +512,8 @@ describe('workspace child adoption guard', () => {
     vi.spyOn(Tab, 'listAll').mockResolvedValue([existing]);
     const mint = vi.spyOn(Tab, 'getFromDockPointer').mockResolvedValue({ tabs: [existing], created: false });
     await setupTab(d);
-    expect((mint.mock.calls[0][1] as { parentTabId?: string | null } | undefined)?.parentTabId).toBe('');
+    expect(mint).not.toHaveBeenCalled();
+    expect(existing.parent_tab_id).toBe(PARENT);
   });
 
   it('reuses a PROJECT-LESS global terminal verbatim', async () => {
@@ -553,7 +572,8 @@ describe('the URL names the workspace host', () => {
   function processTabRow(): Tab {
     return new Tab({
       id: nextTabId(),
-      pointer: DockPointer.forShell(`agentic_process-${PROC}`).toJSON() ?? '',
+      pointer: DockPointer.forVibeSession(PROC).toJSON() ?? '',
+      vibe_mode: 'on',
       target_type: 'agentic_process',
       target_id: PROC,
       project_id: PROJ,
@@ -585,8 +605,11 @@ describe('the URL names the workspace host', () => {
     // The parent edge comes from the URL, resolved by a pure store lookup — no
     // project resolve, no "which chat discusses this asset" query, no process
     // creation, none of which a route loader should ever await.
-    expect(mint).toHaveBeenCalledTimes(1);
-    expect(mint.mock.calls[0][1]).toMatchObject({ parentTabId: host.id });
+    const forDock = (key: string | null) => mint.mock.calls.filter(([dock]) => dock.tabHash === key);
+    expect(forDock(hosted.tabHash)).toHaveLength(1);
+    expect(forDock(hosted.tabHash)[0][1]).toMatchObject({ parentTabId: host.id });
+    // Visiting a child never rewrites the host's presentation.
+    expect(forDock(host.getKey())).toHaveLength(0);
   });
 
   it('falls back cleanly when the host tab is not open yet (cold link)', async () => {

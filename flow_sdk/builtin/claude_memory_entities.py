@@ -20,7 +20,10 @@ from flow_sdk.core.entity.context_data_schemas import (
     MarkdownContextData,
     PlanContextData,
 )
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.fs_store.fs_ref.base import FSRef
+from flow_sdk.schema.data_spec.statement_doc_spec import StatementDocSpec
+from flow_sdk.tags.grammar import tag_is_within
 
 
 class Translation(BaseModel):
@@ -85,13 +88,20 @@ class Markdown(Entity):
     context_data_schema: ClassVar[Type] = MarkdownContextData
 
 
-class Docs(Markdown):
+class Docs(OwnIcon, Markdown):
     type: str = APIField(default="markdown")
     title: str = APIField(default="")
     # Hub storage is entity-scoped and canonical, independent of the sender's
     # local asset path. Share-time byte transport publishes this record's main
     # ref under the stable Hub name.
     links: List[str] = APIField(default_factory=list)
+    # The doc's ``statements`` blocks, derived from its text when it is indexed. With one, the doc is SHOWN as
+    # "Statements" (``TypeInfo.view_of``); it stays a ``markdown`` row. Each machine derives its own.
+    statement_doc: StatementDocSpec = APIField(default_factory=StatementDocSpec, sharing=Sharing.PRIVATE)
+
+    def has_tag(self, name: str) -> bool:
+        """A statements block's own tag is one the doc carries."""
+        return super().has_tag(name) or any(tag_is_within(block.tag, name) for block in self.statement_doc.blocks)
 
 
 class ClaudeMemory(Markdown):
@@ -105,7 +115,7 @@ class ClaudeRules(Markdown):
     asset_type: str = APIField(default="rule")
 
 
-class ClaudePlan(Markdown):
+class ClaudePlan(OwnIcon, Markdown):
     type: str = APIField(default="plan")
     asset_type: str = APIField(default="plan")
     context_data_schema: ClassVar[Type] = PlanContextData

@@ -11,8 +11,11 @@ answered as them), or by hand as their own app: ``flow source step`` public-webh
 
 **One channel as a bot** (``channel`` configured): a channel the bot has been let into, read one page
 per pass. **The rate cap shapes that mode.** Since 2025-05-29 Slack allows an app distributed outside
-the Marketplace one ``conversations.history`` request a minute, at most 15 messages, so a pass reads one
-page of the channel (``pages_per_pass = 1``): a busy channel is sampled, not mirrored. An internal app
+the Marketplace one ``conversations.history`` request a minute, at most 15 messages, so a pass reads the newest
+page of the channel (``pages_per_pass = 1``) and at most one page more. When more arrived since the last pass than
+a page holds, the unread stretch under that page is kept in the cursor (``|gap:<floor>,<ceiling>``) and read a
+page a pass, newest first, until it is closed: a burst arrives late, never sampled. (A FIRST read is still one
+page: what the channel held before it is history.) An internal app
 (the person's own, above) is exempt — Slack's changelog: "internal customer-built applications are not
 impacted" — so everything-mode reads ``EVERYTHING_PAGE`` a call, ``CHANNELS_PER_PASS`` conversations a pass.
 
@@ -22,8 +25,11 @@ in its one history call (the new messages are the ones past the position) and re
 each root with a reply past the cursor's reply mark (``resume:<ts>|replies:<ts>``). A failed thread read costs the
 replies this pass, never the channel page: the mark stays, and the next pass asks again. A first read (backfill)
 and a cursor written before replies were read have no mark: what the threads hold then is marked read, not handed
-over. Polling does not read a reply under a root older than the newest ``HISTORY_PAGE`` roots, nor replies on a
-backward read (``before``) or in everything-mode, whose live events carry them.
+over. A reply under a root OLDER than the newest ``HISTORY_PAGE`` is found by a round over the older roots, one
+page a pass while nothing is unread (``|sweep:<before>,<since>,<upto>``): a round reads every reply newer than
+``since`` and the next one starts from where this one began (``upto``), so a reply landing behind the round is
+read by the next. A round goes ``THREAD_DAYS`` back. Polling does not read replies on a backward read
+(``before``) or in everything-mode, whose live events carry them.
 
 **Setup is a state, not a failure.** Slack will not let an app read a channel the bot was never
 invited to, and a private channel needs a human to do the inviting. ``verify`` asks the channel
@@ -52,29 +58,45 @@ SET per person — everything they hold on it. Polling only sees a message while
 pass reads, so a reaction added later, and a reaction taken back, are seen only live: Slack's
 ``reaction_added``/``reaction_removed`` events (ADD/REMOVE), which everything-mode receives.
 """
+
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Union
 from urllib.parse import quote
 
 from pydantic import StringConstraints
 
 from flow_sdk.builtin.source_item import ChannelMessageSpec
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
 from flow_sdk.sources.config import ChoiceEntry, Sharing, SourceConfig, config_field
 from flow_sdk.sources.errors import (
     AccessDenied,
     InvalidCursor,
     NotFound,
     Rejected,
+    SignInRefused,
     SourceError,
     SourceUnavailable,
     Unsupported,
@@ -106,6 +128,8 @@ SLACK_API_BASE = "https://slack.com/api"
 #: Slack's ceiling per ``conversations.history`` call for an app distributed outside the Marketplace
 #: (one call a minute) — the bot mode's page.
 HISTORY_PAGE = 15
+#: How far back a round over the older roots goes: a reply under an older root is read live or not at all.
+THREAD_DAYS = 7
 #: What a person's own internal app reads a call (Slack's hard ceiling is 999; 100 keeps a pass short).
 EVERYTHING_PAGE = 100
 #: Conversations one everything-mode pass reads (in the order ``_AllCursor.due`` gives): a first connect
@@ -120,13 +144,18 @@ CONVERSATION_TYPES = "public_channel,private_channel,im,mpim"
 CURSOR_BUDGET = 3072
 #: Senders named per pass (``users.info``): the rest are named on a later pass.
 NAMES_PER_PASS = 20
+#: Channel members ``users.list`` left out that the people list names, one ``users.info`` each.
+UNLISTED_MAX = 50
 
-#: What the person's own app asks for, as them (``oauth_config.scopes.user`` of its manifest): read every
-#: conversation kind, name people, write, files and reactions both ways.
-USER_SCOPES = (
-    "channels:history", "groups:history", "im:history", "mpim:history",
-    "channels:read", "groups:read", "im:read", "mpim:read", "users:read",
-    "chat:write", "files:read", "files:write", "reactions:read", "reactions:write",
+#: The Credential whose Slack sign-in declares the scopes a source needs as the person.
+CREDENTIAL_FILE = "agentic-assets/credential/slack_channel/credential.json"
+#: What a source needs as the person: read every conversation kind, name people, write, files and reactions
+#: both ways. Declared ONCE, by the Slack sign-in; the person's own app is created with the same list
+#: (``oauth_config.scopes.user`` of its manifest).
+USER_SCOPES: tuple[str, ...] = tuple(
+    json.loads((Path(__file__).parent / CREDENTIAL_FILE).read_text())["signin_methods"]["signin"]["connection"][
+        "scopes"
+    ]
 )
 #: The events it subscribes to, as them (``settings.event_subscriptions.user_events``).
 USER_EVENTS = ("message.channels", "message.groups", "message.im", "message.mpim", "reaction_added", "reaction_removed")
@@ -152,6 +181,7 @@ def app_name() -> str:
     who = who.split()[0] if who else ""
     return (f"{who[:1].upper()}{who[1:]}'s inbox" if who else DEFAULT_APP_NAME)[:APP_NAME_MAX].rstrip()
 
+
 NOT_A_MEMBER = frozenset({"not_in_channel"})
 NO_SUCH_CHANNEL = frozenset({"channel_not_found"})
 NO_SUCH_THREAD = frozenset({"thread_not_found"})
@@ -160,7 +190,15 @@ REFUSED_CREDENTIAL = frozenset({"invalid_auth", "not_authed", "token_revoked", "
 TRANSIENT = frozenset({"ratelimited", "rate_limited", "service_unavailable", "internal_error", "fatal_error"})
 #: Channel bookkeeping rather than something someone said.
 NOT_A_MESSAGE = frozenset(
-    {"channel_join", "channel_leave", "channel_topic", "channel_purpose", "channel_name", "channel_archive", "channel_unarchive"}
+    {
+        "channel_join",
+        "channel_leave",
+        "channel_topic",
+        "channel_purpose",
+        "channel_name",
+        "channel_archive",
+        "channel_unarchive",
+    }
 )
 
 #: A reaction we asked for that is already there, or a take-back of one that is not: done either way.
@@ -173,6 +211,10 @@ CHUNK = 65536
 _RESUME = "resume:"
 #: What a resume cursor carries once a thread reply was read: ``resume:<ts>|replies:<ts>``.
 _REPLIES = "|replies:"
+#: The unread stretch a burst left under the newest page, exclusive both ends: ``|gap:<floor>,<ceiling>``.
+_GAP = "|gap:"
+#: The round over the older roots: ``|sweep:<before>,<since>,<upto>`` (``before`` empty: the next round starts).
+_SWEEP = "|sweep:"
 _PAGE = "page:"
 _ALL = "all:"
 
@@ -180,6 +222,8 @@ _ALL = "all:"
 #: ``(base url, team, user id) -> "@handle"``. Bounded; the oldest entries go.
 _NAMES: dict[tuple[str, str, str], str] = {}
 _NAMES_CAP = 2000
+#: The direct message with a member, by (API, workspace, member): its id never changes, and a source lives one send.
+_DIRECT: dict[tuple[str, str, str], str] = {}
 
 
 class SlackMessageData(MessageData):
@@ -199,8 +243,8 @@ class SlackConfig(SourceConfig):
     retired_list = ("channels", "channel")
 
     channel: Optional[Union[Annotated[str, StringConstraints(pattern=r"^[CGD][A-Z0-9]{6,}$")], ChoiceEntry]] = None
-    #: Who may drive the channel; the row keeps it as ``allowed_senders``.
-    allowed_senders: list[str] = []
+    #: Who may drive the channel (member IDs; a name would match nobody); the row keeps it as ``allowed_senders``.
+    allowed_senders: list[Annotated[str, StringConstraints(pattern=r"^[UWB][A-Z0-9]{6,}$")]] = []
     #: Empty is Slack itself; a test points a row at a local double. Never a secret.
     base_url: str = ""
     #: Learned by the ``app`` setup step from ``auth.test``: the workspace the person's app acts in, and who
@@ -210,31 +254,61 @@ class SlackConfig(SourceConfig):
 
 
 class SlackSource(http.HttpSession, MessageSource):
-
     Config = SlackConfig
     provider = "slack"
     durable_cursor = True
-    #: ``narrow={"before": t}`` reads one page of history older than ``t`` (``latest``), newest first.
-    pages_backward = True
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.PUSH}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=True,
+        files_out=FileSupport(
+            kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO, FileKind.DOCUMENT}), per_message=10
+        ),
+        reactions_in=True,
+        reactions_out=True,
+        reactions_per_actor=0,
+        read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
+        edits=Seen.PUSH,
+        deletes=Seen.PUSH,
+        echoes_sends=True,
+        permalink=Link.ITEM,
+        verify=True,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="channel",
+    )
     page_size = HISTORY_PAGE
     pages_per_pass = 1
-    #: A Slack source is ABOUT its channel: a caller reuses the row that names it. An everything row
-    #: names none: it is the account itself (``account_part``).
-    identity_config_key = "channel"
     # Signed in as a person, the account is shared: what that person types is answered, only the
     # agent's own replies (``sent_by_us``) are not. See ``agent_serve.answer``.
     answers_its_account = True
+    proves_sender = True
     #: While someone waits on the channel (an agent serving it, a viewer), poll it this often. Slack's
-    #: ``conversations.history`` allows ~50 calls a minute; 5s is 12 (a pass makes one, two when new messages
-    #: overflow a page), plus one ``conversations.replies`` per thread with a new reply.
+    #: ``conversations.history`` allows ~50 calls a minute; 5s is 12, or 24 (a pass makes one, two while a burst
+    #: is still unread or the channel has older roots to look under), plus one ``conversations.replies`` per
+    #: thread with a new reply.
     attention_poll_seconds = 5
     connection = "slack"
-    #: Every kind goes up as a plain file; up to ten, and the text, in one message. No per-file caption.
-    files = FileSupport(kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO, FileKind.DOCUMENT}), per_message=10)
-    #: A reply threads; it never quotes the message it answers.
-    quotes = False
-    #: A person keeps any number of reactions on a message.
-    reactions_per_actor = 0
+
+    @classmethod
+    def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
+        """The member id, when the token is a person's: a bot's token names its bot id (``B…``) beside the user it
+        posts as (``whoami``)."""
+        named = binding.account_identities
+        return (
+            ()
+            if any(re.fullmatch(r"B[A-Z0-9]{5,}", i) for i in named)
+            else tuple(i for i in named[:1] if re.fullmatch(r"[UW][A-Z0-9]{5,}", i))
+        )
 
     @classmethod
     async def profile(cls) -> dict:
@@ -304,7 +378,16 @@ class SlackSource(http.HttpSession, MessageSource):
     def outbound_spec(cls) -> type:
         return ChannelMessageSpec
 
-    def message_for(self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""):
+    def message_for(
+        self,
+        *,
+        thread_key: str,
+        to: str,
+        text: str,
+        subject: str = "",
+        in_reply_to: str = "",
+        conversation_id: str = "",
+    ):
         """The application's send arguments as a Slack message: ``to`` is the channel (a Slack thread
         key is a bare ``ts`` and names none), and the thread it lands in is ``thread_key``. A subject
         has no Slack equivalent. Text may be empty here — a files-only send; ``send`` refuses a
@@ -313,12 +396,18 @@ class SlackSource(http.HttpSession, MessageSource):
         if not channel:
             raise ValueError("a slack send needs the channel id in `to`")
         thread = str(thread_key or "").strip() or str(in_reply_to or "").strip()
-        return MessageData(text=text, conversation=self.origin(thread, channel) if thread else self.channel_origin(channel)), None
+        return MessageData(
+            text=text, conversation=self.origin(thread, channel) if thread else self.channel_origin(channel)
+        ), None
 
     # ── session ─────────────────────────────────────────────────────────────
     # ── read ────────────────────────────────────────────────────────────────
     async def fetch(
-        self, cursor: Optional[str] = None, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
+        self,
+        cursor: Optional[str] = None,
+        *,
+        page_size: Optional[int] = None,
+        narrow: Optional[Mapping[str, Any]] = None,
     ) -> ChangePage:
         self._require_open()
         query = self.effective_query(narrow)
@@ -337,48 +426,111 @@ class SlackSource(http.HttpSession, MessageSource):
         params: dict[str, Any] = {"channel": channel, "limit": min(limit, HISTORY_PAGE), "inclusive": "false"}
         if query.before is not None:
             return await self._older(channel, query.before, params)
+        if isinstance(cursor, str) and cursor.startswith(_RESUME):
+            return await self._resumed(channel, _Resume.decode(cursor), params["limit"])
         oldest, newest = _start(query, cursor)
-        replies_read = _replies_read(cursor)
-        resuming = isinstance(cursor, str) and cursor.startswith(_RESUME)
         if isinstance(cursor, str) and cursor.startswith(_PAGE):
             params["cursor"] = _page_state(cursor)["cursor"]
         if oldest:
             params["oldest"] = oldest
-
-        roots: list[dict] = []
-        if resuming:
-            # One call for both reads: the newest roots carry their threads' ``latest_reply``, and the ones past the
-            # position are the new messages. Only a page of nothing but new messages, with more behind it, asks
-            # again from the position, for a page cursor that stops there.
-            listed = await self._call("conversations.history", channel=channel, limit=params["limit"])
-            roots = [m for m in listed.get("messages") or [] if m.get("ts")]
-            fresh = [m for m in roots if _ts_key(str(m["ts"])) > _ts_key(oldest or "")]
-            behind = (listed.get("response_metadata") or {}).get("next_cursor")
-            body = await self._call("conversations.history", **params) if fresh and len(fresh) == len(roots) and behind else {"messages": fresh}
-        else:
-            body = await self._call("conversations.history", **params)
+        body = await self._call("conversations.history", **params)
         messages = [m for m in body.get("messages") or [] if m.get("ts")]
         seen = [str(m["ts"]) for m in messages] + [ts for ts in (newest, oldest) if ts]
         newest = max(seen, key=_ts_key) if seen else None
         more = str((body.get("response_metadata") or {}).get("next_cursor") or "")
+        # No reply mark yet (a first read): what the threads hold now is history, not news, so it is marked read,
+        # not handed over.
+        replies_read = (
+            _replies_read(cursor)
+            if cursor is not None
+            else max([newest or "", *(str(m.get("latest_reply") or "") for m in messages)], key=_ts_key)
+        )
+        return ChangePage(
+            items=tuple(self._items(channel, messages)),
+            next_cursor=_PAGE
+            + json.dumps({"cursor": more, "oldest": oldest, "newest": newest, "replies": replies_read})
+            if more
+            else None,
+            resume_cursor=_RESUME + newest + (_REPLIES + replies_read if replies_read else "") if newest else None,
+        )
+
+    async def _resumed(self, channel: str, at: "_Resume", limit: int) -> ChangePage:
+        """A pass from a position. One call lists the newest roots: the ones past the position are the new
+        messages, and each carries its thread's ``latest_reply``. One call more, at most: a page of the unread
+        stretch a burst left (``gap``), else a page of the round over the older roots (``sweep``)."""
+        listed = await self._call("conversations.history", channel=channel, limit=limit)
+        roots = [m for m in listed.get("messages") or [] if m.get("ts")]
+        fresh = [m for m in roots if _ts_key(str(m["ts"])) > _ts_key(at.newest)]
+        behind = bool((listed.get("response_metadata") or {}).get("next_cursor"))
+        if fresh and len(fresh) == len(roots) and behind:
+            # Nothing listed was read before and more lies behind: down to the position (or to the floor of a
+            # stretch already open) it is unread.
+            at.gap = (at.gap[0] if at.gap else at.newest, min((str(m["ts"]) for m in fresh), key=_ts_key))
+        items = self._items(channel, fresh)
+        since = at.replies
+        if since:
+            replies, at.replies = await self._new_replies(channel, roots, since)
+            items.extend(replies)
+        at.newest = max([at.newest, *(str(m["ts"]) for m in fresh)], key=_ts_key)
+        if not since:
+            # A cursor written before replies were read: what the threads hold now is marked read, not handed over.
+            at.replies = max([at.newest, *(str(m.get("latest_reply") or "") for m in roots)], key=_ts_key)
+        if at.gap:
+            items.extend(await self._fill(channel, at, limit))
+        elif behind and since:
+            items.extend(await self._sweep(channel, at, roots, since, limit))
+        held: set = set()  # a reply also sent to the channel is in both reads
+        once = [i for i in items if (key := (type(i), i.origin.key)) not in held and not held.add(key)]
+        cursor = at.encode()
+        return ChangePage(items=tuple(once), next_cursor=cursor if at.gap else None, resume_cursor=cursor)
+
+    async def _fill(self, channel: str, at: "_Resume", limit: int) -> list:
+        """The newest page of the unread stretch, with the replies its roots already have. The stretch closes
+        from the top; a thread that could not be read leaves it where it was, and the page is asked again."""
+        floor, ceiling = at.gap
+        body = await self._call(
+            "conversations.history", channel=channel, limit=limit, oldest=floor, latest=ceiling, inclusive="false"
+        )
+        older = [
+            m for m in body.get("messages") or [] if _ts_key(floor) < _ts_key(str(m.get("ts") or "")) < _ts_key(ceiling)
+        ]
+        items = self._items(channel, older)
+        try:
+            items.extend(await self._replies_under(channel, older, ""))
+        except SourceError:
+            return items
+        more = (body.get("response_metadata") or {}).get("next_cursor")
+        at.gap = (floor, min((str(m["ts"]) for m in older), key=_ts_key)) if more and older else None
+        return items
+
+    async def _sweep(self, channel: str, at: "_Resume", roots: list[dict], since: str, limit: int) -> list:
+        """One page of the round over the roots older than the listed ones: the replies newer than the round's
+        ``since``. A round that ends hands its start (``upto``) to the next as ``since``; a failed page stays
+        where it was."""
+        before, since, upto = at.sweep or ("", since, "")
+        if not before:
+            before, upto = min((str(m["ts"]) for m in roots), key=_ts_key), max(at.newest, at.replies, key=_ts_key)
+        at.sweep = (before, since, upto)
+        floor = f"{time.time() - THREAD_DAYS * 86400:.6f}"
+        try:
+            body = await self._call(
+                "conversations.history", channel=channel, limit=limit, oldest=floor, latest=before, inclusive="false"
+            )
+            older = [m for m in body.get("messages") or [] if 0 < _ts_key(str(m.get("ts") or "")) < _ts_key(before)]
+            items = await self._replies_under(channel, older, since)
+        except SourceError:
+            return []
+        more = (body.get("response_metadata") or {}).get("next_cursor")
+        at.sweep = (min((str(m["ts"]) for m in older), key=_ts_key), since, upto) if more and older else ("", upto, "")
+        return items
+
+    def _items(self, channel: str, messages: list[dict]) -> list:
         items: list = []
         for m in messages:
             if m.get("subtype") not in NOT_A_MESSAGE:
                 items.append(self._item(channel, m))
                 items.extend(self._reactions(channel, m))
-        if resuming and replies_read:
-            replies, replies_read = await self._new_replies(channel, roots, replies_read)
-            held = {item.origin.key for item in items}  # a reply also sent to the channel is in both
-            items.extend(reply for reply in replies if reply.origin.key not in held)
-        elif resuming or cursor is None:
-            # No reply mark: a first read, or a cursor written before replies were read. What the threads hold now
-            # is history, not news, so it is marked read, not handed over.
-            replies_read = max([newest or "", *(str(m.get("latest_reply") or "") for m in roots or messages)], key=_ts_key)
-        return ChangePage(
-            items=tuple(items),
-            next_cursor=_PAGE + json.dumps({"cursor": more, "oldest": oldest, "newest": newest, "replies": replies_read}) if more else None,
-            resume_cursor=_RESUME + newest + (_REPLIES + replies_read if replies_read else "") if newest else None,
-        )
+        return items
 
     async def _new_replies(self, channel: str, roots: list[dict], read: str) -> tuple[list, str]:
         """``(items, replies read up to)``: every reply newer than ``read`` in the threads of ``roots``. The mark is
@@ -386,16 +538,22 @@ class SlackSource(http.HttpSession, MessageSource):
         is past it, and read next pass. A thread deleted since it was listed is skipped. Any other failure keeps
         the mark where it was: the channel page still lands, and the next pass reads these replies again."""
         replied = [m for m in roots if _ts_key(str(m.get("latest_reply") or "")) > _ts_key(read)]
-        items: list = []
         try:
-            for root in replied:
-                try:
-                    items.extend(await self._replies_of(channel, str(root["ts"]), read))
-                except NotFound:
-                    continue
+            items = await self._replies_under(channel, replied, read)
         except SourceError:
             return [], read
         return items, max((str(m["latest_reply"]) for m in replied), key=_ts_key, default=read)
+
+    async def _replies_under(self, channel: str, roots: list[dict], floor: str) -> list:
+        """Every reply newer than ``floor`` in the threads of ``roots``; a thread deleted since is skipped."""
+        items: list = []
+        for root in roots:
+            if _ts_key(str(root.get("latest_reply") or "")) > _ts_key(floor):
+                try:
+                    items.extend(await self._replies_of(channel, str(root["ts"]), floor))
+                except NotFound:
+                    continue
+        return items
 
     async def _replies_of(self, channel: str, root: str, floor: str) -> list:
         """The replies in thread ``root`` newer than ``floor``, without the root (Slack answers with it)."""
@@ -446,6 +604,8 @@ class SlackSource(http.HttpSession, MessageSource):
                 params["cursor"] = pending[1]
             try:
                 body = await self._call("conversations.history", **params)
+            except SignInRefused:
+                raise  # the sign-in itself, not this conversation: every one of them would be forgotten over it
             except (AccessDenied, NotFound):
                 # Left the channel, or it was archived between the sweep and now: forget it until re-listed.
                 state.forget(channel)
@@ -458,7 +618,9 @@ class SlackSource(http.HttpSession, MessageSource):
                 state.pending[channel] = [high, more]
             else:
                 state.pending.pop(channel, None)
-                state.newest[channel] = max([high, state.newest.get(channel) or ""], key=_ts_key) or state.newest.get(channel, "")
+                state.newest[channel] = max([high, state.newest.get(channel) or ""], key=_ts_key) or state.newest.get(
+                    channel, ""
+                )
                 if not state.newest[channel]:
                     state.newest[channel] = oldest or f"{now:.6f}"  # nothing there: next time, only what is new
             for m in messages:
@@ -471,18 +633,19 @@ class SlackSource(http.HttpSession, MessageSource):
         """Every conversation the token's person is in — all four kinds, every page (``users.conversations``)."""
         return await self._channels("users.conversations", types=CONVERSATION_TYPES)
 
-    async def _channels(self, method: str, *, types: str, pages: int = 5) -> list[dict]:
-        """The ``channels`` of a listing method, following Slack's ``next_cursor`` for up to ``pages`` pages."""
-        found: list[dict] = []
-        cursor = ""
+    async def _channels(self, method: str, *, types: str) -> list[dict]:
+        listed = await self._listing(method, "channels", types=types, exclude_archived="true")
+        return [c for c in listed if c.get("id")]
+
+    async def _listing(self, method: str, key: str, *, pages: int = 5, **params: Any) -> list:
+        """The ``key`` entries of a listing method, following Slack's ``next_cursor`` for up to ``pages`` pages."""
+        found: list = []
+        params["limit"] = "200"
         for _ in range(pages):
-            params: dict[str, Any] = {"types": types, "exclude_archived": "true", "limit": "200"}
-            if cursor:
-                params["cursor"] = cursor
             body = await self._call(method, **params)
-            found.extend(c for c in body.get("channels") or [] if c.get("id"))
-            cursor = str((body.get("response_metadata") or {}).get("next_cursor") or "")
-            if not cursor:
+            found.extend(body.get(key) or [])
+            params["cursor"] = str((body.get("response_metadata") or {}).get("next_cursor") or "")
+            if not params["cursor"]:
                 break
         return found
 
@@ -514,13 +677,19 @@ class SlackSource(http.HttpSession, MessageSource):
         name = _NAMES.get((self.base_url, self.binding.account_key, sender.origin.key))
         if not name:
             return item
-        return item.model_copy(update={"data": item.data.model_copy(update={"sender": sender.model_copy(update={"name": name})})})
+        return item.model_copy(
+            update={"data": item.data.model_copy(update={"sender": sender.model_copy(update={"name": name})})}
+        )
+
+    async def _user(self, user: str) -> dict:
+        """The profile of member ``user``; empty when Slack does not give it."""
+        try:
+            return (await self._call("users.info", user=user)).get("user") or {}
+        except SourceError:
+            return {}
 
     async def _handle(self, user: str) -> str:
-        try:
-            info = (await self._call("users.info", user=user)).get("user") or {}
-        except SourceError:
-            return ""
+        info = await self._user(user)
         profile = info.get("profile") or {}
         handle = str(info.get("name") or profile.get("display_name") or profile.get("real_name") or "").strip()
         return f"@{handle}" if handle else ""
@@ -532,7 +701,9 @@ class SlackSource(http.HttpSession, MessageSource):
         body = await self._call("conversations.history", **params, latest=f"{before.timestamp():.6f}")
         messages = [m for m in body.get("messages") or [] if m.get("ts") and m.get("subtype") not in NOT_A_MESSAGE]
         messages.sort(key=lambda m: _ts_key(str(m["ts"])), reverse=True)
-        return ChangePage(items=tuple(self._item(channel, m) for m in messages if _ts_key(str(m["ts"])) < before.timestamp()))
+        return ChangePage(
+            items=tuple(self._item(channel, m) for m in messages if _ts_key(str(m["ts"])) < before.timestamp())
+        )
 
     def _item(self, channel: str, message: dict) -> MessageItem:
         ts = str(message["ts"])
@@ -540,7 +711,9 @@ class SlackSource(http.HttpSession, MessageSource):
         data = SlackMessageData(
             text=str(message.get("text") or ""),
             conversation=self.origin(str(message.get("thread_ts") or "") or ts, channel),
-            sender=UserProfile(origin=self.origin(author, channel), name=str(message.get("username") or "") or None) if author else None,
+            sender=UserProfile(origin=self.origin(author, channel), name=str(message.get("username") or "") or None)
+            if author
+            else None,
             sent_at=_when(ts),
             attachments=tuple(self._file(channel, f) for f in message.get("files") or () if f.get("id")),
             raw=message,
@@ -574,7 +747,12 @@ class SlackSource(http.HttpSession, MessageSource):
         return [
             ReactionItem(
                 origin=self.origin(f"{ts}#reaction:{user}", channel),
-                data=ReactionData(target=target, sender=UserProfile(origin=self.origin(user, channel)), emojis=tuple(emojis), mode=ReactionMode.SET),
+                data=ReactionData(
+                    target=target,
+                    sender=UserProfile(origin=self.origin(user, channel)),
+                    emojis=tuple(emojis),
+                    mode=ReactionMode.SET,
+                ),
             )
             for user, emojis in held.items()
         ]
@@ -621,7 +799,9 @@ class SlackSource(http.HttpSession, MessageSource):
             names = [name]
         else:
             me = str((await self._call("auth.test")).get("user_id") or "")
-            message = (await self._call("reactions.get", channel=channel, timestamp=ts, full="true")).get("message") or {}
+            message = (await self._call("reactions.get", channel=channel, timestamp=ts, full="true")).get(
+                "message"
+            ) or {}
             names = [str(r.get("name")) for r in message.get("reactions") or () if me and me in (r.get("users") or ())]
         for name in names:
             await self._reaction("reactions.remove", channel, ts, name)
@@ -636,7 +816,7 @@ class SlackSource(http.HttpSession, MessageSource):
         body = await self._api(method, {"channel": channel, "timestamp": ts, "name": name}, verb="POST")
         error = str(body.get("error") or "")
         if not body.get("ok") and error not in ALREADY:
-            raise _refusal(error or "unknown_error", channel)
+            raise _refusal(error or "unknown_error", channel, self._through_sign_in())
 
     def _message_origin(self, ts: str, channel: str) -> CloudOrigin:
         # A formula, not a `chat.getPermalink` call: one request per message against a
@@ -650,41 +830,79 @@ class SlackSource(http.HttpSession, MessageSource):
         everything row asks who the token is and for ONE of their conversations: a missing scope is named."""
         key, label = self.channel
         if not self._token():
-            return Verdict(ready=False, detail="No Slack credential is available on this machine yet. Add a bot token or sign in with Slack.")
-        if not key:
-            return await self._verify_everything()
-        error = str((await self._api("conversations.history", {"channel": key, "limit": 1})).get("error") or "")
-        if error in NOT_A_MEMBER | NO_SUCH_CHANNEL:
-            return Verdict(ready=False, detail=f"Invite the bot to #{label} (`/invite @<bot>`), then press Verify again.", pending=(key,))
-        if error == "missing_scope":
             return Verdict(
                 ready=False,
-                detail="The Slack app is missing the history permission. It needs `channels:history` (and "
+                detail="No Slack credential is available on this machine yet. Add a bot token or sign in with Slack.",
+            )
+        if not key:
+            return await self._verify_everything()
+        history = await self._api("conversations.history", {"channel": key, "limit": 1})
+        error = str(history.get("error") or "")
+        if error in NOT_A_MEMBER | NO_SUCH_CHANNEL:
+            return Verdict(ready=False, detail=await self._how_to_join(label), pending=(key,))
+        if error == "missing_scope":
+            return self._missing_scope(
+                history,
+                "The Slack app is missing the history permission. It needs `channels:history` (and "
                 "`groups:history` for private channels); an admin has to add it and everyone reconnects.",
-                refused=True,
             )
         if error:
             return Verdict(ready=False, detail=f"Slack refused the request: {error}")
         return Verdict(ready=True, detail=f"Reading #{label}.")
 
+    async def _how_to_join(self, label: str) -> str:
+        """What gets the source into channel ``label``: for a bot, the command to send there, with its own name."""
+        me = await self._api("auth.test", {})
+        if me.get("user") and not me.get("bot_id"):
+            return f"You are not in #{label}. Join it in Slack, then try again."
+        command = f": send `/invite @{me['user']}` there" if me.get("user") else ""
+        return f"Invite the bot to #{label} in Slack{command}, then try again."
+
     async def _verify_everything(self) -> Verdict:
         me = await self._api("auth.test", {})
         error = str(me.get("error") or "")
         if error in REFUSED_CREDENTIAL:
-            return Verdict(ready=False, detail=f"Slack refused the credential ({error}). Paste the User OAuth Token of your own Slack app, installed in your workspace.", refused=True)
+            return Verdict(
+                ready=False,
+                detail=f"Slack refused the credential ({error}). Paste the User OAuth Token of your own Slack app, installed in your workspace.",
+                refused=True,
+            )
         if error:
             return Verdict(ready=False, detail=f"Slack refused the request: {error}")
         if not str(me.get("user_id") or ""):
-            return Verdict(ready=False, detail="This token is a bot's, not a person's. Everything you are in needs your own app's User OAuth Token (xoxp-…).", refused=True)
-        listed = await self._api("users.conversations", {"types": CONVERSATION_TYPES, "exclude_archived": "true", "limit": "1"})
+            return Verdict(
+                ready=False,
+                detail="This token is a bot's, not a person's. Everything you are in needs your own app's User OAuth Token (xoxp-…).",
+                refused=True,
+            )
+        listed = await self._api(
+            "users.conversations", {"types": CONVERSATION_TYPES, "exclude_archived": "true", "limit": "1"}
+        )
         error = str(listed.get("error") or "")
         if error == "missing_scope":
-            return Verdict(ready=False, detail=f"Your Slack app is missing permissions. Its user scopes must include {', '.join(USER_SCOPES)}; add them and reinstall the app.", refused=True)
+            return self._missing_scope(
+                listed,
+                f"Your Slack app is missing permissions. Its user scopes must include {', '.join(USER_SCOPES)}; add them and reinstall the app.",
+            )
         if error:
             return Verdict(ready=False, detail=f"Slack refused the request: {error}")
         who = f"@{me.get('user')}" if me.get("user") else "you"
         live = " Live: your app sends new messages here." if self._secret("webhook_url") else ""
         return Verdict(ready=True, detail=f"Reading everything {who} is in — DMs, group DMs and channels.{live}")
+
+    def _missing_scope(self, answer: dict, own_app: str) -> Verdict:
+        """Slack refused for a permission the token lacks. A person's own app is fixed in that app
+        (``own_app`` says how); a Flowpad sign-in only by signing in again, so it is told that instead."""
+        if not self._through_sign_in():
+            return Verdict(ready=False, detail=own_app, refused=True)
+        needed = f" ({answer['needed']})" if answer.get("needed") else ""
+        return Verdict(
+            ready=False,
+            detail=f"Your Slack sign-in does not give Flowpad a permission this source needs{needed}. Sign in to "
+            "Slack again to grant it. If this message returns, Flowpad's Slack sign-in does not ask for it yet: "
+            "use your own Slack app's token instead.",
+            refused=True,
+        )
 
     async def whoami(self) -> tuple[UserProfile, ...]:
         me = await self._call("auth.test")
@@ -692,21 +910,71 @@ class SlackSource(http.HttpSession, MessageSource):
         user_id, bot_id, handle = (str(me.get(k) or "").strip() for k in ("user_id", "bot_id", "user"))
         profiles = []
         if user_id:
-            profiles.append(UserProfile(origin=CloudOrigin(kind="slack", namespace=team, key=user_id), name=f"@{handle}" if handle else None))
+            profiles.append(
+                UserProfile(
+                    origin=CloudOrigin(kind="slack", namespace=team, key=user_id), name=f"@{handle}" if handle else None
+                )
+            )
         if bot_id:
             profiles.append(UserProfile(origin=CloudOrigin(kind="slack", namespace=team, key=bot_id)))
         return tuple(profiles)
+
+    async def rooms(self) -> list[dict]:
+        """The configured channel, or every channel and group DM the person is in."""
+        key, label = self.channel
+        if key:
+            return [{"id": key, "name": label}]
+        return [
+            {"id": str(c["id"]), "name": str(c.get("name") or c["id"])}
+            for c in await self._conversations()
+            if not c.get("is_im")
+        ]
 
     async def choices(self, field: str) -> list[dict]:
         """Every channel the token can SEE, not only those the bot has joined: "not a member yet"
         is a setup state the person fixes with an invite, so hiding it would hide the channel
         they opened the form to add."""
+        if field == "allowed_senders":
+            return await self._people()
         if field != "channel":
             return []
         return [
-            {"id": str(c["id"]), "name": str(c.get("name") or c["id"]), "detail": "private" if c.get("is_private") else ""}
+            {
+                "id": str(c["id"]),
+                "name": str(c.get("name") or c["id"]),
+                "detail": "private" if c.get("is_private") else "",
+            }
             for c in await self._channels("conversations.list", types="public_channel,private_channel")
         ]
+
+    async def _people(self) -> list[dict]:
+        """Who can be allowed to write: everyone in the workspace, and whoever else is in the configured channel —
+        people of another organization (Slack Connect) are its members and not the workspace's."""
+        me = await self._call("auth.test")
+        home = {me.get("team_id"), me.get("enterprise_id")} - {None, ""}
+        users = {u["id"]: u for u in await self._listing("users.list", "members") if u.get("id")}
+        channel, _ = self.channel
+        if channel:
+            try:
+                members = await self._listing("conversations.members", "members", channel=channel)
+            except (AccessDenied, NotFound):
+                members = []  # the bot is not in it yet: the workspace is still worth offering
+            unlisted = [m for m in members if m not in users][:UNLISTED_MAX]
+            users.update({u["id"]: u for u in await asyncio.gather(*(self._user(m) for m in unlisted)) if u.get("id")})
+        people = []
+        for key, user in users.items():
+            if user.get("deleted") or user.get("is_bot") or key == "USLACKBOT":
+                continue
+            handle = str(user.get("name") or "")
+            theirs = {user.get("team_id"), (user.get("enterprise_user") or {}).get("enterprise_id")} - {None, ""}
+            people.append(
+                {
+                    "id": key,
+                    "name": str((user.get("profile") or {}).get("real_name") or user.get("real_name") or handle or key),
+                    "detail": "external" if theirs and not theirs & home else f"@{handle}" if handle else "",
+                }
+            )
+        return sorted(people, key=lambda p: p["name"].casefold())
 
     # ── send ────────────────────────────────────────────────────────────────
     async def send(self, data: MessageData) -> MessageItem:
@@ -716,12 +984,28 @@ class SlackSource(http.HttpSession, MessageSource):
             raise ValueError("address exactly one of a conversation or recipients")
         if data.conversation is not None:
             channel, thread = self._where(data.conversation)
-            return await self._deliver(channel, thread, data, data.conversation)
+            if channel[:1] not in ("U", "W"):
+                return await self._deliver(channel, thread, data, data.conversation)
+            # Addressed to a person (their member id): the conversation is the direct message with them.
+            channel = await self._direct_message(channel)
+            return await self._deliver(
+                channel, thread, data, self.origin(thread, channel) if thread else self.channel_origin(channel)
+            )
         if len(data.recipients) != 1:
             raise Unsupported("a Slack direct message has exactly one recipient")
-        opened = await self._call("conversations.open", verb="POST", users=data.recipients[0].origin.key)
-        channel = str((opened.get("channel") or {}).get("id") or "")
+        channel = await self._direct_message(data.recipients[0].origin.key)
         return await self._deliver(channel, None, data, self.channel_origin(channel))
+
+    async def _direct_message(self, member: str) -> str:
+        """The channel id of the direct message with ``member``, opened when there is none."""
+        key = (self.base_url, self.binding.account_key, member)
+        if key not in _DIRECT:
+            opened = await self._call("conversations.open", verb="POST", users=member)
+            channel = str((opened.get("channel") or {}).get("id") or "")
+            if not channel:
+                return ""
+            _DIRECT[key] = channel
+        return _DIRECT[key]
 
     async def reply(self, origin: CloudOrigin, data: MessageData) -> MessageItem:
         self._require_open()
@@ -734,19 +1018,28 @@ class SlackSource(http.HttpSession, MessageSource):
         body = await self._call("conversations.history", channel=channel, latest=ts, inclusive="true", limit=1)
         answered = next((m for m in body.get("messages") or [] if str(m.get("ts")) == ts), None)
         if answered is None:  # a reply in a thread is not in the channel's history
-            answered = next(iter((await self._call("conversations.replies", channel=channel, ts=ts, limit=1)).get("messages") or ()), None)
+            answered = next(
+                iter(
+                    (await self._call("conversations.replies", channel=channel, ts=ts, limit=1)).get("messages") or ()
+                ),
+                None,
+            )
         if answered is None:
             raise NotFound(f"no message {ts} in {channel}", origin=origin)
         root = str(answered.get("thread_ts") or ts)
         sent = await self._deliver(channel, root, data, self.origin(root, channel))
         return MessageItem(origin=sent.origin, data=sent.data.model_copy(update={"in_reply_to": origin}))
 
-    async def _deliver(self, channel: str, thread: Optional[str], data: MessageData, conversation: CloudOrigin) -> MessageItem:
+    async def _deliver(
+        self, channel: str, thread: Optional[str], data: MessageData, conversation: CloudOrigin
+    ) -> MessageItem:
         if data.attachments:
             return await self._upload(channel, thread, data, conversation)
         return await self._post(channel, thread, data, conversation)
 
-    async def _upload(self, channel: str, thread: Optional[str], data: MessageData, conversation: CloudOrigin) -> MessageItem:
+    async def _upload(
+        self, channel: str, thread: Optional[str], data: MessageData, conversation: CloudOrigin
+    ) -> MessageItem:
         """Every file of ``data`` and its text in one message, in Slack's three steps."""
         uploaded = []
         for f in data.attachments:
@@ -757,7 +1050,9 @@ class SlackSource(http.HttpSession, MessageSource):
             if not url or not file_id:
                 raise SourceUnavailable("Slack handed out no upload URL")
             # A pre-signed URL: it takes the bytes and no token.
-            await http.request(self._client, "POST", url, content=content, headers={"Content-Type": "application/octet-stream"})
+            await http.request(
+                self._client, "POST", url, content=content, headers={"Content-Type": "application/octet-stream"}
+            )
             uploaded.append({"id": file_id, "title": name})
         payload: dict[str, Any] = {"files": uploaded, "channel_id": channel}
         if thread:
@@ -765,10 +1060,18 @@ class SlackSource(http.HttpSession, MessageSource):
         if (data.text or "").strip():
             payload["initial_comment"] = data.text
         await self._call("files.completeUploadExternal", verb="POST", **payload)
-        sent = SlackMessageData(text=data.text, conversation=conversation, attachments=data.attachments, sent_at=datetime.now(timezone.utc), recorded=True)
+        sent = SlackMessageData(
+            text=data.text,
+            conversation=conversation,
+            attachments=data.attachments,
+            sent_at=datetime.now(timezone.utc),
+            recorded=True,
+        )
         return MessageItem(origin=self.origin(f"file:{uploaded[0]['id']}", channel), data=sent)
 
-    async def _post(self, channel: str, thread: Optional[str], data: MessageData, conversation: CloudOrigin) -> MessageItem:
+    async def _post(
+        self, channel: str, thread: Optional[str], data: MessageData, conversation: CloudOrigin
+    ) -> MessageItem:
         payload: dict[str, Any] = {"channel": channel, "text": data.text}
         if thread:
             payload["thread_ts"] = thread
@@ -780,7 +1083,10 @@ class SlackSource(http.HttpSession, MessageSource):
             payload["icon_emoji"] = self.binding.persona.icon
         body = await self._call("chat.postMessage", verb="POST", **payload)
         ts = str(body.get("ts") or "")
-        return MessageItem(origin=self._message_origin(ts, channel), data=MessageData(text=data.text, conversation=conversation, sent_at=_when(ts)))
+        return MessageItem(
+            origin=self._message_origin(ts, channel),
+            data=MessageData(text=data.text, conversation=conversation, sent_at=_when(ts)),
+        )
 
     # ── live: the person's own app posts to a hub account claim ─────────────
     @classmethod
@@ -815,14 +1121,36 @@ class SlackSource(http.HttpSession, MessageSource):
                 return []
             if subtype == "message_deleted":
                 ts = str(event.get("deleted_ts") or "")
-                return [DataSourceEvent(id=f"{channel}:{ts}:deleted", kind=EventKind.DELETE, origin=self._message_origin(ts, channel))] if ts else []
-            message = event.get("message") if subtype == "message_changed" and isinstance(event.get("message"), dict) else event
-            if not message.get("ts") or (subtype in NOT_A_MESSAGE) or (subtype == "message_changed" and str(message.get("subtype") or "") in NOT_A_MESSAGE):
+                return (
+                    [
+                        DataSourceEvent(
+                            id=f"{channel}:{ts}:deleted",
+                            kind=EventKind.DELETE,
+                            origin=self._message_origin(ts, channel),
+                        )
+                    ]
+                    if ts
+                    else []
+                )
+            message = (
+                event.get("message")
+                if subtype == "message_changed" and isinstance(event.get("message"), dict)
+                else event
+            )
+            if (
+                not message.get("ts")
+                or (subtype in NOT_A_MESSAGE)
+                or (subtype == "message_changed" and str(message.get("subtype") or "") in NOT_A_MESSAGE)
+            ):
                 return []
             item = self._named(self._item(channel, message))
-            events = [DataSourceEvent(id=f"{channel}:{message['ts']}", kind=EventKind.UPSERT, origin=item.origin, item=item)]
+            events = [
+                DataSourceEvent(id=f"{channel}:{message['ts']}", kind=EventKind.UPSERT, origin=item.origin, item=item)
+            ]
             events.extend(
-                DataSourceEvent(id=f"{channel}:{message['ts']}:{r.origin.key}", kind=EventKind.UPSERT, origin=r.origin, item=r)
+                DataSourceEvent(
+                    id=f"{channel}:{message['ts']}:{r.origin.key}", kind=EventKind.UPSERT, origin=r.origin, item=r
+                )
                 for r in self._reactions(channel, message)
             )
             return events
@@ -835,11 +1163,20 @@ class SlackSource(http.HttpSession, MessageSource):
             report = ReactionItem(
                 origin=self.origin(f"{ts}#reaction:{user}", channel),
                 data=ReactionData(
-                    target=self.origin(ts, channel), sender=UserProfile(origin=self.origin(user, channel)),
-                    emojis=(unicode_of(name),), mode=ReactionMode.ADD if kind == "reaction_added" else ReactionMode.REMOVE,
+                    target=self.origin(ts, channel),
+                    sender=UserProfile(origin=self.origin(user, channel)),
+                    emojis=(unicode_of(name),),
+                    mode=ReactionMode.ADD if kind == "reaction_added" else ReactionMode.REMOVE,
                 ),
             )
-            return [DataSourceEvent(id=f"{channel}:{ts}#{kind}:{user}:{name}:{event.get('event_ts') or ''}", kind=EventKind.UPSERT, origin=report.origin, item=report)]
+            return [
+                DataSourceEvent(
+                    id=f"{channel}:{ts}#{kind}:{user}:{name}:{event.get('event_ts') or ''}",
+                    kind=EventKind.UPSERT,
+                    origin=report.origin,
+                    item=report,
+                )
+            ]
         return []
 
     # ── own-app setup steps (``flow source step``) ─────────────────────────────
@@ -857,7 +1194,9 @@ class SlackSource(http.HttpSession, MessageSource):
         # at their place in the run (after the app exists) rather than asked up front with the rest.
         name = app_name()
         shown = SetupShown(name=name, link=manifest_link(url, name))
-        return ReturnedValue.satisfied(f"Create {name} in Slack from this link", ran=not check, value=SourceUpdateSpec(shown=shown))
+        return ReturnedValue.satisfied(
+            f"Create {name} in Slack from this link", ran=not check, value=SourceUpdateSpec(shown=shown)
+        )
 
     @setup_step("app", probes=True)
     async def _app_step(self, *, check: bool, values: Mapping[str, str], probe: bool = False) -> ReturnedValue:
@@ -867,17 +1206,23 @@ class SlackSource(http.HttpSession, MessageSource):
         ``probe`` judges the TYPED token and keeps nothing (the question's Verify button)."""
         if not self.everything:
             return ReturnedValue.not_applicable("one channel as a bot: no app to connect")
-        typed = str(values.get("user_token") or values.get("value") or "").strip()  # the wizard's bind, or the form's probe
+        typed = str(
+            values.get("user_token") or values.get("value") or ""
+        ).strip()  # the wizard's bind, or the form's probe
         kept_token = str(self._secret("SLACK_USER_TOKEN") or "").strip()
         token = kept_token if check and not probe else typed or kept_token  # a check judges what is kept
         if not token:
             return ReturnedValue.not_yet("Paste the User OAuth Token (OAuth & Permissions).")
         if not token.startswith("xoxp-"):
-            return ReturnedValue.not_yet("That is not a User OAuth Token: it starts with xoxp-. The Bot User OAuth Token (xoxb-) acts as a bot, not as you.")
+            return ReturnedValue.not_yet(
+                "That is not a User OAuth Token: it starts with xoxp-. The Bot User OAuth Token (xoxb-) acts as a bot, not as you."
+            )
         me = await self._api("auth.test", {}, verb="POST", token=token)
         if not me.get("ok"):
             error = str(me.get("error") or "unknown_error")
-            return ReturnedValue.not_yet(f"Slack refused that token ({error}). Copy it again from OAuth & Permissions after installing the app.")
+            return ReturnedValue.not_yet(
+                f"Slack refused that token ({error}). Copy it again from OAuth & Permissions after installing the app."
+            )
         team, user, handle = (str(me.get(k) or "") for k in ("team_id", "user_id", "user"))
         if not (team and user):
             return ReturnedValue.not_yet("Slack did not say which workspace that token acts in.")
@@ -906,7 +1251,7 @@ class SlackSource(http.HttpSession, MessageSource):
         if origin.namespace == account:
             return origin.key, None
         prefix = f"{account}/" if account else ""
-        channel = origin.namespace[len(prefix):] if origin.namespace.startswith(prefix) else ""
+        channel = origin.namespace[len(prefix) :] if origin.namespace.startswith(prefix) else ""
         if not channel or "/" in channel:
             raise ValueError(f"{origin!r} is outside this source's scope")
         return channel, None if origin.key == channel else origin.key
@@ -920,6 +1265,11 @@ class SlackSource(http.HttpSession, MessageSource):
             return await http.request_json(self._client, verb, f"{self.base_url}/{method}", headers=headers, **shape)
         async with http.client() as client:
             return await http.request_json(client, verb, f"{self.base_url}/{method}", headers=headers, **shape)
+
+    def _through_sign_in(self) -> bool:
+        """Whether the token in use is the Slack sign-in's (not a pasted app or bot token)."""
+        signin = self.credentials.token.get_secret_value() if self.credentials.token is not None else ""
+        return bool(signin) and self._token() == signin
 
     def _token(self) -> str:
         """Who the source acts as, by the credential's chosen way: the person's own app's user token
@@ -946,23 +1296,36 @@ class SlackSource(http.HttpSession, MessageSource):
     def _auth(self) -> dict:
         token = self._token()
         if not token:
-            raise AccessDenied("No Slack credential on this machine. Add a bot token or sign in with Slack, then verify the source.")
+            raise AccessDenied(
+                "No Slack credential on this machine. Add a bot token or sign in with Slack, then verify the source."
+            )
         return {"Authorization": f"Bearer {token}"}
 
     async def _call(self, method: str, *, verb: str = "GET", **payload: Any) -> dict:
         body = await self._api(method, payload, verb=verb)
         if body.get("ok"):
             return body
-        raise _refusal(str(body.get("error") or "unknown_error"), str(payload.get("channel") or ""))
+        error = str(body.get("error") or "unknown_error")
+        needed = str(body.get("needed") or "") if error == "missing_scope" else ""
+        if needed and not self._through_sign_in():
+            raise Rejected(f"The Slack app is missing a permission: {needed} ({error})")
+        raise _refusal(error, str(payload.get("channel") or ""), self._through_sign_in(), needed)
 
 
-def _refusal(error: str, channel: str) -> Exception:
+def _refusal(error: str, channel: str, through_sign_in: bool = False, needed: str = "") -> Exception:
     if error in NOT_A_MEMBER:
         return AccessDenied(f"The bot is not in {channel}. Invite it, then press Verify. ({error})")
     if error in NO_SUCH_CHANNEL:
         return NotFound(f"Slack has no channel {channel} this app can see ({error})")
     if error in NO_SUCH_THREAD:
         return NotFound(f"Slack has no such message in {channel} ({error})")
+    if error in REFUSED_CREDENTIAL and through_sign_in:
+        # The Slack sign-in itself was refused: one Reconnect of Slack fixes it, so it is said as that need.
+        return SignInRefused(
+            f"The Slack sign-in lacks a permission: {needed}" if needed else f"Slack refused the sign-in: {error}",
+            connection=ConnectionRef(provider="slack"),
+            missing_scopes=tuple(s.strip() for s in needed.split(",") if s.strip()),
+        )
     if error in REFUSED_CREDENTIAL:
         return AccessDenied(f"Slack refused the credential: {error}")
     if error in TRANSIENT:
@@ -1001,7 +1364,9 @@ def manifest(request_url: str, name: str = DEFAULT_APP_NAME) -> dict:
 
 def manifest_link(request_url: str, name: str = DEFAULT_APP_NAME) -> str:
     """Slack's create-an-app page with the manifest filled in: pick a workspace, Create."""
-    return "https://api.slack.com/apps?new_app=1&manifest_json=" + quote(json.dumps(manifest(request_url, name), separators=(",", ":")), safe="")
+    return "https://api.slack.com/apps?new_app=1&manifest_json=" + quote(
+        json.dumps(manifest(request_url, name), separators=(",", ":")), safe=""
+    )
 
 
 def _channel_key(config: Mapping[str, Any]) -> str:
@@ -1036,7 +1401,7 @@ class _AllCursor:
         if not cursor.startswith(_ALL):
             raise InvalidCursor("not a Slack cursor")
         try:
-            raw = json.loads(cursor[len(_ALL):])
+            raw = json.loads(cursor[len(_ALL) :])
         except ValueError as exc:
             raise InvalidCursor("malformed Slack cursor") from exc
         if not isinstance(raw, dict) or not isinstance(raw.get("c"), dict):
@@ -1045,15 +1410,24 @@ class _AllCursor:
         state.offset = int(raw.get("o") or 0)
         state.newest = {str(k): str(v or "") for k, v in raw["c"].items()}
         pending = raw.get("p") if isinstance(raw.get("p"), dict) else {}
-        state.pending = {str(k): [str(v[0]), str(v[1])] for k, v in pending.items() if isinstance(v, list) and len(v) == 2 and v[1]}
+        state.pending = {
+            str(k): [str(v[0]), str(v[1])] for k, v in pending.items() if isinstance(v, list) and len(v) == 2 and v[1]
+        }
         return state
 
     def encode(self) -> str:
         """The cursor under ``CURSOR_BUDGET``: over it, the longest-unread conversations are forgotten first
         (read again from the window's start next time), then any other."""
-        victims = sorted((c for c, ts in self.newest.items() if ts and c not in self.pending), key=lambda c: _ts_key(self.newest[c]))
+        victims = sorted(
+            (c for c, ts in self.newest.items() if ts and c not in self.pending), key=lambda c: _ts_key(self.newest[c])
+        )
         while True:
-            body = {"s": int(self.swept), "o": self.offset, "c": self.newest, **({"p": self.pending} if self.pending else {})}
+            body = {
+                "s": int(self.swept),
+                "o": self.offset,
+                "c": self.newest,
+                **({"p": self.pending} if self.pending else {}),
+            }
             text = _ALL + json.dumps(body, separators=(",", ":"), sort_keys=True)
             if len(text) <= CURSOR_BUDGET or not self.newest:
                 return text
@@ -1064,8 +1438,15 @@ class _AllCursor:
         (the sweep's word), then never read (most recently active first), then the rest in turn — a rotation
         that advances by what it took, so a quiet conversation is never starved by busier ones."""
         order = {c: i for i, c in enumerate(self.updated)}
-        active = [c for c, at in self.updated.items() if self.newest.get(c) and c not in self.pending and at > _ts_key(self.newest[c])]
-        never = sorted((c for c, ts in self.newest.items() if not ts and c not in self.pending), key=lambda c: order.get(c, len(order)))
+        active = [
+            c
+            for c, at in self.updated.items()
+            if self.newest.get(c) and c not in self.pending and at > _ts_key(self.newest[c])
+        ]
+        never = sorted(
+            (c for c, ts in self.newest.items() if not ts and c not in self.pending),
+            key=lambda c: order.get(c, len(order)),
+        )
         head = [*self.pending, *active, *never]
         rest = sorted(self.newest.keys() - set(head))
         start = self.offset % len(rest) if rest else 0
@@ -1078,33 +1459,65 @@ class _AllCursor:
         self.pending.pop(channel, None)
 
 
+class _Resume:
+    """A channel row's position: ``resume:<newest ts>[|replies:<ts>][|gap:<floor>,<ceiling>][|sweep:<before>,<since>,<upto>]``."""
+
+    def __init__(self, newest: str) -> None:
+        self.newest = newest
+        self.replies = ""
+        self.gap: Optional[tuple[str, str]] = None
+        self.sweep: Optional[tuple[str, str, str]] = None
+
+    @classmethod
+    def decode(cls, cursor: str) -> "_Resume":
+        newest, *parts = cursor[len(_RESUME) :].split("|")
+        if not newest:
+            raise InvalidCursor("not a Slack cursor")
+        at = cls(newest)
+        for part in parts:
+            name, _, value = part.partition(":")
+            values = tuple(value.split(","))
+            if name == "replies":
+                at.replies = value
+            elif name == "gap" and len(values) == 2 and all(values):
+                at.gap = values
+            elif name == "sweep" and len(values) == 3:
+                at.sweep = values
+            else:
+                raise InvalidCursor("malformed Slack cursor")
+        return at
+
+    def encode(self) -> str:
+        return (
+            _RESUME
+            + self.newest
+            + (_REPLIES + self.replies if self.replies else "")
+            + (_GAP + ",".join(self.gap) if self.gap else "")
+            + (_SWEEP + ",".join(self.sweep) if self.sweep else "")
+        )
+
+
 def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[Optional[str], Optional[str]]:
-    """``(oldest, newest so far)`` a traversal continues from."""
+    """``(oldest, newest so far)`` a first traversal continues from."""
     if cursor is None:
         since = query.since if query is not None else None
         return (f"{since.timestamp():.6f}" if since else None), None
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    if cursor.startswith(_RESUME) and len(cursor) > len(_RESUME):
-        return cursor[len(_RESUME):].split(_REPLIES, 1)[0], None
     if cursor.startswith(_PAGE):
         state = _page_state(cursor)
         return state.get("oldest"), state.get("newest")
     raise InvalidCursor("not a Slack cursor")
 
 
-def _replies_read(cursor: Optional[str]) -> str:
-    """How far ``cursor`` says thread replies were read; ``""`` when none has been."""
-    if cursor is None:
-        return ""
-    if cursor.startswith(_PAGE):
-        return str(_page_state(cursor).get("replies") or "")
-    return cursor.split(_REPLIES, 1)[1] if _REPLIES in cursor else ""
+def _replies_read(cursor: str) -> str:
+    """How far a page cursor says thread replies were read; ``""`` when none has been."""
+    return str(_page_state(cursor).get("replies") or "")
 
 
 def _page_state(cursor: str) -> dict:
     try:
-        state = json.loads(cursor[len(_PAGE):])
+        state = json.loads(cursor[len(_PAGE) :])
     except ValueError as exc:
         raise InvalidCursor("malformed Slack page cursor") from exc
     if not isinstance(state, dict) or not state.get("cursor"):
@@ -1125,4 +1538,15 @@ def _when(ts: str) -> Optional[datetime]:
     return datetime.fromtimestamp(seconds, tz=timezone.utc) if seconds else None
 
 
-__all__ = ["EVERYTHING_PAGE", "HISTORY_PAGE", "SLACK_API_BASE", "USER_EVENTS", "USER_SCOPES", "SlackMessageData", "SlackSource", "app_name", "manifest", "manifest_link"]
+__all__ = [
+    "EVERYTHING_PAGE",
+    "HISTORY_PAGE",
+    "SLACK_API_BASE",
+    "USER_EVENTS",
+    "USER_SCOPES",
+    "SlackMessageData",
+    "SlackSource",
+    "app_name",
+    "manifest",
+    "manifest_link",
+]

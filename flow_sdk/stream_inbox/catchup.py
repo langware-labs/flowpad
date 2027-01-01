@@ -41,21 +41,25 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from flow_sdk.sources.families import channel_class
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
 
 
 async def run_hub_catchup(reason: str) -> None:
-    """Pull the hub's conversation + invitation lists into the local store.
+    """Pull the hub's conversation + invitation lists into the local store, once the user's own accounts are on
+    their profile (``contacts.own``), signed in or not: what arrives is judged by them.
 
-    Awaited form. No cloud session → returns immediately: every hub call would
+    Awaited form. No cloud session → returns there: every hub call would
     401 and only add noise to the warnings popover.
     """
     from flow_sdk.app.actions.flow_message_action import handle_conversation_list  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.cli.auth.hub_login import hub_auth_available  # noqa: PLC0415
+    from flow_sdk.contacts.own import learn_accounts  # noqa: PLC0415
 
+    await learn_accounts()
     if not hub_auth_available():
         logger.debug("[stream-inbox] catch-up (%s) skipped — no cloud session", reason)
         return
@@ -99,9 +103,10 @@ async def ensure_driver_sources(reason: str) -> int:
     # frame lands), and two runs would both find no source and both create it.
     async with loop_lock(_ENSURING):
         for name, driver in DRIVERS.items():
-            ensure = getattr(getattr(driver, "cls", None), "ensure_sources", None)
-            if ensure is None:
+            channel = channel_class(driver.cls)
+            if channel is None:
                 continue
+            ensure = channel.ensure_sources
             try:
                 made += await ensure()
             except Exception:  # noqa: BLE001
@@ -133,6 +138,10 @@ async def flush_pending_outbox(reason: str) -> None:
 
 
 async def _flush(reason: str) -> None:
+    from flow_sdk.app.actions.ask_for_help_action import (  # noqa: PLC0415
+        diagnosis_running,
+        settle_interrupted_request,
+    )
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, FlowMessage  # noqa: PLC0415
     from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
@@ -154,7 +163,10 @@ async def _flush(reason: str) -> None:
         conversation = await Conversation.get_one({"id": conversation_id})
         if conversation is None or not conversation.hub_bound:
             continue
+        if diagnosis_running(conversation_id):  # its request leaves with the diagnosis: that run delivers it
+            continue
         try:
+            await settle_interrupted_request(conversation)
             await conversation.deliver()
             flushed += 1
         except Exception:  # noqa: BLE001

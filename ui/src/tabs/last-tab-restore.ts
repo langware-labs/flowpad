@@ -2,6 +2,7 @@ import { Layout } from '@sdk';
 import { redirect } from 'react-router';
 
 import { DockPointer } from '@src/navigation/DockPointer';
+import { isFramed } from '@src/tabs/embedded-tab';
 
 /**
  * Restore the last view on launch, the way an IDE reopens where you left off — and with no last
@@ -29,13 +30,15 @@ const STORAGE_KEY = 'flowpad.lastDockUrl';
 let launchPending = isLaunch(window.location, documentNavigationType());
 
 /**
- * A document opened at a bare `/` is a launch — unless the browser reached it through history. The
- * home loader canonicalizes `/?viewMode=…` to the bare `/` now, so Home's own history entries are bare
- * too: Back onto Home after a document load (a reload, a full navigation) re-ran this as a launch and
- * bounced the user straight back to the place they had just left.
+ * A document opened at a bare `/` is a launch — unless the browser reached it through history or a
+ * reload. The home loader canonicalizes `/?viewMode=…` to the bare `/` now, so Home's own URL and
+ * history entries are bare too: Back onto Home or reloading Home must keep the user on Home rather
+ * than re-running launch restore (which would bounce to the Stream Inbox or the last dock).
  */
 function isLaunch(url: Pick<URL, 'pathname' | 'search'>, navigationType: string | null): boolean {
-  return isBareRoot(url) && navigationType !== 'back_forward';
+  // A framed Flowpad (a web page tab showing a Flowpad address) is no launch: the last place is the tab
+  // that frames it, so restoring it would frame Flowpad again, without end.
+  return !isFramed() && isBareRoot(url) && navigationType !== 'back_forward' && navigationType !== 'reload';
 }
 
 /** How this document was reached (`navigate` | `reload` | `back_forward` | `prerender`), when known. */
@@ -74,12 +77,12 @@ export function isSafeStart(url: URL): boolean {
 
 /** The main window finished loading `dock` at `url`. Pop-out windows (`/win`) never speak for it. */
 export function rememberLastPlace(dock: DockPointer, url: string): void {
-  if (dock.layout === Layout.DOCK) storage((s) => s.setItem(STORAGE_KEY, url));
+  if (dock.layout === Layout.DOCK && !isFramed()) storage((s) => s.setItem(STORAGE_KEY, url));
 }
 
 /** The main window landed on Home — the view with no tab. */
 export function forgetLastPlace(): void {
-  storage((s) => s.removeItem(STORAGE_KEY));
+  if (!isFramed()) storage((s) => s.removeItem(STORAGE_KEY));
 }
 
 /** The launch's one resolver pass is over, whichever redirect (if any) took it. */

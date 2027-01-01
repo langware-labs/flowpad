@@ -43,7 +43,7 @@
  * tier can only assert the contract itself.
  */
 import { act, cleanup, render } from '@testing-library/react';
-import { ProcessStatus, type AgenticProcess } from '@sdk';
+import { SessionStatus, type AgenticProcess } from '@sdk';
 import React from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,10 +114,6 @@ vi.mock('@sdk/pty-sync/ui/XTermHarness.js', () => ({
     setHoverHighlight() {}
   },
 }));
-vi.mock(
-  '@src/components/terminal/interactive-terminal/PtySyncContext',
-  async () => (await import('../utils/terminal-chrome-mocks')).ptySyncContext,
-);
 
 // ---------------------------------------------------------------------------
 // Peripheral chrome — not the unit under test; keep the mount tree light. The
@@ -191,7 +187,6 @@ vi.mock(
   '@src/components/terminal/interactive-terminal/use-annotation-gutter',
   async () => (await import('../utils/terminal-chrome-mocks')).annotationGutter,
 );
-vi.mock('@src/components/terminal/interactive-terminal/use-time-gutter', () => ({ useTimeGutter: () => [] }));
 vi.mock('@src/components/terminal/interactive-terminal/pty-replay', () => ({
   fetchPtyStream: () => Promise.resolve(null),
   replayPtyStream: () => Promise.resolve(null),
@@ -290,7 +285,7 @@ let workerType = 'codex';
 const mockProcess = {
   id: '0b54c9f6-8f6e-4f0a-9a4e-2f0d64f7c111',
   typeId: null,
-  status: ProcessStatus.RUNNING,
+  status: SessionStatus.READY,
   busy: false,
   session_id: 'shell-sess-1',
   get worker_type() {
@@ -331,7 +326,7 @@ const ui = (marker: string) => (
 );
 
 describe('InteractiveTerminal — headless (pty_mode) round trip re-initializes xterm', () => {
-  it('re-opens a terminal into the re-mounted container after chat → terminal', () => {
+  it('re-opens a terminal into the re-mounted container after chat → terminal', async () => {
     headless = false;
     const { container, rerender } = render(ui('r1'));
 
@@ -349,7 +344,8 @@ describe('InteractiveTerminal — headless (pty_mode) round trip re-initializes 
     act(() => {
       vi.advanceTimersByTime(20);
     });
-    expect(container.querySelector('[data-testid="simple-chat"]')).toBeTruthy();
+    // The chat pane is a lazy chunk: wait for it to load, not just to mount.
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="simple-chat"]')).toBeTruthy());
     expect(container.contains(firstContainer)).toBe(false);
     expect(xtermSpies.open.calls).toBe(1); // no phantom re-init while headless
 
@@ -488,5 +484,31 @@ describe('InteractiveTerminal — a session opened from chat gets the RTL grid c
     rerender(ui('s2'));
     expect(xtermSpies.open.calls).toBe(1);
     expect(xtermSpies.open.lastContainer!.classList.contains('xterm-rtl-grid')).toBe(true);
+  });
+});
+
+describe('InteractiveTerminal — a status that lands on screen', () => {
+  it('is reported as looked at, once per status, and never dismissed from here', () => {
+    const activate = vi.fn(() => Promise.resolve());
+    const dismiss = vi.fn();
+    const at = (status: string, active = true) => {
+      const process = Object.defineProperties({}, Object.getOwnPropertyDescriptors(mockProcess));
+      Object.assign(process, { status, needs_you: true, activate, dismiss });
+      return (
+        <MemoryRouter>
+          <InteractiveTerminal sessionId="shell-sess-1" active={active} process={process as AgenticProcess} className={`${status}${Math.random()}`} />
+        </MemoryRouter>
+      );
+    };
+    const { rerender } = render(at('error.turn', false));
+    expect(activate).not.toHaveBeenCalled(); // a hidden tab is not being looked at
+
+    rerender(at('error.turn'));
+    rerender(at('error.turn')); // another entity object, the same status
+    expect(activate).toHaveBeenCalledTimes(1);
+
+    rerender(at(SessionStatus.WAITING_QUESTION));
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(dismiss).not.toHaveBeenCalled();
   });
 });

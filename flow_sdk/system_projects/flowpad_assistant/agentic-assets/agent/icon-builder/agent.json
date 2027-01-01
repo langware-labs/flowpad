@@ -1,0 +1,29 @@
+{
+  "type": "agent",
+  "id": "6e2cc016-43b2-48e7-a788-e3003ee0ef51",
+  "name": "icon-builder",
+  "title": "Icon Builder",
+  "description": "Draws an icon for a tab, an agent, an app, an asset or a channel, shows it at real size, and saves it where you say.",
+  "avatar": "WandSparkles",
+  "color": "#ea580c",
+  "worker_type": "claude",
+  "model": "sonnet",
+  "permission_mode": "bypassPermissions",
+  "load_flowpad_assistant": true,
+  "assistant_skills": [
+    "icon-maker"
+  ],
+  "listed": true,
+  "enabled": true,
+  "intro": "What should the icon show?",
+  "intro_translations": {
+    "he": "מה האייקון צריך להראות?",
+    "ar": "ماذا يجب أن تُظهر الأيقونة؟"
+  },
+  "auto_open": [
+    {
+      "viewType": "icon-builder",
+      "pointer": ""
+    }
+  ]
+}

@@ -1,10 +1,9 @@
 import React from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Github, Loader2 } from 'lucide-react';
+import { Github } from 'lucide-react';
 import { OAUTH_PROVIDERS } from '@sdk';
-import { useProviderSignIn } from '@src/components/oauth/use-provider-sign-in';
+import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { errorMessage } from '@src/lib/error-message';
-import { Button } from '@src/components/ui/button';
 import { notify } from '@src/notifications';
 
 export interface ConnectGithubButtonProps {
@@ -43,25 +42,19 @@ export function ConnectGithubButton({
 }: ConnectGithubButtonProps): React.ReactElement {
   const { t } = useLingui();
   const fail = (message: string) => (onError ? onError(message) : notify.error({ title: message }));
-  const { connecting: pending, signIn } = useProviderSignIn(OAUTH_PROVIDERS.GITHUB, {
-    onGranted: () => onConnected?.(),
-    onNotFinished: () => fail(t`The GitHub connection didn't complete.`),
-    onError: (err) => fail(errorMessage(err, t`Couldn't start the GitHub connection.`)),
-  });
-
   return (
-    <Button
-      type="button"
+    <ConnectButton
+      provider={OAUTH_PROVIDERS.GITHUB}
+      onGranted={() => onConnected?.()}
+      onNotFinished={() => fail(t`The GitHub connection didn't complete.`)}
+      onError={(err) => fail(errorMessage(err, t`Couldn't start the GitHub connection.`))}
+      label={label ?? <Trans>Connect GitHub</Trans>}
+      icon={<Github className="me-1.5 h-3 w-3" />}
       size={size}
       variant={variant}
       className={className}
-      disabled={pending}
-      onClick={() => void (pending || signIn())}
-      data-testid={testId}
-    >
-      {pending ? <Loader2 className="me-1.5 h-3 w-3 animate-spin" /> : <Github className="me-1.5 h-3 w-3" />}
-      {label ?? <Trans>Connect GitHub</Trans>}
-    </Button>
+      testId={testId}
+    />
   );
 }
 

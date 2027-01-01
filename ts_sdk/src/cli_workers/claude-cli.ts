@@ -13,6 +13,7 @@ export interface ClaudeAgentOptionsOptions {
   resume?: boolean
   fork_session_id?: string | null
   model?: string | null
+  effort?: string | null
   debug?: boolean
   permission_mode?: string
   chrome?: boolean
@@ -35,6 +36,7 @@ export class ClaudeAgentOptions extends WorkerCliOptions {
     ['resume', false],
     ['fork_session_id', undefined],
     ['model', undefined],
+    ['effort', undefined],
     ['debug', true],
     ['permission_mode', 'bypassPermissions'],
     ['chrome', false],
@@ -50,6 +52,7 @@ export class ClaudeAgentOptions extends WorkerCliOptions {
   declare resume: boolean
   declare fork_session_id?: string | null
   declare model?: string | null
+  declare effort?: string | null
   declare debug: boolean
   declare permission_mode: string
   declare chrome: boolean

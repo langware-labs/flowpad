@@ -17,14 +17,30 @@ The hashes are pinned in `flow_sdk/rag/runtime.py`; a file that does not match i
 
 ## Provenance
 
-The bytes are Microsoft's, unmodified. They were taken from the `msvcp140.dll` inside the PyPI wheels of
-[`msvc-runtime`](https://pypi.org/project/msvc-runtime/) 14.44.35112 (`win_amd64`, `win_arm64`), and each was
-checked on Windows with `Get-AuthenticodeSignature` — `Status: Valid`, signed by Microsoft. Where the bytes came from
-is therefore not what is trusted; the signature is. Microsoft lists the Visual C++ runtime DLLs as redistributable
-("app-local") files.
+The bytes are Microsoft's, unmodified. Both files were first taken from the PyPI wheels of
+[`msvc-runtime`](https://pypi.org/project/msvc-runtime/) 14.44.35112 (`win_amd64`, `win_arm64`) and checked on Windows
+with `Get-AuthenticodeSignature` (`Status: Valid`, signed by Microsoft).
 
-To update: download both wheels, extract `msvcp140.dll`, check the signature on Windows, replace the files, and
-update the hashes here and in `runtime.py` (`tests/unit/test_rag_vcruntime.py` fails until they agree).
+On 2026-12-07 both were compared with Microsoft's own Visual Studio packages and found **byte-identical** to them:
+
+| | x64 | ARM64 |
+|---|---|---|
+| Microsoft package | `Microsoft.VC.14.44.17.14.CRT.Redist.X64.base` 14.44.35211 | `Microsoft.VC.14.44.17.14.CRT.Redist.ARM64.base` 14.44.35211 |
+| Source | `download.visualstudio.microsoft.com`, located through the Visual Studio 2022 channel manifest (`https://aka.ms/vs/17/release/channel` → `VisualStudio.vsman`) | same |
+| Package SHA-256 (equal to the manifest's) | `4aaf54db0bfc9435f7c3660e1a00237a4b556042bfeea64bde44c2e0194e6ee5` | `fc8f37250188509818258582758a3b704810c77b6d25845486d583ea99d9aa1f` |
+| File in the package | `VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT/msvcp140.dll` | `VC/Redist/MSVC/14.44.35112/arm64/Microsoft.VC143.CRT/msvcp140.dll` |
+| DLL version, architecture | 14.44.35211.0, x64 (PE32+ AMD64) | 14.44.35211.0, ARM64 (PE32+ ARM64) |
+| DLL SHA-256 (equal to ours and to the pin) | `0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9` | `045faeab0b5710816ae160ea20dae8495ffc11bb51feca15d22aaf7ff3752cb3` |
+| Authenticode signer | Microsoft Windows Software Compatibility Publisher | Microsoft Corporation |
+
+This verifies that the files are authentic, i.e. that they are what Microsoft ships. It does **not** by itself
+establish the right to redistribute them: Microsoft limits redistribution of the Visual C++ runtime files
+(`VC\redist`, unmodified, with your program) to licensed Visual Studio users, so that right rests on Langware's
+Visual Studio licence, which is tracked separately (FLOWPAD-2345).
+
+To update: download the matching `Microsoft.VC.<ver>.CRT.Redist.{X64,ARM64}.base` packages from the Visual Studio
+channel manifest, extract `msvcp140.dll`, check the signature on Windows, replace the files, and update the hashes
+here and in `runtime.py` (`tests/unit/test_rag_vcruntime.py` fails until they agree).
 
 ## Measured on a machine without the runtime
 

@@ -268,17 +268,10 @@ def test_zooms_probe_is_users_me():
     assert zm.probe.account_key_fields == ("id",)
 
 
-def test_a_loopback_provider_without_a_client_id_runs_on_the_hub(monkeypatch):
-    """Google's desktop entry has endpoints but no default client id. Without
-    GOOGLE_CLIENT_ID the loopback flow cannot even build an authorize URL, so
-    the router hands the connection to the hub's `google` plugin — which asks
-    for the same scopes and whose grant is adopted under `google_credentials`.
-    With a client id set, the loopback grant is the real thing and stays local.
-    """
-    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
-    assert registry.get_local_provider("google").endpoints is not None
+def test_google_signs_in_through_the_hub_only(monkeypatch):
+    """Google's scope groups and accounts are the hub's, so no client of this machine's own can run its
+    sign-in — a client id in the environment included. The grant is adopted under `google_credentials`."""
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "desktop-client.apps.googleusercontent.com")
+    assert registry.get_local_provider("google").endpoints is None
     assert registry.client_id_for("google") is None
     assert registry.prefers_hub_flow("google") is True
-
-    monkeypatch.setenv("GOOGLE_CLIENT_ID", "desktop-client.apps.googleusercontent.com")
-    assert registry.prefers_hub_flow("google") is False

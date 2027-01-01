@@ -34,15 +34,25 @@ driver's own report is empty.
 from __future__ import annotations
 
 import logging
+import re
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+from flow_sdk.sources.families import channel_class
 from flow_sdk.sources.values.subject import normalize_subject
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry, single_flight
 from flow_sdk.utils.serialization import iso_to_utc
+
+if TYPE_CHECKING:
+    import asyncio
+    import weakref
+
+    from flow_sdk.tags.envelope import FlowEvent
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +154,7 @@ async def resolve_thread(
         await thread.save(notify=False)
     if retired is not None:
         # Outside the writer lock: the retired thread's conversation ended with its last message.
-        await end_conversation(retired.conversation_id, last)
+        await end_conversation(retired.conversation_id, last, notify=False)
     return thread
 
 
@@ -173,29 +183,32 @@ async def last_message_at(thread) -> Optional[datetime]:
     return iso_to_utc(rows[0].occurred_at) if rows else None
 
 
-async def end_conversation(conversation_id: str, at: Optional[datetime] = None) -> None:
-    """Mark a conversation ended at *at* (a call hung up, a chat retired by the timeout). Once."""
+async def end_conversation(conversation_id: str, at: Optional[datetime] = None, *, notify: bool = True) -> None:
+    """Mark a conversation ended at *at* (a call hung up, a chat retired by the timeout). Once. An open page is told,
+    unless ``notify`` is off: a sweep that retires many."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
 
-    conversation = await Conversation.get_one({"id": conversation_id}) if conversation_id else None
-    if conversation is None or conversation.ended_at is not None:
+    if not conversation_id:
         return
-    conversation.ended_at = at or datetime.now(timezone.utc)
-    await conversation.save(notify=False)
+    async with Conversation.held(conversation_id) as conversation:
+        if conversation is None or conversation.ended_at is not None:
+            return
+        conversation.ended_at = at or datetime.now(timezone.utc)
+        await conversation.save(notify=notify)
 
 
-def _follow_ending(conversation, item) -> bool:
+def _follow_ending(conversation, item, *, new: bool) -> bool:
     """A message that ends its conversation (``MessageData.ends_conversation``: a merged or closed
-    pull request) ends it at the message's time, once; a later message that does not reopens it. A
-    message older than the end (a backfill) leaves it as it is. Answers whether anything changed
-    (the caller saves)."""
+    pull request) ends it at the message's time, once; a *new* later message that does not reopens it. A
+    message older than the end (a backfill), or one that was here when it ended (our last words, read back
+    by the provider's clock), leaves it as it is. Answers whether anything changed (the caller saves)."""
     data = getattr(item, "data", None)
     at = getattr(data, "sent_at", None) or (iso_to_utc(item.occurred_at) if item.occurred_at else None)
     if getattr(data, "ends_conversation", False):
         if conversation.ended_at is None:
             conversation.ended_at = at or datetime.now(timezone.utc)
             return True
-    elif conversation.ended_at is not None and at is not None and at > iso_to_utc(conversation.ended_at):
+    elif new and conversation.ended_at is not None and at is not None and at > iso_to_utc(conversation.ended_at):
         conversation.ended_at = None
         return True
     return False
@@ -286,6 +299,16 @@ async def conversation_of(item, *, source=None) -> Optional[str]:
     return str(message.conversation_id) if message is not None and message.conversation_id else None
 
 
+async def conversation_of_sent(source_id: str, outcome, *, source=None) -> Optional[str]:
+    """Place the message a send just recorded (*outcome*) and answer its conversation's id, as ``conversation_of``."""
+    from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+
+    if not outcome.external_id:
+        return None
+    item = await SourceItem.get_one({"data_source_id": source_id, "external_id": outcome.external_id})
+    return await conversation_of(item, source=source) if item is not None else None
+
+
 async def project_source_item(
     item,
     *,
@@ -326,6 +349,7 @@ async def project_source_item(
     exactly once without a lane having to know who won.
     """
     from flow_sdk.app.actions.materialize_flow_message import ensure_conversation_entity  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
     if not is_message(item):
@@ -350,6 +374,8 @@ async def project_source_item(
     # A placed message stays in the thread it was placed in: a re-projection never moves it into
     # the thread its key names NOW, which after a timeout is a newer one.
     existing_fm = None if known_unplaced else await _placed_message(item)
+    if existing_fm is None and await _is_gone(item):
+        return None
     thread = await _thread_of(existing_fm)
     # One hub message, several owners (a desk's two agents and its staff on one machine): the row is shared and
     # stays where it was placed; each other owner gets a thread of its own -- or only the first to place it would
@@ -375,37 +401,27 @@ async def project_source_item(
 
     # Defensive reads end here: `item` and `source` are typed entities.
 
-    conversation = await ensure_conversation_entity(
+    await ensure_conversation_entity(
         conversation_id,
         parent_typeid=None,
         someone_typeid=None,
         title=thread.title or subject or key,
         owner=thread.owner,
     )
-    # A born-`flowpad` conversation (a help desk ticket) takes the source's channel here;
-    # a source channel is never overwritten (`Conversation.adopt_channel`).
-    changed = _claims_conversation(source) and conversation.adopt_channel(
-        channel, str(source.id), str(getattr(source, "provider", "") or "")
-    )
-    if _adopt_kind(source, conversation):
-        changed = True
-    if await _follow_subject(source, thread, conversation, subject):
-        changed = True
-    from flow_sdk.builtin.data_source import answered_by  # noqa: PLC0415
-
-    answered = answered_by(source) != "nobody"
-    if str(conversation.channel_source_id or "") == str(source.id) and conversation.channel_answered is not answered:
-        conversation.channel_answered = answered
-        changed = True
     ours = item.is_ours(source)
-    if stamp_conversation(conversation, item, ours=ours):
-        changed = True
-    if _follow_ending(conversation, item):
-        changed = True
-    if _follow_marks(conversation, item, source):
-        changed = True
-    if changed:
-        await conversation.save(notify=False)
+    async with Conversation.held(conversation_id) as conversation:
+        if conversation is None:
+            return None  # deleted while this message was being placed
+        unroomed = conversation.room is None
+        new = existing_fm is None
+        if await _follow_message(conversation, item, source, thread, channel, subject, ours=ours, new=new):
+            await conversation.save(notify=False)
+    if unroomed and conversation.room is not None:  # asked once, when the room is first seen; the provider answers it
+        room = await source.named_room(conversation.room)
+        async with Conversation.held(conversation_id) as conversation:
+            if conversation is not None and room != conversation.room:
+                conversation.room = room
+                await conversation.save(notify=False)
 
     sender, sender_name = await _sender_for(item, source, channel, ours=ours)
     # The message row is resolved by its reference column. FIRST placement
@@ -424,7 +440,7 @@ async def project_source_item(
             existing_fm = await _placed_message(item)
             if existing_fm is None:
                 # First placement stays UNDER the lock — the birth is the race.
-                return await _place_message(
+                placed = await _place_message(
                     item,
                     source,
                     channel,
@@ -441,6 +457,13 @@ async def project_source_item(
                     announce=announce,
                     item_changed=False,
                 )
+        if existing_fm is None:
+            # A removal deletes the item first and looks for its message after. So one of the two always sees the
+            # other, in any process, when the item is asked about again once its message is written.
+            if not await _is_gone(item):
+                return placed
+            await remove_projection_for_items([item.id], notify=notify)
+            return None
         # Placed already: by the other lane just now, or long ago for a sweep that skipped the first look. Another
         # owner's row stays where it is.
         if _anothers(await _thread_of(existing_fm), owner):
@@ -463,6 +486,35 @@ async def project_source_item(
         announce=announce,
         item_changed=item_changed,
     )
+
+
+async def _follow_message(
+    conversation, item, source, thread, channel: str, subject: str, *, ours: bool, new: bool
+) -> bool:
+    """What *item* and its *source* say about the conversation it lands in. Answers whether anything changed
+    (the caller saves)."""
+    from flow_sdk.builtin.message_channel_routes import answered_by  # noqa: PLC0415
+
+    # A born-`flowpad` conversation (a help desk ticket) takes the source's channel here;
+    # a source channel is never overwritten (`Conversation.adopt_channel`).
+    changed = _claims_conversation(source) and conversation.adopt_channel(
+        channel, str(source.id), str(getattr(source, "provider", "") or "")
+    )
+    if _adopt_kind(source, conversation):
+        changed = True
+    if await _follow_subject(source, thread, conversation, subject):
+        changed = True
+    answered = answered_by(source) != "nobody"
+    if str(conversation.channel_source_id or "") == str(source.id) and conversation.channel_answered is not answered:
+        conversation.channel_answered = answered
+        changed = True
+    if stamp_conversation(conversation, item, ours=ours):
+        changed = True
+    if _follow_ending(conversation, item, new=new):
+        changed = True
+    if _follow_marks(conversation, item, source):
+        changed = True
+    return changed
 
 
 def _anothers(thread, owner) -> bool:
@@ -488,7 +540,8 @@ def _adopt_kind(source, conversation) -> bool:
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
-    kind = getattr(driver.cls, "conversation_kind", None) if driver is not None else None
+    channel = channel_class(driver.cls if driver is not None else None)
+    kind = channel.conversation_kind if channel is not None else None
     if not kind:
         return False
     changed = conversation.kind != kind
@@ -508,7 +561,8 @@ async def _follow_subject(source, thread, conversation, subject: str) -> bool:
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
-    if driver is None or not getattr(driver.cls, "subject_tracks_item", False):
+    channel = channel_class(driver.cls if driver is not None else None)
+    if channel is None or not channel.subject_tracks_item:
         return False
     previous = thread.title or ""
     thread.title = thread.name = subject
@@ -525,7 +579,8 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
     ``started_at`` is the first message's time (message time, not ingest). ``address`` is who the
     conversation is with as the channel addresses them: each other side's sender joins it; a message
     WE wrote first names them through its recipients — so a conversation we started can be continued.
-    A message posted in a room (``room_of``: a group) names the room instead — never the member who wrote.
+    A message posted in a room (``room_of``: a group) names the room instead — never the member who wrote:
+    the room is ``conversation.room``, and its ``participants`` are the people who wrote there.
     Answers whether anything changed (the caller saves)."""
     from email.utils import getaddresses  # noqa: PLC0415
 
@@ -535,28 +590,50 @@ def stamp_conversation(conversation, item, *, ours: bool) -> bool:
         conversation.started_at, changed = when, True
     room = _room_of(item)
     if room:
-        who = [room]
+        who = [(room, "")]
+        if conversation.room is None:
+            from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom  # noqa: PLC0415
+
+            conversation.room, changed = ChatRoom(channel=conversation.channel, address=room), True
+            # A conversation stamped before rooms listed its room as a person: it is the room now.
+            conversation.participants = [p for p in conversation.participants if _fold(p.address) != _fold(room)]
     elif not ours:
-        who = [str(item.author_external_id).strip()] if (item.author_external_id or "").strip() else []
+        address = str(item.author_external_id or "").strip()
+        who = [(address, display_name_of(item.author_display or "", ""))] if address else []
     elif not conversation.address:
-        who = [addr for _name, addr in getaddresses(list(item.recipients or [])) if addr]
+        who = [(addr, name) for name, addr in getaddresses(list(item.recipients or [])) if addr]
     else:
         who = []
     known = {_fold(a) for a in conversation.address or []}
-    joined = [w for w in who if _fold(w) not in known]
+    joined = [(w, name) for w, name in who if _fold(w) not in known]
     if joined:
-        conversation.address = [*(conversation.address or []), *joined]
+        conversation.address, changed = [*(conversation.address or []), *(w for w, _name in joined)], True
+    # Who is drawn on the participants line: the people the conversation is with — in a room, those who wrote there.
+    writer = str(item.author_external_id or "").strip()
+    people = joined if not room else [] if ours or not writer else [(writer, display_name_of(item.author_display or "", ""))]
+    drawn = {_fold(p.address) for p in conversation.participants}
+    people = [(w, name) for w, name in people if _fold(w) not in drawn]
+    if people:
+        from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile  # noqa: PLC0415
+
+        conversation.participants = [*conversation.participants, *(
+            ContactProfile(channel=conversation.channel, address=w, name=name.strip() or None) for w, name in people)]
         changed = True
     return changed
 
 
-def _room_of(item) -> str:
-    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+def _channel_of(item):
+    """The message channel class ``item`` came in by, or None."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(item, "provider", "") or ""))
-    room_of = getattr(driver.cls, "room_of", None) if driver is not None else None
-    return str(room_of(item) or "").strip() if room_of is not None else ""
+    return channel_class(driver.cls if driver is not None else None)
+
+
+def _room_of(item) -> str:
+    """The room ``item`` was posted in, as its channel addresses it (the driver says), or ``""``."""
+    channel = _channel_of(item)
+    return str(channel.room_of(item) or "").strip() if channel is not None else ""
 
 
 def _origins(item, source, channel: str, key: str):
@@ -630,6 +707,11 @@ async def _thread_of(message):
     return await MessageThread.get_one({"id": thread_id}) if thread_id else None
 
 
+async def _is_gone(item) -> bool:
+    """Whether the item was removed since the caller read it (mail deleted in its mailbox)."""
+    return not await type(item).get_all_rows((), [str(item.id)])
+
+
 async def _placed_message(item):
     """The row this item already landed on, if any. A record carrying a
     `message_id` hint can only ever be on the row of that id — `_place_message`
@@ -643,6 +725,15 @@ async def _placed_message(item):
     return await FlowMessage.get_one({"id": hinted} if hinted else {"source_item_id": str(item.id)})
 
 
+def message_file_path(fm_id: str, rel: str) -> Path:
+    """Where a message row keeps one of its FILE attachments (``data/<name>``) on disk."""
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
+
+    storage = get_entity_embedded_storage(TypeId(f"flow_message{TypeId.TYPEID_DELIMITER}{fm_id}"))
+    return Path(storage.get_storage_path(rel))
+
+
 def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     """The files a channel message carried, as the message row's FILE attachments — the bytes the
     runtime staged, hard-linked into the row's own storage (``data/<name>``) so they are served the
@@ -650,11 +741,9 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
     disk: a surface shows it as not downloaded rather than pretending it never existed. ``have`` is
     the row's current FILE list: when it already names these files, nothing on disk is touched."""
     from flow_sdk.builtin.flow_message import FILE_VFS_PREFIX, Attachment, AttachmentType  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.ingest.driver_runtime import link_or_copy  # noqa: PLC0415
     from flow_sdk.sources.files import safe_name  # noqa: PLC0415
     from flow_sdk.sources.values.items import MessageFileData  # noqa: PLC0415
-    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
 
     files = [
         f.data
@@ -673,11 +762,23 @@ def _message_files(item, fm_id: str, *, have: Optional[list] = None) -> list:
         names.append(f"{FILE_VFS_PREFIX}{name}")
     if have is not None and names == have:
         return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
-    storage = get_entity_embedded_storage(TypeId(f"flow_message{TypeId.TYPEID_DELIMITER}{fm_id}"))
     for f, rel in zip(files, names):
         if f.path and Path(f.path).is_file():
-            link_or_copy(Path(f.path), Path(storage.get_storage_path(rel)))
+            link_or_copy(Path(f.path), message_file_path(fm_id, rel))
     return [Attachment(attachment_type=AttachmentType.FILE, data=rel) for rel in names]
+
+
+async def _mentions_of(item, source) -> list[str]:
+    """Who a room's message tags, as ``FlowMessage.mentions`` names people: us, or nobody we can name."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    if not _room_of(item):
+        return []
+    body, tag_of = _fold(item.body), _channel_of(item).tag_of
+    if not any(re.search(re.escape(_fold(tag_of(name))) + r"(?!\w)", body) for name in self_addresses(source)):
+        return []
+    local = await User.get_local()
+    return [str(local.id)] if local is not None else []
 
 
 async def _place_message(
@@ -718,6 +819,7 @@ async def _place_message(
     # the announcement lands exactly once without either lane knowing who won.
     first_placement = existing_fm is None
     envelope = _envelope_of(item, source)
+    mentions = await _mentions_of(item, source)
     dirty = False
     if existing_fm is not None:
         fm_id = str(existing_fm.id)
@@ -760,6 +862,12 @@ async def _place_message(
         if list(existing_fm.reactions or []) != list(getattr(item, "reactions", None) or []):
             existing_fm.reactions = list(getattr(item, "reactions", None) or [])
             dirty = True
+        if existing_fm.rsvp != (rsvp := str(getattr(item, "rsvp", "") or "")):
+            existing_fm.rsvp = rsvp
+            dirty = True
+        if mentions and list(existing_fm.mentions or []) != mentions:
+            existing_fm.mentions = mentions
+            dirty = True
         # What the message is about is projection-owned too: a row placed before its item named it heals.
         refs = _refs_of(item, source)
         if refs and [str(r) for r in (existing_fm.shared_context_entities or [])] != [str(r) for r in refs]:
@@ -801,11 +909,17 @@ async def _place_message(
         "mark": m.model_dump(mode="json") if (m := _mark_of(item, source)) else None,
         "attachment": [a.model_dump(mode="json") for a in _message_files(item, fm_id)],
         "reactions": [r.model_dump(mode="json") for r in (getattr(item, "reactions", None) or [])],
+        "rsvp": str(getattr(item, "rsvp", "") or ""),
         # Born as the provider has it (``stream_inbox.reads``); an existing message keeps its own.
         "is_read": bool(getattr(item, "read", False)),
     }
+    if mentions:
+        payload["mentions"] = mentions
     if refs := _refs_of(item, source):
         payload["shared_context_entities"] = [str(r) for r in refs]
+    # A hub message's typed metadata (a ticket event's) rides along, so the row is derived the way the mirror's is.
+    if isinstance(raw := getattr(item, "raw", None), dict) and isinstance(raw.get("metadata"), dict):
+        payload["metadata"] = raw["metadata"]
     if item.reply_to_external_id:
         # Two lookups, no derivation: the parent item by its natural key, then
         # its message row by the reference column. A parent that has not
@@ -822,7 +936,7 @@ async def _place_message(
 
     # `bundle_ts` becomes the conversation pointer's timestamp, which is what
     # orders the feed — so a backfill lands in message time, not arrival order.
-    await materialize_flow_message(
+    placed = await materialize_flow_message(
         payload,
         conversation_id,
         someone_typeid=None,
@@ -840,7 +954,9 @@ async def _place_message(
         await _heal_replies_to(item, fm_id, notify=notify)
     if recount:
         await recompute_thread_projection(thread_id, thread=thread, notify=notify)
-    if announce and first_placement:
+    from flow_sdk.stream_inbox.trust import held  # noqa: PLC0415
+
+    if announce and first_placement and not held(placed):   # a held message is announced on its release
         from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_projected_tag  # noqa: PLC0415
 
         emit_projected_tag(item)
@@ -891,10 +1007,7 @@ def _fold(value: str) -> str:
     own mail, which is the exact failure `_sender_for` exists to prevent. Non-
     email handles (a Slack user id) fall through its passthrough unchanged.
     """
-    from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
-
-    text = (value or "").strip()
-    return normalize_email(text) or text.lower()
+    return fold_address(value)
 
 
 def display_name_of(raw: str, address: str) -> str:
@@ -922,6 +1035,7 @@ async def _sender_for(item, source, channel: str, *, ours: Optional[bool] = None
     unread mail from a stranger. Our own address is the local user; on an agent's
     own source it is that Agent; anyone else is EXTERNAL on this channel.
     """
+    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
 
     address = (item.author_external_id or "").strip()
@@ -934,7 +1048,10 @@ async def _sender_for(item, source, channel: str, *, ours: Optional[bool] = None
         # identity rather than the individual who happened to send it.
         agent_sender = await _agent_sender_for(source)
         if agent_sender:
-            return agent_sender[0], agent_sender[1] or display or "Agent"
+            # The host that tells the agent from a person also says what it is called there (a desk's "X's assistant").
+            channel = channel_class(getattr(DataDriver.loaded(str(source.provider or "")), "cls", None))
+            named = display if channel is not None and channel.speaks_as_agent and item.author_display else ""
+            return agent_sender[0], named or agent_sender[1] or display or "Agent"
         local = await User.get_local()
         if local and local.id:
             return MessageSender.user(str(local.id)), display or "You"
@@ -984,12 +1101,13 @@ async def default_owner() -> "TypeId | None":
     return TypeId(type=EntityType.USER.value, id=str(local.id))
 
 
-async def owner_of(entity) -> "TypeId | None":
+async def owner_of(entity, *, local_owner: "TypeId | None" = None) -> "TypeId | None":
     """Whose row this is — THE reader of ownership, for every caller.
 
     Precedence is the migration in one place: an explicit ``owner`` wins; a
     legacy source that only carries ``config.agent_id`` is that agent's; and
-    anything else is the local user's. Because every reader comes here,
+    anything else is the local user's. A caller checking several rows can pass
+    the local owner it already resolved. Because every reader comes here,
     correctness never depends on the backfill having run — a row written
     before ``owner`` existed answers exactly as it will after.
     """
@@ -1002,7 +1120,7 @@ async def owner_of(entity) -> "TypeId | None":
     agent_id = agent_id_of(entity)
     if agent_id:
         return TypeId(type=EntityType.AGENT.value, id=agent_id)
-    return await default_owner()
+    return local_owner if local_owner is not None else await default_owner()
 
 
 def is_agent_owner(owner) -> bool:
@@ -1054,16 +1172,66 @@ async def recompute_thread_projection(thread_id: str, *, thread=None, notify: bo
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
 
     if thread is None:
         thread = await MessageThread.get_one({"id": thread_id})
     if thread is None:
         return
-    count = len(await FlowMessage.get_all({"match": {"thread_id": thread_id}}, hydrate=False))  # ids only
+    # The ids, counted in SQL: building every message of the thread to count it froze the loop
+    # on each placed message (FLOWPAD-2438).
+    in_thread = ExpressionNode(op=QueryOp.EQ, operands=["thread_id", thread_id])
+    count = len(await get_db_driver().field_values([FlowMessage.get_type()], "id", in_thread))
     if not count or thread.message_count == count:
         return  # idempotent early-out — no save, no broadcast
     thread._set_projection("message_count", count, PROJECTION_SENTINEL)
     await thread.save(notify=notify)
+
+
+#: Item beside another owner's message (``_placed_beside``) → that message's last change when a sweep of this
+#: process projected the item.
+_swept_beside: dict[str, datetime] = {}
+
+
+async def _placed_beside(items, source) -> dict[str, datetime]:
+    """The *items* that are placed although no message references them, each with its message's last change.
+
+    One hub message read for two owners has ONE row, which stays where its first owner placed it
+    (``_anothers``). The other owner's item is placed once that owner has a thread of its own, and nothing
+    on the row says so: without this, every sweep re-projects the item and reports it as new.
+    """
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+    hinted = [(str(i.id), str(i.message_id), thread_key_for(i, i.name or "")) for i in items if i.message_id]
+    if not hinted:
+        return {}
+    owner = str(await owner_of(source) or "")
+    rows = await FlowMessage.get_all_rows(["thread_id"], [message for _, message, _ in hinted])
+    messages = {row["id"]: row for row in rows if row["thread_id"]}
+    threads = await MessageThread.get_all_rows(["owner"], sorted({row["thread_id"] for row in messages.values()}))
+    anothers = {row["id"] for row in threads if (row["owner"] or "") != owner}
+    beside = [
+        (item, messages[message]["updated_date"], key)
+        for item, message, key in hinted
+        if message in messages and messages[message]["thread_id"] in anothers
+    ]
+    if not beside:
+        return {}
+    match = ExpressionNode(
+        op=QueryOp.AND,
+        operands=[
+            ExpressionNode(op=QueryOp.EQ, operands=["channel", channel_of(source)]),
+            ExpressionNode(op=QueryOp.EQ, operands=["owner", owner]),
+            ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(source.id)]),
+            ExpressionNode(op=QueryOp.IN, operands=["thread_key", sorted({key for *_, key in beside})]),
+        ],
+    )
+    own = await get_db_driver().field_values([MessageThread.get_type()], "thread_key", match)
+    return {item: changed for item, changed, key in beside if key in own}
 
 
 async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH) -> int:
@@ -1076,6 +1244,7 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     source = await DataSource.get_one({"id": data_source_id})
@@ -1099,25 +1268,29 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
     )
     if not items:
         return 0
-    existing = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["source_item_id", [str(i.id) for i in items]])),
-        hydrate=False,  # placement check reads ids only
-    )
-    placed = {str(m.source_item_id) for m in existing}
+    # The placement check reads two stored fields in SQL, never a message: building every placed
+    # message of the batch froze the loop on each sweep (FLOWPAD-2438).
+    driver = get_db_driver()
+    of_batch = ExpressionNode(op=QueryOp.IN, operands=["source_item_id", [str(i.id) for i in items]])
+    placed = {str(v) for v in await driver.field_values([FlowMessage.get_type()], "source_item_id", of_batch)}
     # Placed but missing EVENT time — legacy rows from before ``sent_at``
     # existed (or a drifted stamp cleared by hand). Re-projecting them runs
     # the convergent heal, which is what makes a plain reindex fix mis-dated
     # data "as is" — no bespoke migration, this sweep runs after every sync.
+    no_sent_at = ExpressionNode(op=QueryOp.IS_NULL, operands=["sent_at"])
+    unstamped_batch = ExpressionNode(op=QueryOp.AND, operands=[of_batch, no_sent_at])
     unstamped = {
-        str(m.source_item_id) for m in existing if getattr(m, "sent_at", None) is None and str(m.source_item_id or "")
+        str(v) for v in await driver.field_values([FlowMessage.get_type()], "source_item_id", unstamped_batch) if str(v)
     }
+    beside = await _placed_beside([i for i in items if str(i.id) not in placed], source)
+    placed.update(beside)
+    # Such an item is projected once more per change of its message: the conversation does not know who wrote it when
+    # no arrival projected it (the server was down, or the page was a storm), or when it was deleted and came back.
+    again = {item for item, changed in beside.items() if _swept_beside.get(item) != changed}
     missing = [i for i in items if str(i.id) not in placed]
-    heal = [i for i in items if str(i.id) in unstamped and i.occurred_at]
+    heal = [i for i in items if (str(i.id) in unstamped and i.occurred_at) or str(i.id) in again]
     if not missing and not heal:
         return 0
-    # Oldest first, so conversation pointers land in message order even though
-    # a provider hands them back newest-first.
-    missing.sort(key=lambda i: i.occurred_at or "")
 
     # Announce per item only when this sweep is not itself a storm. The cap is
     # the real condition — NOT "is this the first sync". A mailbox's first poll
@@ -1145,10 +1318,11 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
     # nothing "arrived", a stamp converged. Recounts are deferred either way:
     # per-item recounting reloads the whole thread each time, quadratic in
     # thread depth over a backfill.
-    for item, unplaced, announce_it in (
-        *((i, True, announce) for i in missing),
-        *((i, False, False) for i in heal),
-    ):
+    legs = [*((i, True, announce) for i in missing), *((i, False, False) for i in heal)]
+    # Oldest first over both, so conversation pointers land in message order even though
+    # a provider hands them back newest-first, and a thread is named by its first message.
+    legs.sort(key=lambda leg: leg[0].occurred_at or "")
+    for item, unplaced, announce_it in legs:
         try:
             result = await project_source_item(
                 item,
@@ -1160,6 +1334,8 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
             if result:
                 projected += unplaced
                 touched.add(result[1])
+                if str(item.id) in again:
+                    _swept_beside[str(item.id)] = beside[str(item.id)]
         except Exception:  # noqa: BLE001 — one bad record must not stall the sweep
             logger.exception("[stream-inbox] reconcile failed for source_item %s", item.id)
     for thread_id in touched:
@@ -1184,9 +1360,10 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
-    from flow_sdk.fs_store.operations.conversation import prune_message_pointer  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.conversation import prune_message_pointers  # noqa: PLC0415
     from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
 
     ids = [str(i) for i in item_ids if i]
@@ -1201,19 +1378,22 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
 
     touched_threads = {str(fm.thread_id) for fm in doomed if fm.thread_id}
     touched_convs = {str(fm.conversation_id) for fm in doomed if fm.conversation_id}
+    destroyed: dict[str, list[str]] = {}
     for fm in doomed:
-        conv_id = str(fm.conversation_id or "")
         try:
             await fm.destroy()
         except Exception:  # noqa: BLE001 — one stuck row must not stall the purge
             logger.exception("[stream-inbox] purge: destroy failed for flow_message %s", fm.id)
             continue
-        if conv_id:
-            try:
-                rec = FSRecord(type=RecordType.CONVERSATION, id=conv_id)
-                await prune_message_pointer(rec, str(fm.id), notify=notify)
-            except Exception:  # noqa: BLE001
-                logger.exception("[stream-inbox] purge: pointer prune failed fm=%s conv=%s", fm.id, conv_id)
+        if fm.conversation_id:
+            destroyed.setdefault(str(fm.conversation_id), []).append(str(fm.id))
+    # Per conversation, not per message: each prune re-reads the whole conversation.
+    for conv_id, gone in destroyed.items():
+        try:
+            rec = FSRecord(type=RecordType.CONVERSATION, id=conv_id)
+            await prune_message_pointers(rec, gone, notify=notify)
+        except Exception:  # noqa: BLE001
+            logger.exception("[stream-inbox] purge: pointer prune failed conv=%s", conv_id)
 
     # Grouped, not per-row: a whole-source purge touches hundreds of threads,
     # and 2-3 point queries each turns one purge into a query storm. One IN
@@ -1222,11 +1402,8 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     thread_rows = await MessageThread.get_all(
         QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", sorted(touched_threads)]))
     )
-    survivors = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["thread_id", sorted(touched_threads)])),
-        hydrate=False,
-    )
-    live_threads = {str(m.thread_id) for m in survivors if m.thread_id}
+    in_threads = ExpressionNode(op=QueryOp.IN, operands=["thread_id", sorted(touched_threads)])
+    live_threads = await get_db_driver().field_values([FlowMessage.get_type()], "thread_id", in_threads)
     for thread in thread_rows:
         if str(thread.id) in live_threads:
             await recompute_thread_projection(str(thread.id), thread=thread, notify=notify)
@@ -1236,15 +1413,8 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     # After the thread destroys, so a reaped thread cannot keep its
     # conversation alive.
     conv_ids = sorted(touched_convs)
-    conv_msgs = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids])),
-        hydrate=False,
-    )
-    threads_left = await MessageThread.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids]))
-    )
-    alive = {str(m.conversation_id) for m in conv_msgs if m.conversation_id}
-    alive |= {str(t.conversation_id) for t in threads_left if t.conversation_id}
+    in_convs = ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids])
+    alive = await get_db_driver().field_values([FlowMessage.get_type(), MessageThread.get_type()], "conversation_id", in_convs)
     for conv_id in conv_ids:
         if conv_id in alive:
             continue
@@ -1275,12 +1445,45 @@ def start_stream_inbox_projection() -> None:
     logger.info("[stream-inbox] projection armed (item + reconcile lanes)")
 
 
-async def _on_item(event) -> None:
+#: The longest a burst holds back the unread recount: past it the recount runs even with items still in flight,
+#: so a steady stream, or a count that never returns to 0, cannot leave the badge stale.
+_ITEM_BURST_TTL_S = 3.0
+
+
+@dataclass
+class _ItemBurst:
+    """One event loop's ``_on_item`` burst: how many items are mid-projection, and whether any was projected."""
+
+    in_flight: int = 0
+    dirty: bool = False
+    #: The TTL timer, armed by the burst's first projected item; it runs ``_flush_item_burst`` at the TTL.
+    ttl: asyncio.TimerHandle | None = None
+
+
+#: Per loop: the in-flight ``_on_item`` burst, so ``_touch()`` runs once when it drains, not once per item.
+_item_bursts: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _ItemBurst] = new_registry()
+
+
+def _flush_item_burst(burst: _ItemBurst) -> None:
+    """The burst's one unread recount: when it drains, or when its TTL fires first. Starts the next window."""
+    if burst.ttl is not None:
+        burst.ttl.cancel()
+        burst.ttl = None
+    if burst.dirty:
+        burst.dirty = False
+        _touch()
+
+
+async def _on_item(event: FlowEvent) -> None:
+    import asyncio  # noqa: PLC0415
+
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
     entity_id = str((event.data or {}).get("entity_id") or "")
     if not entity_id:
         return
+    burst = _item_bursts.setdefault(asyncio.get_running_loop(), _ItemBurst())
+    burst.in_flight += 1
     try:
         item = await SourceItem.get_one({"id": entity_id})
         if item is None:
@@ -1294,9 +1497,15 @@ async def _on_item(event) -> None:
         # `emit_item_tag` returns early on `unchanged`.
         first_placement = event.tag.rsplit(".", 1)[-1] == "created"
         await project_source_item(item, announce=first_placement, item_changed=not first_placement)
-        _touch()
+        burst.dirty = True
+        if burst.ttl is None:
+            burst.ttl = asyncio.get_running_loop().call_later(_ITEM_BURST_TTL_S, _flush_item_burst, burst)
     except Exception:  # noqa: BLE001 — never fail the ingest that triggered us
         logger.exception("[stream-inbox] projection failed for source_item %s", entity_id)
+    finally:
+        burst.in_flight -= 1
+        if burst.in_flight == 0:
+            _flush_item_burst(burst)
 
 
 #: Per loop: source id → "a sync completed while its sweep was running".

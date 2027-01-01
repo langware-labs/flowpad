@@ -6,19 +6,38 @@
   "icon_name": "GitHub",
   "description": "Each open pull request you opened, whose review is requested from you or that mentions you is a conversation; its comments and reviews are the messages.",
   "kind": "datasource.api.github_pr",
-  "auth": {
-    "connector": "github",
-    "scopes": ["repo", "read:org"]
+  "dependencies": {
+    "connection.github": {
+      "connection": {
+        "provider": "github",
+        "scopes": [
+          "repo",
+          "read:org"
+        ],
+        "write_scopes": [
+          "repo"
+        ]
+      },
+      "permissions": [
+        "permission.github.pull_requests.read",
+        "permission.github.pull_requests.comment"
+      ]
+    }
   },
   "permissions": {
     "permission.github.pull_requests.read": {
       "mechanism": "oauth",
-      "oauth_scopes": ["repo", "read:org"],
+      "oauth_scopes": [
+        "repo",
+        "read:org"
+      ],
       "why": "Reads the pull requests you opened or that await your review, or that mention you, with their comments and reviews."
     },
     "permission.github.pull_requests.comment": {
       "mechanism": "oauth",
-      "oauth_scopes": ["repo"],
+      "oauth_scopes": [
+        "repo"
+      ],
       "why": "Posts your replies as comments on those pull requests.",
       "writes": true
     }

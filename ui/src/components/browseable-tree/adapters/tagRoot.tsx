@@ -73,7 +73,7 @@ export function mergeTagRows(blessed: BlessedTag[], observed: Record<string, Obs
 
 async function fetchBlessed(): Promise<BlessedTag[]> {
   try {
-    const data = (await apiClient.get('/graph/tag')) as BlessedTag[] | null;
+    const data = await apiClient.get<BlessedTag[]>('/graph/tag');
     return Array.isArray(data) ? data : [];
   } catch {
     return [];
@@ -94,7 +94,7 @@ function blessAction(name: string, refreshId: string): ToolbarAction {
     icon: <Sparkles />,
     label: t`Bless "${name}" — create its Tag entity`,
     run: async () => {
-      await new Tag({ name, title: name }).save();
+      await Tag.define(name, { title: name });
       refreshNode(refreshId);
     },
   };
@@ -150,8 +150,7 @@ function tagRow(row: TagRow, refreshId: string): Browseable {
     // Dogfooding: every row is itself tagged, so clicks land on the bus.
     tag: name,
     hasChildren: false,
-    // URL-first: clicking a tag opens the tag graph focused on it.
-    pointer: DockPointer.forTagGraph(name),
+    pointer: DockPointer.forTagBrowser(name),
     toolbar: toolbar.length > 0 ? toolbar : undefined,
   };
 }
@@ -160,15 +159,24 @@ function tagRow(row: TagRow, refreshId: string): Browseable {
 export async function tagListChildren(rootId: string): Promise<Browseable[]> {
   const [blessed, observed] = await Promise.all([fetchBlessed(), fetchObserved()]);
   const byRoot = mergeTagRows(blessed, observed);
+  const browserRow: Browseable = {
+    id: 'tag-browser-entry',
+    kind: 'asset',
+    label: t`Tag browser`,
+    icon: <TagIcon />,
+    hasChildren: false,
+    pointer: DockPointer.forTagBrowser(),
+  };
   const graphRow: Browseable = {
     id: 'tag-graph-entry',
     kind: 'asset',
     label: t`Tag graph`,
     icon: <GitFork className="h-3.5 w-3.5 flex-shrink-0" />,
     hasChildren: false,
-    pointer: DockPointer.forTagGraph(),
+    pointer: DockPointer.forTagGraph(null, { render: 'atlas' }),
   };
   return [
+    browserRow,
     graphRow,
     ...[...byRoot.entries()].map(([root, rows]) => {
       const familyId = `tag-family:${root}`;

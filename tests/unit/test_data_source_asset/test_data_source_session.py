@@ -9,7 +9,8 @@ from typing import Any, Optional
 import pytest
 
 from flow_sdk.builtin.data_driver import DataDriver
-from flow_sdk.builtin.data_source import DataSource, migrate_list_configs
+from flow_sdk.builtin.data_source import DataSource
+from flow_sdk.builtin.data_source_sweeps import migrate_list_configs
 from flow_sdk.sources.base import CollectionSource
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.families import RecordSource

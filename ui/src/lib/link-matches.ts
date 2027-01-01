@@ -68,6 +68,11 @@ const ABSOLUTE_FILE = String.raw`${ROOT}[^()\r\n]*${FILE_END}`;
 const BRACKETED_PATH = String.raw`\((${ABSOLUTE_FILE})\)`;
 /** A whole code span that is one absolute file path, spaces in its folders allowed: `` `~/Flowpad workspace/a.md` ``. */
 export const SPACED_ABSOLUTE_FILE = new RegExp(String.raw`^${ROOT}[^()\r\n]*[/\\][^\s/\\()]+${FILE_END}$`);
+/**
+ * A terminal's inline code run that is one file path, relative or absolute, spaces in its file name too:
+ * `docs/My notes/a b.md`. Wider than SPACED_ABSOLUTE_FILE, which markdown keeps so `/usr/bin/env -S x.py` stays code.
+ */
+export const SPACED_FILE = new RegExp(String.raw`^(?:${ROOT}|${WORD}+[/\\])[^()\r\n]*[/\\][^/\\()]*\S${FILE_END}$`, 'u');
 // A bare absolute path whose folder has a space: `/Users/me/Flowpad workspace/docs/a.md`. The word
 // before each space is a folder still open (no file extension, no clause punctuation), the word
 // after it goes on with a separator, and the first word that ends in a file name ends the path.

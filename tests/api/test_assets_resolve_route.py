@@ -8,6 +8,7 @@ filesystem, real DB; no mocks.
 """
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 import pytest
@@ -63,6 +64,19 @@ async def test_skill_folder_and_main_file_resolve_to_one_id(bootstrapped_client,
     assert by_folder["entity"] is not None and by_folder["entity"]["id"] == by_folder["id"]
     assert by_main["entity"]["id"] == by_folder["id"]
     assert (folder / 'SKILL.md').read_bytes() == original
+
+
+async def test_the_row_follows_a_renamed_file(bootstrapped_client, tmp_path: Path):
+    old = tmp_path / ".claude" / "plans" / "old-name.md"
+    old.parent.mkdir(parents=True)
+    old.write_text(f"---\nid: {uuid.uuid4()}\n---\n# A plan\n", encoding="utf-8")
+    before = (await _resolve(bootstrapped_client, old)).json()["data"]
+    new = old.rename(old.with_name("new-name.md"))
+
+    after = (await _resolve(bootstrapped_client, new)).json()["data"]
+
+    assert after["id"] == before["id"]
+    assert after["entity"]["asset_ref"] == str(new.resolve())
 
 
 async def test_malformed_metadata_retains_document_address_without_writing(bootstrapped_client, tmp_path):

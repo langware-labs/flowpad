@@ -1,7 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypeId } from '@sdk';
 import { MembersAvatarStack } from '@src/components/conversation/MembersAvatarStack';
+
+/** The members popover sits in the app's router: a team in its address bar links to the team's page. */
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
 const addMembers = vi.fn();
 const myRole = 'owner';
@@ -78,7 +82,7 @@ const listRow = () => screen.queryByText('noa@example.com');
 
 function queueNoa() {
   fireEvent.change(input(), { target: { value: 'noa@example.com' } });
-  fireEvent.click(screen.getByTestId('members-invite-add'));
+  fireEvent.keyDown(input(), { key: 'Enter' });
 }
 function closePane() {
   fireEvent.keyDown(input(), { key: 'Escape' });

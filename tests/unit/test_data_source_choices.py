@@ -11,6 +11,7 @@ person can actually cause — no connection, a missing scope, no project id — 
 an empty `ChoiceSet` and one sentence, because for all of them the next step is the same:
 type it instead.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -87,6 +88,7 @@ async def test_a_marked_field_whose_driver_offers_nothing_still_is_not_a_dead_en
 
 async def test_a_refusal_carries_the_provider_s_own_sentence(provider):
     """`SourceError` is caught HERE, once, so three drivers cannot word it three ways."""
+
     async def _refuse(self, source, field):
         raise SourceError.config("no_project", "Set 'GCP project' to list buckets.")
 
@@ -96,6 +98,20 @@ async def test_a_refusal_carries_the_provider_s_own_sentence(provider):
     assert picks.detail == "Set 'GCP project' to list buckets.", (
         "the sentence is rendered verbatim under the field, so it carries no machine code"
     )
+
+
+async def test_a_refused_sign_in_names_the_connection_that_gets_the_list(provider):
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+    from flow_sdk.sources.errors import SignInRefused
+
+    async def _refuse(_self, _source, _field):
+        raise SignInRefused("no", connection=ConnectionRef(provider="slack"), missing_scopes=("users:read",))
+
+    picks = await DataSource.choices_for(await provider(_refuse, people=_field()), "people")
+
+    assert picks.items == [] and picks.detail
+    assert (picks.need.kind, picks.need.name, picks.need.title) == ("connection", "slack", "Slack")
+    assert picks.need.scopes == ["users:read"]
 
 
 async def test_a_driver_that_blows_up_does_not_500_the_picker(provider):

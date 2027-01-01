@@ -528,6 +528,225 @@
           }
         ]
       }
+    },
+    {
+      "name": "exception with only a text",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": "Y may."
+              }
+            ]
+          }
+        ]
+      },
+      "ok": true
+    },
+    {
+      "name": "everything an exception may carry",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": "Y may.",
+                "why": "Z.",
+                "about": [
+                  "flow_sdk/x.py:3",
+                  "ui/y.ts"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "ok": true
+    },
+    {
+      "name": "exceptions of a test_debug rule",
+      "kind": "test_debug",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": "Y may."
+              }
+            ]
+          }
+        ]
+      },
+      "ok": true
+    },
+    {
+      "name": "exception with an empty why field",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": "Y may.",
+                "why": null
+              }
+            ]
+          }
+        ]
+      },
+      "ok": true
+    },
+    {
+      "name": "no exceptions",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": []
+          }
+        ]
+      },
+      "ok": true
+    },
+    {
+      "name": "exception as a plain sentence",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              "Y may."
+            ]
+          }
+        ]
+      },
+      "ok": false
+    },
+    {
+      "name": "exception without a text",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "why": "Z."
+              }
+            ]
+          }
+        ]
+      },
+      "ok": false
+    },
+    {
+      "name": "exception with an empty text",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": " "
+              }
+            ]
+          }
+        ]
+      },
+      "ok": false
+    },
+    {
+      "name": "exception with a blank why",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": "Y.",
+                "why": " "
+              }
+            ]
+          }
+        ]
+      },
+      "ok": false
+    },
+    {
+      "name": "exception with an unknown field",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": "Y.",
+                "basis": "stated"
+              }
+            ]
+          }
+        ]
+      },
+      "ok": false
+    },
+    {
+      "name": "exception about a file outside the project",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": [
+              {
+                "text": "Y.",
+                "about": [
+                  "../x.py"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "ok": false
+    },
+    {
+      "name": "exceptions not a list",
+      "kind": "statements",
+      "body": {
+        "tag": "a.b",
+        "statements": [
+          {
+            "text": "X.",
+            "exceptions": {
+              "text": "Y."
+            }
+          }
+        ]
+      },
+      "ok": false
     }
   ]
 }

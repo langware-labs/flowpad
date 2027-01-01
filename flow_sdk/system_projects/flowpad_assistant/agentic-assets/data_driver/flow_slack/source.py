@@ -11,6 +11,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.flow_channel import FlowChannel, unix_time
 
 #: The medium (the stream inbox shows it as Slack), not the transport.
@@ -22,9 +34,39 @@ class FlowSlackSource(FlowChannel):
     origin_kind = CHANNEL
     channel = CHANNEL
     title = "Slack"
-    #: As on Slack itself: a reply lands in the message's thread.
-    quotes = False
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.PUSH}),
+        history=History.NONE,
+        threads=Threads.NONE,
+        thread_read=False,
+        send_new=False,
+        reply=True,
+        send_into_thread=False,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=True,
+        reactions_per_actor=0,
+        read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=True,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="sender",
+    )
     noun = "Slack account"
+
+    @classmethod
+    def own_address_on_hub(cls, provider: str, external_id: str) -> str:
+        # A Slack id holds in one workspace: the hub files it as ``<workspace>:<id>``.
+        return external_id.rpartition(":")[2] if provider == "slack_channel" else ""
 
     def sender_of(self, value: Any) -> str:
         text = str(value or "").strip()

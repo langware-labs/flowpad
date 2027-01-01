@@ -5,15 +5,20 @@ title: View Modes
 
 # View Modes — Vibe / Standard / Advanced / Dev "skin" system
 
-> **2026-10-11 — a mode belongs to a session tab.** The footer selector is gone and
-> there is no app-wide mode. Only a session dock (`/dock/shell/agentic_process-…`,
-> `/dock/vibe/…`) and a child its workspace hosts carry `?viewMode`; every other page
-> drops it (`DockPointer.carriesViewMode`) and has one look. The home is always the
-> tabless Vibe hero. A session's tab remembers the mode it was last shown in
-> (`AgenticProcess.last_mode`, `VIEW_MODE_STORE.tab = TabOpen`); a session with no
-> memory opens in the last mode the user selected with a session's own switch
-> (`lastSelectedViewMode()`). Sections below that describe the footer control or
-> `Project.last_mode` are history.
+> **Session layout belongs to the session.** A new session establishes its initial layout.
+> After that, the tab transition action updates the saved address, workspace membership
+> and `AgenticProcess.last_mode` together. Opening a session, following a link, reloading
+> and using browser history respect that saved choice. When a switch fails, the client
+> refreshes the authoritative state. The Chat / Terminal switch is local to the session.
+> Older descriptions of the global footer control and project mode below are historical.
+
+> **2026-12-05 — Vibe is a layout; it states no transport.** A session's switch has
+> two parts: **Terminal | Chat** is what the session RUNS AS (the pair
+> `SessionRunsAsSwitch`, shown Vibe open or closed), **Vibe** turns the
+> workspace layout on and off (in the session bar). A workspace shows its session on whichever transport
+> it is on — the terminal is its left pane while the session runs on a PTY — and
+> entering, leaving, reloading or moving between its tabs never starts or ends a
+> worker. See "The ONE sanctioned exception" below.
 
 
 A single global flag, **View mode**, lets a user dial the whole UI across four
@@ -66,12 +71,40 @@ instant, and impossible to break the data layer with.
 
 ### The ONE sanctioned exception — session surface
 
-An agent session's **transport** follows the mode, and this is deliberate. It is
-BIDIRECTIONAL (FLOWPAD-2105): a **terminal** surface *requires* an interactive
-PTY (`viewModePtyMode`), so selecting Terminal switches the live worker to
-`WorkerMode.Interactive`; selecting **Chat or Vibe** switches it back to
+An agent session's **transport** follows what its TAB states, and this is
+deliberate. It is BIDIRECTIONAL (FLOWPAD-2105): a **Terminal** tab *requires* an
+interactive PTY (`viewModePtyMode`), so selecting Terminal switches the live
+worker to `WorkerMode.Interactive`; a **Chat** tab switches it back to
 `WorkerMode.CLI`
-(`ui/src/components/terminal/interactive-terminal/use-process-surface.ts`).
+(`ui/src/components/terminal/interactive-terminal/use-process-surface.ts`
+reports what the screen states; the decision is the SDK's,
+`ts_sdk/src/process/transport/`).
+
+**Vibe states none.** It is a layout — and so is every workspace, a document tab
+of one included, whatever `viewMode` its address carries. The reporter sends
+`mode: null` for it ("whichever transport the session is on"), keyed on the
+LAYOUT (`onScreenSession().workspace`), so opening, leaving, reloading or moving
+between a workspace's tabs never starts or ends a worker. The workspace's left
+pane is what the session runs as: its pooled terminal while it is on a PTY, the
+chat otherwise (`workspacePane` in `ui/src/navigation/session-pane.ts`, placed by
+`WorkspaceSessionPane` through an adopt slot of the terminal pool). The pane
+follows the transport the session is CONFIRMED on: `switchMode` writes the asked
+transport on the session before the server answers, so while a switch is in
+flight the pane is the one being left (`transportSwitching`) — a terminal mounted
+on a PTY the server then refuses would start one beside the chat worker.
+
+Inside a workspace **Terminal | Chat is a request to the session**, not a
+navigation (`askSessionTransport`, from `SessionRunsAsSwitch`):
+the address does not change, the left pane does. It is answered by the same machine as a tab's request
+— once, one switch at a time, waiting out a turn or background work — and it is
+dropped when its switch fails, when a screen states a transport, or when the
+session leaves the screen. The Vibe part of the switch never changes what the
+session runs as: on opens the workspace around it, off goes to the tab of
+whatever the session runs as. The one exception is a vibe-only agent's
+session (`Agent.vibe_only`): its workspace has no Terminal | Chat switch, so it
+still states the chat.
+It draws no tab strip either, but it is a tab like any other: its Close closes it and
+lands where the strip's X would (`landAfterClose`) — the next open tab, else home.
 Both directions reach the backend through the **same** action, `switch-mode`:
 `→Interactive` spawns the PTY and returns the same open payload the `open`
 action does, so the client still does its live attach off the response, while
@@ -86,12 +119,19 @@ Both sides are one backend mutation driven by view mode — the mapping is
 mode selector rather than a skin. It replaced a second `chat mode` preference
 that drifted out of sync with this one; one enum, one preference, one control.
 
-Chat and vibe can *render* either transport — they bind to the session's
+Which pane one session tab draws — chat or terminal — is the pure `sessionPane(...)`
+in `ui/src/navigation/session-pane.ts`, decided from the surface, the
+session's transport and a waiting switch. `useSessionPane` is the hook a terminal
+panel reads it through.
+
+The chat can *render* either transport — it binds to the session's
 transport-independent stream — but `pty_mode` is the session's **durable
 transport intent**, and for a while nothing in `ui/src` ever wrote it back. That
 made it a one-way latch: a session that had once visited the terminal stayed on
-a PTY forever, across reloads included. Leaving the terminal now hands the
-worker back.
+a PTY forever, across reloads included, with a chat drawn over it. Leaving the
+terminal for a Chat tab hands the worker back, and Vibe is not that latch again:
+it shows the terminal the session is on, with Chat one click away in the same
+switch.
 
 Why the round trip was once removed, and why it is safe now: the old kill fired
 on a *healthy* worker at the wrong moment — the backend 409s a mid-turn switch,
@@ -113,11 +153,12 @@ transport. Each also forces `loadHistory({ force: true })` afterwards — the
 every direction, including chat→vibe where no transport changes at all, so a
 turn produced on the surface being left is not missing from the incoming pane.
 
-**Chat/vibe and the terminal are mutually exclusive, first sight included.**
-Opening a dock in chat or vibe on a session that is still `pty_mode=true` (a
-reload, a `?viewMode=standard` link) switches it to headless like any other mode
-change — it used to be left on its PTY, so a question the agent then asked waited
-in a terminal nobody could see.
+**The chat and the terminal are mutually exclusive, first sight included.**
+Opening a Chat tab on a session that is still `pty_mode=true` (a reload, a
+`?viewMode=standard` link) switches it to headless like any other mode change —
+it used to be left on its PTY, so a question the agent then asked waited in a
+terminal nobody could see. Opening a workspace on such a session shows that
+terminal instead, so nothing waits unseen there either.
 
 A switch the worker cannot take yet **waits, and says why**
 (`SurfaceSwitchWaitNotice`): mid-turn (`busy`), or — after the turn ended —
@@ -248,14 +289,22 @@ the slot pattern without the swap: it no longer differs by tier, so there is no
 
 | Slot | Content | When |
 | --- | --- | --- |
-| `debug` | `DebugMenu` — CLI options, gutters, raw-stream viewers | terminal **surface** only (`useSessionSurface() === 'terminal'`), and embedded terminals |
-| `title` | entity title, centered | not embedded |
-| `modes` | `SessionSurfaceSwitch` — Terminal / Chat / Vibe | not embedded |
-| `right` | Fork, then `SessionActionsMenu` (session info, transcript, assets, restart, open terminal, worktree, commit & merge, export), then Close | Fork and the nav-out menu items: not embedded; Close: embedded only |
+| `leading` | + New (`NewSessionPill`): a new chat, or in a Vibe workspace a new build | always (an embedded terminal puts its Restart here instead) |
+| `title` | entity title, centered, with `RestartButton` beside it on the terminal **surface** | not embedded |
+| `right` | source chips, then Close, then `SessionAnchor`: Fork \| Vibe switch (`SessionSurfaceSwitch`), then `SessionActionsMenu` (session info, transcript, assets, restart, Debug, open terminal, worktree, commit & merge, export) | Fork, Vibe and the nav-out menu items: not embedded; Close: embedded only |
 
 Notes:
-- The debug menu follows the **surface**, not the developer-mode switch: it is
-  about the xterm, so it shows on every terminal and on no chat or Vibe tab.
+- The bar is the same in every mode, Vibe open or closed: a Vibe workspace draws
+  this same `ProcessToolbar` over its session pane (the `workspace` prop), and
+  its New starts a new build.
+- Restart beside the title and the menu's Debug row follow the **surface**, not
+  the developer-mode switch: they are about the xterm, so they show on every
+  terminal (a tab on the terminal surface, a workspace's terminal pane, an
+  embedded terminal) and on no chat.
+- Terminal | Chat is not in the bar: it is `SessionRunsAsSwitch`, two joined
+  segments in the bottom ribbon beside the quick prompts note (in Vibe's chat, which
+  has no ribbon, both sit before Send in the composer). New chats use the separate new-session preference.
+  New in Vibe starts a Vibe chat.
 - Share + Bookmark are deliberately absent — the top navigation bar already
   carries them.
 - The restart-required signal is on the session actions **button**, so it is
@@ -311,6 +360,8 @@ Assertions:
 - **Labelled by surface, not by rank.** The selector reads Vibe / Chat / Terminal / Dev while the persisted values stay `vibe`/`standard`/`advanced`/`dev`. Users pick a surface; the hierarchy is an implementation detail that only gate authors need.
 - **No-arg `setDev()` toggles Dev ↔ Advanced.** Developers use `window.setDev()` to toggle dev mode without reaching the console to type true/false. Non-developers never see Dev mode in the UI (normal users don't have access to the 3-state footer pill cycle).
 - **Reserve-by-default (visibility:hidden) over unmount.** A View toggle should feel like flipping a skin, not reflowing the page. Reserving space keeps it shift-free; `reserve={false}` is the opt-out for flow layouts. (The footer trace-heartbeat and UsageBar shipped this way.)
+- **Vibe is a layout, not a transport (2026-12-05).** A workspace shows its session on whichever transport it is on; Terminal | Chat is picked inside it as a request to the session. Considered and rejected: a `pane=` option in the address. A workspace spans its host address and every child address, about ten navigation builders write those addresses from scratch and a tab row stores no options — one builder dropping the option makes the screen ask for the chat, which ends the PTY (the `chatMode` failure, reverted 2026-07-28). The session already stores the one fact needed (`pty_mode`). This is not the one-way latch of FLOWPAD-2105: that drew a chat over a PTY nobody could see; here the pane IS the terminal, and Chat is one click away in every layout. Known and left: a Chat or Terminal TAB address still states a transport, so Back to a Chat-tab address returns the session to chat.
+- **Entering Vibe shrinks the session into the side pane, leaving grows it back; every other switch glows (2026-12-16).** The user's own switch across the Vibe boundary (`animatesModeSwitch`) navigates with React Router's `viewTransition`, and `.session-window` (`index.css`) names the full-size session and the workspace's pane as one window, which the browser moves and resizes while the rest cross-fades. The router replays it on Back/Forward. Chat ⇄ Terminal stays instant and keeps the window-edge glow. Only that window moves; scaling the whole page made the unchanged top bar and rail double up.
 - **One global flag, not per-surface toggles.** View mode is a single mental model for the user and a single read path (`useIsAdvanced`, `useIsDev`) for devs. A per-tab/per-surface toggle was rejected as a second concept to manage.
 - **Slots + two layout components over boolean props into one layout.** A single component with `isAdvanced &&` sprinkled through its JSX drifts toward forked logic and accidental conditional hooks. Splitting "build the controls" (stateful container) from "arrange the controls" (presentational layouts) keeps the skin rule enforceable by construction.
 ```

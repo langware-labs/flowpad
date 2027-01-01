@@ -131,6 +131,28 @@ def find_opencode_session(session_id: str) -> str | None:
         con.close()
 
 
+def opencode_session_model(session_id: str, since_ms: int = 0) -> str | None:
+    """Read the latest assistant's provider/model without materialising a projection."""
+    con = _connect_readonly(opencode_db_path())
+    if con is None:
+        return None
+    try:
+        row = con.execute(
+            """SELECT json_extract(data, '$.providerID'), json_extract(data, '$.modelID')
+               FROM message WHERE session_id = ? AND time_created >= ?
+               AND json_extract(data, '$.role') = 'assistant'
+               ORDER BY time_created DESC, rowid DESC LIMIT 1""",
+            (session_id, since_ms),
+        ).fetchone()
+        if row and row[1]:
+            return f"{row[0]}/{row[1]}" if row[0] else row[1]
+    except sqlite3.Error:
+        logger.debug("opencode: model unavailable", exc_info=True)
+    finally:
+        con.close()
+    return None
+
+
 def opencode_session_cwd(session_id: str) -> str | None:
     """The working directory the store recorded for a session, if any.
 
@@ -249,6 +271,7 @@ def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dic
         (session_id,),
     )
     seen_user_messages: set[str] = set()
+    stopped: dict[str, Any] | None = None  # the turn end of a message the person stopped, due after its last part
     for part_json, time_created, message_id, message_json in rows:
         try:
             part = json.loads(part_json)
@@ -257,6 +280,18 @@ def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dic
             continue
         if not isinstance(part, dict):
             continue
+        if stopped and stopped["messageID"] != message_id:
+            yield stopped
+            stopped = None
+        error = message.get("error") if isinstance(message, dict) else None
+        if isinstance(error, dict) and error.get("name") == "MessageAbortedError":
+            stopped = {
+                "type": "flowpad.interrupted",
+                "timestamp": time_created,
+                "sessionID": session_id,
+                "messageID": message_id,
+                "message": "opencode turn interrupted",
+            }
         role = (message or {}).get("role") if isinstance(message, dict) else None
         part.setdefault("messageID", message_id)
         part.setdefault("sessionID", session_id)
@@ -291,6 +326,8 @@ def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dic
             if model_id:
                 event["model"] = f"{provider_id}/{model_id}" if provider_id else str(model_id)
         yield event
+    if stopped:
+        yield stopped
 
 
 def assemble_session_jsonl(session_id: str, process_id: str | None = None) -> Path | None:

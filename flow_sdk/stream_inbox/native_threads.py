@@ -40,8 +40,18 @@ async def thread_root_for_reply(conversation_id: str, reply_to_id: str, *, open_
         return False
     if parent.thread_root_id:
         return parent.thread_root_id
-    # A thread's root carries only its ``thread_id`` stamp; it roots the thread it is in.
-    return parent.id if (open_new or parent.thread_id) else None
+    if open_new:
+        return parent.id
+    # A thread's root carries only its ``thread_id`` stamp; it roots the native thread it is in. A message a data
+    # source threaded (a help-desk ticket's) roots nothing here: the reply quotes it and the source threads it.
+    return parent.id if parent.thread_id and await _is_native(parent.thread_id) else None
+
+
+async def _is_native(thread_id: str) -> bool:
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+
+    thread = await MessageThread.get_one({"id": thread_id})
+    return thread is None or thread.channel == NATIVE_CHANNEL
 
 
 def _title_of(root: Optional["FlowMessage"]) -> str:

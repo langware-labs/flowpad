@@ -61,12 +61,14 @@
     "schema-tree",
     "asset-list",
     "process-runs",
+    "icon-builder",
     "plan",
     "cron",
     "assets",
     "project",
     "agent",
     "stream_inbox",
+    "calendar",
     "conversation",
     "spec",
     "graph_context",
@@ -88,7 +90,8 @@
     "assistant",
     "vibe",
     "inbound",
-    "machines"
+    "machines",
+    "my-tasks"
   ],
   "subview_vocabularies": {
     "credentials": [
@@ -120,7 +123,7 @@
   "retired_views": {
     "environment": {
       "view_type": "credentials",
-      "pointer": "connections"
+      "pointer": "environment"
     },
     "connections": {
       "view_type": "credentials",
@@ -568,6 +571,14 @@
       "folds_sub_pointer": false,
       "chrome": "workspace"
     },
+    "calendar": {
+      "addressable": true,
+      "pointer": "optional",
+      "folds_pointer": true,
+      "scope_keyed": false,
+      "folds_sub_pointer": false,
+      "chrome": "workspace"
+    },
     "conversation": {
       "addressable": true,
       "pointer": "required",
@@ -752,6 +763,14 @@
       "folds_sub_pointer": false,
       "chrome": "workspace"
     },
+    "icon-builder": {
+      "addressable": true,
+      "pointer": "none",
+      "folds_pointer": false,
+      "scope_keyed": false,
+      "folds_sub_pointer": false,
+      "chrome": "workspace"
+    },
     "ask": {
       "addressable": true,
       "pointer": "required",
@@ -780,6 +799,14 @@
       "addressable": true,
       "pointer": "none",
       "folds_pointer": false,
+      "scope_keyed": false,
+      "folds_sub_pointer": false,
+      "chrome": "workspace"
+    },
+    "my-tasks": {
+      "addressable": true,
+      "pointer": "optional",
+      "folds_pointer": true,
       "scope_keyed": false,
       "folds_sub_pointer": false,
       "chrome": "workspace"
@@ -824,6 +851,12 @@
       "tab_hash": "automations|"
     },
     {
+      "name": "an entry open on the calendar is still the calendar's tab",
+      "view_type": "calendar",
+      "pointer": "550e8400-e29b-41d4-a716-446655440002",
+      "tab_hash": "calendar|"
+    },
+    {
       "name": "preferences folds every tab into one tab",
       "view_type": "preferences",
       "pointer": "developer/trace-logging",
@@ -834,6 +867,12 @@
       "view_type": "helpdesk",
       "pointer": "550e8400-e29b-41d4-a716-446655440000/article/docs/Welcome.md",
       "tab_hash": "helpdesk|"
+    },
+    {
+      "name": "tag browser shares the taxonomy tab",
+      "view_type": "tag",
+      "pointer": "browse/eng.backend.db",
+      "tab_hash": "tag|"
     },
     {
       "name": "tag folds its taxonomy pointer",
@@ -946,6 +985,29 @@
         "trigger": "550e8400-e29b-41d4-a716-446655440000"
       },
       "url": "/dock/automations?trigger=550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+      "name": "the icon builder, for an agent's tab",
+      "view_type": "icon-builder",
+      "options": {
+        "for": "agent-550e8400-e29b-41d4-a716-446655440000",
+        "tab": "1"
+      },
+      "url": "/dock/icon-builder?for=agent-550e8400-e29b-41d4-a716-446655440000&tab=1"
+    },
+    {
+      "name": "calendar",
+      "view_type": "calendar",
+      "url": "/dock/calendar"
+    },
+    {
+      "name": "calendar with one entry open, among the past ones",
+      "view_type": "calendar",
+      "pointer": "550e8400-e29b-41d4-a716-446655440002",
+      "options": {
+        "view": "past"
+      },
+      "url": "/dock/calendar/550e8400-e29b-41d4-a716-446655440002?view=past"
     },
     {
       "name": "automations list",
@@ -1066,6 +1128,12 @@
       "url": "/dock/assets/project-deployments"
     },
     {
+      "name": "assets project-plugins",
+      "view_type": "assets",
+      "pointer": "project-plugins",
+      "url": "/dock/assets/project-plugins"
+    },
+    {
       "name": "lens transcript",
       "view_type": "lens",
       "pointer": "claude/transcript/6ba7b810-9dad-41d1-80b4-00c04fd430c8",
@@ -1163,6 +1231,21 @@
       "view_type": "apps",
       "pointer": "my-app/settings/general",
       "url": "/dock/apps/my-app/settings/general"
+    },
+    {
+      "name": "tag browser overview",
+      "view_type": "tag",
+      "pointer": "browse",
+      "url": "/dock/tag/browse"
+    },
+    {
+      "name": "tag browser with a namespaced tag and type filter",
+      "view_type": "tag",
+      "pointer": "browse/--acme--.orders.created",
+      "options": {
+        "type": "flow_message"
+      },
+      "url": "/dock/tag/browse/--acme--.orders.created?type=flow_message"
     },
     {
       "name": "tag graph in tree mode",

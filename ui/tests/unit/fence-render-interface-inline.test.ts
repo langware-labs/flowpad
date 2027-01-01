@@ -22,13 +22,13 @@ errors: [NotFound, Forbidden]
 `;
 
 let host: HTMLElement;
-let commit: ReturnType<typeof vi.fn>;
+let commit: ReturnType<typeof vi.fn<(next: string, from: string) => boolean>>;
 let ctx: FenceRenderContext;
 
 beforeEach(() => {
   host = document.createElement('div');
   document.body.replaceChildren(host);
-  commit = vi.fn();
+  commit = vi.fn((_next: string, _from: string) => true);
   ctx = {
     theme: 'dark',
     blockId: 'b1',
@@ -62,7 +62,7 @@ function key(testId: string, k: string): void {
 /** The YAML handed to the last commit. */
 function committed(): string {
   expect(commit).toHaveBeenCalled();
-  return commit.mock.calls.at(-1)![0] as string;
+  return commit.mock.calls.at(-1)![0];
 }
 
 describe('inline editing commits', () => {
@@ -203,11 +203,11 @@ describe('inline editing sequences', () => {
  */
 describe('read-only host', () => {
   let ro: HTMLElement;
-  let roCommit: ReturnType<typeof vi.fn>;
+  let roCommit: typeof commit;
 
   beforeEach(() => {
     ro = document.createElement('div');
-    roCommit = vi.fn();
+    roCommit = vi.fn((_next: string, _from: string) => true);
     renderInterfaceCard(SOURCE, ro, {
       theme: 'dark',
       blockId: 'b1',
@@ -278,7 +278,7 @@ describe('editable field wiring', () => {
 describe('class member inline editing', () => {
   it('commits member edits and preserves the selected sub-tab across redraws', () => {
     const classHost = document.createElement('div');
-    const classCommit = vi.fn();
+    const classCommit = vi.fn((_next: string, _from: string) => true);
     renderInterfaceCard(
       'name: SubAgent\nproperties:\n  status: ProcessStatus\nmethods:\n  start: "async () -> void"\n',
       classHost,
@@ -311,7 +311,7 @@ describe('class member inline editing', () => {
 
   it('commits property and method descriptions through their object-form YAML', () => {
     const classHost = document.createElement('div');
-    const classCommit = vi.fn();
+    const classCommit = vi.fn((_next: string, _from: string) => true);
     renderInterfaceCard(
       `name: SubAgent
 properties:

@@ -29,9 +29,9 @@ def test_headless_argv_shape():
         "/repo",
         "--model",
         "openrouter/z-ai/glm-5.2",
-        "--",
-        "hello",
     ]
+    # The prompt goes down stdin: as a positional, opencode quotes and escapes it.
+    assert cmd.to_spawn(instruction='say "hi" now')[2] == 'say "hi" now'
 
 
 def test_interactive_argv_is_the_bare_tui():

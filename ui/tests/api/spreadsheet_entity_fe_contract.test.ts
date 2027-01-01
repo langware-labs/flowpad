@@ -10,11 +10,16 @@
  *   3. the frontend routes that type — and the .csv/.xlsx extensions — to the
  *      SpreadsheetAssetEditor (`editorForType` / `editorForPath`).
  *
+ *   4. `FSRef.writeBlob` replaces an .xlsx's bytes exactly (the workbook editor's save
+ *      path) and the rewritten file still indexes as the same spreadsheet.
+ *
  * Requires: a running backend at localhost:$LOCAL_SERVER_PORT (api project).
  */
-import { AssetEditor, apiClient, editorForPath, editorForType, GRAPH_API_PREFIX, RecordType } from '@sdk';
+import { AssetEditor, apiClient, editorForPath, editorForType, GRAPH_API_PREFIX, RecordType, TypeId } from '@sdk';
+import { FSRef } from '@sdk/fs/FSRef';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
+import { blobBytes } from '../utils/blob-bytes';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -50,5 +55,34 @@ describe('spreadsheet entity — indexes with the editor shape and routes to the
     // asset_ref is the FILE itself (file-layout). Match on suffix — the backend
     // resolves symlinks (macOS /private prefix).
     expect(entity.asset_ref).toMatch(/quarterly\.csv$/);
+  }, 15000);
+  it('writeBlob replaces an .xlsx byte for byte, and the rewritten file still indexes', async () => {
+    const fixtures = path.join(__dirname, '..', 'fixtures', 'xlsx');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-fe-'));
+    const xlsxPath = path.join(root, 'book.xlsx');
+    fs.copyFileSync(path.join(fixtures, 'invoice.xlsx'), xlsxPath);
+
+    const indexUrl =
+      `${GRAPH_API_PREFIX}/compute_node/@local/fs-records/index` +
+      `?type=spreadsheet&path=${encodeURIComponent(xlsxPath)}`;
+    const first: any = await apiClient.post(indexUrl, {});
+    expect(first?.typeid).toMatch(/^spreadsheet-/);
+
+    // A different workbook's bytes: every byte value occurs in a zip, so a text
+    // round trip anywhere on the way would corrupt them.
+    const replacement = fs.readFileSync(path.join(fixtures, 'multi-sheet.xlsx'));
+    const ref = new FSRef(xlsxPath, new TypeId('compute_node', '@local'));
+    await ref.writeBlob(new Blob([new Uint8Array(replacement)]));
+
+    expect(fs.readFileSync(xlsxPath).equals(replacement), 'the file on disk is the bytes written').toBe(true);
+    const readBack = Buffer.from(await blobBytes(await ref.readBlob()));
+    expect(readBack.equals(replacement), 'readBlob returns the bytes written').toBe(true);
+    expect(fs.readdirSync(root), 'written over the file, not beside it').toEqual(['book.xlsx']);
+
+    const second: any = await apiClient.post(indexUrl, {});
+    expect(second?.typeid, 'the same file is the same spreadsheet').toBe(first.typeid);
+    const id = String(second.typeid).replace(/^spreadsheet-/, '');
+    const entity: any = await apiClient.get(`/graph/spreadsheet/${id}`).then((r: any) => r?.data ?? r);
+    expect(entity.sheet_names).toEqual(['Data', 'Summary Sheet']);
   }, 15000);
 });

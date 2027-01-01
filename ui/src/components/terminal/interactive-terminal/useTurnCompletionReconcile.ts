@@ -1,4 +1,4 @@
-import { AgenticProcess, TypeId, isBusy } from '@sdk';
+import { AgenticProcess, TypeId, isWorking } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { useEffect, useMemo, useRef } from 'react';
 
@@ -25,7 +25,7 @@ import { useEffect, useMemo, useRef } from 'react';
 export function useTurnCompletionReconcile(process: AgenticProcess): void {
   const processTypeId = useMemo(() => new TypeId(AgenticProcess.type, process.id), [process.id]);
   const { data: liveProcess } = useEntity<AgenticProcess>(processTypeId, { watch: true });
-  const busy = liveProcess ? isBusy(liveProcess) : undefined;
+  const busy = liveProcess ? isWorking(liveProcess.status) : undefined;
 
   const latchRef = useRef<'undecided' | 'armed' | 'done'>('undecided');
   useEffect(() => {

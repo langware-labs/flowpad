@@ -11,10 +11,11 @@ from typing import ClassVar, Type
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.context_data_schemas import SkillContextData
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 
 
-class Skill(Entity):
+class Skill(OwnIcon, Entity):
     """Skill entity — backed by FSRecord(type='skill').
 
     On-disk layout: ``<scope>/.claude/skills/<name>/SKILL.md`` (+ optional

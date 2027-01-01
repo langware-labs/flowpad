@@ -5,6 +5,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Annotation, Group } from '@sdk';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '56cb3eae-77ff-5727-8d01-08fce10852e0';
@@ -28,6 +29,9 @@ vi.mock('@src/hooks/use-entity-notes', async (orig) => ({
 }));
 
 vi.mock('@src/hooks/useGroupTreeRefresh', () => ({ useGroupTreeRefresh: () => undefined }));
+vi.mock('@src/components/vibe-button/open-vibe-task', () => ({
+  openVibeTask: async (task: { onReady?: () => Promise<void> }) => task.onReady?.(),
+}));
 
 import { QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
 
@@ -51,7 +55,7 @@ afterEach(() => cleanup());
 
 async function open(lastPromptText: string | null = null) {
   const onSend = vi.fn();
-  render(<QuickPromptsMenu projectId={PROJECT} isActive lastPromptText={lastPromptText} onSend={onSend} />);
+  render(<QuickPromptsMenu projectId={PROJECT} isActive lastPromptText={lastPromptText} onSend={onSend} />, { wrapper: MemoryRouter });
   await userEvent.click(screen.getByTestId('quick-prompts-button'));
   await screen.findByTestId('quick-prompt-row');
   return onSend;
@@ -93,13 +97,54 @@ describe('QuickPromptsMenu', () => {
     expect(notes.del).toHaveBeenCalledWith(notes.prompts[0]);
   });
 
-  it("a click on the prompt's note picks its colour and sends nothing", async () => {
+  it("a click on the prompt's icon picks its colour or its icon, resets both, and sends nothing", async () => {
     const onSend = await open();
-    await userEvent.click(screen.getByTestId('quick-prompt-color'));
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
     await userEvent.click(await screen.findByRole('option', { name: 'blue' }));
-    expect(notes.save).toHaveBeenCalledWith(notes.prompts[0], { color: 'blue' });
+    expect(notes.save).toHaveBeenLastCalledWith(notes.prompts[0], { data: { icon: null, color: 'blue' } });
+    await userEvent.click(screen.getByRole('option', { name: 'Rocket' }));
+    expect(notes.save).toHaveBeenLastCalledWith(notes.prompts[0], { data: { icon: 'Rocket', color: 'yellow' } });
+    await userEvent.click(screen.getByTestId('icon-color-reset'));
+    expect(notes.save).toHaveBeenLastCalledWith(notes.prompts[0], { data: { icon: null, color: 'yellow' } });
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
+  it('the X on the icon picker closes the picker and keeps the prompts open', async () => {
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.click(await screen.findByTestId('icon-color-close'));
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
+  it('making an icon opens a chat in place of this one, so the prompts close too', async () => {
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.click(await screen.findByTestId('make-icon'));
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.queryByTestId('quick-prompts-popover')).toBeNull();
+  });
+
+  it.each([
+    ['a new icon', 'Star', [{ data: { icon: 'Star', color: 'blue' } }]],
+    ['a new colour', 'yellow', [{ data: { icon: 'Rocket', color: 'yellow' } }]],
+    ['the icon already picked', 'Rocket', []],
+    ['the colour already picked', 'blue', []],
+  ])('a double click on %s keeps it picked and closes the picker', async (_what, name, saves) => {
+    (notes.prompts[0] as Annotation).data = { icon: 'Rocket', color: 'blue' };
+    await open();
+    await userEvent.click(screen.getByTestId('quick-prompt-icon'));
+    await userEvent.dblClick(await screen.findByRole('option', { name }));
+    expect(notes.save.mock.calls.map(([, patch]) => patch)).toEqual(saves);
+    expect(screen.queryByTestId('icon-color-picker')).toBeNull();
+    expect(screen.getByTestId('quick-prompts-popover')).toBeTruthy();
+  });
+
+  it('a prompt with its own icon is drawn as that icon', async () => {
+    (notes.prompts[0] as Annotation).data = { icon: 'Rocket', color: 'blue' };
+    await open();
+    expect(screen.getByTestId('quick-prompt-icon').querySelector('[data-testid="colored-icon"]')).toBeTruthy();
   });
 
   it('edit changes the text in place and sends nothing', async () => {

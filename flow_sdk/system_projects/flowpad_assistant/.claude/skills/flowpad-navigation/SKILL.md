@@ -9,7 +9,9 @@ description: Shows a file, entity or screen to the user in Flowpad with `flow sh
   run (`flow show snippet`). Never use the operating system's `open`
   command for this; Flowpad has its own surface. NOT for building the deliverable
   itself (building-deliverables), or creating and indexing records
-  (flowpad-assistance).
+  (flowpad-assistance). Generate means generate and open, after every change too.
+  Never open anything else unless the user or another explicit
+  instruction asks for it — "X won't open" is a bug to fix, not a request to open X.
 ---
 
 # flowpad-navigation
@@ -37,8 +39,8 @@ Key on the **intent**, not on the mode and not on who authored the file:
 
 Between the two, when in doubt, `flow show` — the failure mode of showing is a tab the
 user ignores; the failure mode of navigating is yanking them out of their work. Whether
-to show at all is a separate question: show only what they asked to see or the
-deliverable they asked for; a file saved for them is reported by its path.
+to show at all is a separate question: show what they asked to see and what they asked
+you to generate, after every change too; a file saved for them is reported by its path.
 
 **A session opens as a live-session tab, not its transcript.** `flow show entity` opens
 nothing for a `claude_session` or `agentic_process`, and `flow navigate entity` lands
@@ -212,9 +214,12 @@ opens a different screen and reports success.
 | Graph Workflows | `graph-workflows` | workflows |
 | Home | `home` | landing, start |
 | Hooks | `hooks` | claude hooks |
+| Icon Builder | `icon-builder` | make an icon, icon maker |
 | Inbound routing | `inbound` | webhooks, inbound webhooks, message routing |
 | Machines *(hub)* | `machines` | sandboxes, computers |
+| My tasks | `my-tasks` | needs you, open tasks, my requests |
 | Stream Inbox | `stream_inbox` | messages |
+| Calendar | `calendar` | my calendar, agenda, meetings, upcoming events |
 | LLM Endpoints  *(hub)* | `llm-endpoints` | endpoints |
 | Notifications *(hub)* | `notifications` | email notifications, mute emails, unsubscribe |
 | Token sources | `llm-sources` | llm sources, harness funding |
@@ -263,7 +268,7 @@ These take a pointer; without one they are an error, not a landing. Get the id f
 | Skill apps | `apps/<id>` | — |
 | Spec | `spec/<id>` | — |
 | Subgraph | `subgraph/<id>` | — |
-| Tag Graph | `tag/<id>` | tags, taxonomy |
+| Tags | `tag/browse[/<name>], blocks[/<name>] or graph[/<name>]` | tag browser, block browser, tag graph, taxonomy |
 | Vibe | `vibe/<id>` | vibe session, vibe workspace |
 | WorldView | `worldview/<id>` | world, org graph |
 
@@ -281,6 +286,24 @@ automations` is wrong and will fail.
   do when several rows match; show the TypeId it settles on.
 
 Do not invent a TypeId and do not ask the user — that is what those actions are for.
+
+## Your tab's icon and color
+
+Both act on the tab of the session you run in, never on another one; when to change it is in the app instructions
+(`instructions/common_ui.md`):
+
+```bash
+flow tab icon rocket         # a lucide name, a tag (`brands.slack`) or an emoji; --none = its normal icon
+flow tab color blue          # a wrong one is refused with the list; --none = no color
+flow tab icon                # no name: what the tab has now, icon and color
+```
+
+Exit 2 = no such icon or color, and nothing changed. An icon that has to be drawn is the **icon-maker** skill.
+
+## Closing your own tab
+
+`flow tab close --asked "<their words>"` — only on an explicit "close yourself"; the rule is
+"Closing yourself" in the app instructions (`instructions/common_ui.md`).
 
 ## Exit codes
 

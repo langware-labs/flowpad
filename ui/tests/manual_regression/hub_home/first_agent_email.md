@@ -5,10 +5,11 @@ Setup: a desktop instance in dev mode signed in to a hub that offers agent mail
 
 1. Open `/dock/hub/home`. The first-agent card shows four channel tiles, **Email first**
    (`first-agent-channel-email`), then Slack, WhatsApp, Telegram. No × on this step.
-2. Click **Email**. The rest of the home page (projects row, Agents/Skills/… tabs) is gone;
+2. Click **Email**. The rest of the home page (projects row, the Agents icons) is gone;
    the card shows "Step 2 of 3" and an × top right.
 3. Type the instructions, **Next**. "How should it connect to Email?": **Agent email address**
    and **Your Gmail** — the latter disabled, reading "Contact support@langware.ai to enable".
+   On a hub that gives agents no address (`agent/mailbox_offer` answers `false`) the first one reads the same.
 4. Pick **Agent email address**, press **Get its address**. "Connect Email" shows the address
    (`first-agent-address`) and the allowed senders with the signed-in person's email.
 5. Add a second address with **+ Add sender**; it is listed.

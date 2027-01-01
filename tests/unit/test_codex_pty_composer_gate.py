@@ -42,6 +42,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.driver import CopilotD
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.driver import OpenCodeDriver
 from flow_sdk.builtin.shell import _next_unseen_pty_output
 from flow_sdk.compute.providers.desktop.pty_stream_file import PtyStreamFile
+from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TRUST_SCREEN = (FIXTURES / "codex_pty_trust_screen.bin").read_bytes()
@@ -286,7 +287,7 @@ class _FakeShell:
         await self._composer.wait()
         return self.gate_result
 
-    async def write_then_submit(self, text: str) -> None:
+    async def paste_then_submit(self, text: str) -> None:
         self.submitted.append(text)
         self.write_modes.append("discrete-enter")
 
@@ -307,6 +308,7 @@ def _fake_process(shell, *, driver=None):
         shell=_shell,
     )
     fake._typed_pty_delivery = AgenticProcess._typed_pty_delivery.__get__(fake)
+    fake.send = AgenticProcess.send.__get__(fake)
     return fake
 
 
@@ -360,10 +362,28 @@ async def test_no_double_delivery_when_turn_already_landed():
     assert shell.submitted == []
 
 
-async def test_claude_gated_delivery_uses_its_paste_submit_contract():
+async def test_claude_gated_delivery_uses_discrete_enter_contract():
+    """Claude Code's TUI treats a single-write ``text + '\\r'`` as a paste with
+    an embedded invisible CR and blocks submission on the next Enter
+    ('Removed 1 invisible character · review and press Enter to send').
+    Gated delivery must therefore send text, settle, then a discrete Enter."""
     shell = _FakeShell()
     shell.release_composer()
     proc = _fake_process(shell, driver=ClaudeDriver())
+
+    ok = await proc._typed_pty_delivery(MARKER, landed=asyncio.Event())
+
+    assert ok is True
+    assert shell.submitted == [MARKER]
+    assert shell.write_modes == ["discrete-enter"]
+
+
+async def test_paste_on_submit_driver_uses_single_write_contract():
+    from flow_sdk.builtin.agentic_process.cli_drivers.opencode import OpenCodeDriver
+
+    shell = _FakeShell()
+    shell.release_composer()
+    proc = _fake_process(shell, driver=OpenCodeDriver())
 
     ok = await proc._typed_pty_delivery(MARKER, landed=asyncio.Event())
 
@@ -571,13 +591,12 @@ class _HangShell:
         await asyncio.Event().wait()  # marker never appears — gate hangs
         return False  # pragma: no cover - unreachable
 
-    async def write(self, text: str) -> None:
+    async def paste_then_submit(self, text: str) -> None:
         self.submitted.append(text)
         self._land_user_row(text)
 
-    async def write_then_submit(self, text: str) -> None:  # pragma: no cover - claude uses write()
-        self.submitted.append(text)
-        self._land_user_row(text)
+    async def write_raw(self, data: bytes) -> None:
+        assert data == b"\r"  # the nudge presses Enter; it never types the prompt again
 
     def _land_user_row(self, text: str) -> None:
         line = json.dumps(
@@ -598,7 +617,7 @@ class _NeverReadyDriver:
 
     name = "claude"
     pty_composer_ready_pattern = re.compile(r"THIS_MARKER_NEVER_APPEARS_IN_OUTPUT")
-    pty_submits_on_paste = True  # claude contract: single paste-with-Enter write
+    pty_submits_on_paste = False  # claude contract: text, settle, discrete Enter
 
     def transcript_descriptor(self, proc):
         raise NotImplementedError  # force the transcript_path fallback
@@ -607,21 +626,20 @@ class _NeverReadyDriver:
         return proc._transcript_path
 
 
-@pytest.mark.long  # 1.51s
-@pytest.mark.timeout(5)
-async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
-    """The cold-PTY dead-end fix: when the composer marker never matches, the
-    gated delivery hangs and the turn would previously die as submission-error
-    with the prompt NEVER typed. The last-resort path types the prompt ONCE
-    blindly at the inactivity boundary; when the user row then lands, the turn
-    resolves as success — no submission-error."""
+class _ReadyShell(_HangShell):
+    async def wait_for_composer_ready(self, pattern) -> bool:
+        return True
+
+
+async def _stream_a_prompt(tmp_path, shell_type, *, worker_status, inactivity_timeout: float):
+    """One whole prompt stream over a fake terminal: ``(shell, what each inactivity result was told)``."""
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
     session_id = "sess-blind"
     transcript = tmp_path / f"{session_id}.jsonl"
     transcript.write_text("")  # exists, empty → watermark 0
 
-    shell = _HangShell(transcript, session_id)
+    shell = shell_type(transcript, session_id)
 
     async def _shell():
         return shell
@@ -639,16 +657,12 @@ async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
         session_id=session_id,
         shell=_shell,
         _transcript_path=transcript,
+        fetch_worker_status=lambda: worker_status,
     )
     fake._typed_pty_delivery = AgenticProcess._typed_pty_delivery.__get__(fake)
     fake._cold_pty_delivery_plan = AgenticProcess._cold_pty_delivery_plan
     fake._pty_turn_complete = AgenticProcess._pty_turn_complete
     fake._pty_inactivity_result = _spy_inactivity
-
-    sent: list[bytes] = []
-
-    async def _send(data: bytes):
-        sent.append(data)
 
     async def _is_running():
         return True  # hot composer-gated path → needs_initial_type, no start_pty
@@ -659,14 +673,50 @@ async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
     async def _notify():
         return None
 
-    fake.send = _send
+    fake.send = AgenticProcess.send.__get__(fake)
     fake.is_running = _is_running
     fake._persist_transcript_session_id = _persist
     fake.notify_updated = _notify
 
-    resp = AgenticProcess._run_pty_prompt.__get__(fake)(MARKER, inactivity_timeout=0.4)
+    async def _transition(_event, **_facts):
+        return False  # the saved status is not what this test checks
+
+    fake.transition = _transition
+    settled = asyncio.Event()
+
+    async def _settle():
+        settled.set()
+
+    fake.settle_ended_turn = _settle
+
+    resp = AgenticProcess._run_pty_prompt.__get__(fake)(MARKER, inactivity_timeout=inactivity_timeout)
     async for _chunk in resp.body_iterator:
         pass
+    # A transcript flush that read the turn as running can write ``working`` after its end: look once more.
+    await settled.wait()
+    return shell, inactivity_landed
+
+
+@pytest.mark.timeout(5)
+async def test_a_stopped_turn_ends_its_stream_at_once(tmp_path):
+    """Claude and Codex write no completion marker for it: the stream held the session ``working``."""
+    shell, results = await _stream_a_prompt(
+        tmp_path, _ReadyShell, worker_status=WorkerStatus.INTERRUPTED, inactivity_timeout=60
+    )
+    assert (shell.submitted, results) == ([MARKER], [True])
+
+
+@pytest.mark.long  # 1.51s
+@pytest.mark.timeout(5)
+async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
+    """The cold-PTY dead-end fix: when the composer marker never matches, the
+    gated delivery hangs and the turn would previously die as submission-error
+    with the prompt NEVER typed. The last-resort path types the prompt ONCE
+    blindly at the inactivity boundary; when the user row then lands, the turn
+    resolves as success — no submission-error."""
+    shell, inactivity_landed = await _stream_a_prompt(
+        tmp_path, _HangShell, worker_status=None, inactivity_timeout=0.4
+    )
 
     # Prompt was typed exactly once, blindly (marker never matched).
     assert shell.submitted == [MARKER]

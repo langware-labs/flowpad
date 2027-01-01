@@ -7,7 +7,7 @@ import { useAuth } from '@sdk/react/hooks';
 import { useLiveSessionNote } from '@src/hooks/useConversationSessions';
 import { buildConversationStatusPrompt, withLiveSessionNote } from './prompt-building';
 import { useConversationSession } from './useConversationSession';
-import { useProjectMappingGate } from './useProjectMappingGate';
+import { useConversationProject } from './useConversationProject';
 import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
 
 /**
@@ -17,10 +17,9 @@ import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolb
  * the shared context-worker launcher: the launch toolbar (claude_code / codex /
  * copilot) until a conversationProcess exists, then **Open** → that session.
  *
- * Self-contained: it owns its own project-mapping gate + picker dialog, so it
- * can be dropped into the route header (which has no gate of its own). Launch
- * routes through `ensureMapped`, so an unmapped conversation opens the project
- * picker first and the launch continues automatically once a project is chosen.
+ * Self-contained: it owns its own project picker, so it can be dropped into the
+ * route header. A launch on a conversation with no project asks for one first
+ * and starts in the answer (`useConversationSession`).
  * The header launch opens on the conversation itself — "read it and report its
  * latest status"; the drawer supplies the full context-aware variant.
  *
@@ -39,7 +38,7 @@ export function ConversationHeaderSession({
   testIdPrefix?: string;
 }) {
   const { t } = useLingui();
-  const { ensureMapped, dialogProps } = useProjectMappingGate(task ?? undefined, conversation ?? undefined);
+  const { project, dialogProps } = useConversationProject(task ?? undefined, conversation ?? undefined);
   // Only called by a launch, which needs a conversation — so it has one here.
   const buildStatusPrompt = useCallback(() => buildConversationStatusPrompt(conversation!.typeId), [conversation]);
   // Whatever the surface asks the worker to start on, it is told about the user's open live session.
@@ -48,7 +47,7 @@ export function ConversationHeaderSession({
   const buildPrompt = useCallback(() => withLiveSessionNote(basePrompt(), liveSessionNote), [basePrompt, liveSessionNote]);
   const { conversationProcess, starting, launch, open } = useConversationSession({
     conversation,
-    ensureMapped,
+    project,
     buildPrompt,
   });
 

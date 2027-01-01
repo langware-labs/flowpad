@@ -21,7 +21,7 @@
     },
     "prompt": {
       "shape": "?string",
-      "description": "This issue's own first message; empty = the run's template (\"lets focus on issue {identifier}\")."
+      "description": "This issue's own first message; empty = the run's template."
     },
     "root": {
       "shape": "string",

@@ -3,7 +3,7 @@
   "fields": {
     "id": {
       "shape": "string",
-      "description": "Unique id (m1, m2\u2026): what feedback targets."
+      "description": "Unique id (m1, m2…): what feedback targets."
     },
     "from": {
       "shape": "string",
@@ -23,7 +23,7 @@
     },
     "note": {
       "shape": "?string",
-      "description": "Shown on hover."
+      "description": "Shown on hover: the next level of detail for a person — what happens and why, the interface (function, route, event, its input and output), the folder or module. Never a file:line; that goes in files."
     },
     "ref": {
       "shape": "?string",
@@ -32,6 +32,10 @@
     "returns": {
       "shape": "?string",
       "description": "A sub-flow block's output, drawn as a dashed arrow from `to` back into `from` right after the block."
+    },
+    "files": {
+      "shape": "?[chartit.file_ref]",
+      "description": "The code behind it, as a list a click opens. Never drawn, never in note."
     }
   }
 }

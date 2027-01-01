@@ -90,7 +90,7 @@ def wire(monkeypatch):
 
     monkeypatch.setattr(
         "flow_sdk.builtin.data_driver.DataDriver.loaded",
-        lambda _p: SimpleNamespace(sends=state["sends"], outbound_spec=lambda _source: state["spec"]),
+        lambda _p: SimpleNamespace(cls=None, sends=state["sends"], outbound_spec=lambda _source: state["spec"]),
     )
     return state
 
@@ -180,6 +180,19 @@ class TestItRefusesRatherThanGuess:
     async def test_a_conversation_with_no_channel_origin(self, wire):
         wire["messages"] = [SimpleNamespace(sender_id="x", origin=None, origin_local=None)]
         with pytest.raises(ChannelSendUnavailable, match="did not come from a channel"):
+            await resolve_reply_target(CONVERSATION)
+
+    @pytest.mark.asyncio
+    async def test_a_channel_conversation_with_nothing_to_answer_points_to_a_first_send(self, wire, monkeypatch):
+        """`send` there says "use reply"; reply must not then say it is no channel conversation."""
+        from flow_sdk.builtin.conversation import Conversation
+
+        async def on_whatsapp(_cid):
+            return SimpleNamespace(channel="whatsapp")
+
+        monkeypatch.setattr(Conversation, "get_by_id", on_whatsapp)
+        wire["messages"] = []
+        with pytest.raises(ChannelSendUnavailable, match="no whatsapp message in this conversation to answer yet"):
             await resolve_reply_target(CONVERSATION)
 
     @pytest.mark.asyncio

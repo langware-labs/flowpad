@@ -3,7 +3,7 @@
  * Source: collaboration_room_add_process.md
  *
  * Pure-API: ensure-collaboration-code → join → create room → join room →
- * createProcess → add_process → GET room → negative (missing/bogus id).
+ * seed AgenticProcess → add_process → GET room → negative (missing/bogus id).
  * The graph instance-action router resolves by entity id (not uname). API base
  * from _shared/api (QA_API_URL/API_URL override, else the app's own backend).
  */
@@ -25,7 +25,6 @@ test('collaboration_room add_process end-to-end HTTP contract', async () => {
   const rq = await apiContext();
 
   const projId = await firstId(rq, 'project');
-  const nodeId = await firstId(rq, 'compute_node');
 
   // 1. ensure collaboration code (idempotent)
   const ensure1 = await (await rq.post(`${API}/api/v1/graph/project/${projId}/ensure-collaboration-code`, {
@@ -69,9 +68,13 @@ test('collaboration_room add_process end-to-end HTTP contract', async () => {
   expect(joinRoom.status).toBe('SUCCESS');
   expect((joinRoom.data?.presence ?? []).some((m: { member_id: string }) => m.member_id === 'qa-member-002')).toBe(true);
 
-  // 5. create a minimal AgenticProcess on the compute node
-  const proc = await (await rq.post(`${API}/api/v1/graph/compute_node/${nodeId}/createProcess`, {
-    data: { context: { project_id: projId }, visible: true },
+  // 5. create a minimal AgenticProcess entity via generic graph CRUD.
+  // compute_node/createProcess enforces LLM funding preflight (HTTP 400 when
+  // no coding-agent login or provider key is configured); this pure-API
+  // contract test runs no LLM turn and only needs a persisted process row for
+  // CollaborationRoom.add_process existence validation.
+  const proc = await (await rq.post(`${API}/api/v1/graph/agentic_process`, {
+    data: { project_id: projId, worker_type: 'claude_code', visible: false, pty_mode: false },
   })).json();
   expect(proc.status).toBe('SUCCESS');
   expect(proc.data.type).toBe('agentic_process');

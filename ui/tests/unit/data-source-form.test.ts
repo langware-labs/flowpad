@@ -29,7 +29,10 @@ const slack = {
   config: {
     channel: { type: 'text', label: 'Channel' },
   },
-  config_schema: { required: ['channel'], properties: { channel: { anyOf: [{ pattern: '^[CGD][A-Z0-9]{6,}$' }, {}] } } },
+  config_schema: {
+    required: ['channel'],
+    properties: { channel: { anyOf: [{ pattern: '^[CGD][A-Z0-9]{6,}$' }, {}] } },
+  },
 } as never;
 
 // A multi-value field that is still a list — a Slack source's allowed senders.
@@ -56,7 +59,10 @@ const draft = (provider: string, fields: Record<string, string>, picked = {}) =>
 // The shape a picker fills for a stream-identity field: ONE value (`text`).
 const pickable = {
   config: { channel: { type: 'text', choices: true } },
-  config_schema: { required: ['channel'], properties: { channel: { anyOf: [{ pattern: '^[CGD][A-Z0-9]{6,}$' }, {}] } } },
+  config_schema: {
+    required: ['channel'],
+    properties: { channel: { anyOf: [{ pattern: '^[CGD][A-Z0-9]{6,}$' }, {}] } },
+  },
 } as never;
 const bucket = {
   config: { bucket: { type: 'text', choices: true, account_key: true } },
@@ -153,6 +159,12 @@ describe('a choosable field', () => {
     expect(buildConfig(draft('slack', { channel: 'C0123456789' }, {}), pickable)).toEqual({
       channel: 'C0123456789',
     });
+  });
+
+  it('stores picked senders as plain ids, the only thing a sender is matched by', () => {
+    const people = { config: { allowed_senders: { type: 'lines', choices: true } } } as never;
+    const picked = { allowed_senders: [{ id: 'U0000001', name: 'Dana Levi' }] };
+    expect(buildConfig(draft('slack', {}, picked), people)).toEqual({ allowed_senders: ['U0000001'] });
   });
 
   it('is satisfied by a pick alone, with no pattern check', () => {

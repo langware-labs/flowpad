@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, Response, StreamingResponse
 
 from flow_sdk.compute.providers.compute_provider import is_e2b_public_host
-from flow_sdk.server import page_state
+from flow_sdk.core.webapp import page_key
 
 # An ES module must be served as JavaScript or the browser refuses to import it -- registered on the
 # process-wide table (not an override here), so every static path agrees, `/sdk` included; the OS
@@ -94,7 +94,7 @@ def inject_state_key(html: str, key: str | None) -> str:
     """Hand a page the state key it was opened with (``__FLOWPAD_STATE_KEY__``), the one its SDK sends on
     every call. Only a well-formed key is ever written into the document, so a query string can never
     inject script. Placed right after ``<head>`` like the API origin."""
-    from flow_sdk.server.page_state import KEY_PATTERN  # noqa: PLC0415
+    from flow_sdk.core.webapp.page_key import KEY_PATTERN  # noqa: PLC0415
 
     if not key or not KEY_PATTERN.match(key):
         return html
@@ -274,7 +274,7 @@ async def serve_app_bytes(
         # browser caches it heuristically and a cross-origin iframe never refetches.
         # The key this page was opened with — the one the state-key gate accepted (its own URL, or the Referer of
         # the page beside it, so a relative link keeps it) — is handed to its SDK.
-        state_key = page_state.key_of(request) or request.query_params.get("state")
+        state_key = page_key.key_of(request) or request.query_params.get("state")
         html = inject_state_key(inject_process_id(inject_api_origin(inject_presence(html)), process_id), state_key)
         version = await anyio.to_thread.run_sync(content_version, root_path)
         html += f"\n<!-- flowpad-content-version: {version} -->\n"

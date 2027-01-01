@@ -18,7 +18,7 @@ from flow_sdk.schema.data_spec.compute_op_spec import EndpointOp
 from flow_sdk.schema.data_spec.returned_value_spec import EndpointAnswer, ReturnedValue
 
 #: Reasons that mean the vendor was never asked to do the work.
-_NOTHING_RAN = frozenset({"invalid_request", "no_endpoint", "auth", "budget_used", "rate_limited"})
+_NOTHING_RAN = frozenset({"invalid_request", "no_endpoint", "auth", "not_allowed", "budget_used", "rate_limited"})
 
 
 async def endpoint_op(op: EndpointOp, request: Any, *, out_dir: Optional[Path] = None) -> ReturnedValue:

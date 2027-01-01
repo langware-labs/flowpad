@@ -111,6 +111,8 @@ class FlowContextSpec(DataSpec):
     address: str = ""
     #: What was open on that screen: its name, else its TypeId.
     entity: str = ""
+    #: The browser it was open in (its user agent), when the page said so.
+    browser: str = ""
     #: The session on screen, with its last turns.
     session: Optional[SessionState] = None
     #: This Flowpad's hub login (``status.hub``), empty when it could not be read.

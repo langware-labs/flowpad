@@ -45,6 +45,8 @@ export interface IMessageAttachment extends IEntity {
   /** The id of the entity a copy install put on THIS machine, when it is not `asset_id`. */
   installed_asset_id?: string;
   name?: string | null;
+  /** What people read, when the asset has a title beside its name. */
+  title?: string | null;
   description?: string | null;
   /** The kind a `*.value.json` file carries (its `spec_kind`), read once at stage time. */
   value_kind?: string | null;
@@ -103,6 +105,7 @@ export class MessageAttachment extends APIEntity<MessageAttachment> implements I
   conversation_id?: string | null;
   installed_asset_id?: string;
   name?: string | null;
+  title?: string | null;
   description?: string | null;
   user_scope_allowed?: boolean;
   transfer_mode?: 'copy' | 'git' | 'both';
@@ -120,6 +123,7 @@ export class MessageAttachment extends APIEntity<MessageAttachment> implements I
     this.asset_id = entity.asset_id;
     this.installed_asset_id = entity.installed_asset_id || undefined;
     this.name = entity.name ?? null;
+    this.title = entity.title ?? null;
     this.description = entity.description ?? null;
     this.unpacked_path = entity.unpacked_path;
     this.user_scope_allowed = entity.user_scope_allowed ?? true;
@@ -131,6 +135,11 @@ export class MessageAttachment extends APIEntity<MessageAttachment> implements I
     this.project_id = entity.project_id || null;
     this.installed_root = entity.installed_root ?? null;
     this.installed_at = entity.installed_at ?? null;
+  }
+
+  /** What people read: its title, else the name it goes by. */
+  get label(): string | null {
+    return this.title || this.name || null;
   }
 
   /** Parsed TypeId of the shared asset, or null when incomplete. */

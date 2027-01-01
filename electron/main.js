@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard, Notification, Menu, powerMonitor, session, desktopCapturer, systemPreferences } = require('electron');
+const electron = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, Notification, Menu, powerMonitor, session, desktopCapturer, systemPreferences } = electron;
 const { autoUpdater } = require('electron-updater');
 const { describeStartupFailure, summarizeOutput } = require('./startup-error');
 const { buildSupportZip, redact } = require('./support-bundle');
@@ -8,7 +9,8 @@ const { offerMoveToApplications } = require('./app-location');
 const { showFailureDialog } = require('./failure-dialog');
 const { createRendererWatchdog } = require('./renderer-watchdog');
 const screenCapture = require('./screen-capture');
-const { bounded, collectFailureReport, writeFailureReport } = require('./hang-report');
+const { createRestartBrake } = require('./restart-brake');
+const { bounded, collectFailureReport, describeHang, writeFailureReport, listTopProcesses, readProcessMemory, readMacSwap } = require('./hang-report');
 const { decideOffer, engineChangePolicy, savePendingEngine, markPendingEngineConsented, planAfterDesktopUpdate, createReadyReminder } = require('./update-plan');
 const updateTest = require('./update-test');
 const updateSchedule = require('./update-schedule');
@@ -22,6 +24,7 @@ const crypto = require('crypto');
 const UvManager = require('./uv-manager');
 const { createShutdown, relaunchAfterStop } = require('./shutdown');
 const { createQuitGate, quitDialogOptions, QUIT_RESPONSE } = require('./quit-gate');
+const { createEulaGate, fetchLegalIndex, showEulaWindow } = require('./eula-gate');
 const { waitForBackend: runBackendGate, createLogActivityProbe, createChangeProbe } = require('./backend-wait');
 const { createPolicyBlockProbe, detectPolicyBlockInLog, policyBlockFromInstallError, isInterpreterModule, describeRuntimeBlock, readRuntimeState, canAttemptRepair, priorAttempt } = require('./runtime-repair');
 // FLOWPAD-2231: the monitor's fatal-failure record, the desktop update as a recovery route, the startup journal.
@@ -63,7 +66,8 @@ if (isDev) {
 
 // Enforce single-instance so Windows/Linux deep links reach the running app
 // via the 'second-instance' event rather than spawning a second process.
-if (!app.requestSingleInstanceLock()) {
+const isPrimaryInstance = app.requestSingleInstanceLock();
+if (!isPrimaryInstance) {
   app.quit();
 }
 
@@ -210,6 +214,53 @@ const restartApplier = createRestartApplier({
   log,
 });
 
+/** Reopen the app after the exit that follows, leaving a downloaded update for a later quit. */
+function relaunchWithoutInstalling() {
+  // On Windows that exit would also install the update, and the installer kills the copy reopened beside it.
+  if (process.platform === 'win32') autoUpdater.autoInstallOnAppQuit = false;
+  app.relaunch();
+}
+
+/**
+ * Hand the downloaded update to its installer, which reopens the app. False = the installer did not start.
+ * electron-updater returns nothing: when it starts, it emits `before-quit-for-update` on Electron's own updater in
+ * the next setImmediate; a failed spawn emits `error` before that. So one setImmediate later the answer is known.
+ */
+async function startInstallerThatReopens() {
+  if (!desktopDownloadedFile || !fs.existsSync(desktopDownloadedFile)) {
+    log.warn(`[electron-updater] the downloaded installer is gone: ${desktopDownloadedFile}`);
+    return false;
+  }
+  const nativeUpdater = electron.autoUpdater;
+  let quitting = false;
+  let failure = null;
+  const onQuitting = () => { quitting = true; };
+  const onError = (err) => { failure = err || new Error('unknown updater error'); };
+  nativeUpdater.once('before-quit-for-update', onQuitting);
+  autoUpdater.once('error', onError);
+  try {
+    autoUpdater.quitAndInstall(true, updateTest.forceRunAfter(true));
+    await new Promise((resolve) => setImmediate(resolve));
+  } catch (err) {
+    failure = err;
+  } finally {
+    nativeUpdater.removeListener('before-quit-for-update', onQuitting);
+    autoUpdater.removeListener('error', onError);
+  }
+  if (failure) log.warn(`[electron-updater] the installer did not start: ${failure.message}`);
+  return quitting && !failure;
+}
+
+/** Opened again while it was quitting: on Windows a newer downloaded update installs first, and reopens the app. */
+async function relaunchApp() {
+  if (process.platform === 'win32' && desktopDownloadedVersion && isNewer(app.getVersion(), desktopDownloadedVersion)) {
+    log.info(`[electron-updater] installing ${desktopDownloadedVersion} first — the installer reopens FlowPad`);
+    if (await startInstallerThatReopens()) return;
+    log.warn('[electron-updater] reopening FlowPad without the update');
+  }
+  relaunchWithoutInstalling();
+}
+
 let updaterInitialized = false;
 
 function setupElectronAutoUpdater() {
@@ -267,6 +318,7 @@ function setupElectronAutoUpdater() {
     autoUpdater.on('update-downloaded', (info) => {
       log.info(`[electron-updater] update downloaded: ${info.version}`);
       desktopDownloadedVersion = info.version;
+      desktopDownloadedFile = info.downloadedFile;
       pushDesktopUpdateState();
       if (suppressDesktopRestartPrompt) {
         // No toast now: the reminder offers it every 90 minutes (right away only if a reminder came due while
@@ -605,6 +657,8 @@ let pendingDesktopVersion = null;
 let offeredDesktopVersion = null;
 // The desktop version that finished downloading and waits for a restart.
 let desktopDownloadedVersion = null;
+/** Its installer on disk. */
+let desktopDownloadedFile = null;
 // The "Update Ready" toast was held back because the app was still starting (it lives in the app's UI).
 let updateReadyPostponed = false;
 function offerPostponedRestartPrompt() {
@@ -1140,6 +1194,54 @@ async function updateDesktopBeforeEngineInstall(reason) {
 }
 
 // ----------------------------------------------------------------------------
+// EULA gate. The backend and the app UI do not start until the user clicks "I Agree" in
+// eula.html (the desktop update check in startApp() runs before it). The user is asked
+// when there is no acceptance, or when the Terms of Use, the EULA or the Privacy Policy changed and is newer than the
+// accepted one; the versions come from langware.ai/legal/index.json, read once here
+// (eula-gate.js has the rules).
+// ----------------------------------------------------------------------------
+// The index read starts in startApp() next to the desktop update check, so it overlaps the splash load.
+let legalIndexRead = null;
+const dropHistory = () => {
+  try { mainWindow.webContents.navigationHistory.clear(); } catch (err) { log.info(`[eula] could not clear history: ${err.message}`); }
+};
+async function ensureEulaAccepted() {
+  const userData = app.getPath('userData');
+  eulaGateOpen = true;
+  try {
+    return await createEulaGate({
+      fetchIndex: () => legalIndexRead || fetchLegalIndex(fetch),
+      readFile: (p) => fs.readFileSync(p, 'utf8'),
+      writeFile: (p, t) => fs.writeFileSync(p, t, 'utf8'),
+      statePath: path.join(userData, 'eula-accepted.json'),
+      knownPath: path.join(userData, 'legal-versions.json'),
+      log,
+      showWindow: async (current) => {
+        // The update-cycle harness scripts the answer (eula=accept); unscripted in test mode answers "decline".
+        const scripted = updateTest.answerFor('eula', { terms: current.terms.version, eula: current.eula.version, privacy: current.privacy.version });
+        if (scripted !== null) return scripted === 0;
+        // Back must not reach the splash under the EULA page: drop the history after each of the two loads.
+        return showEulaWindow({
+          ipcMain,
+          win: mainWindow,
+          loadEula: (query) => {
+            eulaGatePage = { query };
+            return mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }).then(dropHistory).catch((err) => {
+              log.error(`[eula] the EULA page did not load: ${err.message}`);
+              dialog.showErrorBox('Flowpad', 'The license agreement could not be shown. Please reinstall Flowpad.');
+              throw err; // the gate answers "declined": the app quits, it never waits on a page that is not there
+            });
+          },
+          loadSplash: () => mainWindow.loadFile(path.join(__dirname, 'loading.html')).then(dropHistory),
+        }, current);
+      },
+    })();
+  } finally {
+    eulaGateOpen = false;
+  }
+}
+
+// ----------------------------------------------------------------------------
 // Desktop wrapper version tracking.
 //
 // We persist the Electron app version that last ran so the next launch can
@@ -1425,6 +1527,10 @@ if (process.env.FLOWPAD_SKIP_QUIT_CONFIRM === '1') quitGate.allow('FLOWPAD_SKIP_
 
 // Deep link that arrived before the window was ready to navigate.
 let pendingDeepLink = null;
+// True until the EULA gate has passed (it is closed in ensureEulaAccepted): a deep link must not replace the splash
+// or the EULA screen, it waits in pendingDeepLink for startApp. A crash reload also stays on the gate's page.
+let eulaGateOpen = true;
+let eulaGatePage = null; // { query } of the EULA page last shown
 
 function isStartupOnlyDeepLink(url) {
   try {
@@ -1461,12 +1567,12 @@ function handleDeepLink(url) {
     const tail = `${parsed.search}${parsed.hash}`;
     const localUrl = typePart ? `${BACKEND_URL}/${typePart}${idPart}${tail}` : `${BACKEND_URL}${tail}`;
 
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !eulaGateOpen) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
       mainWindow.loadURL(localUrl);
     } else {
-      // Window not ready yet — apply after startup completes.
+      // Window not ready yet, or the EULA gate is open — apply after startup completes.
       pendingDeepLink = localUrl;
     }
   } catch (err) {
@@ -1496,7 +1602,7 @@ app.on('second-instance', (_event, argv) => {
     relaunchAfterStop({
       pendingStop: pendingBackendStop,
       log,
-      relaunch: () => app.relaunch(),
+      relaunch: relaunchWithoutInstalling,
       exit: code => app.exit(code),
     });
     return;
@@ -1640,19 +1746,162 @@ function navStateFor(win) {
 // not come back by itself.
 const SAFE_START_URL = `${BACKEND_URL}/?safeStart=1`;
 let recoveringFromHang = false;
+const restartBrake = createRestartBrake();
+/** The page's last reported document.visibilityState (preload.js), and since when. */
+const pageVisibility = { state: null, since: null };
+/** What the hang report needs from before the failure: the last heartbeat gaps and Chromium's own signal. */
+const HEARTBEAT_GAPS_KEPT = 60;
+const heartbeatWatch = { last: null, gaps: [], unresponsiveAt: null };
+/** Silence longer than any hang lasts before it is caught: the computer slept, or the window was hidden. */
+const AWAY_GAP_MS = 30 * 1000;
+/** Beats this close together (one a second is sent) mean the page runs normally again. */
+const STEADY_GAP_MS = 2 * 1000;
+/** How long after coming back a slow page is put down to the return: Windows may still be reading its memory back from disk. */
+const RETURN_MS = 2 * 60 * 1000;
+/** When the page last came back from being away; null once it has run normally since. */
+let returnedAt = null;
+/** Closes the open "not responding yet" question; set only while it is open. */
+let closeSlowReturnQuestion = null;
+function noteHeartbeat() {
+  const t = Date.now();
+  if (heartbeatWatch.last !== null) {
+    const gap = t - heartbeatWatch.last;
+    heartbeatWatch.gaps.push(gap);
+    if (heartbeatWatch.gaps.length > HEARTBEAT_GAPS_KEPT) heartbeatWatch.gaps.shift();
+    if (gap > AWAY_GAP_MS) returnedAt = t;
+    else if (gap < STEADY_GAP_MS) returnedAt = null;
+  }
+  heartbeatWatch.last = t;
+  if (closeSlowReturnQuestion) closeSlowReturnQuestion();
+}
+/** A page slow to come back after sleep may still recover by itself: ask before closing it. True = restart it. */
+async function askToRestartSlowReturn() {
+  const closer = new AbortController();
+  closeSlowReturnQuestion = () => closer.abort(); // the page answered: the question is moot
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    message: 'Flowpad is not responding yet.',
+    detail: 'The computer may be short on memory after waking up. You can wait, or restart the window. Your sessions keep running either way.',
+    buttons: ['Wait', 'Restart window'],
+    defaultId: 0, cancelId: 0, signal: closer.signal,
+  }).catch(() => ({ response: 0 }));
+  closeSlowReturnQuestion = null;
+  return response === 1;
+}
 const rendererWatchdog = createRendererWatchdog({
-  onScreen: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized(),
+  // Focus decides: a page behind another window may not run at all, so its last visibilityState can still say
+  // `visible`. Unknown (no report yet) counts as visible.
+  inUse: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused() && pageVisibility.state !== 'hidden',
   probe: (ms) => {
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
+    app.getAppMetrics(); // CPU counts from the previous call: without this one, a hang report says 0% for everything
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
   },
-  onHang: async ({ silentMs, source }) => {
-    const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
-    log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — restarting the window clean`);
-    await recordRendererFailure('hang', { source, silentMs }); // before the kill: the stack lives in the hung renderer
-    cleanRestartWindow({ hung: true, url });
-  },
+  onHang: onRendererHung,
+  // A stall that ended before the kill: without this line its length is never written anywhere.
+  onRecovered: ({ afterMs }) => log.warn(`[hang] page answered again ${Math.round(afterMs / 1000)}s after a failed probe`),
 });
+
+async function onRendererHung({ silentMs, source, probes }) {
+  const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
+  // silentMs restarts when the computer wakes, so the sleep shows only in the time since the last beat.
+  const sinceBeat = heartbeatWatch.last === null ? silentMs : Date.now() - heartbeatWatch.last;
+  const slowReturn = sinceBeat > AWAY_GAP_MS || (returnedAt !== null && Date.now() - returnedAt < RETURN_MS);
+  log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — ${slowReturn ? 'slow after sleep or hiding: asking first' : 'restarting the window clean'}`);
+  // Before the kill: the stack lives in the hung renderer.
+  const record = () => recordRendererFailure('hang', { source, silentMs, probes });
+  if (slowReturn) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const restart = await askToRestartSlowReturn();
+    log.info(`[hang] slow return: ${restart ? 'the person restarted the window' : 'waiting for the page'}`);
+    if (!restart) { rendererWatchdog.arm(); return; } // not a hang yet; a page still stuck asks again
+    await record();
+    cleanRestartWindow({ hung: true, url });
+    return;
+  }
+  await record();
+  if (restartBrake.allow()) { cleanRestartWindow({ hung: true, url }); return; }
+  // It keeps freezing: restarting by ourselves again would only loop. Say so and let the person choose.
+  const freeGB = (() => { try { return (process.getSystemMemoryInfo().free / 1048576).toFixed(1); } catch { return '?'; } })();
+  log.error(`[hang] ${restartBrake.count()} restarts in the last 10 minutes — not restarting by itself; free memory ${freeGB} GB`);
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    message: 'Flowpad keeps freezing.',
+    detail: `It was restarted ${restartBrake.count()} times in the last 10 minutes. This computer has ${freeGB} GB of memory free: `
+      + 'close other apps you are not using, then restart Flowpad\'s window.',
+    buttons: ['Restart window', 'Send diagnostics', 'Wait'],
+    defaultId: 0, cancelId: 2,
+  }).catch(() => ({ response: 2 }));
+  if (response === 1) void shareDiagnostics(`window kept freezing (${restartBrake.count()} restarts in 10 min, ${freeGB} GB free)`, 'window kept freezing');
+  if (response === 2) { rendererWatchdog.arm(); return; } // keep watching; a later hang asks again
+  restartBrake.release();
+  cleanRestartWindow({ hung: true, url });
+}
+
+// ---- Health line every 5 minutes: the trend before a freeze, not only the moment of it ----
+const HEALTH_LOG_MS = 5 * 60 * 1000;
+let healthLogTimer = null;
+/** The machine's processes at the last health sample: what a hang report shows when it cannot list them itself. */
+let lastProcesses = null;
+function sampleProcesses() {
+  listTopProcesses().then(
+    (list) => { lastProcesses = { at: new Date().toISOString(), ...list }; },
+    (err) => log.warn(`[health] process list failed: ${err.message}`),
+  );
+}
+/** What the page last said about itself, for a freeze report written when it no longer answers. */
+const flowpadSeen = { version: null, bundle: null, page: null };
+/** The gated backend's JSON answer for `path`, or null. */
+async function backendJson(path) {
+  const res = await fetch(`${BACKEND_URL}${path}`, { headers: cookieGate.gateHeaders() });
+  return res.ok ? (await res.json()).data : null;
+}
+/** Swap as this system counts it: macOS is read apart (Electron has none there); Windows gives commit, not the page file. */
+async function swapText(m, mb) {
+  if (process.platform === 'darwin') {
+    const s = await bounded(() => readMacSwap(), 1000, null);
+    return s && !s.error ? `swapFreeMB=${s.freeMB} swapTotalMB=${s.totalMB}` : 'swapFreeMB=? swapTotalMB=?';
+  }
+  const name = process.platform === 'win32' ? 'commit' : 'swap';
+  return `${name}FreeMB=${mb(m.swapFree)} ${name}TotalMB=${mb(m.swapTotal)}`;
+}
+function startHealthLog() {
+  if (healthLogTimer) return;
+  sampleProcesses();
+  healthLogTimer = setInterval(async () => {
+    sampleProcesses();
+    try {
+      const m = process.getSystemMemoryInfo(); // KB
+      const mb = (kb) => Math.round(kb / 1024);
+      let page = '';
+      let cpu = '';
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        // Sampled here too: a CPU figure is "since the last call", so the one a freeze report takes is real.
+        const pid = mainWindow.webContents.getOSProcessId();
+        const metric = app.getAppMetrics().find((p) => p.pid === pid);
+        if (metric && metric.cpu) cpu = ` windowCpu=${Math.round(metric.cpu.percentCPUUsage)}%`;
+        // `__flowpadPageHealth` (ui/src/lib/page-health.ts): loaded terminals and their buffers; absent on an older page.
+        const js = 'JSON.stringify({heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, domNodes: document.getElementsByTagName("*").length, ...(window.__flowpadPageHealth ? window.__flowpadPageHealth() : {}), bundle: (document.querySelector("script[type=module][src]") || {}).src || null})';
+        const r = await bounded(() => mainWindow.webContents.executeJavaScript(js, true), 1000, null);
+        if (typeof r === 'string') {
+          const { bundle, ...seen } = JSON.parse(r);
+          if (bundle) flowpadSeen.bundle = path.basename(bundle);
+          flowpadSeen.page = { at: new Date().toISOString(), ...seen };
+          page = ` page=${JSON.stringify(seen)}`;
+        } else page = ' page=no-answer';
+      }
+      if (!flowpadSeen.version) {
+        const v = await bounded(() => backendJson('/health/version'), 1000, null);
+        if (v && v.version) flowpadSeen.version = v.version;
+      }
+      log.info(`[health] freeMB=${mb(m.free)} totalMB=${mb(m.total)} ${await swapText(m, mb)} visibility=${pageVisibility.state} restarts10m=${restartBrake.count()}${cpu}${page}`);
+    } catch (err) {
+      log.warn(`[health] sample failed: ${err.message}`);
+    }
+  }, HEALTH_LOG_MS);
+  if (healthLogTimer.unref) healthLogTimer.unref();
+}
 
 const RENDERER_FAILURES_DIR = path.join(MAIN_DESKTOP_LOG_DIR, 'renderer-failures');
 /** One JSON report per hang / crash, for later analysis (hang-report.js). Never throws. */
@@ -1661,19 +1910,45 @@ async function recordRendererFailure(kind, detail) {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const report = await collectFailureReport({
       kind, detail, webContents: mainWindow.webContents, app, redactUrl,
+      watch: {
+        visibility: {
+          page: pageVisibility.state, since: pageVisibility.since,
+          windowVisible: mainWindow.isVisible(), windowMinimized: mainWindow.isMinimized(), windowFocused: mainWindow.isFocused(),
+        },
+        heartbeatGaps: heartbeatWatch.gaps.slice(),
+        unresponsiveAt: heartbeatWatch.unresponsiveAt,
+      },
+      topProcesses: () => listTopProcesses(),
+      lastProcesses,
       backendHealth: async () => {
         const t0 = Date.now();
-        const res = await fetch(`${BACKEND_URL}/api/v1/health`);
+        const res = await fetch(`${BACKEND_URL}/health/status`, { headers: cookieGate.gateHeaders() });
         return { status: res.status, ms: Date.now() - t0 };
+      },
+      flowpad: { ...flowpadSeen },
+      more: {
+        rendererMemory: () => readProcessMemory(mainWindow.webContents.getOSProcessId()),
+        ...(process.platform === 'darwin' ? { swap: () => readMacSwap() } : {}),
+        // Which terminals were printing, and how much, in the minute before (flow_sdk/server/routes/health.py).
+        terminalOutput: () => backendJson('/health/pty-output'),
       },
     });
     const file = writeFailureReport(RENDERER_FAILURES_DIR, report);
-    log.error(`[hang] ${kind} report ${file || '(could not be written)'}${typeof report.jsCallStack === 'string' ? ` — top of stack: ${report.jsCallStack.split('\n').slice(0, 3).join(' | ')}` : ''}`);
+    log.error(`[hang] ${kind} report ${file || '(could not be written)'}${kind === 'hang' ? ` — ${describeHang(report)}` : ''}`);
   } catch (err) {
     log.warn(`[hang] ${kind} report failed: ${err.message}`);
   }
 }
-ipcMain.on('renderer-heartbeat', () => rendererWatchdog.beat());
+ipcMain.on('renderer-heartbeat', () => { noteHeartbeat(); rendererWatchdog.beat(); });
+// The page was blocked for over a second (ui/src/lib/page-health.ts): the lead-up a heartbeat gap does not show.
+ipcMain.on('renderer-long-task', (e, ms, url) => {
+  if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
+  log.warn(`[page] blocked ${Math.round(Number(ms))}ms url=${redactUrl(String(url))}`);
+});
+ipcMain.on('renderer-visibility', (e, state) => {
+  if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return;
+  if (state !== pageVisibility.state) { pageVisibility.state = state; pageVisibility.since = new Date().toISOString(); }
+});
 
 /** Load the clean start; `hung` also kills the stuck renderer first and tells the user which page was dropped. */
 function cleanRestartWindow({ hung, url: hungUrl }) {
@@ -1681,6 +1956,14 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
   rendererWatchdog.disarm();
   recoveringFromHang = true;
   const wc = mainWindow.webContents;
+  // While the EULA gate is open the clean start is the gate's own page, never the backend: a crash must not
+  // let the user past the gate, and the gate waits for an answer from that page.
+  const loadClean = () => {
+    if (!eulaGateOpen) return wc.loadURL(SAFE_START_URL);
+    return eulaGatePage
+      ? wc.loadFile(path.join(__dirname, 'eula.html'), { query: eulaGatePage.query })
+      : wc.loadFile(path.join(__dirname, 'loading.html'));
+  };
   wc.once('did-finish-load', () => {
     recoveringFromHang = false;
     try { wc.navigationHistory.clear(); } catch (err) { log.info(`[hang] could not clear history: ${err.message}`); }
@@ -1695,13 +1978,13 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
       }).catch(() => {});
     }
   });
-  if (!hung) { wc.loadURL(SAFE_START_URL); return; }
+  if (!hung) { loadClean(); return; }
   // A hung renderer cannot run an unload, and a load issued while it is still alive is dropped: kill it,
   // and load once Electron reports it gone (a fresh renderer process serves the load).
   const loadWhenGone = () => {
     log.info('[hang] renderer gone — loading the clean start');
     // Out of the gone callback: a load issued inside it races the dead process's teardown.
-    setTimeout(() => wc.loadURL(SAFE_START_URL).then(
+    setTimeout(() => loadClean().then(
       () => log.info('[hang] clean start loaded'),
       (err) => log.error(`[hang] clean start load failed: ${err.message}`),
     ), 100);
@@ -1712,7 +1995,7 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
   } catch (err) {
     wc.removeListener('render-process-gone', loadWhenGone);
     log.warn(`[hang] crash renderer failed: ${err.message} — loading the clean start in place`);
-    wc.loadURL(SAFE_START_URL);
+    loadClean();
   }
 }
 
@@ -1851,14 +2134,19 @@ function createWindow() {
   // Chromium's own hang monitor: the page stopped answering input.
   mainWindow.on('unresponsive', () => {
     log.warn(`[hang] window unresponsive url=${redactUrl(mainWindow.webContents.getURL())}`);
-    rendererWatchdog.hang('unresponsive');
+    heartbeatWatch.unresponsiveAt = new Date().toISOString();
+    rendererWatchdog.suspect('unresponsive');
   });
 
   // A crashed or failed renderer is a blank window: say so, with a way to reach us, then reload.
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     log.error(`[renderer] process gone: ${details && details.reason} (exit ${details && details.exitCode})`);
-    if (isQuitting || recoveringFromHang || (details && details.reason === 'clean-exit')) return;
-    void recordRendererFailure('crash', { reason: details && details.reason, exitCode: details && details.exitCode });
+    const resetWatch = () => { // the next page reports its own visibility and beats afresh
+      pageVisibility.state = null; pageVisibility.since = null;
+      heartbeatWatch.last = null; heartbeatWatch.gaps = []; heartbeatWatch.unresponsiveAt = null;
+    };
+    if (isQuitting || recoveringFromHang || (details && details.reason === 'clean-exit')) { resetWatch(); return; }
+    void recordRendererFailure('crash', { reason: details && details.reason, exitCode: details && details.exitCode }).finally(resetWatch);
     showFailureDialog({
       dialog,
       parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
@@ -1902,12 +2190,16 @@ function createWindow() {
   // no dock to bounce); this turns it off the moment the window is focused. No-op
   // on macOS where dock bounce self-clears on focus.
   mainWindow.on('focus', () => {
+    log.info('[window] entered'); // with 'left': whether the person was here when something happened
+    // A page stuck since it was hidden cannot say it is visible again.
+    if (pageVisibility.state === 'hidden') pageVisibility.state = null;
     try {
       mainWindow.flashFrame(false);
     } catch (err) {
       log.warn(`[notify] flashFrame(false) on focus failed: ${err.message}`);
     }
   });
+  mainWindow.on('blur', () => log.info('[window] left'));
 
   // The X does not close the window by itself: it asks to quit, and before-quit
   // asks the user (quit-gate.js). Closing first and asking after would leave
@@ -2731,6 +3023,9 @@ async function startApp() {
   // must not hide the way out, and the failure panel must not wait on a slow or absent network for it
   // (the recovery paths force the real check if the schedule skipped it here).
   launchDesktopCheck = startLaunchDesktopCheck();
+  // The legal index read (EULA gate), started now so it overlaps the window load; a failure is handled at the gate.
+  legalIndexRead = fetchLegalIndex(fetch);
+  legalIndexRead.catch(() => {});
 
   createWindow();
 
@@ -2744,6 +3039,13 @@ async function startApp() {
     await new Promise((resolve) => mainWindow.webContents.once('did-finish-load', resolve));
   }
   markPhase('renderer-loaded');
+
+  if (!(await ensureEulaAccepted())) {
+    log.info('[eula] declined — quitting');
+    quitGate.allow('the EULA was declined');
+    app.quit();
+    return;
+  }
 
   // macOS App Translocation: an app launched from Downloads / the .dmg runs from a read-only temporary copy
   // and cannot update itself. Ask once per version to move to /Applications — BEFORE any install work, so an
@@ -2964,6 +3266,7 @@ async function startApp() {
   mainWindow.webContents.once('did-finish-load', () => {
     offerPostponedRestartPrompt(); // the app is on screen: a held-back "Restart now" can show
     rendererWatchdog.arm(); // the app UI is up: from now on, silence means hung
+    startHealthLog();
   });
   mainWindow.loadURL(startUrl);
 
@@ -3027,6 +3330,9 @@ process.on('unhandledRejection', (reason) => {
 
 // App lifecycle events
 app.whenReady().then(() => {
+  // `ready` still fires after the app.quit() of a launch that lost the single-instance lock. It must not
+  // start: it would write its own start over the running app's journal, which reads as a crashed run.
+  if (!isPrimaryInstance) return undefined;
   // macOS / Linux shutting down or logging out: nobody is there to answer.
   powerMonitor.on('shutdown', () => quitGate.allow('the system is shutting down'));
   return startApp();
@@ -3046,7 +3352,7 @@ app.on('activate', () => {
     relaunchAfterStop({
       pendingStop: pendingBackendStop,
       log,
-      relaunch: () => app.relaunch(),
+      relaunch: relaunchWithoutInstalling,
       exit: code => app.exit(code),
     });
     return;
@@ -3080,6 +3386,7 @@ app.on('before-quit', (event) => {
   }
   isQuitting = true;
   rendererWatchdog.stop();
+  if (healthLogTimer) { clearInterval(healthLogTimer); healthLogTimer = null; }
   markPhase('clean-exit');
 
   log.info('Quitting — stopping backend...');
@@ -3104,7 +3411,7 @@ app.on('before-quit', (event) => {
       uvManager,
       log,
       exit: code => app.exit(code),
-      relaunch: () => app.relaunch(),
+      relaunch: relaunchApp,
     });
     shutdown.run();
   }

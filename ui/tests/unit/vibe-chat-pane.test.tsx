@@ -1,11 +1,13 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess } from '@sdk';
 
 const mocks = vi.hoisted(() => ({
   openShellProcess: vi.fn(),
   openVibeTabBeside: vi.fn(),
+  exitVibe: vi.fn(),
+  vibeOnlyAgent: null as { vibe_only: boolean } | null,
   panelProps: null as Record<string, unknown> | null,
   createProcess: vi.fn().mockResolvedValue({}),
   continueProcess: vi.fn().mockResolvedValue('continued-process'),
@@ -15,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     target_typeid_str: 'markdown-cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     worker_type: 'claude_code',
     session_id: 'session-with-turns',
+    cli_config: { model: 'sonnet' },
   },
 }));
 
@@ -28,8 +31,16 @@ vi.mock('@src/contexts/agent-context', () => ({
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({
-    navigation: { openShellProcess: mocks.openShellProcess, openVibeTabBeside: mocks.openVibeTabBeside },
+    navigation: {
+      openShellProcess: mocks.openShellProcess,
+      openVibeTabBeside: mocks.openVibeTabBeside,
+      exitVibe: mocks.exitVibe,
+    },
   }),
+}));
+vi.mock('@src/hooks/use-launching-agent', () => ({
+  useLaunchingAgent: () => null,
+  useVibeOnlyAgent: () => mocks.vibeOnlyAgent,
 }));
 vi.mock('@src/components/entity-execution-panel', () => ({
   EntityExecutionPanel: (props: Record<string, unknown>) => {
@@ -53,7 +64,7 @@ vi.mock('@src/components/entity-execution-panel', () => ({
             (props.onActiveWorkerChange as ((args: Record<string, unknown>) => void) | undefined)?.({
               workerType: 'copilot',
               activeProcess: { ...mocks.sourceProcess, session_id: null },
-              model: null,
+              model: 'sonnet',
               projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
               workdir: '/source-workspace',
             })
@@ -65,7 +76,7 @@ vi.mock('@src/components/entity-execution-panel', () => ({
             (props.onActiveWorkerChange as ((args: Record<string, unknown>) => void) | undefined)?.({
               workerType: 'codex',
               activeProcess: mocks.sourceProcess,
-              model: null,
+              model: 'sonnet',
               projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
               workdir: '/source-workspace',
             })
@@ -74,6 +85,14 @@ vi.mock('@src/components/entity-execution-panel', () => ({
       </>
     );
   },
+}));
+vi.mock('@src/components/notes/QuickPromptsMenu', () => ({
+  QuickPromptsMenu: ({ lastPromptText, onSend }: { lastPromptText: string | null; onSend: (text: string) => void }) => (
+    <button data-testid="note" onClick={() => onSend(`run after ${lastPromptText}`)} />
+  ),
+}));
+vi.mock('@src/components/terminal/interactive-terminal/SessionRunsAsSwitch', () => ({
+  SessionRunsAsSwitch: () => <div data-testid="runs-as" />,
 }));
 vi.mock('@src/components/help/AskForHelpButton', () => ({
   AskForHelpButton: () => null,
@@ -85,11 +104,14 @@ vi.mock('@src/pages/flow-page/use-start-vibe-session', () => ({
 }));
 
 import { VibeChatPane } from '@src/pages/flow-page/vibe-chat-pane';
+import { useNewBuild } from '@src/pages/flow-page/use-new-build';
 
 afterEach(() => {
   cleanup();
   mocks.openShellProcess.mockReset();
   mocks.openVibeTabBeside.mockReset();
+  mocks.exitVibe.mockReset();
+  mocks.vibeOnlyAgent = null;
   mocks.createProcess.mockClear();
   mocks.continueProcess.mockClear();
   mocks.startNewSession.mockClear();
@@ -114,18 +136,38 @@ describe('VibeChatPane', () => {
     expect(mocks.panelProps?.initialProcessId).toBe(process.id);
     expect(mocks.panelProps).not.toHaveProperty('defaultModel');
     fireEvent.click(screen.getByTestId('pick-history'));
-    // Recent opens the picked session as a Vibe tab BESIDE this one.
-    expect(mocks.openVibeTabBeside).toHaveBeenCalledWith('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+    // Recent resumes the picked session in its saved presentation and position.
+    expect(mocks.openVibeTabBeside).not.toHaveBeenCalled();
+    expect(mocks.openShellProcess).toHaveBeenCalledWith('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+  });
+
+  it('puts the quick prompts note and Chat | Terminal before Send; a quick prompt is sent to this chat', () => {
+    render(<VibeChatPane process={hostProcess()} />);
+    const slot = mocks.panelProps?.composerTrailingSlot as (session: Record<string, unknown>) => React.ReactNode;
+    const send = vi.fn();
+    render(<>{slot({ process: hostProcess(), send, lastPrompt: 'commit' })}</>);
+
+    const note = screen.getByTestId('note');
+    expect(note.nextElementSibling).toBe(screen.getByTestId('runs-as'));
+    fireEvent.click(note);
+    expect(send).toHaveBeenCalledWith('run after commit');
   });
 
   it('FLOWPAD-2027: "New" eagerly creates a fresh session and rebinds navigation', async () => {
     const process = hostProcess();
-    render(<VibeChatPane process={process} />);
+    const view = render(<VibeChatPane process={process} />);
+    // New is the session bar's now (`useNewBuild`); the pane has none of its own.
+    expect(screen.queryByTestId('entity-execution-new')).toBeNull();
+    expect(mocks.startNewSession).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId('entity-execution-new'));
+    // While the bar's New is creating the build, the host holds the pane pending:
+    // instant visual feedback while the real process spins up.
+    view.rerender(<VibeChatPane process={process} newSessionPending />);
+    expect(mocks.startNewSession).toHaveBeenCalledTimes(1);
 
-    // Instant visual feedback while the real process spins up.
-    expect(mocks.startNewSession).toHaveBeenCalled();
+    const onPendingChange = vi.fn();
+    const { result } = renderHook(() => useNewBuild(process, false, onPendingChange));
+    act(() => result.current());
 
     // The real create+navigate must run — NOT deferred to a later send. This
     // is what keeps a sibling surface (Terminal view mode), which reads the
@@ -139,7 +181,33 @@ describe('VibeChatPane', () => {
         }),
       ),
     );
+    expect(mocks.createProcess.mock.calls[0][0]).not.toHaveProperty('model');
     expect(mocks.continueProcess).not.toHaveBeenCalled();
+    // Pending is held until the process is created and the URL rebound.
+    await waitFor(() => expect(onPendingChange.mock.calls).toEqual([[true], [false]]));
+  });
+
+  it('New from the terminal pane: the chat that first mounts while New is pending is the new session, left unblanked', () => {
+    // On the terminal pane no chat is mounted. New rebinds the URL while still
+    // pending, so the chat mounts already bound to the NEW session; blanking it
+    // would force the first send into yet another session.
+    const view = render(<VibeChatPane process={hostProcess()} newSessionPending />);
+    view.rerender(<VibeChatPane process={hostProcess()} newSessionPending={false} />);
+    expect(mocks.startNewSession).not.toHaveBeenCalled();
+  });
+
+  it('offers the way out of Vibe in its settings only where the bar has no Vibe switch', () => {
+    const view = render(<VibeChatPane process={hostProcess()} />);
+    expect(mocks.panelProps?.settingsActions).toBeNull();
+
+    mocks.vibeOnlyAgent = { vibe_only: true };
+    view.rerender(<VibeChatPane process={hostProcess()} />);
+    render(<>{mocks.panelProps?.settingsActions as React.ReactNode}</>);
+
+    const row = screen.getByRole('checkbox', { name: 'Vibe mode' });
+    expect(row.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(row);
+    expect(mocks.exitVibe).toHaveBeenCalledWith(hostProcess().id);
   });
 
   it('offers exactly start new, continue, and cancel outcomes', () => {
@@ -159,9 +227,21 @@ describe('VibeChatPane', () => {
     fireEvent.click(screen.getByTestId('switch-worker-empty'));
 
     expect(screen.queryByTestId('vibe-worker-switch-dialog')).toBeNull();
-    await waitFor(() => expect(mocks.createProcess).toHaveBeenCalledWith(expect.objectContaining({ workerType: 'copilot' })));
+    await waitFor(() =>
+      expect(mocks.createProcess).toHaveBeenCalledWith(expect.objectContaining({ workerType: 'copilot' })),
+    );
     expect(mocks.createProcess.mock.calls[0][0]).not.toHaveProperty('model');
     expect(mocks.continueProcess).not.toHaveBeenCalled();
+  });
+
+  it('a worker switch that fails in an empty chat is not tried again by itself', async () => {
+    mocks.createProcess.mockRejectedValue(new Error('no worker binary'));
+    render(<VibeChatPane process={hostProcess()} />);
+    fireEvent.click(screen.getByTestId('switch-worker-empty'));
+    await waitFor(() => expect(mocks.createProcess).toHaveBeenCalled());
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(mocks.createProcess).toHaveBeenCalledTimes(1);
+    mocks.createProcess.mockResolvedValue({});
   });
 
   it('starts a blank selected-worker chat with the source target', async () => {
@@ -194,6 +274,7 @@ describe('VibeChatPane', () => {
         }),
       ),
     );
+    expect(mocks.continueProcess.mock.calls[0][0]).not.toHaveProperty('model');
     expect(mocks.createProcess).not.toHaveBeenCalled();
   });
 

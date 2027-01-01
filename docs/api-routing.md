@@ -296,7 +296,7 @@ These routes bypass the graph/action system entirely. They are registered as Fas
 |------------|--------|---------------|
 | `server/routes/auth.py` | `/api/auth` | OAuth flows, login, logout |
 | `server/routes/hooks.py` | `/api/hooks` | Hook management |
-| `server/routes/testing.py` | — | `/ping`, `/prompt` (test/debug) |
+| `server/routes/testing.py` | — | `POST /api/v1/ping`, `POST /api/v1/prompt`, `/get_pings`, `/get_prompts` (test/debug) |
 | `server/routes/ui.py` | — | Serves the frontend (`/`) |
 | `server/routes/websocket.py` | — | `/api/v1/connect/ws/{id}` WebSocket |
 | `server/routes/webhook.py` | — | `/api/v1/webhook/{type}/{name}` |

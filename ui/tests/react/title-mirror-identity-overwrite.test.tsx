@@ -61,7 +61,7 @@ function tabRow(): TabRow {
     worktree: false,
     tab_order: 0,
     last_active_at: Date.now(),
-    status: 'running',
+    status: 'ready',
     is_disabled: false,
   };
 }
@@ -171,7 +171,7 @@ describe('PTY title observations are backend-owned', () => {
       type: AgenticProcess.type,
       id: PROC_ID,
       name: ORIGINAL_NAME,
-      status: 'running',
+      status: 'ready',
       project_id: PROJECT_ID,
       workdir: '/tmp/flowpad-project',
       shell_id: SHELL_ID,
@@ -184,7 +184,7 @@ describe('PTY title observations are backend-owned', () => {
       type: Shell.type,
       id: SHELL_ID,
       name: 'claude shell',
-      status: 'running',
+      status: 'ready',
       project_id: PROJECT_ID,
       workdir: '/tmp/flowpad-project',
       agentic_process_id: PROC_ID,
@@ -265,7 +265,7 @@ describe('PTY title observations are backend-owned', () => {
           shell_id: SHELL_ID,
           pty_id: SHELL_ID,
           session_id: 'worker-session',
-          status: 'running',
+          status: 'ready',
         } as never;
       }
       if (action.name === 'activate') return {} as never;

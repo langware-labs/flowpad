@@ -1,6 +1,8 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useCallback, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useMemo } from 'react';
 import { GitFork, Network } from 'lucide-react';
+import { isGraphPresentation } from '@src/types/GraphPresentation';
 import { ViewType } from '@src/types/ViewType';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
@@ -8,8 +10,13 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import type { NodeData } from './graph/graphEngine';
 import { tagGraphCodec } from './codecs';
 import { SubgraphView } from './SubgraphView';
-import { StreamInboxTags } from '@src/components/tags/StreamInboxTags';
 import { messageTagReturn } from '@src/components/tags/message-tag-navigation';
+import { endTagVisit } from '@src/tabs/tag-visit';
+import { TagBrowserButton } from '@src/components/tags/TagBrowserButton';
+
+const StreamInboxTags = lazy(() =>
+  import('@src/components/tags/StreamInboxTags').then((m) => ({ default: m.StreamInboxTags })),
+);
 
 export { tagGraphCodec } from './codecs';
 
@@ -64,7 +71,7 @@ export function TagGraphView() {
       navigation.openDock(
         DockPointer.forTagGraph(tag, {
           view: next === 'tree' ? 'tree' : undefined,
-          render: activeDock?.options?.render === 'atlas' ? 'atlas' : undefined,
+          render: isGraphPresentation(activeDock?.options?.render) ? activeDock.options.render : undefined,
         }),
       );
     },
@@ -75,11 +82,14 @@ export function TagGraphView() {
   const shapeToggle = (
     <div className="flex items-center gap-2">
       {returnPointer && <button type="button" className="text-xs underline" data-testid="tag-view-back"
-        onClick={() => navigation.openDock(returnPointer)}><Trans>Back to tags</Trans></button>}
+        onClick={() => {
+          navigation.openDock(returnPointer);
+          endTagVisit();
+        }}><Trans>Back to tags</Trans></button>}
       {tag && <button type="button" className="text-xs underline" data-testid="tag-view-messages"
         onClick={() => navigation.openDock(DockPointer.forStreamInbox().withStreamInboxTags([tag]))}><Trans>View tagged messages</Trans></button>}
       <button type="button" className="text-xs underline" data-testid="tag-view-manage"
-        onClick={() => navigation.openDock(DockPointer.forTagGraph(null, { carry: { ...activeDock?.options, origin_tag: tag ?? '', manage: 'stream_inbox' } }))}><Trans>Stream Inbox tags</Trans></button>
+        onClick={() => navigation.openDock(DockPointer.forTagGraph(null, { carry: { ...activeDock?.options, origin_tag: tag ?? '', manage: 'stream_inbox', ...(tag && { node: tag }) } }))}><Trans>Stream Inbox tags</Trans></button>
     <div className="graph-segmented-toggle" role="group" aria-label={t`Tag shape`}>
       <button
         type="button"
@@ -112,7 +122,11 @@ export function TagGraphView() {
   );
 
   return (
-    activeDock?.options?.manage === 'stream_inbox' ? <StreamInboxTags /> :
+    activeDock?.options?.manage === 'stream_inbox' ? (
+      <Suspense fallback={<ScreenLoading />}>
+        <StreamInboxTags />
+      </Suspense>
+    ) :
     <SubgraphView
       projection="tag"
       codec={tagGraphCodec}
@@ -120,6 +134,7 @@ export function TagGraphView() {
       layout={view === 'tree' ? 'dagre' : 'force'}
       title={view === 'tree' ? t`Tag Tree` : t`Tag Graph`}
       onNodeDoubleClickIntent={onNodeDoubleClickIntent}
+      renderNodeAction={(node) => node.type === 'tag' && <TagBrowserButton name={node.id} navigation={navigation} />}
       surfaceControls={shapeToggle}
     />
   );

@@ -1,6 +1,6 @@
 ---
 id: 34e4f26a-5e06-47fa-8c37-5250bfd397f7
-version: 3
+version: 4
 ---
 # Ontology — type, subkind, kind
 
@@ -13,7 +13,7 @@ shape layer. This document is the ground truth they are aligned to.
 | ------------- | ------------------------------------------------------------- | -------------------------------------------- | ---------------------- |
 | **`type`**    | closed — the one registry (`EntityType`)                      | a class, system-wide: a row, a URL, a folder | `task`                 |
 | **`subkind`** | closed, per type — an enum                                    | a variant *within* that type                 | `group`                |
-| **`kind`**    | **open** — dot-path, one grammar (`flow_sdk/tags/grammar.py`) | a SCHEMA (by name), across types            | `ingest.message.slack` |
+| **`kind`**    | **open** — dot-path, one grammar (`flow_sdk/tags/grammar.py`) | a SCHEMA (by name), across types             | `ingest.message.slack` |
 
 A *type* is a join key. A *subkind* is a discriminator. A *kind* is an ontology
 entry — the only one of the three that is open, prefix-matchable
@@ -175,12 +175,12 @@ with the shipped one and one of them would lose in silence.
 
 ## Coverage — every path a kind is minted
 
-| # | path                                                                                    | namespace                                                    |
-| - | --------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 1 | `DataSpec.__pydantic_init_subclass__` (`spec.py`) — any spec class, on import           | whatever the loader declared; nothing ⇒ ours                 |
-| 2 | `register_builtin_kinds()` (`_kinds.py`) — explicit SDK kinds (`fs_ref`)                | always ours                                                  |
-| 3 | an asset loaded from a folder — `load_driver`, and the lazy loaders keyed by NAMESPACE (`_kinds.py`) | declared by `_importing`; an external naming none is refused |
-| 4 | an `asset_spec` registered under its type name (rule 4)                                 | the type's own project                                       |
+| # | path                                                                                                                                                                 | namespace                                                                                                                                 |
+| - | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | `DataSpec.__pydantic_init_subclass__` (`spec.py`) — any spec class, on import                                                                                        | whatever the loader declared; nothing ⇒ ours                                                                                              |
+| 2 | `register_builtin_kinds()` (`_kinds.py`) — explicit SDK kinds (`fs_ref`)                                                                                             | always ours                                                                                                                               |
+| 3 | an asset loaded from a folder — `load_driver`, and the lazy loaders keyed by NAMESPACE (`_kinds.py`)                                                                 | declared by `_importing`; an external naming none is refused                                                                              |
+| 4 | an `asset_spec` registered under its type name (rule 4)                                                                                                              | the type's own project                                                                                                                    |
 | 5 | a `data_schema` FOLDER (`agentic-assets/data_schema/<full.kind>/data_schema.json`) — built from its document, not imported (`flow_sdk/schema/data_spec/declared.py`) | declared by the loader's `loading(ns)`: ours if shipped, else the document's `ns`, else its project's; an external naming none is refused |
 
 Paths 1 and 3 are one mechanism: loading an asset imports its module, and the
@@ -277,3 +277,4 @@ neither its ID nor its name is a new schema kind.
   blockers: `Conversation.kind` is a two-repo change gating hub authorization,
   `FlowMessage.kind` is on the wire, and `SourceItem.kind` is first in
   `DIGESTED_FIELDS` so changing its value re-digests the corpus.
+

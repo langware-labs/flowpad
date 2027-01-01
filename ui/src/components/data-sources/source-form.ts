@@ -1,5 +1,12 @@
 import { t } from '@lingui/core/macro';
-import { FieldType, type ConfigSchemaProperty, type DataSourceChoice, type DataDriver, type DriverProfile, type SpecConfigField } from '@sdk';
+import {
+  FieldType,
+  type ConfigSchemaProperty,
+  type DataSourceChoice,
+  type DataDriver,
+  type DriverProfile,
+  type SpecConfigField,
+} from '@sdk';
 
 /**
  * The create form's logic, over a manifest the BACKEND supplies.
@@ -35,6 +42,8 @@ export interface SourceDraft {
   window_days: number;
   /** Quiet this long ends a thread; the next message starts a new one. Null = never. */
   thread_timeout_seconds: number | null;
+  /** How long one read may take before it is stopped. Null = the driver's own limit. */
+  read_limit_seconds: number | null;
   /** A file source pulls only and never writes back. */
   read_only: boolean;
   /** A file source's local copy is kept out of git. */
@@ -50,6 +59,9 @@ export interface SourceDraft {
    */
   picked: Record<string, DataSourceChoice[]>;
 }
+
+/** The one form field that is NOT stored in `config`: the entity's own `allowed_senders`, a list of plain ids. */
+export const ALLOWED_SENDERS_KEY = 'allowed_senders';
 
 /** `[key, field]` pairs in declaration order — the order the form renders. */
 export function specFields(spec?: DataDriver): [string, SpecConfigField][] {
@@ -95,6 +107,7 @@ export function emptyDraft(spec?: DataDriver, profile?: DriverProfile | null): S
     poll_interval_seconds: 300,
     window_days: 7,
     thread_timeout_seconds: null,
+    read_limit_seconds: null,
     read_only: false,
     gitignored: true,
     // A manifest `default` is what a new source starts with, not a hint the user must retype —
@@ -156,11 +169,7 @@ export function choiceOf(raw: unknown): DataSourceChoice | null {
 }
 
 /** A field's stored value as choices — one entry for a `text` field, many for `lines`. */
-export function pickedFrom(
-  key: string,
-  field: SpecConfigField,
-  config: Record<string, unknown>,
-): DataSourceChoice[] {
+export function pickedFrom(key: string, field: SpecConfigField, config: Record<string, unknown>): DataSourceChoice[] {
   if (!field.choices) return [];
   const raw = config?.[key];
   const entries = Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw];
@@ -175,11 +184,7 @@ export function pickedFrom(
  * and restating `field.choices ? … : []` at each of them is four chances for one of them
  * to drift into honouring a stale pick on a field that no longer offers any.
  */
-export function pickedIn(
-  draft: SourceDraft,
-  key: string,
-  field: SpecConfigField,
-): DataSourceChoice[] {
+export function pickedIn(draft: SourceDraft, key: string, field: SpecConfigField): DataSourceChoice[] {
   return field.choices ? (draft.picked[key] ?? []) : [];
 }
 
@@ -187,11 +192,17 @@ export function pickedIn(
 const storedChoice = (c: DataSourceChoice): string | { id: string; name: string } =>
   c.name && c.name !== c.id ? { id: c.id, name: c.name } : c.id;
 
-const splitLines = (raw: string): string[] =>
-  raw.split('\n').map((s) => s.trim()).filter(Boolean);
+export const splitLines = (raw: string): string[] =>
+  raw
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 const splitCsv = (raw: string): string[] =>
-  raw.split(',').map((s) => s.trim()).filter(Boolean);
+  raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 /** Compiled patterns, keyed by the pattern itself. `validateDraft` re-runs on
  *  every keystroke, and a manifest's patterns are immutable, so compiling per
@@ -226,8 +237,8 @@ export function buildConfig(draft: SourceDraft, spec?: DataDriver): Record<strin
     // itself, never a list — `bucket` is a string in config and must stay one.
     const picked = pickedIn(draft, key, field);
     if (picked.length) {
-      config[key] =
-        field.type === FieldType.LINES ? picked.map(storedChoice) : storedChoice(picked[0]);
+      if (key === ALLOWED_SENDERS_KEY) config[key] = picked.map((c) => c.id);
+      else config[key] = field.type === FieldType.LINES ? picked.map(storedChoice) : storedChoice(picked[0]);
       continue;
     }
     const raw = (draft.fields[key] ?? '').trim();
@@ -279,14 +290,6 @@ export function setUpByWizard(spec: DataDriver | undefined, editing: boolean): b
   return !editing && !!spec?.setup_wizards?.length;
 }
 
-/** Whether a source of this driver is gated by who writes to it, so its form offers "Open to all": a driver that
- *  declares an allowed-senders field, or one that answers on its channel. A provisioned account (the agent's
- *  mailbox) keeps its policy on the hub, so it is not offered here. */
-export function offersOpenToAll(spec: DataDriver | undefined): boolean {
-  if (!spec || spec.provisioned) return false;
-  return !!spec.sends || specFields(spec).some(([key]) => key === 'allowed_senders');
-}
-
 export function validateDraft(
   draft: SourceDraft,
   spec?: DataDriver,
@@ -298,7 +301,7 @@ export function validateDraft(
   if (!spec) problems.push(t`Unknown provider ${draft.provider}.`);
 
   for (const [key, field] of config ? specFields(spec) : []) {
-    if (key === 'allowed_senders' && draft.open_to_all) continue;
+    if (key === ALLOWED_SENDERS_KEY && draft.open_to_all) continue;
     const raw = (draft.fields[key] ?? '').trim();
     const label = field.label || key;
     // A pick satisfies "has a value" on its own, and needs no pattern check: it came off
@@ -329,6 +332,9 @@ export function validateDraft(
   if (draft.window_days < 1) problems.push('Window must be at least 1 day.');
   if (draft.thread_timeout_seconds !== null && !(draft.thread_timeout_seconds >= 60)) {
     problems.push('Thread timeout must be at least 1 minute — or empty, for threads that never time out.');
+  }
+  if (draft.read_limit_seconds !== null && !(draft.read_limit_seconds >= 1)) {
+    problems.push("Read time limit must be at least 1 second — or empty, for the channel's own limit.");
   }
 
   return problems;

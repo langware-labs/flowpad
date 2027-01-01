@@ -60,6 +60,8 @@ class PtySession(Pty):
         session = self._mgr.states.get(self._pty_key)
         cols = session.cols if session else 80
         rows = session.rows if session else 24
+        if session:
+            session.note_input(data)
         await self._provider.send_pty_input(self._pn_id, self._shell_id, data, cols, rows)
 
     async def resize(self, cols: int, rows: int) -> None:

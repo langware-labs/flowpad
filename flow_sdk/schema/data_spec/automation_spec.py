@@ -9,9 +9,22 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal, Optional
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
+from flow_sdk.schema.data_spec.compute_op_spec import OpSubkind
 from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.schema.data_spec.trigger_spec import ThenSpec
+
+#: The shipped blocks a rule's ready-made steps name.
+MARK_READ_OP = "mark-message-read"
+ARCHIVE_OP = "archive-conversation"
+FIND_PULL_REQUESTS_OP = "find-pull-requests"
+#: Every ready-made step: the block it names → its kind and its words (`READY_STEPS` in `trigger.ts`).
+READY_STEPS = {MARK_READ_OP: ("mark_read", "Mark as read"), ARCHIVE_OP: ("archive", "Archive"),
+               FIND_PULL_REQUESTS_OP: ("find_pull_requests", "Find the pull request")}
+#: A ready-made step that answers a text → the name the prompts after it use it by, as ``{{NAME}}``. A run it
+#: finds nothing for ends there.
+READY_ANSWERS = {FIND_PULL_REQUESTS_OP: "PULL_REQUESTS"}
 
 #: Plain-word kinds — what the screen says instead of hook / fsop / tag.
 AutomationKind = Literal["schedule", "event", "file", "agent_hook"]
@@ -36,7 +49,7 @@ class AutomationRef(DataSpec):
 
 
 #: Where the run a message reports stands — the Status chip of the message's card.
-AutomationResultStatus = Literal["done", "expired", "cancelled", "needs_review", "failed"]
+AutomationResultStatus = Literal["done", "expired", "cancelled", "needs_review", "failed", "missed"]
 
 
 class AutomationResultDetail(DataSpec):
@@ -46,6 +59,15 @@ class AutomationResultDetail(DataSpec):
 
     label: str
     value: str
+
+
+class AutomationResultAction(DataSpec):
+    """A button on the card: its label and the backend route it POSTs (a path, never a URL)."""
+
+    spec_kind: ClassVar[str] = "automation.result.action"
+
+    label: str
+    path: str
 
 
 class AutomationResult(DataSpec):
@@ -59,6 +81,8 @@ class AutomationResult(DataSpec):
     details: list[AutomationResultDetail] = Field(default_factory=list)
     #: The session it called back (``agentic_process-<id>``): one click away from the card.
     session: Optional[str] = None
+    #: What the person can do from the card (Run now on a missed run).
+    actions: list[AutomationResultAction] = Field(default_factory=list)
 
     @classmethod
     def of(cls, status: AutomationResultStatus, summary: str, details: Optional[dict[str, Any]] = None,
@@ -126,6 +150,10 @@ class EventWhen(DataSpec):
     target: Optional[str] = None
     #: A message rule's tags: it runs when a message is given any of them (or a tag under one).
     message_tags: list[str] = []
+    #: A message rule's condition, as the person typed it; "" = none.
+    condition: str = ""
+    #: The channels it listens on, ``data_source:<id>`` each; empty = any.
+    channels: list[str] = []
 
 
 class FileWhen(DataSpec):
@@ -160,7 +188,7 @@ class WhenPart(DataSpec):
 
 #: What a step does, in plain words.
 ThenKind = Literal["run_agent", "run_process", "run_script", "open_wizard", "builtin_step", "notify", "workflow",
-                   "mark_read", "nothing"]
+                   "mark_read", "archive", "find_pull_requests", "nothing"]
 
 
 class ThenPart(DataSpec):
@@ -174,6 +202,9 @@ class ThenPart(DataSpec):
     #: Its name, resolved for display ("LLM setup", "Chief of Staff").
     target_name: Optional[str] = None
     prompt: Optional[str] = None
+    #: The form's "Run a skill": the skill the shipped prompt worker is told to use. ``prompt`` is then only
+    #: what the person told it.
+    skill: Optional[str] = None
     #: What a built-in step does, in words (the callback's registered meaning).
     detail: Optional[str] = None
     #: Step that cannot run as configured (a callback nobody registered, a missing script).
@@ -314,6 +345,40 @@ class AutomationSummary(DataSpec):
     ended_reason: Optional[str] = None
 
 
+# ── A run on the calendar ─────────────────────────────────────────────────────
+
+#: ``off``: when a rule that is switched off would run.
+OccurrenceStatus = Literal["upcoming", "running", "done", "failed", "off"]
+
+
+class AutomationOccurrence(DataSpec):
+    """One run of a schedule as a calendar row: a fire at its time, or — for a schedule that fires several
+    times a day — the whole day as one row (``all_day``, ``runs`` of them so far)."""
+
+    model_config = ConfigDict(frozen=True)
+    spec_kind: ClassVar[str] = "automation.occurrence"
+
+    #: ``<trigger id>_<epoch seconds>``, or ``<trigger id>_<YYYY-MM-DD>`` for a day's row: the row's address.
+    id: str
+    trigger_id: str
+    name: str = ""
+    #: ISO-8601. An all-day row: that date at UTC midnight, read in UTC (as a calendar entry's is).
+    start: str
+    all_day: bool = False
+    when: Optional[ScheduleWhen] = None
+    status: OccurrenceStatus = "upcoming"
+    #: How many times it ran: 1 for a past fire, the day's count for an all-day row.
+    runs: int = 0
+    #: The run this row stands for (an all-day row: the day's latest, or its latest failed one), and its session.
+    run_id: Optional[str] = None
+    agentic_process_id: Optional[str] = None
+    #: What went wrong, for a row that failed: that run's own words, cut short.
+    error: Optional[str] = None
+    #: A one-time callback a session set for itself: that session, and its name.
+    session_type_id: Optional[str] = None
+    session_name: Optional[str] = None
+
+
 # ── Check (a dry run) ─────────────────────────────────────────────────────────
 
 
@@ -344,6 +409,35 @@ class AutomationCheck(DataSpec):
     then: list[ThenPart] = Field(default_factory=list)
     #: ISO times, for a schedule.
     next_runs: list[str] = Field(default_factory=list)
+
+
+class AutomationForm(DataSpec):
+    """The message automation page's form, or the part of it a chat proposes: a field not given is not touched.
+    On/off is not a field of the form."""
+
+    spec_kind: ClassVar[str] = "automation.form"
+
+    name: Optional[str] = None
+    message_tags: Optional[list[str]] = None
+    #: The sentence of the ``if``; "" takes the condition away.
+    condition: Optional[str] = None
+    #: ``data_source:<id>`` each; empty = any channel.
+    channels: Optional[list[str]] = None
+    then: Optional[ThenSpec] = None
+    report_to: Optional[Literal["conversation", "automations"]] = None
+
+    @field_validator("then")
+    @classmethod
+    def _steps_the_form_shows(cls, then: Optional[ThenSpec]) -> Optional[ThenSpec]:
+        if then is None:
+            return then
+        if then.ref:
+            raise ValueError("the form has no step for a wizard by name")
+        for step in then.steps:
+            op = then.ops.get(step.ref)
+            if step.ref not in READY_STEPS and (op is None or op.subkind not in (OpSubkind.AGENT, OpSubkind.CLI)):
+                raise ValueError(f"the form has no step for {step.ref!r}")
+        return then
 
 
 # ── The event bus, for experts ────────────────────────────────────────────────

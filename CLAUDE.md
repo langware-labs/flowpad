@@ -82,7 +82,7 @@ stand in for the separate "bob"/app instance in conversation/collaboration testi
 verify a change in a real browser without touching your main dev server — use the launcher:
 
 ```bash
-scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL]
+scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--keep]
 scripts/instance_ctl.sh status [<name>]
 scripts/instance_ctl.sh list
 scripts/instance_ctl.sh kill   <name> [--keep-env]
@@ -112,6 +112,11 @@ the registry + `.env.<name>.local` unless `--keep-env`). Example:
 scripts/instance_ctl.sh launch dev-1            # → http://localhost:5001 (be 6001), user dev-1@local.test
 scripts/instance_ctl.sh kill   dev-1
 ```
+
+An instance launched **from a Flowpad session ends itself** once that session is over and nobody has
+used it for 8 awake hours (no request or open page, and nothing running in a terminal: an agent at rest does not count). `launch <name>` brings it back
+with its data, which a later `launch` of any instance deletes after 7 days. Pass `--keep` for an
+instance you hand over to someone: it runs until `kill`, like one a person launches.
 
 ### Building for pip install
 
@@ -339,6 +344,12 @@ to record a child executor rather than searching by process name or start time.
 **A toast/notification is shown for one thing: a message arriving in a conversation.** Results, status and next
 steps (a diagnosis finished, a fix is ready, "report it") are messages in the conversation, never a custom
 notification with its own buttons. The message's arrival raises the standard new-message notification — that's it.
+Its buttons and view come from that conversation's app (`show({notification})`, `docs/snippets/conversation-apps.md`);
+Flowpad draws the buttons, and nothing else may put one there.
+
+**The one approved exception (2026-12-29, the owner): a meeting reminder.** A calendar event pops up from 15 minutes
+before it starts and again 1 minute before (`ui/src/components/calendar-view/MeetingReminders.tsx`). Automations
+never remind, and nothing else may use this as a precedent.
 
 **App status is not a notification.** A ready desktop update shows as the top bar's "Update ready" indicator and
 a green dot on the footer's version chip (`ui/src/components/update-ready/`); both open the version popover,

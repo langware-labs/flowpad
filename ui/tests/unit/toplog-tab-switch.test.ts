@@ -41,7 +41,7 @@ describe('toplog tab_switch — start / noop', () => {
     setToplog({ tab_switch: true });
     const before = tabSwitch.id;
     const navigate = vi.fn();
-    const navigation = new NavigationActions(navigate, null);
+    const navigation = new NavigationActions(navigate);
 
     navigation.openDock(new DockPointer(ViewType.PREFERENCES, null));
 
@@ -60,7 +60,7 @@ describe('toplog tab_switch — start / noop', () => {
     window.history.pushState({}, '', '/dock/preferences');
     const current = DockPointer.fromUrl('/dock/preferences');
     const navigate = vi.fn();
-    const navigation = new NavigationActions(navigate, current);
+    const navigation = new NavigationActions(navigate);
 
     navigation.openDock(current);
 
@@ -73,7 +73,7 @@ describe('toplog tab_switch — start / noop', () => {
   it('a param edit on the current surface is labelled via=commit, not as a click', () => {
     setToplog({ tab_switch: true });
     window.history.pushState({}, '', '/dock/preferences');
-    const navigation = new NavigationActions(vi.fn(), DockPointer.fromUrl('/dock/preferences'));
+    const navigation = new NavigationActions(vi.fn());
 
     navigation.setOption('highlight', 'x');
 
@@ -85,7 +85,7 @@ describe('toplog tab_switch — start / noop', () => {
   it('writes nothing while the tag is off', () => {
     setToplog({ navigation: true });
     const before = tabSwitch.id;
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
 
     navigation.openDock(new DockPointer(ViewType.PREFERENCES, null));
 

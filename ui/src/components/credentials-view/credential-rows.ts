@@ -8,7 +8,6 @@ import {
   CredentialRequirement,
   isRequired,
   oneOfGroup,
-  type CredentialKind,
   type CredentialManifestVar,
   credentialEnvFileName,
   type CredentialScopeFile,
@@ -58,12 +57,6 @@ export interface CredentialRow {
   shadowed: boolean;
   /** The `.env.local` this credential reads, when it keeps values there and the file exists. */
   envPath?: string;
-  /** `env`: values are variables. `oauth`: a provider's grant — rendered with the connection's own row. */
-  kind: CredentialKind;
-  /** oauth: the connection provider (lower-case), the scopes the project needs, and those the grant lacks. */
-  provider?: string;
-  scopes: string[];
-  missingScopes: string[];
   /** The status row the edit and set-values forms start from. */
   source: CredentialStatusRow;
 }
@@ -74,6 +67,8 @@ export interface DetectedGroup {
   path: string | null;
   /** The file's name — see `EnvFileEntry.name`. */
   name: string;
+  /** As the project declares it; null for a scope's own file. */
+  extraPath: string | null;
   keys: { key: string; line: number; spec?: CredentialManifestVar }[];
 }
 
@@ -83,8 +78,10 @@ export interface EnvFileEntry {
   projectId: string | null;
   path: string | null;
   exists: boolean;
-  /** As the project manifest declares it; null for the scope's own file. */
+  /** As the project manifest declares it; null for a file no project declares. */
   extraPath: string | null;
+  /** The home folder's own file. */
+  inHome: boolean;
   /** `.env.local` (`.env.<env>.local` for a named environment), or the declared path. */
   name: string;
   detected: DetectedEnvKey[];
@@ -93,17 +90,29 @@ export interface EnvFileEntry {
 /** A scope's env files in the order its store reads them: its own, then its fallbacks. */
 export function envFilesOf(file: CredentialScopeFile): EnvFileEntry[] {
   const scope = { scope: file.scope, projectId: file.project_id };
+  const ownName = credentialEnvFileName(file.environment);
+  const fallbacks = file.fallbacks ?? [];
+  // A named instance keeps the user's values in its own folder and falls back to the home file.
+  const inHome = file.scope === 'user' && fallbacks.every((f) => !!f.extra_path);
   return [
-    { ...scope, path: file.path, exists: file.exists, extraPath: null, name: credentialEnvFileName(file.environment), detected: file.detected },
-    ...(file.fallbacks ?? []).map((f) => ({
+    { ...scope, path: file.path, exists: file.exists, extraPath: null, inHome, name: ownName, detected: file.detected },
+    ...fallbacks.map((f) => ({
       ...scope,
       path: f.path,
       exists: f.exists,
-      extraPath: f.extra_path,
-      name: f.extra_path,
+      extraPath: f.extra_path || null,
+      inHome: !f.extra_path,
+      name: f.extra_path || ownName,
       detected: f.detected,
     })),
   ];
+}
+
+/** Whose env file it is, as a person reads it: `me` for their own, the project's name for its `.env.local`,
+ *  and the name with the path for a file the project declares. */
+export function envFileOwner(file: Pick<EnvFileEntry, 'scope' | 'extraPath'>, projectName: string, me: string): string {
+  if (file.scope === 'user') return me;
+  return file.extraPath ? `${projectName} · ${file.extraPath}` : projectName;
 }
 
 /** One row per declared credential: project first, then the user's; by title within. */
@@ -128,17 +137,10 @@ export function buildCredentialRows(status: CredentialsStatus): CredentialRow[] 
         store: row.value_store,
         state: row.state === 'connected' ? 'connected' : 'needs-values',
         vars: row.vars.map((v) => ({ envVar: v.env_var, required: v.required, present: v.present, warning: v.warning, way: v.way })),
-        // An oauth credential the project declares is needed whole: there are no variables to weigh.
         required:
-          row.kind === 'oauth' || row.vars.some(isRequired) || oneOfGroup(row.vars).length > 0
-            ? MUST
-            : CredentialRequirement.OPTIONAL,
+          row.vars.some(isRequired) || oneOfGroup(row.vars).length > 0 ? MUST : CredentialRequirement.OPTIONAL,
         shadowed: row.vars.length > 0 && row.vars.every((v) => !!v.shadowed_by),
         envPath: envFile(row),
-        kind: row.kind ?? 'env',
-        provider: row.provider ? row.provider.toLowerCase() : undefined,
-        scopes: row.scopes ?? [],
-        missingScopes: row.missing_scopes ?? [],
         source: row,
       }),
     )
@@ -182,7 +184,7 @@ export function buildDetectedGroups(status: CredentialsStatus, includeDeclared =
           return { ...key, spec: { label, hint, required, secret, pattern, help_url } };
         });
         entry.detected.forEach((k) => earlier.add(k.key));
-        return { scope: entry.scope, projectId: entry.projectId, path: entry.path, name: entry.name, keys };
+        return { scope: entry.scope, projectId: entry.projectId, path: entry.path, name: entry.name, extraPath: entry.extraPath, keys };
       });
     })
     .filter((group) => group.keys.length > 0 || (includeDeclared && group.path !== null))

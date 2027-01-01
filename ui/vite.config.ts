@@ -2,7 +2,8 @@ import react from '@vitejs/plugin-react-swc';
 import { lingui } from '@lingui/vite-plugin';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
-import { SHARED_DEDUPE, sdkVersion, sharedAliases } from './vite.shared';
+import { nanoGuestPlugin } from './nano-guest-plugin';
+import { SHARED_DEDUPE, devApiUrl, sdkVersion, sharedAliases } from './vite.shared';
 import crypto from 'crypto';
 import type { Plugin } from 'vite';
 
@@ -68,16 +69,17 @@ function hubLoginPlugin(target: string): Plugin {
 
 const envDir = path.resolve(__dirname, '..');
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = { ...process.env, ...loadEnv(mode, envDir, '') };
   const isPackage = env.DEPLOY_ENV === 'desktop' && env.IS_PACKAGE;
+  const viteApiUrl = env.VITE_API_URL && command === 'serve' ? devApiUrl(env.VITE_API_URL) : env.VITE_API_URL;
 
   return {
     envDir,
     base: '/',
     define: {
       __API_URL__: JSON.stringify(
-        env.VITE_API_URL || (isPackage ? '' : `http://localhost:${env.LOCAL_SERVER_PORT || '9007'}`),
+        viteApiUrl || (isPackage ? '' : `http://localhost:${env.LOCAL_SERVER_PORT || '9007'}`),
       ),
       __AUTH_PROVIDER__: JSON.stringify(env.AUTH_PROVIDER || 'local'),
       __DEPLOY_ENV__: JSON.stringify(env.DEPLOY_ENV || 'local'),
@@ -94,6 +96,8 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: true,
       outDir: 'dist',
+      // The .docx editor's shaping library uses top-level await.
+      target: 'es2022',
     },
     plugins: [
       ...(env.HUB_LOGIN === '1' && env.PROXY_TARGET ? [hubLoginPlugin(env.PROXY_TARGET.replace(/\/$/, ''))] : []),
@@ -109,6 +113,30 @@ export default defineConfig(({ mode }) => {
       // `import { messages } from './locales/<locale>/messages.po'` works in
       // dev and build without a separate `lingui compile` step in dev.
       lingui(),
+      nanoGuestPlugin(),
+      // Workaround for Chromium's 2 MiB Mojo DataPipe allocation on HTTP 304
+      // responses under `--disable-dev-shm-usage`: when Vite answers hundreds of
+      // cached dev module revalidations with `304 Not Modified` (no Content-Length),
+      // Chromium allocates a 2 MiB `/tmp` shared-memory buffer per 304 response —
+      // exhausting a 1 GiB `/tmp` tmpfs on rapid reloads with
+      // `net::ERR_INSUFFICIENT_RESOURCES`. Stripping `If-None-Match` on Vite's
+      // in-memory dev module responses makes Vite reply `200 OK` with
+      // `Content-Length`, sizing each pipe to the real module size (~KB).
+      {
+        name: 'avoid-304-shm-spike',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (
+              req.headers['if-none-match'] &&
+              req.url &&
+              (req.url.startsWith('/src/') || req.url.startsWith('/@fs/') || req.url.startsWith('/@'))
+            ) {
+              delete req.headers['if-none-match'];
+            }
+            next();
+          });
+        },
+      },
       // Workaround for radix-ui/primitives#3799 / #3675: bundled @radix-ui/react-slot
       // calls composeRefs(forwardedRef, childrenRef) inline every render, producing a
       // new ref function each render. Under render storms (e.g. terminal PTY chunk
@@ -147,6 +175,8 @@ export default defineConfig(({ mode }) => {
           path.resolve(__dirname, '../ts_sdk'),
           // Vendor marks the landing pages bundle (they render on the hub, which serves no icon packs).
           path.resolve(__dirname, '../flow_sdk/server/icons/brands/assets'),
+          // The conversation apps Flowpad ships (`components/conversation-app/shipped.ts`).
+          path.resolve(__dirname, '../flow_sdk/system_projects/flowpad_assistant/agentic-assets/webapp'),
           path.resolve(env.HOME || '~', 'pty_sync/src/pty-sync'),
         ],
       },
@@ -241,7 +271,15 @@ export default defineConfig(({ mode }) => {
       })(),
     },
     optimizeDeps: {
-      exclude: ['playwright-core', 'playwright'],
+      // The .docx and .pptx editors' cores and fonts find their .wasm and font files next to their
+      // own module, which pre-bundling moves away. Their CommonJS dependencies still need it.
+      exclude: [
+        'playwright-core',
+        'playwright',
+        '@docx-editor.dev/core',
+        '@docx-editor.dev/fonts',
+        '@pptx-editor.dev/core',
+      ],
       include: [
         'axios',
         'uuid',
@@ -259,7 +297,16 @@ export default defineConfig(({ mode }) => {
         'cytoscape',
         'best-effort-json-parser',
         'yaml',
+        '@docx-editor.dev/core > utif2',
+        '@docx-editor.dev/core > bidi-js',
+        '@docx-editor.dev/core > harfbuzzjs',
+        '@pptx-editor.dev/core > bidi-js',
+        '@pptx-editor.dev/core > emf-converter',
+        '@pptx-editor.dev/core > fast-xml-parser',
+        '@pptx-editor.dev/core > fflate',
       ],
+      // The .docx editor's shaping library uses top-level await.
+      esbuildOptions: { target: 'es2022' },
     },
     resolve: {
       preserveSymlinks: true,
@@ -267,8 +314,9 @@ export default defineConfig(({ mode }) => {
         ...sharedAliases(__dirname),
         // @xterm/headless 6.0.0 declares module:"lib/xterm.mjs" but ships
         // lib-headless/xterm-headless.mjs — Node resolves via main, Vite via
-        // module and fails. Point straight at the shipped ESM build.
-        '@xterm/headless': path.resolve(__dirname, 'node_modules/@xterm/headless/lib-headless/xterm-headless.mjs'),
+        // module and fails. Use `main` (CJS): the minifier breaks the .mjs's
+        // requestMode into an undeclared write that throws on Codex's DECRQM.
+        '@xterm/headless': path.resolve(__dirname, 'node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
       },
       dedupe: SHARED_DEDUPE,
     },

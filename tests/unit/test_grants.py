@@ -64,16 +64,41 @@ def test_revocation_is_per_caller_per_endpoint_or_for_everyone():
     mine, theirs = _grant("user-alice"), _grant("user-bob")
     other = Grant("user-alice", "app", str(uuid.uuid4()))
     assert grants.revoke("user-alice", [ENDPOINT]) == 1
-    assert grants.is_revoked(mine) and not grants.is_revoked(theirs) and not grants.is_revoked(other)
+    assert grants.is_revoked(mine, issued=NOW)
+    assert not grants.is_revoked(theirs, issued=NOW) and not grants.is_revoked(other, issued=NOW)
     grants.revoke(None, [ENDPOINT])
-    assert grants.is_revoked(theirs) and grants.is_revoked(Grant("visitor", "app", ENDPOINT))
+    assert grants.is_revoked(theirs, issued=NOW)
+    assert grants.is_revoked(Grant("visitor", "app", ENDPOINT), issued=NOW)
     assert grants.read_grant(grants.mint_grant(theirs, now=NOW), now=NOW) is None
 
 
-def test_a_revocation_outlives_the_grants_it_refuses_and_no_longer():
+def test_a_revocation_for_everyone_leaves_whoever_it_keeps_and_revives_nobody():
+    """A sharing that ends keeps the owner in, unless an earlier revocation had put them out already."""
+    owner, guest = _grant("user-owner"), _grant("visitor-1")
+    grants.revoke(None, [ENDPOINT], keep=["user-owner"], now=NOW)
+    assert grants.is_revoked(guest, issued=NOW) and not grants.is_revoked(owner, issued=NOW)
+
+    grants.revoke(None, [ENDPOINT], now=NOW + 5)
+    grants.revoke(None, [ENDPOINT], keep=["user-owner"], now=NOW + 9)
+    assert grants.is_revoked(owner, issued=NOW + 5) and not grants.is_revoked(owner, issued=NOW + 6)
+
+
+def test_a_revocation_refuses_what_was_issued_before_it_and_nothing_after():
+    """A changed role or a new invitation lets the same person in again: the hub's next ticket is good at once."""
+    ticket, cookie = sign_grant(_grant(), SECRET, now=NOW), grants.mint_grant(_grant(), now=NOW)
     grants.revoke("user-alice", [ENDPOINT], now=NOW)
-    assert grants.is_revoked(_grant(), now=NOW + GRANT_MAX_AGE - 1)
-    assert not grants.is_revoked(_grant(), now=NOW + GRANT_MAX_AGE + 1)
+
+    assert grants.check_cookie(cookie, now=NOW + GRANT_MAX_AGE) == ("revoked", None)
+    assert grants.check_ticket(ticket, now=NOW + 1) == ("revoked", None), "it would be traded for a fresh cookie"
+
+    assert grants.read_ticket(sign_grant(_grant(), SECRET, now=NOW + 1), now=NOW + 1) == _grant()
+    assert grants.read_grant(grants.mint_grant(_grant(), now=NOW + 1), now=NOW + 1) == _grant()
+
+
+def test_a_revocation_is_forgotten_once_no_grant_from_before_it_is_left():
+    grants.revoke("user-alice", [ENDPOINT], now=NOW)
+    grants.revoke("user-bob", [ENDPOINT], now=NOW + GRANT_MAX_AGE)
+    assert not grants.is_revoked(_grant(), issued=NOW) and grants.is_revoked(_grant("user-bob"), issued=NOW)
 
 
 def test_the_exchange_is_one_trade_for_every_door():

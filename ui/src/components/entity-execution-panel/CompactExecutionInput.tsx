@@ -1,15 +1,17 @@
 import { cn } from '@src/lib/utils';
-import { imageFilesFromClipboardData } from '@src/utils/clipboard-image';
 import {
   AttachFilesButton,
   PickedFileList,
-  useAnnotatedImagePaste,
+  useAnnotatedAttach,
+  usePasteAndDrop,
   usePickedFiles,
 } from '@src/components/conversation/FileAttachmentPicker';
+import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
 import { Send, Square } from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { caretOnFirstLine, caretOnLastLine, type InputHistory } from '@src/hooks/use-input-history';
+import { useTextDirection } from '@src/hooks/use-text-direction';
 import { PromptHistoryList } from './PromptHistoryList';
 import { readDraft, writeDraft } from './composer-drafts';
 
@@ -22,6 +24,8 @@ export interface CompactExecutionInputHandle {
 interface CompactExecutionInputProps {
   onSend: (text: string, files?: File[]) => void | Promise<void>;
   disabled?: boolean;
+  /** Hold sending and keep the typed text, e.g. while an answer arrives in a chat that does not queue messages. */
+  holdSend?: boolean;
   placeholder?: string;
   className?: string;
   /** Optional node rendered between the textarea and the Send button (e.g. a status indicator). */
@@ -32,24 +36,25 @@ interface CompactExecutionInputProps {
   onStop?: () => void | Promise<void>;
   /** Drop the container's top border + background so it nests inside another ribbon. */
   bare?: boolean;
+  /** One rounded row — attach, text, Send — for a composer at the foot of a card. */
+  inline?: boolean;
   /** Optional node rendered at the start of the row (e.g. a mode pill). */
   leadingSlot?: ReactNode;
   /** Shift+Tab handler (e.g. toggle plan mode). Intercepted before the textarea. */
   onShiftTab?: () => void;
   /**
-   * Handle pasted image files (upload to the process input dir, open the Files
-   * side tab, etc). Returns one reference line per uploaded image — these are
-   * inserted into the composer at the caret so they ride along with the next
-   * send, mirroring the PTY paste behaviour; a caption typed in the annotator
-   * comes back as a trailing line. `initialCaption` is the text that came on the
-   * clipboard with the image. Omit to leave paste as plain text.
+   * Upload pasted images and dropped files (to the process input dir, opening the
+   * Files side tab, etc). Returns one reference line per file — these are inserted
+   * into the composer at the caret so they ride along with the next send, mirroring
+   * the PTY paste behaviour. Images have been through the annotator by then. Pass it
+   * only once there is somewhere to upload to: without it, files are held as chips
+   * when `allowAttachments` is on, and not taken otherwise.
    */
-  onPasteImages?: (files: File[], options?: { initialCaption?: string }) => Promise<string[] | void> | string[] | void;
+  onAttachFiles?: (files: File[]) => Promise<string[] | void> | string[] | void;
   /**
-   * Opt-in attachments mode: a "+" picker button, drag-and-drop onto the
-   * composer, and file chips. Picked files are held locally and handed to
-   * onSend — the owner uploads them (there may be no process yet to upload
-   * into) and rides the reference lines along with the prompt.
+   * Opt-in attachments mode: a "+" picker button and file chips. Picked files are
+   * held locally and handed to onSend — the owner uploads them (there may be no
+   * process yet to upload into) and rides the reference lines along with the prompt.
    */
   allowAttachments?: boolean;
   /**
@@ -97,13 +102,15 @@ interface CompactExecutionInputProps {
 export function CompactExecutionInput({
   onSend,
   disabled = false,
+  holdSend = false,
   placeholder,
   className,
   statusSlot,
   running = false,
   onStop,
   bare = false,
-  onPasteImages,
+  inline = false,
+  onAttachFiles,
   allowAttachments = false,
   leadingSlot,
   onShiftTab,
@@ -116,6 +123,7 @@ export function CompactExecutionInput({
   const { t } = useLingui();
   const scope = saveDraft ? draftScope : undefined;
   const [value, setValue] = useState(() => readDraft(scope));
+  const textDir = useTextDirection(value);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -167,7 +175,7 @@ export function CompactExecutionInput({
     writeDraft(scope, value);
   }, [scope, value]);
 
-  const picker = usePickedFiles({ enabled: allowAttachments, disabled });
+  const picker = usePickedFiles();
 
   // Autosize the textarea up to ~200px. Keep overflow hidden until the content
   // genuinely exceeds the cap — otherwise the border-box border leaves a ~2px
@@ -232,7 +240,7 @@ export function CompactExecutionInput({
 
   // A files-only send is valid — the ref lines ARE the prompt (files can only
   // be non-empty when allowAttachments is on; every add path is gated).
-  const canSend = !!value.trim() || picker.files.length > 0;
+  const canSend = !holdSend && (!!value.trim() || picker.files.length > 0);
 
   const send = useCallback(async () => {
     if (!canSend || disabled) return;
@@ -245,32 +253,30 @@ export function CompactExecutionInput({
     await onSend(text, files);
   }, [canSend, value, picker, disabled, onSend, history, running, animateEnqueue, runEnqueueAnimation]);
 
-  // With no owner hook but attachments on (no process to upload into yet),
-  // pasted images take the shared path: annotate, then chips sent with the text.
-  const pasteAsChips = useAnnotatedImagePaste(picker.addFiles, {
-    enabled: allowAttachments && !disabled,
-    setText: setValue,
-  });
-
-  // Image paste: hand the image files to the owner (upload + open Files tab),
-  // then splice the returned reference line(s) into the textarea at the caret.
-  // Non-image pastes fall through to the browser's default text paste.
-  const handlePaste = useCallback(
-    (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-      if (!onPasteImages) {
-        pasteAsChips(e);
+  // The one way files get in, pasted or dropped; images go through the annotator first. With an
+  // owner hook, hand them to the owner (upload + open Files tab), then splice the returned
+  // reference line(s) into the text at the caret. Without one (no process to upload into yet)
+  // they are chips sent with the text.
+  const attachAsChips = useAnnotatedAttach(picker.addFiles, setValue);
+  const attachFiles = useCallback(
+    (incoming: File[], options?: { initialCaption?: string }) => {
+      if (!onAttachFiles) {
+        attachAsChips(incoming, options);
         return;
       }
-      if (disabled) return;
-      const images = imageFilesFromClipboardData(e.clipboardData, new Date(), { prefix: 'screenshot' });
-      if (images.length === 0) return;
-      e.preventDefault();
-      const ta = e.currentTarget;
-      const start = ta.selectionStart ?? value.length;
-      const end = ta.selectionEnd ?? start;
-      const initialCaption = e.clipboardData.getData('text/plain');
-      void Promise.resolve(onPasteImages(images, { initialCaption })).then((refs) => {
-        const insert = refs && refs.length > 0 ? refs.join('\n') : null;
+      const ta = taRef.current;
+      const start = ta?.selectionStart ?? 0;
+      const end = ta?.selectionEnd ?? start;
+      const upload = async () => {
+        const { files, caption } = await annotateImageFiles(incoming, options);
+        const refs = files.length ? ((await onAttachFiles(files)) ?? []) : [];
+        // The caption is the user's own prompt text — it follows the refs as-is.
+        return refs.length && caption ? [...refs, caption] : refs;
+      };
+      void upload().then((lines) => {
+        // On a line of its own when dropped or pasted right after a word.
+        const glued = /\S$/.test((ta?.value ?? '').slice(0, start));
+        const insert = lines.length > 0 ? `${glued ? '\n' : ''}${lines.join('\n')}` : null;
         if (insert !== null) {
           setValue((prev) => `${prev.slice(0, start)}${insert}${prev.slice(end)}`);
         }
@@ -286,8 +292,11 @@ export function CompactExecutionInput({
         });
       });
     },
-    [onPasteImages, pasteAsChips, disabled, value],
+    [onAttachFiles, attachAsChips],
   );
+  const { handlePaste, ...drop } = usePasteAndDrop(attachFiles, {
+    enabled: !disabled && (allowAttachments || !!onAttachFiles),
+  });
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -336,14 +345,83 @@ export function CompactExecutionInput({
   // PromptHistoryList itself owns the "only with more than one prompt" rule.
   const showHistoryList = !!history && history.browsing;
 
+  const attachButton = allowAttachments && (
+    <AttachFilesButton
+      inputId={picker.inputId}
+      onFiles={picker.addFiles}
+      disabled={disabled}
+      title={t`Attach files`}
+      testId="entity-execution-attach"
+    />
+  );
+  const textarea = (
+    <textarea
+      ref={taRef}
+      dir={textDir}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onPaste={handlePaste}
+      onKeyDown={handleKeyDown}
+      disabled={disabled}
+      placeholder={drop.dragging ? t`Drop files here` : (placeholder ?? t`Message the agent…`)}
+      rows={1}
+      aria-label={t`Message the agent`}
+      className={cn(
+        'resize-none overflow-y-hidden bg-background outline-none disabled:opacity-50',
+        inline
+          ? 'min-h-8 min-w-0 flex-1 py-1.5 text-sm'
+          : 'min-h-[48px] w-full rounded-xl border px-4 py-3 text-[15px] transition-colors focus:border-primary',
+      )}
+      data-testid="entity-execution-input"
+    />
+  );
+  const sendControls = (
+    <>
+      {statusSlot}
+      {/* While running, Send stays available for non-empty drafts (it
+          enqueues); Stop sits beside it. */}
+      {(!showStop || canSend) && (
+        <button
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+          disabled={disabled || !canSend}
+          title={showStop ? t`Queue message` : t`Send`}
+          aria-label={showStop ? t`Queue message` : t`Send message`}
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
+          data-testid="entity-execution-send"
+        >
+          <Send className="h-3.5 w-3.5 rtl:-scale-x-100" />
+        </button>
+      )}
+      {showStop && (
+        <button
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            void onStop?.();
+          }}
+          title={t`Stop generating`}
+          aria-label={t`Stop generating`}
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+          data-testid="entity-execution-stop"
+        >
+          <Square className="h-3.5 w-3.5 fill-current" />
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div
       ref={rootRef}
-      {...picker.dragProps}
+      {...drop.dropProps}
       className={cn(
         'flex flex-shrink-0 flex-col gap-1.5',
         !bare && 'border-t bg-background px-3 py-2.5',
-        picker.dragging && 'rounded-xl ring-1 ring-primary',
+        drop.dragging && 'rounded-xl ring-1 ring-primary',
         className,
       )}
     >
@@ -353,19 +431,15 @@ export function CompactExecutionInput({
         disabled={disabled}
         onRemoveAt={picker.removeAt}
       />
-      <textarea
-        ref={taRef}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onPaste={handlePaste}
-        onKeyDown={handleKeyDown}
-        disabled={disabled}
-        placeholder={placeholder ?? t`Message the agent…`}
-        rows={1}
-        aria-label={t`Message the agent`}
-        className="min-h-[48px] w-full resize-none overflow-y-hidden rounded-xl border bg-background px-4 py-3 text-[15px] outline-none transition-colors focus:border-primary disabled:opacity-50"
-        data-testid="entity-execution-input"
-      />
+      {inline ? (
+        <div className="flex items-end gap-2 rounded-xl border bg-background px-3 py-1.5 transition-colors focus-within:border-primary">
+          {attachButton}
+          {textarea}
+          {sendControls}
+        </div>
+      ) : (
+        textarea
+      )}
       {showHistoryList && (
         <PromptHistoryList
           entries={history.entries}
@@ -373,56 +447,15 @@ export function CompactExecutionInput({
           onPick={(i) => setValue(history.select(i))}
         />
       )}
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5" data-queue-chip-anchor>
-          {allowAttachments && (
-            <AttachFilesButton
-              inputId={picker.inputId}
-              onFiles={picker.addFiles}
-              disabled={disabled}
-              title={t`Attach files`}
-              testId="entity-execution-attach"
-            />
-          )}
-          {leadingSlot}
+      {!inline && (
+        <div className="flex min-h-8 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5" data-queue-chip-anchor>
+            {attachButton}
+            {leadingSlot}
+          </div>
+          <div className="ms-auto flex shrink-0 items-center gap-2">{sendControls}</div>
         </div>
-        <div className="ms-auto flex shrink-0 items-center gap-2">
-          {statusSlot}
-          {/* While running, Send stays available for non-empty drafts (it
-              enqueues); Stop sits beside it. */}
-          {(!showStop || canSend) && (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                void send();
-              }}
-              disabled={disabled || !canSend}
-              title={showStop ? t`Queue message` : t`Send`}
-              aria-label={showStop ? t`Queue message` : t`Send message`}
-              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
-              data-testid="entity-execution-send"
-            >
-              <Send className="h-3.5 w-3.5 rtl:-scale-x-100" />
-            </button>
-          )}
-          {showStop && (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                void onStop?.();
-              }}
-              title={t`Stop generating`}
-              aria-label={t`Stop generating`}
-              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
-              data-testid="entity-execution-stop"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-            </button>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

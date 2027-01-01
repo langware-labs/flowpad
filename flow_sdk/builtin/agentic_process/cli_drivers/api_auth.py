@@ -32,6 +32,8 @@ from flow_sdk.builtin.agentic_process.model_tiers import (
 )
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.flowpad_types.vendors import vendor_or_none
+from flow_sdk.preferences import DEFAULT_LLM_SIZE, NATIVE_MODEL, PREF_LLM_DEFAULT_SIZE, read_instance_pref
+from flow_sdk.schema.data_spec.agent_spec import HarnessField
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -77,6 +79,8 @@ class ApiAuthSpec:
     base_env: dict[str, str]
     supported_providers: tuple[LMApiProvider, ...]
     default_provider: LMApiProvider
+    #: Whose models this harness's own login runs on; ``None`` when the login is no provider's (copilot).
+    device_provider: LMApiProvider | None = None
     config_overrides: tuple[tuple[str, str], ...] = ()  # codex `-c key=val` pairs
     provider_key: str = ""  # the ``model_providers.<name>`` those overrides declare
     model_env_vars: tuple[str, ...] = ()  # extra env vars that also carry the slug
@@ -165,6 +169,8 @@ class WorkerApiAuth:
     provider_key: str = ""
     credential_artifact: CredentialArtifact | None = field(default=None, repr=False)
     endpoint_typeid: str | None = None
+    #: A native resume must also discard the previous launch's raw model argument.
+    use_native_model: bool = False
 
 
 # ── Per-driver specs (proven OpenRouter values) ──────────────────────────────
@@ -189,15 +195,21 @@ def _claude_vertex_binding(endpoint, key: str, slug: str) -> WorkerApiAuth:
             "CLAUDE_CODE_USE_VERTEX": "1",
             "ANTHROPIC_VERTEX_PROJECT_ID": config.project_id,
             "CLOUD_ML_REGION": config.location,
-            "ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "ANTHROPIC_BASE_URL": "",
-            "CLAUDE_CODE_OAUTH_TOKEN": "", "GOOGLE_API_KEY": "",
-            "CLAUDE_CODE_USE_BEDROCK": "", "CLAUDE_CODE_USE_FOUNDRY": "",
+            "ANTHROPIC_API_KEY": "",
+            "ANTHROPIC_AUTH_TOKEN": "",
+            "ANTHROPIC_BASE_URL": "",
+            "CLAUDE_CODE_OAUTH_TOKEN": "",
+            "GOOGLE_API_KEY": "",
+            "CLAUDE_CODE_USE_BEDROCK": "",
+            "CLAUDE_CODE_USE_FOUNDRY": "",
             "CLAUDE_CODE_SKIP_VERTEX_AUTH": "",
-            "ANTHROPIC_SMALL_FAST_MODEL": "", "CLAUDE_CODE_SUBAGENT_MODEL": "",
+            "ANTHROPIC_SMALL_FAST_MODEL": "",
+            "CLAUDE_CODE_SUBAGENT_MODEL": "",
             "GOOGLE_CLOUD_PROJECT": config.project_id,
             **{
                 f"ANTHROPIC_DEFAULT_{alias.upper()}_MODEL": vertex_model(endpoint.tiers.get(tier, ""))
-                if is_claude(endpoint.tiers.get(tier, "")) else ""
+                if is_claude(endpoint.tiers.get(tier, ""))
+                else ""
                 for alias, tier in CLAUDE_CLI_ALIASES.items()
             },
         },
@@ -264,18 +276,27 @@ def _claude_anthropic_binding(endpoint, key: str, slug: str) -> WorkerApiAuth:
     base = endpoint.base_url.rstrip("/").removesuffix("/v1")
     return WorkerApiAuth(
         env={
-            "ANTHROPIC_API_KEY": key, "ANTHROPIC_BASE_URL": base,
-            "ANTHROPIC_AUTH_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": "",
-            "CLAUDE_CODE_USE_VERTEX": "", "CLAUDE_CODE_USE_BEDROCK": "",
-            "CLAUDE_CODE_USE_FOUNDRY": "", "ANTHROPIC_MODEL": slug,
-            "ANTHROPIC_DEFAULT_HAIKU_MODEL": slug, "ANTHROPIC_DEFAULT_SONNET_MODEL": slug,
+            "ANTHROPIC_API_KEY": key,
+            "ANTHROPIC_BASE_URL": base,
+            "ANTHROPIC_AUTH_TOKEN": "",
+            "CLAUDE_CODE_OAUTH_TOKEN": "",
+            "CLAUDE_CODE_USE_VERTEX": "",
+            "CLAUDE_CODE_USE_BEDROCK": "",
+            "CLAUDE_CODE_USE_FOUNDRY": "",
+            "ANTHROPIC_MODEL": slug,
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL": slug,
+            "ANTHROPIC_DEFAULT_SONNET_MODEL": slug,
             "ANTHROPIC_DEFAULT_OPUS_MODEL": slug,
-            "ANTHROPIC_SMALL_FAST_MODEL": slug, "CLAUDE_CODE_SUBAGENT_MODEL": slug,
-            "GOOGLE_APPLICATION_CREDENTIALS": "", "GOOGLE_API_KEY": "",
-            "CLAUDE_CODE_SKIP_VERTEX_AUTH": "", "ANTHROPIC_VERTEX_PROJECT_ID": "",
+            "ANTHROPIC_SMALL_FAST_MODEL": slug,
+            "CLAUDE_CODE_SUBAGENT_MODEL": slug,
+            "GOOGLE_APPLICATION_CREDENTIALS": "",
+            "GOOGLE_API_KEY": "",
+            "CLAUDE_CODE_SKIP_VERTEX_AUTH": "",
+            "ANTHROPIC_VERTEX_PROJECT_ID": "",
             "CLOUD_ML_REGION": "",
         },
-        model_slug=slug, token_env_var="ANTHROPIC_API_KEY",
+        model_slug=slug,
+        token_env_var="ANTHROPIC_API_KEY",
     )
 
 
@@ -285,7 +306,9 @@ def _codex_openai_binding(endpoint, key: str, slug: str) -> WorkerApiAuth:
     base = endpoint.dialect.openai_base(endpoint.base_url)
     return WorkerApiAuth(
         env={"OPENAI_API_KEY": key, "OPENAI_BASE_URL": ""},
-        model_slug=slug, token_env_var="OPENAI_API_KEY", provider_key=provider,
+        model_slug=slug,
+        token_env_var="OPENAI_API_KEY",
+        provider_key=provider,
         config_overrides=[
             ("model_provider", provider),
             (f"model_providers.{provider}.name", "OpenAI"),
@@ -309,15 +332,39 @@ CLAUDE_API_AUTH_SPEC = ApiAuthSpec(
         "DISABLE_INTERLEAVED_THINKING": "1",
     },
     # Direct vendors use their own factories, never the static OpenRouter recipe.
-    supported_providers=(LMApiProvider.OPENROUTER, LMApiProvider.FLOWPAD, LMApiProvider.VERTEX, LMApiProvider.ANTHROPIC),
+    supported_providers=(
+        LMApiProvider.OPENROUTER,
+        LMApiProvider.FLOWPAD,
+        LMApiProvider.VERTEX,
+        LMApiProvider.ANTHROPIC,
+    ),
     local_bindings={LMApiProvider.VERTEX: _claude_vertex_binding, LMApiProvider.ANTHROPIC: _claude_anthropic_binding},
-    local_env_vars=("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK",
-                    "CLAUDE_CODE_USE_FOUNDRY", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-                    "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
-                    "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
-                    "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "CLAUDE_CODE_SKIP_VERTEX_AUTH",
-                    "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"),
+    local_env_vars=(
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_API_KEY",
+        "CLAUDE_CODE_SKIP_VERTEX_AUTH",
+        "ANTHROPIC_VERTEX_PROJECT_ID",
+        "CLOUD_ML_REGION",
+    ),
     default_provider=LMApiProvider.OPENROUTER,
+    device_provider=LMApiProvider.ANTHROPIC,
+    model_env_vars=(
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ),
     prompt_model_env_vars=("ANTHROPIC_MODEL",),
     native_tiers=dict(CLAUDE_CLI_ALIASES),
     user_config_path=".claude/settings.json",
@@ -333,6 +380,7 @@ CODEX_API_AUTH_SPEC = ApiAuthSpec(
     local_bindings={LMApiProvider.OPENAI: _codex_openai_binding},
     local_env_vars=("OPENAI_API_KEY", "OPENAI_BASE_URL"),
     default_provider=LMApiProvider.OPENROUTER,
+    device_provider=LMApiProvider.OPENAI,
     # OpenRouter serves an OpenAI Responses-compatible endpoint; codex 0.144
     # dropped the chat wire, so wire_api must be "responses".
     config_overrides=(
@@ -486,14 +534,34 @@ def endpoint_invoke_url(typeid) -> str | None:
 
 def default_size() -> str:
     """Device-login size preference when omitted; funded sources use their endpoint default."""
-    from flow_sdk.preferences import DEFAULT_LLM_SIZE, PREF_LLM_DEFAULT_SIZE, read_instance_pref  # noqa: PLC0415
-
     size = read_instance_pref(PREF_LLM_DEFAULT_SIZE, DEFAULT_LLM_SIZE)
-    return size if is_model_tier(size) else DEFAULT_LLM_SIZE
+    return size if isinstance(size, str) and is_model_tier(size) else DEFAULT_LLM_SIZE
 
 
-def _slug_for(worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: str | None,
-              default_model: str | None = None) -> str:
+def enforced_model(process: "AgenticProcess") -> str | None:
+    """The model the agent this session runs as enforces, or ``None`` when the person may pick."""
+    held = process.context_data or {}
+    return held.get("agent_model") if HarnessField.MODEL in (held.get("agent_enforced") or []) else None
+
+
+def _resume_native_model(process: "AgenticProcess", model: str | None, *, resume: bool | None) -> bool:
+    """Let an interactive session restore its own selection, including on a switch to chat."""
+    if resume is None:
+        # Headless turns retain the shell link when switching from a PTY.
+        resume = bool(getattr(process, "shell_id", None) and getattr(process, "session_id", None))
+    if not resume:
+        return False
+    if not model:
+        return True
+    # A newly edited request or a model the launching agent enforces still applies.
+    if enforced_model(process) == model:
+        return False
+    return (process.last_started_snapshot or {}).get("worker", {}).get("model") == model
+
+
+def _slug_for(
+    worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: str | None, default_model: str | None = None
+) -> str:
     """The model a funded spawn runs: the slug the ENDPOINT declares for the size, never a code default.
 
     A size (``sm``/``md``/``lg``, the harness's own word for one such as claude's ``haiku``, or nothing
@@ -515,7 +583,12 @@ def _slug_for(worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: 
     return slug if slug.startswith(spec.slug_prefix) else f"{spec.slug_prefix}{slug}"
 
 
-async def resolve_worker_api_auth(process: "AgenticProcess", *, include_device: bool = False) -> WorkerApiAuth | None:
+async def resolve_worker_api_auth(
+    process: "AgenticProcess",
+    *,
+    include_device: bool = False,
+    resume: bool | None = None,
+) -> WorkerApiAuth | None:
     """Materialize the spawn binding for whichever ``LLMSource`` funds *process*.
 
     DEVICE sources keep the vendor CLI's own credentials. A configured device model
@@ -536,6 +609,7 @@ async def resolve_worker_api_auth(process: "AgenticProcess", *, include_device: 
         _hub_budget_pending,
         resolve_llm_endpoint,
     )
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind
     from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
 
     worker_type = getattr(process.driver, "name", None)
@@ -552,11 +626,13 @@ async def resolve_worker_api_auth(process: "AgenticProcess", *, include_device: 
         raise WorkerSpawnError(worker_type, str(exc)) from exc
 
     model = (process.cli_config or {}).get("model")
+    if candidate.endpoint.kind == LLMEndpointKind.DEVICE and _resume_native_model(process, model, resume=resume):
+        model = NATIVE_MODEL
     auth = await binding_for_candidate(worker_type, candidate, tier=model)
     if auth is None and not include_device:
         return None
     if auth is None:
-        auth = WorkerApiAuth()
+        auth = WorkerApiAuth(use_native_model=model == NATIVE_MODEL)
     auth.endpoint_typeid = candidate.source.endpoint_typeid
     return auth
 
@@ -572,10 +648,11 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
     DEVICE sources inject no credentials. The sizes and custom names set on the device login's
     own endpoint row return a model-only binding; otherwise native aliases/defaults apply.
 
-    *tier* is the ``sm``/``md``/``lg`` key (or a literal slug). Omission uses the funded
+    *tier* is a size, name, or ``na`` to bypass device mappings. Omission uses the funded
     endpoint's default, then ``sm``; only device logins retain the instance size preference.
     """
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
+    from flow_sdk.builtin.agentic_process.launch_health import LaunchErrorCode  # noqa: PLC0415
     from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
 
     spec = driver_api_auth_spec(worker_type)
@@ -586,8 +663,11 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
     if endpoint.kind == LLMEndpointKind.DEVICE:
         from flow_sdk.builtin.agentic_process.cli_drivers.device_endpoints import device_tiers  # noqa: PLC0415
 
+        request = tier or default_size()
+        if request == NATIVE_MODEL:
+            return None
         sizes = await device_tiers(worker_type)
-        selected = sizes.get(tier or default_size())
+        selected = sizes.get(request)
         if tier and is_model_tier(tier) and not selected and tier not in spec.native_tiers.values():
             raise WorkerSpawnError(
                 worker_type,
@@ -596,6 +676,9 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
             )
         return WorkerApiAuth(model_slug=selected) if selected else None
 
+    # A funded worker requires a concrete slug. The endpoint owns its default.
+    if tier == NATIVE_MODEL:
+        tier = None
     is_hub = endpoint.kind == LLMEndpointKind.HUB
     # A hub endpoint is spent through the harness's FLOWPAD binding whatever its root
     # provider is: the hub relays verbatim, so the box speaks the binding's protocol to the
@@ -618,24 +701,30 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
 
         own_url = endpoint_invoke_url(source.endpoint_typeid)
         hub_invoke_url = own_url or hub_llm_endpoint_invoke_url()
-        key = endpoint.resolve_api_key() if hub_invoke_url else None
+        key = endpoint.resolve_api_key(hub_url=hub_invoke_url) if hub_invoke_url else None
     else:
         # Stored only, matching what the resolver judged eligible — a spawn must not be
         # funded by an environment variable the picker never counted.
         key = endpoint.resolve_api_key(allow_environment=False)
     if not key:
-        raise WorkerSpawnError(worker_type, f"{worker_type}: {source.name} is unusable (no credential available)")
+        raise WorkerSpawnError(
+            worker_type,
+            f"{worker_type}: {source.name} is unusable (no credential available)",
+            LaunchErrorCode.SIGNED_OUT,
+        )
     sizes = dict(endpoint.tiers or {})
     if is_hub:
-        from flow_sdk.external_apis.llm.errors import LLMError
+        from flow_sdk.external_apis.llm.errors import LLMError, LLMTimeout
         from flow_sdk.instance_settings.llm_endpoint import fetch_model_config
 
         wanted = spec.native_tiers.get(tier, tier)
         try:
             metadata = await fetch_model_config(source.endpoint_typeid, public=endpoint.public, model=wanted)
             slug = metadata.resolve(wanted)
+        except LLMTimeout as exc:
+            raise WorkerSpawnError(worker_type, str(exc), LaunchErrorCode.TIMEOUT) from exc
         except LLMError as exc:
-            raise WorkerSpawnError(worker_type, str(exc)) from exc
+            raise WorkerSpawnError(worker_type, str(exc), LaunchErrorCode.MODEL_UNAVAILABLE) from exc
         slug = slug if slug.startswith(spec.slug_prefix) else f"{spec.slug_prefix}{slug}"
     else:
         # The legacy per-harness overrides land on this key row; migrate before reading its sizes.
@@ -682,13 +771,16 @@ async def apply_api_model_to_options(cmd, process: "AgenticProcess", *, prepare_
     """Stamp the source's resolved model and config onto options before argv is frozen."""
     if prepare_launch:
         process.__dict__.pop("_prepared_api_auth", None)
-    auth = await resolve_worker_api_auth(process, include_device=prepare_launch)
-    if prepare_launch:
+        auth = await resolve_worker_api_auth(process, include_device=True, resume=bool(getattr(cmd, "resume", False)))
         process.__dict__["_prepared_api_auth"] = auth
+    else:
+        auth = await resolve_worker_api_auth(process)
     _apply_auth_to_options(cmd, auth)
 
 
 def _apply_auth_to_options(cmd, auth: WorkerApiAuth | None) -> None:
+    if cmd.model == NATIVE_MODEL or (auth and auth.use_native_model):
+        cmd.model = None
     if hasattr(cmd, "bound_model"):
         cmd.bound_model = auth.model_slug if auth and auth.endpoint_typeid else None
     if auth is None:
@@ -782,8 +874,14 @@ def managed_env_vars() -> tuple[str, ...]:
     names: set[str] = set()
     for spec in _SPECS.values():
         names.update(
-            {spec.token_env_var, spec.pointer_env, *spec.base_env, *spec.model_env_vars, *spec.prompt_model_env_vars,
-             *spec.local_env_vars}
+            {
+                spec.token_env_var,
+                spec.pointer_env,
+                *spec.base_env,
+                *spec.model_env_vars,
+                *spec.prompt_model_env_vars,
+                *spec.local_env_vars,
+            }
         )
         if spec.hub_endpoint_binding is not None:
             # The URL is never read back -- only the variable NAMES are -- so any well-formed
@@ -880,7 +978,13 @@ def user_binding(worker_type: str, auth: WorkerApiAuth) -> UserBinding:
         return UserBinding(fmt="block", path=spec.user_config_path, lines=lines, note=spec.user_config_note)
     # JSON, and which fragment depends on whether the harness is file-configured: opencode's
     # funding lives under its provider block, claude's in the ``env`` block it applies to itself.
-    merge = _opencode_config(auth, inline_key=True) if spec.pointer_env else {"env": _prompt_env(spec, auth)}
+    if spec.pointer_env:
+        merge = _opencode_config(auth, inline_key=True)
+    else:
+        # No older version wrote the spawn-only model variables box-wide, so ``clear`` must not name
+        # them: the value under such a key is the user's own.
+        spawn_only = set(spec.model_env_vars) - set(spec.prompt_model_env_vars)
+        merge = {"env": {k: v for k, v in _prompt_env(spec, auth).items() if k not in spawn_only}}
     return UserBinding(fmt="json", path=spec.user_config_path, merge=merge)
 
 

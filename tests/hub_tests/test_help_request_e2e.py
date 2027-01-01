@@ -79,8 +79,16 @@ async def _hub_messages(base: str, token: str, conv_id: str) -> list[dict]:
 
 
 async def _ready_on_hub(base: str, token: str, conv_id: str, n: int = 1) -> list[dict]:
+    """The request's own messages, once ``n`` are there and every body is uploaded. A ``ticket_event`` line (the
+    hub says a pickup in the ticket) is the hub's, carries no body, and is not part of the request."""
+    from flow_sdk.builtin.flow_message import FlowMessageKind
+
     async def probe():
-        rows = await _hub_messages(base, token, conv_id)
+        rows = [
+            m
+            for m in await _hub_messages(base, token, conv_id)
+            if m.get("kind") != FlowMessageKind.TICKET_EVENT.value
+        ]
         return rows if len(rows) >= n and all((m.get("body_status") or "") == "ready" for m in rows) else None
 
     rows = await _eventually(probe)

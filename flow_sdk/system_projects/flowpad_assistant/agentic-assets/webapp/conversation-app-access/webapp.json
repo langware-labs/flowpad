@@ -1,0 +1,7 @@
+{
+  "name": "conversation-app-access",
+  "title": "App access",
+  "description": "In place of the App access conversation: every page on this computer that asked to use Flowpad, who has access now, and the buttons that decide.",
+  "kind": "application.web.conversation",
+  "build": "."
+}

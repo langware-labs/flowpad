@@ -10,7 +10,10 @@ hits — no business logic lives here (mirrors ``flow record``). Commands:
     flow conversation send <id> <message>        — add a message (--file / --prompt / --form)
     flow conversation live-session <id>          — start (or show) the live session on the other's machine
     flow conversation new <who> <message>        — start one with an email / contact (`flow contacts find`)
+    … send / new --task "<title>"                — also open a task for the person, carried by the message
+                                                   (the app's "Create task" calls, repeated here in its order)
     flow conversation attach <id> <target> <msg> — add a message + attachment
+    flow conversation asset <verb> <id> [<asset>] — need / request / share / install / remove an asset, or list them
 
 ``attach`` auto-detects ``<target>``: a ``<type>-<uuid>`` TypeId becomes an
 entity reference (validated to exist via the graph GET); anything else is a
@@ -30,12 +33,13 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Optional
+from typing import NoReturn, Optional
 
 import requests
 import typer
 from typing_extensions import Annotated
 
+from flow_sdk._compat import StrEnum
 from flow_sdk.builtin.remote_worker_session import ReplyPolicy
 from flow_sdk.cli.commands._common import HUB_REFLECT
 from flow_sdk.cli.commands._common import bad_response_message as _bad_response_message
@@ -46,7 +50,8 @@ from flow_sdk.cli.commands._common import graph_url as _graph_url
 from flow_sdk.cli.commands._common import local_get as _local_get
 from flow_sdk.cli.commands._common import local_post as _local_post
 from flow_sdk.cli.commands._common import ok as _ok
-from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
+from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
+from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES
 
 conversation_app = typer.Typer(
     name="conversation",
@@ -293,6 +298,15 @@ def _render_transcript(data: dict) -> str:
             f"{t.get('message_count', 0)} messages · {t.get('channel')} · thread {t['id']}"
             for t in threads
         )
+    tasks = data.get("open_tasks") or []
+    if tasks:
+        # Where an agent learns the conversation has work open, and the id every task change names.
+        lines.append("Open tasks (a message moves one only with --task-id and --outcome / --hand-to):")
+        lines.extend(
+            f"  ☐ {t.get('title') or '(untitled)'} · {t.get('status')} · acts next: {t.get('acts_next') or 'nobody'} "
+            f"· task {t.get('id')}"
+            for t in tasks
+        )
     scope = "in this thread" if data.get("thread_id") else "oldest first"
     lines += [f"Messages: showing {shown} of {total}, {scope}", ""]
     previous: dict = {}
@@ -352,7 +366,10 @@ def show_message(
     if as_json:
         _ok({"message_id": mid, **data})
         return
-    lines = [f"Conversation: conversation-{data.get('conversation_id')}", _render_message(data)]
+    lines = [f"Conversation: conversation-{data.get('conversation_id')}"]
+    if data.get("link"):
+        lines.append(f"Link: {data['link']}")
+    lines.append(_render_message(data))
     if data.get("unpacked_dir"):
         lines.append(f"\nBody: {data['unpacked_dir']}")
         lines.extend(f"  {f}" for f in data.get("unpacked_files") or [])
@@ -372,6 +389,7 @@ _ON_REPLY_HELP = (
     "Wait for the reply: when someone answers this message, this session is started if stopped and gets "
     "this prompt plus the reply. Once; cancelled after --wait (default 3d) with a message in Automations."
 )
+_FOLLOW_HELP = "With --on-reply: wake on every answer until --wait passes, not only the first."
 _WAIT_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
@@ -412,6 +430,9 @@ def _emit_send_result(conversation_id: str, data: dict) -> None:
             "attachment": data.get("attachment") or [],
             **({"invited": data["invited"]} if data.get("invited") else {}),
             **({"waiting": data["waiting"]} if data.get("waiting") else {}),
+            **({"task_id": data["task_id"]} if data.get("task_id") else {}),
+            # The conversation's open tasks as they are after this message: what it left open, and on whom.
+            "open_tasks": data.get("open_tasks") or [],
         }
     )
 
@@ -449,6 +470,120 @@ def _form_attachment(arg: str) -> dict:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"--form: {problems}")
 
 
+_TASK_HELP = (
+    "Open a task with this title for the person the message goes to. The message carries it, so they get it "
+    "in their tasks, and this conversation becomes the task's conversation. The message text is its description."
+)
+_TASK_OWNER_HELP = (
+    "Who gets the --task when several people are in the conversation: the name, email or user id of one of them."
+)
+_TASK_ID_HELP = "The task this message is about, by its id: needed by --outcome and --hand-to. Never picked for you."
+_OUTCOME_HELP = "What this message does to the task (--task-id). " + " ".join(
+    f"{name}: {meaning}." for name, (_, meaning) in TASK_OUTCOMES.items()
+) + " Without it the message changes no task."
+_HAND_TO_HELP = (
+    "Give the task (--task-id) to a person in this conversation: their name, email or user id. "
+    "They become responsible for it and it is open for them."
+)
+_TASK_TITLE_TRIES = 20  # the app's own limit ("Create task" in the New conversation dialog)
+
+
+def _task_title(task: Optional[str], task_owner: Optional[str]) -> Optional[str]:
+    """``--task`` as the title to use, or ``None`` without it; the two flags are checked together."""
+    if task is None:
+        if task_owner:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task-owner needs --task")
+        return None
+    if not task.strip():
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task needs a title")
+    return task.strip()
+
+
+def _task_owner(people: list[dict], task_owner: Optional[str], flag: str = "--task") -> dict:
+    """The one person the task goes to: the only person there, else the one ``--task-owner`` names.
+    A person is known by their hub user id or their email — a conversation's members often carry no email."""
+    from flow_sdk.cli.commands.contacts_cmd import match  # noqa: PLC0415
+
+    owners = [p for p in people if p.get("user_id") or p.get("email")]
+    if task_owner:
+        owners = match(owners, task_owner)
+    if len(owners) == 1:
+        return owners[0]
+    if not owners:
+        who = f"{task_owner!r} is not" if task_owner else "nobody else is"
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"{flag} needs a person to own it: {who} in this conversation")
+    names = ", ".join(f"{p.get('name') or ''} <{p.get('email') or p['user_id']}>".strip() for p in owners)
+    _fail(EXIT_INVALID_ARG, "AMBIGUOUS", f"{flag} needs one owner; name one of: {names}")
+
+
+def _open_task(port: int, title: str, description: str, owner: dict, conversation_id: str) -> str:
+    """Create the task in ``conversation_id`` and hand it to ``owner``; its id. The app's "Create task" calls,
+    in its order: the task under the working directory's project (a taken title becomes "title (2)"), then
+    ``assign-task``. The task names its conversation from its first write, as "Task it" does: one linked
+    only after the send is listed by the Tasks channel in between, and gets a second thread there."""
+    from flow_sdk.cli.commands._common import project_for_path  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
+
+    cwd = os.getcwd()
+    project_id = project_for_path(port, cwd, create=False) if is_valid_project_folder(cwd) else None
+    url = _graph_url(port, f"project/{project_id}/task" if project_id else "task")
+    for n in range(1, _TASK_TITLE_TRIES + 1):
+        body = {"type": "task", "title": title if n == 1 else f"{title} ({n})", "description": description,
+                "shared_context_entities": [f"conversation-{conversation_id}"]}
+        try:
+            resp = _local_post(url, json=body, timeout=30)
+        except requests.exceptions.RequestException as e:
+            _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {url}: {e}")
+        if resp.status_code != 409:
+            break
+    task_id = str(_envelope(resp).get("id") or "")
+    if not task_id:
+        _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", "the task was not created")
+    _post_json(
+        _graph_url(port, f"task/{task_id}/assign-task"),
+        {k: owner[k] for k in ("user_id", "email", "name") if owner.get(k)},
+    )
+    return task_id
+
+
+def _task_chip(task_id: Optional[str]) -> dict:
+    """The send-body fields that make a message carry the task (the app's ``Task.carriedBy``); none without one."""
+    if not task_id:
+        return {}
+    ref = f"task-{task_id}"
+    return {"asset_references": [ref], "shared_context_entities": ref}
+
+
+def _link_task(port: int, task_id: Optional[str], conversation_id: str, sent: dict) -> None:
+    """Make ``conversation_id`` the task's conversation and name the task in the answer ``sent``."""
+    if not task_id:
+        return
+    _post_json(_graph_url(port, f"task/{task_id}/link-conversation"), {"conversation_id": conversation_id})
+    sent["task_id"] = task_id
+
+
+@conversation_app.command("ask-for-help")
+def ask_for_help(
+    message: Annotated[str, typer.Argument(help="What the machine needs help with.")],
+    on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
+) -> None:
+    """Open a ticket at this machine's configured help desk."""
+    from flow_sdk.cli.app_config import graph_principal  # noqa: PLC0415
+
+    graph = graph_principal()
+    desk = ((graph or {}).get("support") or {}).get("desk_id")
+    if not desk:
+        _fail(EXIT_ACTION_FAILED, "NOT_CONFIGURED", "This machine has no configured help desk.")
+    body = {
+        "text": message,
+        "recipients": [{"kind": "desk", "desk_project_id": desk}],
+        "diagnose": False,
+        **_origin_session(),
+        **_on_reply_fields(on_reply, None),
+    }
+    _ok(_post_json(_graph_url(_discover_port(), "ask-for-help"), body))
+
+
 @conversation_app.command(
     "send",
     help=(
@@ -463,7 +598,14 @@ def send_message(
         Optional[str],
         typer.Option(
             "--reply-to",
-            help="Message id to answer: the reply quotes it and joins the thread rooted at it.",
+            help="Message id to quote (stays in its thread if already in one; does not open a new thread).",
+        ),
+    ] = None,
+    thread: Annotated[
+        Optional[str],
+        typer.Option(
+            "--thread",
+            help="Message id to open or join a thread on (sets thread_root_id).",
         ),
     ] = None,
     prompt: Annotated[
@@ -516,22 +658,49 @@ def send_message(
     wait: Annotated[
         Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")
     ] = None,
+    follow: Annotated[bool, typer.Option("--follow", help=_FOLLOW_HELP)] = False,
     private: Annotated[
         bool,
         typer.Option(
             "--private", help="Show it in the conversation to the user only; they share it with everyone or dismiss it."
         ),
     ] = False,
+    task: Annotated[Optional[str], typer.Option("--task", help=_TASK_HELP)] = None,
+    task_owner: Annotated[Optional[str], typer.Option("--task-owner", help=_TASK_OWNER_HELP)] = None,
+    task_id: Annotated[Optional[str], typer.Option("--task-id", help=_TASK_ID_HELP)] = None,
+    outcome: Annotated[Optional[str], typer.Option("--outcome", help=_OUTCOME_HELP)] = None,
+    hand_to: Annotated[Optional[str], typer.Option("--hand-to", help=_HAND_TO_HELP)] = None,
+    force: Annotated[bool, typer.Option("--force", help=_OUTSIDE_TICKET_HELP)] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
+    task_title = _task_title(task, task_owner)
+    if (outcome or hand_to) and not task_id:
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--outcome and --hand-to need --task-id: the task is never picked for you")
+    if task_id and (task_title or private):
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task-id does not go with --task or --private")
+    if task_title and private:
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task cannot ride a --private message: nobody would receive it")
+    if task_title and not _signed_in():
+        _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
     port = _discover_port()
+    if not private:
+        _refuse_outside_ticket(port, cid, force)
+        _refuse_local_only(port, cid)
     body: dict = {"text": message, **_origin_session()}
+    if task_id:
+        # The backend checks it whole before anything is written, and answers the task as it is afterwards.
+        body.update({"task_id": task_id.strip(), "outcome": (outcome or "").strip()})
+        if hand_to:
+            owner = _task_owner_in(port, cid, hand_to, "--hand-to")
+            body["hand_to"] = {k: owner[k] for k in ("user_id", "email", "name") if owner.get(k)}
     if private:
         body["private"] = True
     if reply_to:
         body["reply_to_id"] = _message_id(reply_to)
+    if thread:
+        body["thread_root_id"] = _message_id(thread)
     if script and script.startswith("@"):
         try:
             script = Path(script[1:]).expanduser().read_text()
@@ -568,13 +737,108 @@ def send_message(
     if form:
         body["attachment"] = [_form_attachment(form)]
     body.update(_on_reply_fields(on_reply, wait))
+    if follow:
+        if not on_reply:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--follow needs --on-reply")
+        body["follow"] = True
+    attached = _read_files(file or [])
+    # Last before the send: everything above can still refuse, and a refused send must leave no task.
+    task_id = _open_task(port, task_title, message, _task_owner_in(port, cid, task_owner), cid) if task_title else None
+    body.update(_task_chip(task_id))
     data = _post_json(
         _add_message_url(port, cid),
         body,
         not_found_hint=f"Conversation not found: {cid}",
-        files=_read_files(file or []),
+        files=attached,
     )
+    _link_task(port, task_id, cid, data)
     _emit_send_result(cid, data)
+
+
+def _me(port: int) -> Optional[str]:
+    """The signed-in hub user's id, so you are not your own contact."""
+    from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
+
+    url = f"http://127.0.0.1:{port}/api/v1/cloud/status"
+    data = get_graph_json(url, on_error=lambda *_: None) or {}  # type: ignore[arg-type,return-value]
+    return ((data.get("user") or {}).get("id")) or None
+
+
+def _conversation_row(port: int, conversation_id: str, *, refusal_is_none: bool = False) -> dict:
+    """The conversation, or the command ends. With ``refusal_is_none`` a refused read is an empty row."""
+    from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
+
+    def refuse(status: int, body: dict) -> None:
+        if refusal_is_none:
+            raise LookupError(conversation_id)
+        if status == 404:
+            _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Conversation not found: {conversation_id}")
+        _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", str(body.get("message") or f"HTTP {status}"))
+
+    try:
+        return get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+    except LookupError:
+        return {}
+
+
+def _refuse_local_only(port: int, conversation_id: str) -> None:
+    """Refuse a send into a Flowpad conversation that is only on this computer: nobody would ever receive it."""
+    conversation = _conversation_row(port, conversation_id)
+    transport = (conversation.get("channel_spec") or {}).get("transport")
+    if transport != ChannelTransport.FLOWPAD or conversation.get("remote") or conversation.get("awaits_hub"):
+        return
+    _fail(
+        EXIT_ACTION_FAILED,
+        "LOCAL_ONLY",
+        f"conversation {conversation_id} is only on this computer, so nothing was sent: nobody else would get it. "
+        "Start one with the people it is for: `flow conversation new <who> <message>`.",
+    )
+
+
+_OUTSIDE_TICKET_HELP = (
+    "Write outside the ticket this session was started from -- only when the user asked for that conversation."
+)
+
+
+def _refuse_outside_ticket(port: int, conversation_id: str, force: bool) -> None:
+    """A session started from a help-desk ticket acts in that ticket: its customer side, or its team side. Anywhere
+    else the customer gets a second conversation about the same problem."""
+    ticket = "" if force else _attached_conversation(port)
+    if not ticket or ticket == conversation_id:
+        return
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+
+    if _conversation_row(port, ticket).get("kind") != ConversationKind.HELPDESK:
+        return
+    # Its team side only words the refusal: not being able to read it must not replace why nothing was sent.
+    team = _conversation_row(port, f"{ticket}/team_conversation", refusal_is_none=True).get("id")
+    if team == conversation_id:
+        return
+    # `team` says its text only when it opens the team side; an open one is written to like any conversation.
+    to_team = f"send {team}" if team else f"team {ticket}"
+    _fail(
+        EXIT_ACTION_FAILED,
+        "ATTACHED",
+        f"not sent: this session works in ticket {ticket}, so everything goes through it",
+        {
+            "conversation_id": ticket,
+            "remediation": [
+                f'to the customer: flow conversation send {ticket} "<text>"',
+                f"a live session with the customer: flow conversation live-session {ticket}",
+                f'to the team only: flow conversation {to_team} "<text>"',
+                "only when the user asked for that other conversation: add --force",
+            ],
+        },
+    )
+
+
+def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str], flag: str = "--task") -> dict:
+    """Who ``send --task`` / ``--hand-to`` gives the task to: a person in the conversation other than you."""
+    conversation = _conversation_row(port, conversation_id)
+    me = _me(port)
+    return _task_owner(
+        [m for m in conversation.get("members") or [] if not (me and m.get("user_id") == me)], task_owner, flag
+    )
 
 
 def _signed_in() -> bool:
@@ -591,7 +855,9 @@ def _signed_in() -> bool:
         "open. Answers the session id, its status and `turn_kinds` (what the host approved: prompt, "
         "command, control). Once it is past `pending`, send a turn with "
         '`flow conversation send <id> "<what they read>" --session <session id>` and one of '
-        '`--prompt "<text>"`, `--command "<shell>"`, `--script "<js>"`. Run it again to re-check the status.'
+        '`--prompt "<text>"`, `--command "<shell>"`, `--script "<js>"`. Run it again to re-check the status, '
+        "or pass --on-reply to be woken when they approve or decline. --status reads it without asking for one; "
+        "--end ends the open one."
     ),
 )
 def start_live_session(
@@ -610,36 +876,77 @@ def start_live_session(
             help="What to ask the host to allow, comma separated: prompt,command,control (default: all three).",
         ),
     ] = None,
+    on_reply: Annotated[
+        Optional[str],
+        typer.Option("--on-reply", help="Wake this session with this prompt when they approve or decline."),
+    ] = None,
+    status: Annotated[
+        bool,
+        typer.Option("--status", help="Only read your newest session here (any state, or `none`); asks for nothing."),
+    ] = False,
+    end: Annotated[
+        bool, typer.Option("--end", help="End your open session here: their machine closes to you.")
+    ] = False,
+    force: Annotated[bool, typer.Option("--force", help=_OUTSIDE_TICKET_HELP)] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
+    if status or end:
+        if status and end:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--status reads, --end ends: pass one")
+        if reply_policy or kinds or on_reply:
+            _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--reply-policy, --kinds and --on-reply only go with a request")
+        _session_read_or_end(cid, end)
+        return
     # Signed out, the request is saved here as pending and never reaches the host, while the
     # action still answers success -- refuse up front, as the UI's login gate does.
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
+    port = _discover_port()
+    _refuse_outside_ticket(port, cid, force)
     data = _post_json(
-        _graph_url(_discover_port(), f"conversation/{cid}/live-session"),
+        _graph_url(port, f"conversation/{cid}/live-session"),
         {
             **({"reply_policy": reply_policy.value} if reply_policy else {}),
             **({"turn_kinds": [k.strip() for k in kinds.split(",") if k.strip()]} if kinds else {}),
+            **({**_origin_session(), **_on_reply_fields(on_reply, None)} if on_reply else {}),
         },
         not_found_hint=f"Conversation not found: {cid}",
     )
-    session_fields = (
-        "status",
-        "host_user_id",
-        "host_name",
-        "reply_policy",
-        "requested_turn_kinds",
-        "turn_kinds",
-        "host_version",
+    _ok({"conversation_id": cid, "session_id": data.get("id"), **{k: data.get(k) for k in _SESSION_FIELDS}})
+
+
+_SESSION_FIELDS = (
+    "status",
+    "host_user_id",
+    "host_name",
+    "reply_policy",
+    "requested_turn_kinds",
+    "turn_kinds",
+    "host_version",
+)
+
+
+def _session_read_or_end(cid: str, end: bool) -> None:
+    """``--status`` / ``--end``: your newest live session in this conversation, read or ended -- never a request."""
+    port = _discover_port()
+    data = _post_json(
+        _graph_url(port, f"conversation/{cid}/live-session"),
+        {"status_only": True},
+        not_found_hint=f"Conversation not found: {cid}",
     )
-    _ok({"conversation_id": cid, "session_id": data.get("id"), **{k: data.get(k) for k in session_fields}})
+    sid = data.get("id")
+    if end:
+        if not sid or data.get("status") in ("ended", "declined", "none"):
+            _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"no open live session in conversation {cid}")
+        data = _post_json(_graph_url(port, f"remote_worker_session/{sid}/disconnect"), {})
+    _ok({"conversation_id": cid, "session_id": sid, **{k: data.get(k) for k in _SESSION_FIELDS}})
 
 
 def _resolve_contact(contacts: list, who: str) -> dict:
     """``who`` (an email, a hub user id or a name) as one participant
     ``{name, email, user_id}`` — through the address book, so a name works.
     An email nobody knows yet is still a valid recipient (the hub invites them)."""
+    from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
     from flow_sdk.builtin.user import normalize_email  # noqa: PLC0415
     from flow_sdk.cli.commands.contacts_cmd import match  # noqa: PLC0415
 
@@ -649,6 +956,8 @@ def _resolve_contact(contacts: list, who: str) -> dict:
         return {"name": c.get("name"), "email": c.get("email"), "user_id": c.get("user_id")}
     if "@" in who and not found:
         return {"name": None, "email": normalize_email(who), "user_id": None}
+    if not found and is_valid_entity_id(who.strip()):
+        return {"name": None, "email": None, "user_id": who.strip()}  # a hub user id is a person, known or not
     if not found:
         _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"No contact matches {who!r}. Ask for their email.")
     names = ", ".join(f"{c.get('name')} <{c.get('email') or c.get('user_id')}>" for c in found)
@@ -678,20 +987,51 @@ def new_conversation(
     who: Annotated[str, typer.Argument(help="Email, hub user id, or contact name; separate several with , or ;.")],
     message: Annotated[str, typer.Argument(help="First message text.")],
     title: Annotated[Optional[str], typer.Option("--title", help="Conversation title.")] = None,
+    parent: Annotated[
+        Optional[str], typer.Option("--parent", help="Group under this conversation in your Stream Inbox.")
+    ] = None,
     form: Annotated[Optional[str], typer.Option("--form", help=_FORM_HELP)] = None,
     on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
     wait: Annotated[
         Optional[str], typer.Option("--wait", help="How long to wait for the reply: 30m, 2h, 3d (default 3d).")
     ] = None,
+    task: Annotated[Optional[str], typer.Option("--task", help=_TASK_HELP)] = None,
+    task_owner: Annotated[Optional[str], typer.Option("--task-owner", help=_TASK_OWNER_HELP)] = None,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help="Start it although this session works in another conversation -- only when the user asked for a "
+            "new one.",
+        ),
+    ] = False,
 ) -> None:
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
+    task_title = _task_title(task, task_owner)
     form_att = _form_attachment(form) if form else None
     reply_fields = _on_reply_fields(on_reply, wait)
     wanted = split_people(who)
     if not wanted:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "name at least one person to talk to")
     port = _discover_port()
+    # A session started from a conversation answers there: a failure in it is reported, never routed around
+    # through a second conversation with the same people.
+    attached = "" if force else _attached_conversation(port)
+    if attached:
+        _fail(
+            EXIT_ACTION_FAILED,
+            "ATTACHED",
+            f"not sent: this session works in conversation {attached}, so a message goes there",
+            {
+                "conversation_id": attached,
+                "remediation": [
+                    f'flow conversation send {attached} "<text>"',
+                    "a failure there is reported to the user as it is, not routed around",
+                    "only when the user asked for a new conversation: add --force",
+                ],
+            },
+        )
     # The local sign-in check, not `conversation-list`: that route answers the same flag but runs a full
     # hub sync first (seconds), only for the result to be thrown away.
     if not _signed_in():
@@ -700,16 +1040,21 @@ def new_conversation(
 
     # Resolved before anything is written: one unknown or ambiguous name stops the whole call. Two
     # spellings of one person ("Gadi", "gadi@...") collapse to one member.
-    contacts = load_contacts(port)
+    contacts = [c for c in load_contacts(port) if c["kind"] == "person"]  # a Flowpad conversation is with people
     people = list({_handle(p): p for p in (_resolve_contact(contacts, w) for w in wanted)}.values())
     invitees = [_handle(p) for p in people]
+    # Picked before anything is written: an unclear owner stops the whole call.
+    owner = _task_owner(people, task_owner) if task_title else None
 
     default_title = ", ".join(p.get("name") or _handle(p) for p in people)
-    created = _post_json(_graph_url(port, "conversation"), {"title": title or default_title, "members": people})
+    payload = {"title": title or default_title, "members": people}
+    if parent is not None:
+        payload["parent_conversation_id"] = _conversation_id(parent)
+    created = _post_json(_graph_url(port, "conversation"), payload)
     cid = str(created.get("id") or "")
     if not cid:
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", "conversation was not created")
-    retry = f"conversation {cid} was created; retry with `flow conversation send {cid} <text>`"
+    retry = f"conversation {cid} was created but nothing was sent; fix that and run `flow conversation new` again"
     shown = ", ".join(invitees)
     try:
         resp = _local_post(_graph_url(port, f"conversation/{cid}/share"), json={"recipients": invitees}, timeout=30)
@@ -726,8 +1071,12 @@ def new_conversation(
     if form_att:
         first["attachment"] = [form_att]
     first.update(reply_fields)
+    # The task goes to its owner before the opening message, which carries it.
+    task_id = _open_task(port, task_title, message, owner, cid) if owner else None
+    first.update(_task_chip(task_id))
     data = _post_json(_add_message_url(port, cid), first)
     data["invited"] = invitees
+    _link_task(port, task_id, cid, data)
     _emit_send_result(cid, data)
 
 
@@ -768,19 +1117,30 @@ def team_conversation(
     _ok({"conversation_id": data.get("id"), "title": data.get("title"), "ticket_id": cid})
 
 
-def _is_deployed_agent_process(port: int) -> bool:
-    """Whether this command runs inside a process a DEPLOYMENT started (an agent serving a channel), as opposed to a
-    person's own session or a plain shell. A process the lookup cannot read counts as a person's: the hub's role
-    check is the enforcement, this only points the agent to the right command."""
+def _calling_process(port: int) -> dict:
+    """The session this command runs in, as the app stores it; ``{}`` in a plain shell or when it cannot be read."""
     pid = _current_process_id()
     if not pid:
-        return False
+        return {}
     try:
         resp = _local_get(_graph_url(port, f"agentic_process/{pid}"), timeout=15)
         data = resp.json().get("data") if resp.status_code == 200 else None
     except (requests.exceptions.RequestException, ValueError):
-        return False
-    return bool(isinstance(data, dict) and data.get("deployment_id"))
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _is_deployed_agent_process(port: int) -> bool:
+    """Whether this command runs inside a process a DEPLOYMENT started (an agent serving a channel), as opposed to a
+    person's own session or a plain shell. A process the lookup cannot read counts as a person's: the hub's role
+    check is the enforcement, this only points the agent to the right command."""
+    return bool(_calling_process(port).get("deployment_id"))
+
+
+def _attached_conversation(port: int) -> str:
+    """The conversation this session was started from (a ticket, a help request, a message), else ``""``."""
+    target = str(_calling_process(port).get("target_typeid_str") or "")
+    return target.split("conversation-", 1)[1] if target.startswith("conversation-") else ""
 
 
 @conversation_app.command(
@@ -805,23 +1165,20 @@ def guest_message(
     _ok({"ticket_id": cid, **{k: data.get(k) for k in ("id", "reference_id", "status")}})
 
 
-#: The hub action that says each verdict about a ticket.
-_TICKET_VERDICTS = {TicketVerdict.CLOSED: "close", TicketVerdict.SOLVED: "mark_solved"}
-
-
-def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
-    """The hub's own ``close`` / ``mark_solved``: the answer is the ticket's row, folded into the copy kept here."""
-    cid = _conversation_id(ticket_id)
-    port = _discover_port()
-    if not _signed_in():
-        _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
-    _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, hub=True)
-    _ok({"ticket_id": cid, "verdict": verdict.value})
-
-
-@conversation_app.command("close", help="Close a help-desk ticket: the customer confirmed they got what they wanted.")
-def close_ticket(ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")]) -> None:
-    _ticket_verdict(ticket_id, TicketVerdict.CLOSED)
+@conversation_app.command(
+    "close",
+    help=(
+        "End a conversation the way its channel does: a call is hung up, a help-desk ticket closed (the customer "
+        "confirmed they got what they wanted), a chat marked ended until somebody writes again."
+    ),
+)
+def close_conversation(
+    conversation_id: Annotated[str, typer.Argument(help=_CONV_ID_HELP)],
+    text: Annotated[str, typer.Argument(help="Last words, said first. On a call, spoken before the line closes.")] = "",
+) -> None:
+    cid = _conversation_id(conversation_id)
+    data = _post_json(_graph_url(_discover_port(), f"conversation/{cid}/close"), {"text": text})
+    _ok({"conversation_id": cid, **data})
 
 
 @conversation_app.command(
@@ -834,7 +1191,28 @@ def close_ticket(ticket_id: Annotated[str, typer.Argument(help="The help-desk ti
 def mark_ticket_solved(
     ticket_id: Annotated[str, typer.Argument(help="The help-desk ticket (conversation) id.")],
 ) -> None:
-    _ticket_verdict(ticket_id, TicketVerdict.SOLVED)
+    """The answer carries the status of the row the hub returned: what the ticket is now, not what was asked for."""
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+
+    cid = _conversation_id(ticket_id)
+    port = _discover_port()
+    if _conversation_row(port, cid).get("kind") != ConversationKind.HELPDESK:
+        # A chat's task is not a ticket: the hub would settle the chat and leave the task open (2026-12-21).
+        _fail(
+            EXIT_ACTION_FAILED,
+            "NOT_A_TICKET",
+            f"nothing changed: conversation {cid} is not a help-desk ticket. A task in it is closed by its id: "
+            "`flow task status done <task id>`.",
+        )
+    if not _signed_in():
+        _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
+    row = _post_json(_graph_url(port, f"conversation/{cid}/mark_solved"), {}, hub=True)
+    _ok({"ticket_id": cid, "verdict": "solved", "status": (row or {}).get("status")})
+
+
+#: Entity types that live on the hub only: no desktop holds a row for them, so asking this
+#: machine whether one exists answers "unknown entity type" (422), never "found".
+_HUB_ONLY_ATTACHABLE = frozenset({"git_repo"})
 
 
 def _entity_typeid_or_none(target: str):
@@ -882,6 +1260,7 @@ def attach_message(
             ),
         ),
     ] = None,
+    force: Annotated[bool, typer.Option("--force", help=_OUTSIDE_TICKET_HELP)] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
     tgt = (target or "").strip()
@@ -891,21 +1270,24 @@ def attach_message(
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
 
     port = _discover_port()
+    _refuse_outside_ticket(port, cid, force)
+    _refuse_local_only(port, cid)
     url = _add_message_url(port, cid)
 
     tid = _entity_typeid_or_none(tgt)
     if tid is not None:
-        # Entity reference — validate it exists before referencing it.
-        probe_url = _graph_url(port, f"{tid.type}/{tid.id}")
-        try:
-            probe = _local_get(probe_url, timeout=15)
-        except requests.exceptions.RequestException as e:
-            _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {probe_url}: {e}")
-            return
-        if probe.status_code == 404:
-            _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Entity not found: {tgt}")
-        if probe.status_code != 200:
-            _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", f"Could not resolve entity {tgt}: HTTP {probe.status_code}")
+        if tid.type not in _HUB_ONLY_ATTACHABLE:
+            # Entity reference — validate it exists before referencing it.
+            probe_url = _graph_url(port, f"{tid.type}/{tid.id}")
+            try:
+                probe = _local_get(probe_url, timeout=15)
+            except requests.exceptions.RequestException as e:
+                _fail(EXIT_CONNECTION_ERROR, "CONNECTION_ERROR", f"Cannot reach Flowpad server at {probe_url}: {e}")
+                return
+            if probe.status_code == 404:
+                _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Entity not found: {tgt}")
+            if probe.status_code != 200:
+                _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", f"Could not resolve entity {tgt}: HTTP {probe.status_code}")
         entity_body = {"text": message, "asset_references": [tgt], **_origin_session()}
         if session:
             entity_body["remote_worker_session_id"] = session.strip()
@@ -927,6 +1309,53 @@ def attach_message(
     _emit_send_result(cid, data)
 
 
+class AssetVerb(StrEnum):
+    LIST = "list"
+    NEED = "need"
+    REQUEST = "request"
+    SHARE = "share"
+    INSTALL = "install"
+    REMOVE = "remove"
+
+
+@conversation_app.command(
+    "asset",
+    help=(
+        "Give and get assets (a skill, an agent, an app, a channel …) in a Flowpad conversation. "
+        "list: what it needs and what of it is here. need: say it needs one. request: ask everyone for one — it "
+        "installs by itself once shared. share: give one, with what it needs. install / remove: here."
+    ),
+)
+def conversation_asset(
+    verb: Annotated[AssetVerb, typer.Argument(help="list, need, request, share, install or remove.")],
+    conversation_id: Annotated[str, typer.Argument(help=_CONV_ID_HELP)],
+    asset: Annotated[str, typer.Argument(help="'<type>-<uuid>': yours, or one `list` names.")] = "",
+    text: Annotated[str, typer.Option("--text", help="need, request, share: say it in your own words.")] = "",
+    include_gitignored: Annotated[
+        bool, typer.Option("--include-gitignored", help="share: send the files git excludes too.")
+    ] = False,
+) -> None:
+    from flow_sdk.cli.commands._common import get_graph_json, post_graph_json  # noqa: PLC0415
+
+    def _refused(status_code: int, body: dict) -> NoReturn:
+        _fail(EXIT_ACTION_FAILED, "REFUSED", str(body.get("message") or f"HTTP {status_code}"))
+
+    cid = _conversation_id(conversation_id)
+    if verb is AssetVerb.LIST:
+        url = _graph_url(_discover_port(), f"conversation/{cid}/assets")
+        _ok({"conversation_id": cid, "assets": get_graph_json(url, params={"wait": "true"}, timeout=60, on_error=_refused)})
+        return
+    if _entity_typeid_or_none(asset) is None:
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "an asset '<type>-<uuid>' is required")
+    answer = post_graph_json(
+        _graph_url(_discover_port(), f"conversation/{cid}/asset-exchange"),
+        {"verb": verb.value, "asset": asset.strip(), "text": text, "include_gitignored": include_gitignored},
+        timeout=300,  # an install downloads
+        on_error=_refused,
+    )
+    _ok({"conversation_id": cid, **answer})
+
+
 @conversation_app.command(
     "reply",
     help="Say something to the person in a conversation, on the channel they use (WhatsApp, email, voice …).",
@@ -942,13 +1371,31 @@ def reply_on_channel(
         Optional[list[str]],
         typer.Option("--file", help="A file to send; repeat for several. The channel refuses what it cannot take."),
     ] = None,
+    wait: Annotated[
+        bool,
+        typer.Option("--wait", help="Wait until the channel answered: says sent / drafted, or exits with its refusal."),
+    ] = False,
 ) -> None:
+    cid = _conversation_id(conversation_id)
+    if not ((text or "").strip() or (file or [])):
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "text (or --file) is required")
+    data = post_channel_reply(cid, text, file or [], reply_to=reply_to, wait=wait)
+    _ok({"conversation_id": cid, **data})
+
+
+def post_channel_reply(
+    conversation_id: str, text: str, file_paths: list[str], *, reply_to: Optional[str] = None, wait: bool = False
+) -> dict:
+    """Send TEXT (and any FILE_PATHS) out on a conversation's OWN channel, through the file-capable
+    reply route (``outbound.send_to`` → ``outgoing_files``, quoting, the channel's capability check).
+    Returns the reply's data envelope; exits via ``_fail`` on a missing file or a channel refusal.
+    Shared by ``conversation reply`` and ``channels send`` so both reflect onto the one send path.
+    ``wait`` holds the call until the channel answered: the data then carries ``status`` (sent /
+    drafted), and a send that did not go out exits via ``_fail`` with the channel's own words."""
     from flow_sdk.cli.commands._common import local_request  # noqa: PLC0415
 
     cid = _conversation_id(conversation_id)
-    paths = [os.path.abspath(os.path.expanduser(p)) for p in (file or [])]
-    if not ((text or "").strip() or paths):
-        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "text (or --file) is required")
+    paths = [os.path.abspath(os.path.expanduser(p)) for p in file_paths]
     missing = [p for p in paths if not os.path.isfile(p)]
     if missing:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"no such file: {missing[0]}")
@@ -956,13 +1403,14 @@ def reply_on_channel(
         "text": text,
         "files": paths,
         **({"reply_to_id": reply_to.strip()} if reply_to else {}),
+        **({"wait": True} if wait else {}),
         **_origin_session(),
     }
     url = f"http://127.0.0.1:{_discover_port()}/api/v1/conversations/{cid}/reply"
-    body = local_request("POST", url, json=payload, timeout=30).json()
+    body = local_request("POST", url, json=payload, timeout=300 if wait else 30).json()
     if body.get("status") != "SUCCESS":
         _fail(7, "REFUSED", str(body.get("message") or body))
-    _ok({"conversation_id": cid, **(body.get("data") or {})})
+    return body.get("data") or {}
 
 
 @conversation_app.command(

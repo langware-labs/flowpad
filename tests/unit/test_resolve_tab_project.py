@@ -67,6 +67,8 @@ async def world(tmp_path: Path) -> World:
 
 # (name, build(world) -> (pointer, target_type, target_id, opened_in), expected, expected_owner)
 # ``expected*`` are attribute names on World ("a", "b", "inner"), "hint", or None.
+TAG_CHARS = 8
+
 SCENARIOS = [
     (
         "typeid asset plain open → asset's project",
@@ -242,6 +244,31 @@ async def test_reconcile_leaves_a_scope_keyed_row_on_its_scope(world: World) -> 
 
 
 @pytest.mark.asyncio
+async def test_a_tab_nested_in_a_session_is_in_the_sessions_project(world: World) -> None:
+    """A click on another project's document inside a session named no project, so its tab
+    was filed under the document's, and clicking it took the window out of the session's."""
+    session = AgenticProcess(project_id=world.b.id, pty_mode=False)
+    await session.save()
+    sub = f"agentic_process-{session.id}"
+    host = await ensure_tab(
+        _ptr("vibe", sub, tabHash=f"shell|{sub}"), target_type="agentic_process", target_id=session.id
+    )
+    nested = await ensure_tab(
+        _ptr("assets", f"editor/markdown/typeid/markdown-{world.doc_a.id}", tabHash=f"assets|all|@{sub}"),
+        target_type="markdown", target_id=world.doc_a.id, parent_tab_id=host.id,
+    )
+    assert nested.project_id == world.b.id
+    await reconcile_tab_project("markdown", world.doc_a.id, world.a.id)
+    await ensure_tab(nested.pointer, target_type="markdown", target_id=world.doc_a.id)
+    assert (await Tab.get_by_id(nested.id)).project_id == world.b.id
+
+    # A row saved before this rule is listed right, as a guest of the session's project.
+    await Tab._db.update_existing_data_fields(nested.id, Tab.get_type(), {"project_id": world.a.id})
+    row = next(t for t in await _build_tab_list(world.b.id) if t.id == nested.id)
+    assert (row.project_id, row.target_project_id) == (world.b.id, world.a.id)
+
+
+@pytest.mark.asyncio
 async def test_a_shown_app_opens_in_the_showing_sessions_project(world: World) -> None:
     """`flow show` of an app from another project, session not in Vibe: the UI asks
     for the session's project (placement.project_id). The tab must land in that
@@ -255,3 +282,85 @@ async def test_a_shown_app_opens_in_the_showing_sessions_project(world: World) -
     tab = await ensure_tab(pointer, target_type="micro_app", target_id=app.id, project_id=world.a.id)
     assert tab.project_id == world.b.id
     assert tab.id in {t.id for t in await _build_tab_list(world.b.id)}  # the session's strip lists it
+
+
+@pytest.mark.asyncio
+async def test_a_shown_session_stays_until_it_is_opened_in_its_own_project(world: World) -> None:
+    """A session shown in another project's strip is a guest there. Visiting its address moves
+    nothing; "Open in <project>" (presented in its own project) takes the tab home for good."""
+    session = AgenticProcess(project_id=world.a.id, pty_mode=False)
+    await session.save()
+    sub = f"agentic_process-{session.id}"
+
+    async def visit(**extra: object) -> Tab:
+        tab = await ensure_tab(_ptr("shell", sub, **extra), target_type="agentic_process", target_id=session.id)
+        listed = await _build_tab_list(tab.project_id)
+        return next(t for t in listed if t.id == tab.id)
+
+    shown = await visit(presentedIn=world.b.id)
+    assert (shown.project_id, shown.target_project_id) == (world.b.id, world.a.id)
+    assert (await visit()).project_id == world.b.id
+    assert (await visit(presentedIn=world.a.id)).project_id == world.a.id
+    assert (await visit()).project_id == world.a.id
+
+
+@pytest.mark.asyncio
+async def test_a_shown_session_that_was_closed_reopens_where_it_is_opened(world: World) -> None:
+    session = AgenticProcess(project_id=world.a.id, pty_mode=False)
+    await session.save()
+    sub = f"agentic_process-{session.id}"
+    opened = {"target_type": "agentic_process", "target_id": session.id}
+    shown = await ensure_tab(_ptr("shell", sub, presentedIn=world.b.id), **opened)
+    await shown._soft_hide()
+    assert (await ensure_tab(_ptr("shell", sub), **opened)).project_id == world.a.id
+    assert shown.id in {t.id for t in await _build_tab_list(world.a.id)}
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.tab_uname_project.rules: FAILING? @uname project refs must resolve
+#       to UUID before tab persistence/reap — read rules before editing
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_uname_addressed_project_tab_resolves_to_uuid_and_survives_reap(tmp_path: Path) -> None:
+    """Opening ``/dock/project/@<uname>`` (e.g. ``@flowpad_assistant``) sends the
+    ``@uname`` string as ``target_id`` and ``project_id``. Both ``resolve_tab_project``
+    and ``ensure_tab`` must resolve ``@uname`` to the Project's canonical UUID so
+    ``_reap_orphans`` (which checks ``Project.id IN (...)``) does not delete the tab."""
+    tag = uuid.uuid4().hex[:TAG_CHARS]
+    proj_dir = tmp_path / f"assistant-{tag}"
+    proj_dir.mkdir()
+    uname = f"assistant_{tag}"
+    proj = Project(name=f"assistant-{tag}", uname=uname, fs_storage_mount_path=str(proj_dir))
+    await proj.save()
+
+    uname_ref = f"@{uname}"
+    pointer = _ptr("project", uname_ref)
+
+    # Direct rule checks (with target and landing-pointer-only).
+    assert await tab_owner_project(pointer, "project", uname_ref) == proj.id
+    assert await _resolve(pointer, "project", uname_ref, opened_in=uname_ref) == proj.id
+    assert await _resolve(pointer, None, None, opened_in=None) == proj.id
+
+    # Real new_tab call path: ensure_tab followed immediately by _build_tab_list (runs _reap_orphans).
+    tab = await ensure_tab(pointer, target_type="project", target_id=uname_ref, project_id=uname_ref)
+    assert tab.project_id == proj.id
+    assert tab.target_id == proj.id
+    listed = await _build_tab_list(tab.project_id)
+    assert tab.id in {t.id for t in listed}
+
+
+
+@pytest.mark.asyncio
+async def test_the_flowpad_assistant_ref_resolves_to_the_project_id(tmp_path: Path) -> None:
+    proj = await Project.get_by_uname("flowpad_assistant")
+    if proj is None:
+        proj = Project(name="flowpad_assistant", uname="flowpad_assistant", fs_storage_mount_path=str(tmp_path))
+        await proj.save()
+    ref = "@flowpad_assistant"
+
+    loaded = await Entity.load_by_type("project", ref)
+    assert loaded is not None and loaded.id == proj.id
+    assert await _resolve(_ptr("project", ref), None, None, opened_in=None) == proj.id

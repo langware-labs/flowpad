@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import { ViewType } from '@src/types/ViewType';
-import { AssetEditor, ComputeProviderType, parseWikiPointer, VFSPath } from '@sdk';
+import { AssetEditor, ComputeProviderType, parseWikiPointer, TypeId, VFSPath } from '@sdk';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { vfsLocatorForComputeNode } from '@src/navigation/vfs-locator';
 
@@ -250,5 +250,39 @@ describe('targetTypeId — conversation docks', () => {
     expect(
       String(DockPointer.fromUrl(`/dock/conversation/${conv}/message/6c34622f-a599-405e-8546-73ce8a011b94`)!.targetTypeId),
     ).toBe(`conversation-${conv}`);
+  });
+  it('is its app page when asked, or by itself where the channel opens on it and nothing in the chat is named', () => {
+    const shows = (rest: string) => [false, true].map((opens) => DockPointer.fromUrl(`/dock/conversation/${conv}${rest}`)!.showsAppPage(opens));
+    expect(shows('')).toEqual([false, true]);
+    expect(shows('?app=page')).toEqual([true, true]);
+    expect(shows('?app=chat')).toEqual([false, false]);
+    expect(shows('/message/6c34622f-a599-405e-8546-73ce8a011b94')).toEqual([false, false]);
+    expect(shows('?thread=t1')).toEqual([false, false]);
+    expect(DockPointer.forConversation(conv, { app: 'chat' }).toUrl()).toContain('app=chat');
+  });
+});
+
+describe('DockPointer.documentById', () => {
+  const id = new TypeId('markdown', U('d0c0'));
+
+  it('re-addresses a path document by its record, keeping project, options and layout', () => {
+    const byPath = DockPointer.fromUrl(`/dock/project/${U('9a0e')}/editor/markdown/vfs/compute_node-@local/w/a b.md?lang=he`)!;
+    const byId = byPath.documentById(id)!;
+    expect(byId.toUrl('/')).toBe(`/dock/project/${U('9a0e')}/editor/markdown/typeid/markdown-${U('d0c0')}?lang=he`);
+    expect(byId.tabHash).toBe(DockPointer.fromUrl(byId.toUrl('/'))!.tabHash);
+  });
+
+  it('re-addresses a chart path dock to its typeid editor URL', () => {
+    const chartId = new TypeId('chart', U('c4a7'));
+    const byPath = DockPointer.forAssetEditor('chart', '/w/p/agentic-assets/chart/place-order-flow');
+    const byId = byPath.documentById(chartId)!;
+    expect(byId.toUrl('/')).toBe(`/dock/assets/editor/chart/typeid/chart-${U('c4a7')}`);
+  });
+
+  it('leaves alone a file-only editor, another editor than the record opens in, and a non-document dock', () => {
+    expect(DockPointer.forAssetEditor('code', '/w/a.py').documentById(id)).toBeNull();
+    expect(DockPointer.forAssetEditor('markdown', '/w/a.md').documentById(new TypeId('skill', U('5c11')))).toBeNull();
+    expect(new DockPointer(ViewType.ASSETS, `editor/markdown/typeid/markdown-${U('d0c0')}`).documentById(id)).toBeNull();
+    expect(new DockPointer(ViewType.SHELL, `shell-${U('5e11')}`).documentById(id)).toBeNull();
   });
 });

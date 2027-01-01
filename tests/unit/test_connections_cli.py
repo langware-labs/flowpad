@@ -30,24 +30,26 @@ def _spec(provider: str, connected: bool = False) -> ConnectionSpec:
 
 def test_connections_list_json_preserves_core_order(monkeypatch):
     async def rows(project_id: str = ""):
-        return [_spec("slack"), _spec("googledrive", True)]
+        return [_spec("slack"), _spec("google", True)]
 
     monkeypatch.setattr(connections_cmd, "list_connections", rows)
     result = CliRunner().invoke(app, ["connections", "list", "--json"])
 
     assert result.exit_code == 0
-    assert [row["provider"] for row in json.loads(result.stdout)["connections"]] == ["slack", "googledrive"]
+    assert [row["provider"] for row in json.loads(result.stdout)["connections"]] == ["slack", "google"]
 
 
 def test_connections_connect_writes_one_success_json(monkeypatch):
-    async def connect(_provider, _presenter):
+    async def connect(_provider, _presenter, **_kw):
         return ConnectionResult(spec=_spec("slack", True), test=ConnectionTestResult(ok=True, identity="me"))
 
     monkeypatch.setattr(connections_cmd, "connect_provider", connect)
     result = CliRunner().invoke(app, ["connections", "connect", "slack", "--json"])
 
     assert result.exit_code == 0
-    assert json.loads(result.stdout) == {"ok": True, "provider": "slack", "connected": True, "identity": "me"}
+    assert json.loads(result.stdout) == {
+        "ok": True, "provider": "slack", "group": "", "connected": True, "identity": "me", "account_key": "",
+    }
 
 
 def test_connections_list_renders_typed_service_failure(monkeypatch):
@@ -69,7 +71,7 @@ def test_connections_list_renders_typed_service_failure(monkeypatch):
 
 
 def test_connections_connect_maps_cancellation(monkeypatch):
-    async def connect(_provider, _presenter):
+    async def connect(_provider, _presenter, **_kw):
         raise ConnectionCancelled("slack", "browser closed")
 
     monkeypatch.setattr(connections_cmd, "connect_provider", connect)
@@ -80,7 +82,7 @@ def test_connections_connect_maps_cancellation(monkeypatch):
 
 
 def test_connections_connect_maps_invalid_provider(monkeypatch):
-    async def connect(_provider, _presenter):
+    async def connect(_provider, _presenter, **_kw):
         raise ConnectionConnectError("nope", ConnectionStage.CATALOG, "unknown_provider")
 
     monkeypatch.setattr(connections_cmd, "connect_provider", connect)
@@ -91,7 +93,7 @@ def test_connections_connect_maps_invalid_provider(monkeypatch):
 
 
 def test_connections_connect_maps_authorization_failure(monkeypatch):
-    async def connect(_provider, _presenter):
+    async def connect(_provider, _presenter, **_kw):
         raise ConnectionConnectError("slack", ConnectionStage.VERIFICATION, "verification_failed")
 
     monkeypatch.setattr(connections_cmd, "connect_provider", connect)
@@ -101,7 +103,7 @@ def test_connections_connect_maps_authorization_failure(monkeypatch):
 
 
 def test_connections_connect_falls_back_to_stderr_when_browser_opener_fails(monkeypatch):
-    async def connect(_provider, presenter):
+    async def connect(_provider, presenter, **_kw):
         await presenter.present(BrowserAuthorization(oauth_request_id="opaque", provider="slack", url="https://auth.example/connect"))
         return ConnectionResult(spec=_spec("slack", True), test=ConnectionTestResult(ok=True))
 
@@ -122,7 +124,7 @@ def test_connections_connect_falls_back_to_stderr_when_browser_opener_fails(monk
 def test_connections_connect_falls_back_when_browser_opener_raises(monkeypatch):
     from flow_sdk.core.connections import presentation
 
-    async def connect(_provider, presenter):
+    async def connect(_provider, presenter, **_kw):
         await presenter.present(BrowserAuthorization(oauth_request_id="opaque", provider="slack", url="https://auth.example/connect"))
         return ConnectionResult(spec=_spec("slack", True), test=ConnectionTestResult(ok=True))
 
@@ -139,7 +141,7 @@ def test_connections_connect_falls_back_when_browser_opener_raises(monkeypatch):
 
 
 def test_connections_connect_maps_ctrl_c(monkeypatch):
-    async def connect(_provider, _presenter):
+    async def connect(_provider, _presenter, **_kw):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(connections_cmd, "connect_provider", connect)
@@ -156,10 +158,10 @@ def test_connections_test_checks_scopes_against_what_the_provider_granted(monkey
     readonly, full = "https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive"
     row = _spec("google", True).model_copy(update={"scopes": (readonly,), "granted_scopes": (readonly, full)})
 
-    async def rows(project_id: str = ""):
+    async def rows(project_id: str = "", **_kw):
         return [row]
 
-    async def passes(provider):
+    async def passes(provider, group="", account=""):
         return ConnectionTestResult(ok=True, identity="me@example.com")
 
     monkeypatch.setattr(connections_cmd, "list_connections", rows)

@@ -22,7 +22,7 @@ import re
 
 import pytest
 
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
+from tests.long_tests._llm_default import defaults_for
 from tests.long_tests._server_helpers import create_print_mode_process
 from tests.test_settings import test_service_config
 
@@ -33,6 +33,7 @@ pytestmark = [
     ),
     pytest.mark.asyncio,
 ]
+
 
 async def test_prompt_streams_xml_flowdata_for_trivial_turn(hub_and_node, run_workdir):
     """Send a one-word prompt, assert flow-status + flow-chat + flow-end arrive."""
@@ -73,7 +74,8 @@ async def test_prompt_admits_visible_process_via_pty_transport(hub_and_node, run
         "context": {
             "workdir": str(run_workdir),
             "permission_mode": "bypassPermissions",
-            "model": ModelTier.SM.value,
+            "worker_type": "claude_code",
+            **defaults_for("claude").cli_config(),
         },
         "visible": True,
     }

@@ -13,6 +13,7 @@
  * so useContext() provides the agenticProcess for FS access and navigation.
  */
 
+import { CopyButton } from '@src/components/ui/copy-button';
 import { AgenticProcess, ComputeNode, Bookmark, BookmarkType, Plan, QueryRequest, Spec, TypeId, VFSPath } from '@sdk';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
 import { useContext, useEntity } from '@sdk/react/hooks';
@@ -25,7 +26,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
-import { Bookmark as BookmarkIcon, Copy, FolderOpen, Save, Send, ShieldOff, StickyNote, X } from 'lucide-react';
+import { Bookmark as BookmarkIcon, FolderOpen, Save, Send, ShieldOff, StickyNote, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { notify } from '@src/notifications';
@@ -282,14 +283,11 @@ const PlanFileEditor: React.FC = () => {
         <span className="min-w-0 truncate" title={filePath}>
           {filePath}
         </span>
-        <button
-          type="button"
+        <CopyButton
+          value={filePath}
           title={t`Copy path: ${filePath}`}
           className="shrink-0 rounded p-0.5 hover:bg-muted hover:text-foreground"
-          onClick={() => void navigator.clipboard.writeText(filePath)}
-        >
-          <Copy className="h-3 w-3" />
-        </button>
+        />
         <button
           type="button"
           title={t`Show in folder (selects file for drag-and-drop)`}

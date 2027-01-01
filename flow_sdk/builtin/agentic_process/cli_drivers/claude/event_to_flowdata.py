@@ -24,6 +24,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     safe_dump,
     status_frame,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent, subagent_turn_end
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -92,7 +93,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: assistant parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return out
+        return stamp_owning_agent(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "user":
         try:
@@ -101,7 +102,7 @@ def convert_event(event: dict[str, Any]) -> list[FlowData]:
             logger.debug("claude_event_to_flowdata: user parse failed", exc_info=True)
             out = [status_frame("parse-error", safe_dump(event))]
         _line_index += 1
-        return out
+        return stamp_owning_agent(str(event.get("parent_tool_use_id") or ""), out)
 
     if etype == "system":
         return [status_frame(event.get("subtype") or "system", safe_dump(event))]
@@ -117,6 +118,29 @@ def convert_line(line: str) -> list[FlowData]:
     """Parse one JSON line and convert it. Empty/invalid lines yield []."""
     event = parse_json_line(line, logger, "claude_event_to_flowdata")
     return convert_event(event) if event is not None else []
+
+
+class ClaudeSubagentTasks:
+    """One Claude run's subagents, by ``task_id``: the call that first started each. Its end, and a
+    resumed run, arrive under the task id, a resume with another call id."""
+
+    def __init__(self) -> None:
+        self._calls: dict[str, str] = {}
+
+    def frames_for(self, event: dict[str, Any]) -> list[FlowData]:
+        """A subagent's turn end when ``event`` is its ``task_notification``: a background subagent
+        outlives its call's result, so only this says it is done."""
+        subtype = event.get("subtype")
+        task_id = str(event.get("task_id") or "")
+        call_id = str(event.get("tool_use_id") or "")
+        ends: list[FlowData] = []
+        if event.get("type") == "system" and task_id:
+            # Without its call the task's end would be unowned, and read as the main turn's end
+            if subtype == "task_started" and event.get("task_type") == "local_agent" and call_id:
+                self._calls.setdefault(task_id, call_id)
+            elif subtype == "task_notification" and task_id in self._calls:
+                ends = subagent_turn_end(self._calls[task_id], failed=event.get("status") != "completed")
+        return ends
 
 
 # ── Internals ─────────────────────────────────────────────────────────────────

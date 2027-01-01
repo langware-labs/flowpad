@@ -308,6 +308,16 @@ export async function awaitSteerable(page: Page): Promise<void> {
  * navigate `pushState`s before its loader runs, so a test that moved on at the URL
  * raced a loader still in flight (the next click then superseded it).
  */
+/** The mode switch the app makes (`switchSessionSurface`): an address seeds a session's mode, never switches it. */
+export async function switchSessionMode(processId: string, mode: 'standard' | 'advanced' | 'vibe'): Promise<void> {
+  const tabs = (await data<{ tabs: { id: string; target_id?: string; workspace_revision?: number }[] }>(
+    await fetch(`${BACKEND}/api/v1/graph/tab/list_all`),
+  )).tabs;
+  const tab = tabs.find((t) => t.target_id === processId);
+  if (!tab) throw new Error(`no tab for session ${processId}`);
+  await data(await post(`graph/tab/${tab.id}/transition`, { mode, intent: 'switch', expected_revision: tab.workspace_revision ?? 0 }));
+}
+
 export async function navigateTo(page: Page, address: string, expectPath: string): Promise<void> {
   const committedBefore = await committedPaths(page);
   // The request `flow navigate view` makes, without the CLI around it: a Python process per steer

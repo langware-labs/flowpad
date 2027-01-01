@@ -13,6 +13,10 @@ export interface ItemAction {
   onSelect: () => void;
   allowed?: boolean;
   primary?: boolean;
+  /** Drawn, and not to be pressed right now. */
+  disabled?: boolean;
+  /** What else it does, on hover. */
+  title?: string;
 }
 
 /**
@@ -51,17 +55,21 @@ const ROLE_TONE: Record<ItemRole, string> = {
   reader: 'border-border text-muted-foreground',
 };
 
-export function StatePill({ state }: { state: ItemState }) {
+/** `label`: the state's word when the item has a closer one ("On"); the tone stays the state's. */
+export function StatePill({ state, label }: { state: ItemState; label?: string }) {
   const { i18n } = useLingui();
   const s = ITEM_STATES[state];
   return (
     <span
-      className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', TONE[s.tone])}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+        TONE[s.tone],
+      )}
       data-testid="item-state"
       data-state={state}
     >
       <span aria-hidden>●</span>
-      {i18n._(s.label)}
+      {label ?? i18n._(s.label)}
     </span>
   );
 }
@@ -100,16 +108,29 @@ export function useItemTime(at: ItemCardValue['at']): string | null {
 const visibleActions = (actions: ItemAction[] | undefined) => (actions ?? []).filter((a) => a.allowed !== false);
 
 /** The item's actions the person may run — the same buttons on its card (`sm`) and its page header (`md`). */
-export function ItemActions({ actions, size, testIdPrefix }: { actions?: ItemAction[]; size: 'sm' | 'md'; testIdPrefix: string }) {
+export function ItemActions({
+  actions,
+  size,
+  testIdPrefix,
+}: {
+  actions?: ItemAction[];
+  size: 'sm' | 'md';
+  testIdPrefix: string;
+}) {
   return (
     <>
       {visibleActions(actions).map((a) => (
         <button
           key={a.key}
           type="button"
+          disabled={a.disabled}
+          title={a.title}
           onClick={a.onSelect}
           className={cn(
-            size === 'sm' ? 'rounded-md border px-2 py-0.5 text-xs hover:text-foreground' : 'rounded-md px-3 py-1.5 text-sm',
+            'disabled:opacity-50',
+            size === 'sm'
+              ? 'rounded-md border px-2 py-0.5 text-xs hover:text-foreground'
+              : 'rounded-md px-3 py-1.5 text-sm',
             size === 'sm'
               ? a.primary
                 ? 'border-primary/50 text-primary'

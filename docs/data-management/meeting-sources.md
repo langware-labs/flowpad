@@ -40,7 +40,7 @@ the exact Workspace SKUs for Meet recording and Gemini notes; whether
 * **Teams** — the existing `microsoft` connector; add the three `OnlineMeeting*`
   scopes (admin consent).
 * **Meet** — the existing `google` connector; add `meetings.space.readonly` and a
-  Drive scope. The hub `googledrive` plugin already requests `drive.readonly`, so
+  Drive scope. The hub `google` plugin already requests `drive.readonly`, so
   its verification status decides whether Meet is days or weeks.
 
 ## Fit with the driver model

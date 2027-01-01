@@ -31,7 +31,9 @@ class MessageProcessing(BaseModel):
     # This is a transactional row snapshot, not an immutable FlowCall input spec.
     model_config = ConfigDict(extra="forbid")
     spec_kind: ClassVar[str] = "stream_inbox.message.processing"
-    classification: Literal["pending", "running", "succeeded", "failed", "skipped"] = "skipped"
+    #: ``blocked``: the sender is not trusted, so nothing runs on the message until the user lets it
+    #: (``stream_inbox.trust``). Never set once a classification started.
+    classification: Literal["pending", "running", "succeeded", "failed", "skipped", "blocked"] = "skipped"
     classification_error: str = ""
     #: A person asked for this classification ("Classify now"): it runs whatever the switch says.
     classification_forced: bool = False

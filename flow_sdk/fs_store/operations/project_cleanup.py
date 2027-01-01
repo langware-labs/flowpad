@@ -25,7 +25,9 @@ after that is a dict hit.
 
 Nothing here runs on its own. There is no sweep, no schedule and no "clean up
 while we're here" — the deletions happen because a person named a project and
-pressed a button. Removing the project ROW is deliberately not this module's
+pressed a button. The one exception is the startup pass for a project in a temp
+folder whose folder is gone (``bootstrap._tidy_project_rows``, approved
+2026-12-13). Removing the project ROW is deliberately not this module's
 job either: that is ``Project._delete_with_children``, which owns the cascade
 guards, and re-deriving them here is how the shared ``@local`` compute node
 gets deleted by accident.

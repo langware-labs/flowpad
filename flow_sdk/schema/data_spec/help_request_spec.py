@@ -13,6 +13,7 @@ from typing import ClassVar, Optional
 
 from pydantic import model_validator
 
+from flow_sdk._compat import StrEnum
 from flow_sdk.schema.data_spec.diagnose_spec import DiagnosePurpose
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -62,6 +63,20 @@ class HelpRecipient(DataSpec):
         return self
 
 
+class HelpScreen(DataSpec):
+    """The page the person asked from, as the page itself says it: all the hub knows of their screen (an app's
+    server reads its own tabs instead, ``flow_sdk/diagnose/context.py``)."""
+
+    spec_kind: ClassVar[str] = "help.screen"
+
+    #: Its name, as the window title shows it, and its address.
+    title: str = ""
+    address: str = ""
+    #: What is open on it (a TypeId), when something is.
+    entity: str = ""
+    browser: str = ""
+
+
 class HelpSend(str, Enum):
     """What Ask does with the request once it is written."""
 
@@ -109,6 +124,8 @@ class AskForHelpRequest(DataSpec):
     purpose: DiagnosePurpose = DiagnosePurpose.REPORT
     #: The browser window asked from (its socket's id): what the diagnosis says was on screen.
     connection_id: Optional[str] = None
+    #: That window's page, for a server that keeps no window of its own (the hub).
+    screen: Optional[HelpScreen] = None
 
     @model_validator(mode="after")
     def _one_recipient_list(self) -> "AskForHelpRequest":
@@ -126,6 +143,18 @@ class AskForHelpRequest(DataSpec):
     @property
     def people(self) -> list[HelpRecipient]:
         return [r for r in self.recipients if r.kind is HelpRecipientKind.PERSON]
+
+
+class DiagnosisAvailability(StrEnum):
+    """Whether a request has a diagnosis, and whether one is still to come."""
+
+    #: The person chose not to run one: none will come.
+    NOT_REQUESTED = "not_requested"
+    #: It is still running, or the file that holds it has not landed here yet.
+    ON_ITS_WAY = "on_its_way"
+    READY = "ready"
+    #: It ran and gave nothing: none will come.
+    FAILED = "failed"
 
 
 class HelpRequestCarrier(DataSpec):

@@ -13,6 +13,7 @@ from flow_sdk.schema.view_mode import ViewMode
 CHART = TypeInfo(
     type_name=EntityType.CHART,
     icon="ChartNetwork",
+    icon_field="icon",
     display_name="Charts",
     browseable_by=ViewMode.STANDARD,
     creatable=True,

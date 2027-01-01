@@ -21,10 +21,12 @@ from pydantic import (
 )
 
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
+from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core import Entity
+from flow_sdk.core.webapp.nano import APP_FILE
 from flow_sdk.fs_store.origin.cloud_origin import CloudOrigin, CloudOriginLocal
 from flow_sdk.fs_store.type_id import TypeId
-from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef
+from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageRef, SteerRef, TicketEventRef
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure
 from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec
 from flow_sdk.schema.data_spec.message_draft_spec import MessageDraftOptions
@@ -32,7 +34,7 @@ from flow_sdk.schema.data_spec.message_invite_spec import MessageInvite
 from flow_sdk.schema.data_spec.message_processing_spec import MessageProcessing
 from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender, SenderKind
-from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.schema.data_spec.spec import DataSpec, Tagged
 from flow_sdk.sources.values.items import MessageMarkSpec, UserProfile
 from flow_sdk.tags.envelope import parse_target
 
@@ -40,7 +42,6 @@ from flow_sdk.tags.envelope import parse_target
 ProgressCallback = Callable[[int, int], Awaitable[None]]
 
 if TYPE_CHECKING:
-    from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData
     from flow_sdk.schema.data_spec.open_link_spec import OpenLinkSpec
 
 logger = logging.getLogger(__name__)
@@ -128,8 +129,9 @@ class FlowMessageKind(str, Enum):
     #: What an automation answered (the Daily usage summary): its text the headline, a ``<kind>.value.json`` the
     #: details. Local only -- an automation's conversation is private to this computer.
     AUTOMATION_RESULT = "automation_result"
-    #: A help-desk ticket was closed or reopened: the hub writes this line into the ticket, which is how the other
-    #: side learns of it (``metadata.ticket_event`` = ``{status, by}``; the text is the plain fallback).
+    #: An act on a help-desk ticket (picked up, returned, closed, reopened, solved): the hub writes this line into the
+    #: ticket, which is how everyone learns of it (``metadata.ticket_event`` = ``{event, by}``, kept as
+    #: ``ticket_event``). Its text names the desk, never a staffer; its ``sender_id`` is who did it.
     TICKET_EVENT = "ticket_event"
     #: What the support agent (untrusted) writes to a ticket's team side: the hub screens it in a queue and the team
     #: conversation holds only a reference (``metadata.guest_message`` = ``{id, status, reasons}``) whose text fills in
@@ -292,6 +294,9 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
     # (``process_call_spec``): the value IS the header ``prompt_preview``, never a row.
     # ``message_form`` / ``form_answers`` likewise: a form on a message and its answers (``message_form_spec``).
     # ``prompt_run_summary`` likewise: what a prompt request's run did, on its reply (``prompt_run_summary_spec``).
+    # ``git_repo``: a hub-hosted repository lives on the hub only; a desktop reaches it by cloning.
+    # ``asset_*``: an asset somebody needs, asks for or gives (``asset_exchange_spec``); the given asset itself is an
+    # attachment of its own on the same message.
     {
         "conversation",
         "flow_message",
@@ -304,6 +309,10 @@ _NON_MATERIALIZING_TYPE_IDS = frozenset(
         "message_form",
         "form_answers",
         "prompt_run_summary",
+        "git_repo",
+        "asset_need",
+        "asset_request",
+        "asset_share",
     }
 )
 
@@ -366,7 +375,16 @@ def value_attachment(kind: str, value_id: str, payload: dict) -> dict:
 #: ``prompt_preview``. A new message type is a schema registered here plus a renderer — never
 #: an endpoint. A schema may add ``check_in(value, find) -> list[str]`` for rules that need the
 #: conversation (answers must fit their form).
-VALUE_KINDS: dict[str, str] = {"message_form": "message.form", "form_answers": "message.form_answers"}
+VALUE_KINDS: dict[str, str] = {
+    "message_form": "message.form",
+    "form_answers": "message.form_answers",
+    "event_invite": "message.event_invite",
+    "event_answer": "message.event_answer",
+    "task_outcome": "task.outcome",
+    "asset_need": "message.asset_need",
+    "asset_request": "message.asset_request",
+    "asset_share": "message.asset_share",
+}
 
 
 def check_values(attachments, *, find) -> list[str]:
@@ -419,6 +437,23 @@ def _get(a, key):
     return a.get(key) if isinstance(a, dict) else getattr(a, key, None)
 
 
+#: How the agent that hears a message is doing with it: the hub writes them, this machine mirrors them.
+HANDLING_FIELDS = ("handling_at", "handling_state", "handling_by", "handling_doing", "handling_detail")
+
+
+def has_session_carrier(attachments: Any) -> bool:
+    """True iff ``attachments`` includes a ``remote_worker_session-<id>``
+    TYPE_ID carrier. Session messages must eager-pull their bundle: the
+    per-turn session snapshot lives in the bundle's header, and without the
+    pull a guest whose replies render inline never applies it — the session
+    row stays PENDING ("waiting for approve") while replies stream."""
+    return any(
+        _get(att, "attachment_type") == AttachmentType.TYPE_ID
+        and str(_get(att, "data") or "").startswith("remote_worker_session-")
+        for att in attachments or ()
+    )
+
+
 def carrier_marker(attachments) -> "dict | None":
     """The JSON object in the session carrier's ``prompt_preview``, if any."""
     found = carried_value(attachments, "remote_worker_session")
@@ -428,6 +463,14 @@ def carrier_marker(attachments) -> "dict | None":
 def _carrier_marker(fm: "FlowMessage") -> "dict | None":
     """``carrier_marker`` over a message's attachments."""
     return carrier_marker(fm.attachment)
+
+
+def live_session_event_of(fm: "FlowMessage") -> Optional[str]:
+    """What a live session's own line says happened (``requested``, ``approved``, ``failed`` …; "" when
+    it does not say) — None for any other message."""
+    if fm.kind != FlowMessageKind.SESSION_EVENT:
+        return None
+    return str((_carrier_marker(fm) or {}).get(LIVE_SESSION_EVENT_MARKER_KEY) or "")
 
 
 # Marker key carrying the session's wire snapshot on ANY session message's
@@ -480,9 +523,7 @@ def derive_session_fields(fm: "FlowMessage") -> None:
     ``remote_worker_session-<id>`` TYPE_ID attachment is the authoritative
     carrier (``data`` and ``prompt_preview`` are hub-known Attachment fields):
     derive the session id from it, and flip ``kind`` to SESSION_EVENT when its
-    ``prompt_preview`` carries the lifecycle-event marker. Idempotent; called
-    from ``materialize_flow_message`` so every arrival path (hub WS, bundle
-    unpack, catch-up sync) is covered.
+    ``prompt_preview`` carries the lifecycle-event marker. Idempotent.
     """
     session_prefix = "remote_worker_session-"
     for a in fm.attachment or []:
@@ -503,11 +544,6 @@ HELP_REQUEST_FILE = "help_request.value.json"
 #: The value a message is drawn by, when it carries one: a ``<kind>`` value its kind's viewer shows in place
 #: of the text (``FlowMessage.card``).
 CARD_FILE = "card.value.json"
-#: The nano-app an app message carries: the conversation draws its ``block`` slot in place of the text, opened
-#: on the ``<kind>.value.json`` beside it (``FlowMessage.app``).
-APP_FILE = "app.html"
-#: What a message's app keeps between visits (``sdk.nano``'s ``app.save``): plain JSON the app owns.
-APP_SAVED_FILE = "app.saved.json"
 
 
 def carrier_attachment(fm: "FlowMessage") -> "Attachment | None":
@@ -528,11 +564,18 @@ def derive_help_request_kind(fm: "FlowMessage") -> None:
         fm.kind = FlowMessageKind.HELP_REQUEST
 
 
+def is_upgrade_reply(it: Optional[dict]) -> bool:
+    """Whether a machine's IT reply says how a deployment's upgrade ended. Its operation is ``upgrade-<deployment
+    id>`` (hub ``upgrade_messages``): one machine answers, once, and the person who asked waits for it."""
+    prefix, _, deployment_id = str((it or {}).get("op_id") or "").partition("-")
+    return prefix == "upgrade" and is_valid_entity_id(deployment_id)
+
+
 def derive_it_reply(fm: "FlowMessage", payload: dict) -> None:
     """Carry an IT message's ``metadata.it`` (hub-written) onto the message. Idempotent; absent leaves it as is.
 
     A MACHINE's reply names its node and lands on ``it_reply``; it arrives READ -- one send answers once per
-    machine, in a table, so it holds nothing unread. The owner's request carries ``metadata.it`` too;
+    machine, in a table, so it holds nothing unread; an upgrade's outcome stays unread, as any message. The owner's request carries ``metadata.it`` too;
     when it names its send (``send_id``) its ids land on ``it_request`` -- never the request body, which only the
     hub keeps for a rerun."""
     metadata = payload.get("metadata")
@@ -541,7 +584,8 @@ def derive_it_reply(fm: "FlowMessage", payload: dict) -> None:
         return
     if it.get("node_typeid"):
         fm.it_reply = dict(it)
-        fm.is_read = True
+        if not is_upgrade_reply(it):
+            fm.is_read = True
     elif it.get("send_id"):
         fm.it_request = {k: it.get(k) for k in ("agent_id", "op_id", "send_id")}
 
@@ -553,14 +597,18 @@ def issue_of(payload: dict) -> "dict | None":
     return dict(issue) if isinstance(issue, dict) and issue.get("issue_typeid") else None
 
 
-def hub_refs(payload: dict) -> "dict[FlowMessageKind, GuestMessageRef | SteerRef]":
+def hub_refs(payload: dict) -> "dict[FlowMessageKind, GuestMessageRef | SteerRef | TicketEventRef]":
     """The hub-written references in a message's ``metadata`` (a guest message's, a steer's), by the kind each makes
     the message -- whose name is also the field and the metadata key that carry it."""
     metadata = payload.get("metadata")
     if not isinstance(metadata, dict):
         return {}
     found = {}
-    for kind, spec in ((FlowMessageKind.GUEST_MESSAGE, GuestMessageRef), (FlowMessageKind.STEER, SteerRef)):
+    for kind, spec in (
+        (FlowMessageKind.GUEST_MESSAGE, GuestMessageRef),
+        (FlowMessageKind.STEER, SteerRef),
+        (FlowMessageKind.TICKET_EVENT, TicketEventRef),
+    ):
         ref = spec.from_hub(metadata.get(kind.value))
         if ref is not None:
             found[kind] = ref
@@ -584,6 +632,17 @@ def derive_steer(fm: "FlowMessage", payload: dict) -> None:
         fm.kind = FlowMessageKind.STEER
 
 
+def derive_ticket_event(fm: "FlowMessage", payload: dict) -> None:
+    """Carry a ticket event's ``metadata.ticket_event`` (hub-written) onto ``ticket_event``. Idempotent."""
+    metadata = payload.get("metadata")
+    if isinstance(metadata, dict) and metadata.get("desk_reply") is True:
+        fm.desk_reply = True
+    ref = hub_refs(payload).get(FlowMessageKind.TICKET_EVENT)
+    if ref is not None:
+        fm.ticket_event = ref
+        fm.kind = FlowMessageKind.TICKET_EVENT
+
+
 def derive_issue_reply(fm: "FlowMessage", payload: dict) -> None:
     """Carry a Monitoring message's ``metadata.issue`` (hub-written) onto ``issue_reply``. Idempotent; absent
     leaves it as is, so a refresh without metadata keeps the last status the hub sent. The "Resolved: …"
@@ -593,6 +652,15 @@ def derive_issue_reply(fm: "FlowMessage", payload: dict) -> None:
         fm.issue_reply = issue
         if issue.get("follow_up"):
             fm.is_read = True
+
+
+def derive_from_hub(fm: "FlowMessage", payload: dict) -> None:
+    """Everything a message says in what the hub wrote on it (its attachments, ``payload["metadata"]``), put on its own
+    fields. The one list, for every path a message arrives by."""
+    derive_session_fields(fm)
+    derive_help_request_kind(fm)
+    for derive in (derive_it_reply, derive_issue_reply, derive_guest_message, derive_steer, derive_ticket_event):
+        derive(fm, payload)
 
 
 def _type_id_attachment_present(fm_id: "str | None", data: str) -> bool:
@@ -724,15 +792,6 @@ def app_message_at(path: str) -> Optional[str]:
     return str(typeid) if own and Path(own).resolve() == shown else None
 
 
-def app_state_key(message: str) -> str:
-    """The state key a message's nano-app is opened with: it names the message (typeid), so the app reads
-    what it was opened on through it. One message, one key -- whoever opens it."""
-    from flow_sdk.schema.data_spec.page_state_spec import PageState  # noqa: PLC0415
-    from flow_sdk.server import page_state  # noqa: PLC0415
-
-    return page_state.mint(PageState(context={"message": message}, title=APP_FILE))
-
-
 def _local_file(storage, data: str) -> Optional[str]:
     """A message file's path on this machine, or None when its bytes are not here."""
     resolved = storage.get_storage_path(data) if data else None
@@ -777,25 +836,33 @@ class FlowMessage(Entity):
 
     async def _change_tags(self, **delta):
         """Every tag change goes through the message's processing state, and this row takes the result."""
+        from flow_sdk.core.entity.entity_model import tags_attached
         from flow_sdk.stream_inbox.message_tags import change_tags
 
+        before = self.tags
         fresh = await change_tags(str(self.id), **delta)
         if fresh is not None:
             self.tags, self.message_processing = fresh.tags, fresh.message_processing
+            await tags_attached(self, before)
         return self
 
     async def set_tags(self, tags: list[str]):
         return await self._change_tags(replace=tags)
 
-    async def add_tag(self, name: str):
+    async def add_tag(self, *names: str):
         from flow_sdk.core.entity.entity_model import _require_tag
 
-        return await self._change_tags(add=[_require_tag(name)])
+        return await self._change_tags(add=[_require_tag(name) for name in names])
 
-    async def remove_tag(self, name: str):
+    async def remove_tag(self, *names: str):
         from flow_sdk.core.entity.entity_model import _require_tag
 
-        return await self._change_tags(remove=[_require_tag(name)])
+        return await self._change_tags(remove=[_require_tag(name) for name in names])
+
+    async def replace_tag(self, old: str, new: str):
+        from flow_sdk.core.entity.entity_model import _require_tag
+
+        return await self._change_tags(swap=(_require_tag(old), _require_tag(new)))
 
     text: str = APIField(...)
     instruction: Optional[str] = APIField(None)
@@ -874,6 +941,14 @@ class FlowMessage(Entity):
         sharing=Sharing.PRIVATE,
         description="Sender, recipients, subject and event time of the cached record",
     )
+
+    @classmethod
+    def accepted_from_hub(cls, payload: dict) -> dict:
+        """What a new row takes of a message that arrived: all but what only this machine writes (``PRIVATE``). A
+        sender's ``app`` would make their page an app of ours, their ``value`` be read as this machine's word. Who
+        made the message is the hub's to say."""
+        refused = cls.fields_not_in_bundle() - {"created_by", "updated_by"}
+        return {k: v for k, v in payload.items() if k not in refused}
 
     @model_validator(mode="before")
     @classmethod
@@ -962,6 +1037,9 @@ class FlowMessage(Entity):
     # (``stream_inbox.reactions``). PRIVATE like ``envelope``: re-derived here, so a hub refresh
     # never blanks it, and never sent where the hub would drop it.
     reactions: list[MessageReaction] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    # Our answer to the calendar invite this channel message carries — projected from ``SourceItem.rsvp``
+    # (``stream_inbox.invites``). PRIVATE like ``reactions``.
+    rsvp: str = APIField(default="", sharing=Sharing.PRIVATE)
     # What the channel message did (approved, merged) — projected from ``MessageData.mark``. PRIVATE
     # like ``envelope``: re-derived here, so a hub refresh never blanks it.
     mark: Optional[MessageMarkSpec] = APIField(None, sharing=Sharing.PRIVATE)
@@ -982,9 +1060,15 @@ class FlowMessage(Entity):
     # ``metadata.guest_message`` / ``metadata.steer``. PRIVATE, re-derived like ``issue_reply``.
     guest_message: Optional[GuestMessageRef] = APIField(None, sharing=Sharing.PRIVATE)
     steer: Optional[SteerRef] = APIField(None, sharing=Sharing.PRIVATE)
+    # An act on a help-desk ticket: the hub's ``metadata.ticket_event``. PRIVATE, re-derived like ``steer``.
+    ticket_event: Optional[TicketEventRef] = APIField(None, sharing=Sharing.PRIVATE)
+    desk_reply: bool = APIField(False, sharing=Sharing.PRIVATE)
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)
+    # What this machine wrote the message about, as a value of any registered kind: its conversation's app reads it
+    # (``AppMessage.value``), so a new app needs no field of its own here. PRIVATE: it never leaves this machine.
+    value: Optional[Tagged[DataSpec]] = APIField(None, sharing=Sharing.PRIVATE)
 
     is_read: bool = APIField(default=False, sharing=Sharing.HUB_WRITE)
     is_archived: bool = APIField(default=False, sharing=Sharing.HUB_WRITE)
@@ -1001,6 +1085,12 @@ class FlowMessage(Entity):
     received_at: Optional[datetime] = APIField(default=None, sharing=Sharing.HUB_WRITE)
     #: Set by the hub while the recipient agent is working on an answer: the sender's "working..." status.
     handling_at: Optional[datetime] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    #: How that agent is doing: ``starting`` (its machine wakes up), ``working``, or ``failed`` (it could not start;
+    #: ``handling_at`` is None then). By whom, and for a working one the operation it is at and the file's name.
+    handling_state: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_by: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_doing: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
+    handling_detail: Optional[str] = APIField(default=None, sharing=Sharing.HUB_WRITE)
     #: EVENT time — when the human sent this, on its original channel. Stamped
     #: (and convergently re-stamped) ONLY by the stream inbox projection, from
     #: ``SourceItem.occurred_at``; every other lane leaves it None and falls
@@ -1072,12 +1162,17 @@ class FlowMessage(Entity):
 
     @classmethod
     async def private_unread(cls) -> dict[str, int]:
-        """How many private messages of each conversation are not read yet (``{conversation id: n}``)."""
-        rows = await cls.get_all(
+        """How many private messages of each conversation are not read yet (``{conversation id: n}``). Every recount
+        of the stream inbox asks, so no message is built."""
+        from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
+
+        unread = QueryFilter.parse(
             {"match": {"delivery_status": DeliveryStatus.DRAFT.value, "draft_options.private": True, "is_read": False}},
-            hydrate=False,
+            cls.get_type(),
         )
-        return dict(Counter(str(row.conversation_id) for row in rows if row.conversation_id))
+        ids = await cls._db.field_values([cls.get_type()], "id", unread.match)
+        rows = await cls.get_all_rows(["conversation_id"], ids) if ids else []
+        return dict(Counter(str(row["conversation_id"]) for row in rows if row["conversation_id"]))
 
     @classmethod
     async def sent_in(cls, conversation_id: str, **match) -> list["FlowMessage"]:
@@ -1114,6 +1209,11 @@ class FlowMessage(Entity):
         return self.body_status in (BodyStatus.UPLOADING, BodyStatus.FAILED)
 
     @property
+    def origin_url(self) -> str:
+        """Where the message is on its channel (a comment on a pull request, a mail), or ""."""
+        return str(getattr(self.origin, "url", None) or "")
+
+    @property
     def written_here(self) -> bool:
         """A message this machine wrote — sent, or composed signed out to send later."""
         return bool(self.outbound or self.delivery_status == DeliveryStatus.PENDING_SEND.value)
@@ -1130,6 +1230,10 @@ class FlowMessage(Entity):
         """Why the hub does not have it yet — kept until it lands, broadcast to the sender's UI."""
         self.delivery_failure = failure
         await self.save()
+        if not failure.kind.stays_owed:
+            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+            await reply_callbacks.undelivered(self)
 
     @classmethod
     def preserved_fields_on_save(cls, current_data: dict) -> tuple[str, ...]:
@@ -1155,7 +1259,7 @@ class FlowMessage(Entity):
     #: The body held across a reference row's write — see ``save``.
     _hydrated_text: Optional[str] = None
     _api_visible: ClassVar[bool] = True
-    #: A message is a chat bubble; ``.sent`` / ``.received`` badge the direction (icon_pack.json).
+    #: A message is an envelope; ``.sent`` / ``.received`` badge the direction (icon_pack.json).
     _icon: ClassVar[str | None] = "flowpad.message"
 
     @classmethod
@@ -1463,23 +1567,10 @@ class FlowMessage(Entity):
         path = _local_file(self._embedded_storage(), f"{FILE_VFS_PREFIX}{name}")
         return json.loads(Path(path).read_text(encoding="utf-8")) if path else None
 
-    def app_data(self) -> "NanoAppData":
-        """What this message's nano-app opens on, read through its state key: the value of the kind its
-        manifest names, and what the app kept (``save_app_data``)."""
-        from flow_sdk.schema.data_spec.nano_app_spec import NanoAppData, read_nano_app  # noqa: PLC0415
-
-        page = _local_file(self._embedded_storage(), f"{FILE_VFS_PREFIX}{APP_FILE}")
-        app = read_nano_app(Path(page).read_text(encoding="utf-8")) if page else None
-        return NanoAppData(
-            input=self.attached_value(app.input) if app and app.input else None, saved=self._value_file(APP_SAVED_FILE)
-        )
-
-    def save_app_data(self, saved: Any) -> None:
-        """Keep ``saved`` (plain JSON) beside this message's app, for its next visit in any slot."""
-        from flow_sdk.capsules.atomic import atomic_write  # noqa: PLC0415
-
-        path = self._embedded_storage().get_storage_path(f"{FILE_VFS_PREFIX}{APP_SAVED_FILE}")
-        atomic_write(Path(path), json.dumps(saved).encode("utf-8"))
+    def app_page(self) -> Path:
+        """This message's ``app.html``: beside it are the value its nano-app opens on and what the app kept
+        (``read_app_data``, ``save_app_data``)."""
+        return Path(self._embedded_storage().get_storage_path(f"{FILE_VFS_PREFIX}{APP_FILE}"))
 
     def file_names(self) -> list[str]:
         """The names of the files uploaded onto this message (``FILE_VFS_PREFIX`` stripped)."""
@@ -1546,6 +1637,7 @@ class FlowMessage(Entity):
             "reply_to_id": self.reply_to_id,
             "thread_id": self.thread_id,
             "text": self.text or "",
+            "link": self.origin_url,
             "attachments": out_atts,
             "body_downloaded": state["body_downloaded"],
             "unpacked_dir": str(unpacked) if unpacked else None,
@@ -1678,6 +1770,7 @@ class FlowMessage(Entity):
         from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind
 
+        logger.warning("RCAPROBE upload fm=%s transfer_mode=%s", self.id, transfer_mode, stack_info=True)
         zip_path = await self.to_file(transfer_mode=transfer_mode, create_bookmark=create_bookmark)
         try:
             content = zip_path.read_bytes()

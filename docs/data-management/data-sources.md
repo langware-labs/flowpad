@@ -15,6 +15,8 @@ id: 44d26316-873d-49f6-95c2-e61d74dee7e6
 > `DataSource.config` is coerced by the definition's field types on every save
 > (`lines`/`csv` → list, `number` → number), so a value sent as the person typed
 > it never reaches a driver in the wrong shape.
+>
+> The layers this is built in, and the order of the coming changes: [data-source-layers.md](data-source-layers.md).
 
 The filesystem indexer walks local roots. A **data source** walks something
 else — a feed, a mailbox, a channel, a repository — and lands what it finds in
@@ -41,6 +43,7 @@ DataSource  (config → query; cursor, manifest, high_water on the row)
 |---|---|---|
 | dispatch | `ingest/poller.py` | One heartbeat task, never a job per source |
 | one cycle | `ingest/sync.py` | One traversal from the stored position, records before cursor, failure as health |
+| one read's clock and stop | `ingest/read_run.py` | The read runs under its limit; a stop — the limit's or a person's — saves nothing |
 | the write | `ingest/ingestor.py` | **The single chokepoint** for `SourceItem` — record, index, emit, in that order |
 
 **Why a heartbeat and not a scheduled job per source.** Per-entity jobstore rows
@@ -52,6 +55,25 @@ heartbeat ticks on — a raw `now + interval` carries the dispatcher's
 millisecond jitter, and a tick firing a few ms before the stamp would silently
 skip the source for a whole minute, turning a one-tick interval into a
 60/120s coin flip.
+
+**Read limits and Stop.** A cycle is reading (`identify`, `verify`, the traverse — outside the system)
+then saving (`_place`, `write_back`, the cursor — ours). Only the reading is limited: a `ReadRun`
+(`ingest/read_run.py`) runs it under the limit and returns, whatever the reason, through ONE stop —
+cancel, a 2s grace for the driver to free what it holds (`on_stop`), then stop waiting. The cycle
+records health `transient` with code `read_stopped`, the per-source lock is released, the cursor does
+not move, and a late result is never placed (placing is on the cycle's own path). The limit comes from
+`limits_for(source, driver)`: the source's `read_limit_seconds`, else the manifest's
+`limits.read_seconds`, else 30s for a `MessageSource` — a non-message driver with no declaration has
+none. A read the limit stopped saved nothing and would stop the same way again, so each such stop in a
+row (`read_timeouts`) doubles the next read's limit; after `READ_STOPS_BEFORE_PARK` (4) of them the
+source is parked as `config_error` / `read_too_long` until a person pulls. `limits.concurrent_reads` caps a driver's reads at once; a read waiting for a slot is `queued`
+and its clock starts at the slot (the agent driver: 120s, 2 at a time). Sends follow the same rule
+with `send_seconds` / `concurrent_sends`; one past its limit raises `OutcomeUnknown` — *"the message
+may or may not have been sent"*. A driver whose reads and sends share one thing only one can use at a
+time names it (`Source.takes_turns_on(config)`), and the engine runs those one at a time: a browser
+channel keeps one tab per channel, which its readers and senders reuse and leave open. The engine writes one line per read, quiet ones too:
+`[ingest] read gmail/Gmail trigger=pull 1.62s done created=0 unchanged=3`. The last run per source
+stays in memory (`read_status`), never in the database: a quiet read stays at zero writes.
 
 **Attention.** While someone is actually looking at a source's output (a
 conversation view has it selected), the UI fires the `request_poll` action on
@@ -72,7 +94,7 @@ after the write returns, so a crash costs a partial re-fetch and can never open 
 gap. And a failed pass leaves the cursor *unadvanced* and records why on the row
 (`health`, `error_code`, `consecutive_failures`) — re-delivery is a digest-gate
 no-op, so re-fetching is free and losing a window is not. The cadence *is* the
-retry rate; there is no backoff.
+retry rate; there is no backoff (a stopped read gets a longer limit, not a later try).
 
 `sync_source` also stamps `DataSource.kind` and `DataSource.channel` from the
 driver on every run, so a row written before either field existed self-heals on
@@ -99,6 +121,7 @@ behave):
 |---|---|---|
 | `ingest.<provider>.item.created` / `.updated` | `source_item:<id>` | one per changed row, `INCREMENTAL` only; `unchanged` is silent |
 | `ingest.<provider>.sync.started` / `.completed` / `.failed` | `data_source:<id>` | once per cycle; `completed` carries the counts and `changed_ids` |
+| `ingest.<provider>.sync.progress` | `data_source:<id>` | each stage (queued, connecting, fetching, saving) and page of a read, and its end (done, failed, stopped); data is the whole `ingest.read_progress` value |
 
 The `sync.*` lane is the one a flow should subscribe to — one event per cycle,
 with the ids to fan out on. Subscribing to `item.*` is opting into the per-item
@@ -125,12 +148,13 @@ what its items ARE — and the loader refuses a class that extends `Source` dire
 |---|---|---|---|
 | `ObjectSource` | files (`FileItem`) | reflected onto disk, indexed as assets; a page of changes is a `SourceChange` | folder, gcs, gdrive, git |
 | `RecordSource` | records (`RecordData`: `FeedItemData`, a provider's `IssueData`) | `SourceItem` rows, updated in place when their digest moves | rss, hackernews |
+| `EventChannel` (a `RecordSource`) | calendar entries (`CalendarEntryData`) | `SourceItem` rows of kind `content.calendar.entry`, shown on the Calendar page; the whole window (`past_days` / `future_days`) is listed each pass, so what is gone is removed. The person's own unless the class says `supports_projects`. What it can do is its `capabilities` value ([event channels](../event_channels.md)) | flow_calendar, google_calendar, outlook_calendar |
 | `MessageSource` (a `RecordSource`) | messages (`MessageData`) in conversations | `SourceItem`s, projected into the stream inbox; answered through the source | the other 15 |
 
 The family is declared (it is the payload shape and the destination); the class then implements
-the access protocols it can honour the access protocols it can honour
+the access protocols it can honour
 (`Listable`, `Readable`, `Messaging`, `Verifiable`, `Choosing`,
-`Identified`, `StableHandle`) — a capability is discovered by `isinstance`, never
+`Identified`, `StableHandle`, `EntryAnswering`) — a capability is discovered by `isinstance`, never
 declared. A source class may also offer `ensure_sources()` (a classmethod): on start and login
 `ensure_driver_sources` calls it so the driver makes the sources this login should have (the
 help desk makes one per desk the user staffs). A source answers *what is there* and *what
@@ -140,15 +164,16 @@ another asset.
 
 The loader (`flow_sdk/ingest/driver_registry.py`: `load_driver`, `asset_module`) builds each folder into a **source
 type** (`DataDriver`, `flow_sdk/builtin/data_driver.py`) from the manifest and the class. What
-differs between sources, the source says itself: the credential shape is the manifest's
-`auth` (one resolver, `flow_sdk/ingest/credentials.py`); `build` constructs it over an
+differs between sources, the source says itself: what it signs in with is declared in the
+[manifest](data-source-asset.md#auth) (one resolver, `flow_sdk/ingest/credentials.py`); `build` constructs it over an
 application transport; `message_for` reads a send's arguments; `query` names the one stream it reads; `local_tree_key` / `origin_id_for` place and name reflected files;
 `permalink` addresses its channel's UI; `webhook_challenge` / `webhook_account` /
 `events_from_webhook` take provider delivery through the generic route,
 `/api/v1/data_source/webhook/<name>`. A driver with batched accounts or account parts declares
 `webhook_targets(payload)`, returning `WebhookTargetSpec(account, part, payload)` values.
-The public route requires `webhook_authentic` and authenticates the original raw bytes against
-every matched target before any target is ingested; invalid signatures answer 401.
+The public route requires `webhook_authentic(headers, body, credentials, url)` and authenticates the
+original raw bytes against every matched target before any target is ingested; invalid signatures answer
+401. `url` is the public address the provider called, for one that signs it (Twilio).
 The per-target payload still passes through `DataDriver.ingest_pushed` and its shared digest gate. Hub claim delivery instead names the source at
 `/api/v1/data_source/<id>/webhook` and passes `verified_by_hub=True`: the hub already checked
 the signature before splitting the batch, and the receiving route relies on trusted hub
@@ -156,7 +181,8 @@ transport. See [channel webhook routing](../snippets/channel-webhook-routing.md)
 account/group selection, admission and the two endpoints' different failure semantics.
 The shipped folders load on the first
 `DataDriver.loaded(provider)` call; an authored folder loads on first use
-(`DataDriver.get`). `tests/unit/test_data_sources_are_self_contained.py` fails on
+(`DataDriver.get`), or once a person installs it (`DataDriver.on_installed`; `load_installed` at every start), and is
+unloaded with its kinds when it is deleted. `tests/unit/test_data_sources_are_self_contained.py` fails on
 any provider knowledge outside an asset folder.
 
 **The cursor is the source's own.** `DataSource.cursor` is an opaque string the
@@ -194,6 +220,7 @@ application reads, so the engine asks the type rather than probing.
 | `durable_cursor` | `False` | Whether `ChangePage.resume_cursor` is persisted and resumed |
 | `pages_per_pass` | `None` | Page chain cap per traversal |
 | `lists_everything` | `False` | A pass read start to end lists the whole collection: a stored record it no longer lists is removed (record sources) — an empty listing too, so `_scan` must raise on an outage rather than list nothing |
+| `supports_projects` | `True` | A source of it may be saved in a project; `False` (a calendar) keeps it its person's, whoever creates it and from where |
 | `page_size` | `50` | Rows per page; a traversal is ONE `_scan` paged from a kept snapshot, so set it to the provider's own page (≤ `MAX_PAGE_SIZE`, 1000) |
 | `attention_poll_seconds` | `None` | Sub-tick cadence while watched (see *Attention*). Telegram declares 5 |
 | `stamps_identity` | `True` | `ObjectSource` only: whether this source's files are ours to write an identity into |
@@ -211,6 +238,17 @@ protocols the class implements. The registry is a `KindRegistry` keyed on `provi
 miss answers `None`, and `sync_source` records that as the `unknown_provider` config
 error rather than crashing the poller.
 
+### Writing to the outside system
+
+`DataSource.create_item` / `update_item` / `delete_item` change one record in the outside system (a `Mutable`
+driver); `answer_item` sets only the person's own Yes / No / Maybe on a calendar entry (an `EntryAnswering` driver).
+With `whole_series` the answer is for the repeating meeting the entry is an occurrence of: it is given on the series
+itself, and a pass follows at once, so every occurrence kept here says it.
+A read-only source refuses all four before any provider I/O. The record the provider answers is stored at once
+through `ingest_items`; a deleted one is removed here too. Over REST a failure is 404 (no such record), 403 (a
+read-only source, or the provider denied access), 400 (bad input, or a driver that cannot) or 422 (the provider
+refused it or did not answer, in its own words).
+
 Callers send through `DataSource.send(MessageSpec)`, which validates the common
 message shape before delegating to the driver's `send()` hook. Its files are checked
 against the class's `files` before any provider I/O (a refusal names the file, the limit
@@ -222,8 +260,8 @@ it without waiting for the next poll. When the provider echoes it back, the echo
 has the same natural key, so it updates that row and the mark stays. Every "did we
 write this" check reads `SourceItem.is_ours`: the drain's self-filter, crash-recovery
 redelivery, and the projection's sender. A draft is never recorded. A send whose
-transport records its own copy (the agent-worker driver) is not recorded again, and
-that copy is not marked: it reads as ours only by its author. For transports
+transport hands its copy back (the agent-worker driver: what its worker wrote to the run's batch) is
+recorded the same way. For transports
 with reply headers, `DataSource.expect_reply(outcome)` returns when a received
 item references the sent provider id; a driver may use its targeted lookup or
 session-level wait instead of a mailbox backfill. The caller owns the outer
@@ -244,9 +282,10 @@ up. A Slack source whose bot was never invited is neither disabled nor broken;
 it is `setup`, and that state has to be representable.
 
 One behavioural rule: **`config_error` stops polling, `transient_error`
-never does.** `error_for_status` (`flow_sdk/sources/http.py`) is the one status→error table — a 429
-read as permanent would park a source forever over a rate limit. Anything a
-driver raises that is not a `SourceError` classifies as transient: guessing
+never does.** Two tables decide it: `error_for_status` (`flow_sdk/sources/http.py`) turns an
+HTTP status into the contract's error — a 429 read as permanent would park a source
+forever over a rate limit — and `classify` (`flow_sdk/ingest/health.py`) turns that error
+into a health. Anything else a driver raises classifies as transient: guessing
 "permanent" on an error never seen before would silently stop a working source.
 
 A source reads one stream, so its health IS that stream's: a `config_error`
@@ -264,7 +303,10 @@ deliberately, so the poller reaches `sync_source` and the card can show
 `unknown_provider` instead of a source that silently never runs. `verify`
 runs two layers in order — the channel's OAuth probe (the same one the
 Connections "Test" button uses), then the source's own `Verdict` — and
-moves the source to `ACTIVE` (due on the next tick) only when both pass.
+moves the source to `ACTIVE` only when both pass. The server reads it right then
+(`poller.read_once_active`): it runs its tick early instead of within the minute.
+A source in a project is set up as a node of that project's setup tree. One in no project has a run of its own when
+its driver signs in (`start_source_setup`, `flow_sdk/builtin/project_setup.py`); any other is only verified.
 A `Verdict` that is not ready because the provider turned the credential itself
 down says so (`refused=True`, or the driver raises `AccessDenied`): the source is
 stamped `access_denied`, and its setup asks for that credential again instead of
@@ -274,11 +316,14 @@ coerces `config` by the spec's field types, and re-derives `origin` via the
 type's `origin_for`.
 
 **Operator controls** (`core_action`s on `DataSource`; all asynchronous — they
-make the source due, the heartbeat does the work within a minute — except `sync`, which runs the cycle now):
+make the source due, the heartbeat does the work within a minute — except `start_read`, `stop` and `sync`, which act now):
 
 | Verb | Does | Note |
 |---|---|---|
-| `sync` | **one cycle NOW**, reported (`created/updated/unchanged/removed`, `ran`) | what a person's Pull / ↻ runs, for every family; un-latches `config_error` like `poll_now`; a source in `setup` or `disabled` is not read (`ran: false`, the `poll_refusal` sentence). Shares the per-source cycle lock with the poller |
+| `start_read` | **starts one cycle NOW** and answers with admission (`admitted`, `requested_at`) | what the Stream Inbox ↻ runs; the outcome arrives as `sync.progress` events and `read_status`. A source already reading reads once more after it. In `setup` or `disabled`: `admitted: false` with the `poll_refusal` sentence |
+| `read_status` | the running read, or how the last one ended (`ingest.read_progress`) | null when not read since the app started |
+| `stop` | stops the running read, as its limit would | `stopped: false` when nothing was reading (or it was already saving) |
+| `sync` | **one cycle NOW**, reported (`created/updated/unchanged/removed`, `ran`) | what a source's own Pull runs, and the CLI, for every family; un-latches `config_error` like `poll_now`; a source in `setup` or `disabled` is not read (`ran: false`, the `poll_refusal` sentence). Shares the per-source cycle lock with the poller |
 | `poll_now` | make due | **the only un-latch** for `config_error` besides `replay` (`_make_due`); for automation that should only queue |
 | `request_poll` | make due, arm the fast lane | never un-latches, never wakes `disabled`/`setup` — see *Attention* |
 | `reset` | clear `cursor`, `manifest` and `high_water`, keep the records | alone it is invisible: the digest gate suppresses re-delivery. `last_synced_at` survives |
@@ -450,7 +495,7 @@ can overlap (see *Known gaps*).
    their comments, as messages, would be a separate driver).
 6. On an `ObjectSource` whose bytes are not yours to write, set `stamps_identity = False` and
    give the class an `origin_id_for` classmethod.
-7. Write the manifest beside it, `data_driver.json` — `kind`, `auth`, `config`,
+7. Write the manifest beside it, `data_driver.json` — `kind`, what it signs in with, `config`,
    `reflect`, and `ns` if the driver is not shipped by us. The create form is generated
    from its `config` block; nothing in `ui/` is edited, and nothing is registered
    anywhere else.
@@ -512,7 +557,8 @@ on the spec, not in drivers: `occurred_at` is coerced to aware-UTC ISO, and an
 * A source's code runs in the backend process; the sandboxed source host is a later step
   (no asset changes when it lands).
 * Resolved: every provider's outbound message spec (`TelegramMessageSpec`, …) lives in its
-  driver's `source.py`, reached via `outbound_spec`; the gate test fails on a
+  driver's `source.py`, reached via `outbound_spec` (`outbound_spec_for(config)` where one driver
+  serves channels with different rules); the gate test fails on a
   `<Driver>MessageSpec` outside an asset folder.
 
 **Key source files:** `flow_sdk/builtin/data_source.py` (the `send`, `reply`, `items`,

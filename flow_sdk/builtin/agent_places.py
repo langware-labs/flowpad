@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.builtin.agent_schedule import ScheduleError, agent_folder
+from flow_sdk.config import ComputeProviderType
 from flow_sdk.schema.data_spec.agent_spec import PLACE_OVERRIDABLE_FIELDS
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -162,6 +163,8 @@ def version_state(agent: "Agent") -> dict[str, Any]:
             git_native=True,
             has_remote=git.remote,
             uncommitted=len(git.uncommitted),
+            # What a deploy that commits takes, to show before it does.
+            uncommitted_paths=git.uncommitted[:200],
             unpushed=unpushed,
             pending_changes=len(git.uncommitted) + unpushed,
         )
@@ -217,6 +220,8 @@ async def set_place_override(agent: "Agent", deployment_id: str, field: str, val
     deployment = await _require_place(agent, deployment_id)
     if field not in PLACE_OVERRIDABLE_FIELDS:
         raise PlaceError(f"{field!r} cannot be overridden per place; one of {', '.join(PLACE_OVERRIDABLE_FIELDS)}")
+    if value is not None and field in agent.enforced_harness():
+        raise PlaceError(f"{agent.display_name} enforces its {field}: change it on the agent", status_code=409)
     if value is not None:
         if field == "mcp_servers":
             if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
@@ -244,6 +249,76 @@ async def _project_here(record: dict[str, Any]):
     return None
 
 
+def _worker_there(agent, record: dict[str, Any]) -> str:
+    """The worker *agent* runs on in the deployment *record*: the deployment's own where the agent allows one."""
+    from flow_sdk.builtin.agent_run import place_overrides  # noqa: PLC0415
+
+    return place_overrides(agent, record.get("main_agent_overrides")).get("worker_type") or agent.worker_type or ""
+
+
+async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
+    """A person's own machine brings its own worker and tools: refuse the deployment, saying what is missing,
+    while the main agent cannot run here. Nothing is installed. A machine the hub made carries its worker with
+    its image, and installs the tools itself (``project_setup.prepare_tools``). Here they are the project setup's to install."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import tools_blocker, worker_blocker  # noqa: PLC0415
+
+    agent = await Agent.get_by_id(main.removeprefix("agent-"))
+    if agent is None:
+        return
+    worker = _worker_there(agent, record)
+    hub_funds = bool(record.get("llm_endpoint_typeid"))
+    if why := await worker_blocker(worker, project, hub_funds=hub_funds, agent=agent):
+        raise PlaceError(why, status_code=409)
+    if why := await tools_blocker(agent):
+        raise PlaceError(f"{why}, then deploy again.", status_code=409)
+
+
+async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str, Any]:
+    """``POST deployment/<id>/install-missing`` on a person's own machine: what the record's main agent lacks here
+    that Flowpad can install (``readiness.installable_missing``). ``install``: the owner asked for it from the deploy
+    dialog -- the one case a person's own machine installs anything -- so ``project_setup.prepare_tools`` runs it as the
+    deployment's setup run (a second ask joins it), and the hub is told when it ends (``deployment/<id>/installed``),
+    which tells the owner's app. Answers at once: an install takes minutes."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.project_setup import run_going, start_run  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import installable_missing  # noqa: PLC0415
+
+    deployment_id = str(record.get("id") or "")
+    main = str(record.get("main_agent_id") or "")
+    agent = await Agent.get_by_id(main.removeprefix("agent-")) if main else None
+    if agent is None:
+        logger.info("install-missing %s: agent %s is not on this machine; nothing to check", deployment_id, main)
+        return {"missing": [], "installing": False}
+    worker = _worker_there(agent, record)
+    missing = await installable_missing(agent, worker)
+    logger.info(
+        "install-missing %s: worker %r lacks %s (install=%s)", deployment_id, worker, missing or "nothing", install
+    )
+    project_id, root = str(agent.project_id or ""), f"deployment-{deployment_id}"
+    if install and missing:
+        start_run(project_id, root, lambda: _install_and_tell(agent, deployment_id, worker))
+    return {"missing": missing, "installing": run_going(project_id, root)}
+
+
+async def _install_and_tell(agent: Any, deployment_id: str, worker: str) -> None:
+    from flow_sdk.builtin.project_setup import prepare_tools  # noqa: PLC0415
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+    # The hub must hear the end of every install, a crash included: its row stays "installing" until it does.
+    try:
+        problems = await prepare_tools(agent, deployment_id, owner_approved=True, worker_type=worker)
+    except Exception as exc:  # noqa: BLE001 -- told to the hub as a failed install
+        logger.exception("the install for %s failed", deployment_id)
+        problems = {"install": f"The install failed: {exc}"}
+    try:
+        await HubProxy.call(
+            "POST", "deployment", deployment_id, "installed", payload={"problems": problems}, strict=True
+        )
+    except Exception:  # noqa: BLE001 -- a deploy again still finds what is here now
+        logger.exception("could not tell the hub the install for %s ended", deployment_id)
+
+
 async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     """``POST deployment/<id>/adopt`` on a cloud machine: make this machine's local deployment of the
     record's project carry the hub's id, main agent and environment. One deployment, one id everywhere —
@@ -253,7 +328,6 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     environment as its agent runs."""
     from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
-    from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.instance_settings.environment import set_default_environment  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_contract import normalize_environment  # noqa: PLC0415
 
@@ -273,6 +347,7 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
         "main_agent_overrides": dict(record.get("main_agent_overrides") or {}),
         "identity": record.get("identity") or ("agent" if main else "none"),
         "serving": bool(main),
+        "machine_provider": str((record.get("target") or {}).get("provider") or ""),
         **{k: record[k] for k in ("source_kind", "source_ref", "source_revision") if record.get(k)},
         # A placement made by a message answers from that message (``agent_serve.bound_at``).
         **({"answers_from": record["answers_from"]} if record.get("answers_from") else {}),
@@ -280,13 +355,18 @@ async def adopt_deployment(record: dict[str, Any]) -> "Deployment":
     }
     existing = await Deployment.get_by_id(deployment_id)
     project = await _project_here(record)
+    # Before anything is written: a refused redeploy leaves what runs here as it was.
+    provider = (record.get("target") or {}).get("provider")
+    if main and project is not None and provider == ComputeProviderType.USER_MACHINE.value:
+        await _require_worker(main, project, record)
     if existing is not None:
-        if project is None or existing.parent_type_id != str(project.typeid):
+        # The record's own parent counts too: a row holding the hub's project id is this very placement.
+        if project is None or existing.parent_type_id not in (str(project.typeid), parent):
             raise PlaceError(f"{deployment_id} places a different project", status_code=409)
         if not existing.is_local:
             raise PlaceError(f"{deployment_id} is not a deployment on this machine", status_code=409)
         # The hub's record, verbatim -- not a client PUT: a cleared main agent (None) must clear it here too.
-        for name, value in changes.items():
+        for name, value in {**changes, "parent_type_id": str(project.typeid)}.items():
             setattr(existing, name, value)
         await existing.save()
         adopted = existing

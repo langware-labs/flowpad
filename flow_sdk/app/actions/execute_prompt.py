@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.transcript_analyzer.entry import EntryKind
+from flow_sdk.transcript_analyzer.entry import EntryKind, opens_turn
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -152,7 +152,7 @@ async def _reuse_or_spawn_headless(target_typeid_str: str, workdir: str) -> "Age
     in this ``workdir`` (so the receive hook + manual click share one process per
     conversation — no proliferation), else construct a fresh one."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus
+    from flow_sdk.builtin.agentic_process.session_status import is_session_error
 
     existing = await AgenticProcess.local_rows({"target_typeid_str": target_typeid_str})
     # Only a process in THIS folder: an AP's workdir is frozen once it has a
@@ -161,7 +161,7 @@ async def _reuse_or_spawn_headless(target_typeid_str: str, workdir: str) -> "Age
     candidates = [
         p
         for p in existing
-        if str(getattr(p, "status", "")) != ProcessStatus.FAILED.value and getattr(p, "workdir", None) == workdir
+        if not is_session_error(str(getattr(p, "status", ""))) and getattr(p, "workdir", None) == workdir
     ]
     candidates.sort(key=lambda p: str(getattr(p, "created_date", "") or ""), reverse=True)
     if candidates:
@@ -429,7 +429,8 @@ def _last_turn_assistant_text(entries, *, last_only: bool = False) -> str:
     assistant message -- for a reply that reaches a third party, where the
     progress lines written on the way must not. A turn that ENDS on an action (a tool
     call, its result) has no final message: its last text was a progress line, so
-    ``last_only`` answers ``""``.
+    ``last_only`` answers ``""``. A message that hit the model's output limit
+    (``is_cut``) and the one that picks it up are ONE message.
 
     Pure and vendor-agnostic: it reads the analyzer's normalized
     ``TranscriptEntry`` model (``kind`` / ``text`` / ``is_meta`` / ``id``), which
@@ -450,10 +451,10 @@ def _last_turn_assistant_text(entries, *, last_only: bool = False) -> str:
     out: list[str] = []
     for entry in reversed(list(entries)):
         kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         if last_only and kind in _ACTIVITY_KINDS:
-            return ""  # the turn ended on an action: any text before it was written on the way
+            break  # any text before an action was written on the way
         if kind is not EntryKind.ASSISTANT_MESSAGE or getattr(entry, "is_api_error", False):
             continue  # an API failure the vendor wrote as a line is not the reply
         text = (getattr(entry, "text", "") or "").strip()
@@ -464,9 +465,12 @@ def _last_turn_assistant_text(entries, *, last_only: bool = False) -> str:
             if eid in seen:
                 continue  # an earlier copy of a line already taken
             seen.add(eid)
-        out.append(text)
-        if last_only:
+        if out and getattr(entry, "is_cut", False):
+            out[-1] = f"{text}\n{out[-1]}"
+            continue
+        if last_only and out:
             break  # walking backwards, the first text is the turn's final message
+        out.append(text)
     return "\n\n".join(reversed(out)).strip()
 
 
@@ -485,8 +489,7 @@ def _last_turn_error_text(entries) -> str:
     assistant line (``is_api_error``) carry their sentence too.
     """
     for entry in reversed(list(entries)):
-        kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         message = _entry_error_text(entry)
         if message:
@@ -519,7 +522,7 @@ def _last_turn_ended_in_error(entries) -> str:
     """
     for entry in reversed(list(entries)):
         kind = getattr(entry, "kind", None)
-        if kind is EntryKind.USER_MESSAGE and not getattr(entry, "is_meta", False):
+        if opens_turn(entry):
             break  # the prompt that opened this turn — everything older is a prior turn
         message = _entry_error_text(entry)
         if message:
@@ -657,7 +660,16 @@ async def _post_draft_waiting_feed_entry(reply: str, conversation_id: str, draft
 
 
 def _peer_of(conv: "Conversation", user_id: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
-    """(user_id, name, email) of the first roster member that is not ``user_id``."""
+    """(user_id, name, email) of the other side: on a help-desk ticket the person who asked for help
+    (``initiated_by`` — staff answering it are not its members, and the support account is), else
+    the first roster member that is not ``user_id``."""
+    requester = getattr(conv, "initiated_by", None) if getattr(conv, "kind", None) == "helpdesk" else None
+    if requester and requester != user_id:
+        for p in [*(getattr(conv, "members", None) or []), *(getattr(conv, "participants", None) or [])]:
+            p = p if isinstance(p, dict) else p.model_dump()
+            if requester in (p.get("user_id"), p.get("address")):
+                return requester, p.get("name") or p.get("email"), p.get("email")
+        return requester, None, None
     for p in getattr(conv, "members", None) or []:
         if not isinstance(p, dict):
             continue
@@ -700,7 +712,13 @@ async def resolve_or_mint_session(
     sender = getattr(fm, "sender_id", None)
     if session is not None and not session.admits(sender):
         # Someone else's session: the sender gets one of their own, waiting for its own Approve.
-        logger.warning("[session] fm=%s from %s names %s's session %s — not joined", fm.id, sender, session.guest_user_id, session.id)
+        logger.warning(
+            "[session] fm=%s from %s names %s's session %s — not joined",
+            fm.id,
+            sender,
+            session.guest_user_id,
+            session.id,
+        )
         session, sid = None, None
     if session is None and not sid:
         # A re-delivered opening prompt finds its own row; any other unstamped
@@ -725,6 +743,7 @@ async def resolve_or_mint_session(
             reply_policy=(start.reply_policy if start else None),
             prompt_limit=(start.prompt_limit if start else None),
             requested_turn_kinds=(start.turn_kinds if start else None),
+            invite_valid_hours=(start.invite_valid_hours if start else None),
         )
     else:
         # Fill-only: an existing row keeps what it has; save only when a field
@@ -745,6 +764,7 @@ async def resolve_or_mint_session(
             _fill("reply_policy", start.reply_policy)
             _fill("prompt_limit", start.prompt_limit)
             _fill("requested_turn_kinds", start.turn_kinds)
+            _fill("invite_valid_hours", start.invite_valid_hours)
         _fill("guest_user_id", getattr(fm, "sender_id", None))
         _fill("guest_name", getattr(fm, "sender_name", None))
         _fill("host_user_id", host_user_id)
@@ -818,7 +838,9 @@ async def run_session_turn(
 ) -> ApiResponse:
     """Run ONE prompt as a turn of ``session`` and post the reply.
 
-    Consent is the caller's business (the gate); this only runs. Never raises
+    Consent is the caller's business (the gate), except the last check: a session
+    not approved on this machine is refused silently, its prompt left as it was —
+    the turn is another machine's to run and to answer. Never raises
     — every failure goes through :func:`_fail_turn` (session ERROR + a system
     line to the guest) and returns ``ApiFailResponse`` so it can't crash the
     receive pipeline. ``_locked`` is for the queue drain, which already holds
@@ -828,6 +850,10 @@ async def run_session_turn(
 
     from flow_sdk.builtin.flow_message import turn_kind_of  # noqa: PLC0415
     from flow_sdk.builtin.remote_worker_session import RemoteWorkerSessionStatus, TurnKind
+
+    if not (session.approved_here and await session.hosted_by_me()):
+        logger.warning("[session] fm=%s not run: session %s was not approved on this machine", fm.id, session.id)
+        return ApiFailResponse(message="this live session was not approved on this machine", status_code=403)
 
     guard = contextlib.nullcontext() if _locked else _session_lock(session)
     async with guard:
@@ -1316,7 +1342,13 @@ async def recover_interrupted_sessions() -> None:
         return
 
     sessions = await _sessions_in(ACTIVE_STATUSES)
-    mine = [s for s in sessions if getattr(s, "conversation_id", None) and getattr(s, "host_user_id", None) == me]
+    hosted = [s for s in sessions if s.conversation_id and s.host_user_id == me]
+    for session in hosted:
+        # It ran here (the process is never shipped) and was approved before approvals were recorded per machine: its
+        # turns are refused now, so the guest is told instead of left waiting.
+        if session.host_process_id and not session.approved_here:
+            await session.end("ended", announce=True, someone_typeid=someone_typeid)
+    mine = [s for s in hosted if s.approved_here]
     if not mine:
         return
 
@@ -1545,6 +1577,8 @@ async def process_inbound_prompt(fm_id: str, conversation_id: str) -> None:
             return  # the host typed into a session we are the guest of — it runs on the host
 
         session = await _host_session_for(fm, conv, local_id)
+        if not await session.hosted_by_me():
+            return  # another participant hosts it: theirs to run, to expire and to answer
         someone_typeid = str(TypeId(type="user", id=local_id)) if local_id else ""
 
         decision = decide_inbound_prompt(status=session.status, expired=session.is_expired())
@@ -1585,17 +1619,23 @@ async def _local_is_guest_of(fm: "FlowMessage", local_id: Optional[str]) -> bool
     return session.guest_user_id in {i for i in (local_id, cloud_id) if i}
 
 
-async def _host_session_for(
-    fm: "FlowMessage", conv: "Conversation", local_id: Optional[str]
-) -> "RemoteWorkerSession":
+async def _host_session_for(fm: "FlowMessage", conv: "Conversation", local_id: Optional[str]) -> "RemoteWorkerSession":
     """The host side of an inbound session message: its resolved-or-minted session.
 
     The host's identity on the session is the CLOUD user id — the id the guest's
     roster carries and the UI compares against (``isHost``); the local user is
     the fallback. One resolver for that chain, shared by prompts and requests.
+
+    On a ticket the desk's staff receive these messages too: a session the desk sent is the
+    requester's, never a teammate's, even when this machine has no row of it yet.
     """
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
 
+    requester = conv.initiated_by if conv.kind == ConversationKind.HELPDESK else None
+    if requester and requester != fm.sender_id and requester not in await User.self_ids():
+        host_id, host_name, _ = _peer_of(conv, fm.sender_id)
+        return await resolve_or_mint_session(fm, conv, host_user_id=host_id, host_name=host_name)
     who = await User.current_sender_participant()
     host_id = who.get("user_id") or local_id
     return await resolve_or_mint_session(fm, conv, host_user_id=host_id, host_name=who.get("name") or None)

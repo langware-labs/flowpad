@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isElectronShell } from '@sdk/utils/runtime';
 import { MOBILE_QUERY } from './mobile-query';
 
 /**
@@ -12,11 +13,15 @@ import { MOBILE_QUERY } from './mobile-query';
  */
 export { MOBILE_QUERY };
 
+// A browser may connect to the very same local backend as the desktop app.
+// Use the preload bridge, not the backend's capabilities, to distinguish them: the app's own window keeps
+// the desktop layout at any width.
+export const desktopShell = isElectronShell();
+
 // One MediaQueryList and one real listener for every reader, however many components subscribe.
 // Rebuilt only if `window.matchMedia` itself is swapped (a test's stub).
 let source: typeof window.matchMedia | undefined;
 let mql: MediaQueryList | null = null;
-let mobile = false;
 const readers = new Set<() => void>();
 
 function current(): MediaQueryList | null {
@@ -25,17 +30,14 @@ function current(): MediaQueryList | null {
     source = mm;
     mql = mm ? mm.call(window, MOBILE_QUERY) : null;
     mql?.addEventListener?.('change', () => {
-      mobile = !!mql?.matches;
       readers.forEach((r) => r());
     });
   }
-  mobile = !!mql?.matches;
   return mql;
 }
 
 export function isMobile(): boolean {
-  current();
-  return mobile;
+  return !desktopShell && !!current()?.matches;
 }
 
 function subscribe(onChange: () => void): () => void {

@@ -35,6 +35,7 @@ import {
   useLlmEndpoints,
 } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { normalizeVibeModelTier } from '@src/pages/flow-page/vibe-model-select';
 
 /** What a new cloud deployment gets per day when nobody changes it. */
 const DEFAULT_COST_USD_PER_DAY = 5;
@@ -47,12 +48,14 @@ export interface TokenAllocationFieldProps {
   /** The deployment's main agent — its model is the allocation's first guess. */
   mainAgent?: Agent | null;
   /** The environment the deployment is planned in (Configure plans it first). */
-  environment: string;
+  environment?: string;
   /** The hub provider the deployment lands on — its placement is per provider. */
-  provider: CloudDeployProvider;
+  provider?: CloudDeployProvider;
+  /** Or the person's own machine it lands on; none picked yet means nothing to plan, so no Configure. */
+  nodeId?: string | null;
   /** The existing deployment whose allocation this changes; `null` = a new deployment (Configure plans a new one). */
   deploymentId: string | null;
-  /** Who the planned machine signs in as: an existing deployment's own identity (a plan re-casts the row). */
+  /** Who a NEW deployment's machine signs in as; omitted for an existing one, whose own the hub keeps. */
   identity?: DeploymentIdentity;
   /** `null` = unchecked: the agent spends its owner's capped default. */
   value: AgentTokenAllocation | null;
@@ -71,6 +74,7 @@ export function TokenAllocationField({
   mainAgent,
   environment,
   provider,
+  nodeId,
   deploymentId,
   identity,
   value,
@@ -98,12 +102,13 @@ export function TokenAllocationField({
         ? {
             source: '',
             cost_usd_per_day: DEFAULT_COST_USD_PER_DAY,
-            model: mainAgent?.model || '',
+            model: normalizeVibeModelTier(mainAgent?.model) ?? '',
           }
         : null,
     );
 
   const noSources = !isLoading && sources.length === 0;
+  const problem = useTokenAllocationProblem(value);
 
   return (
     <div className="flex flex-col gap-2" data-testid="token-allocation">
@@ -179,17 +184,25 @@ export function TokenAllocationField({
               data-testid="token-allocation-budget"
             />
             <ModelField value={value} onChange={onChange} disabled={disabled} />
-            <ConfigureButton
-              project={project}
-              mainAgentId={mainAgent ? `agent-${mainAgent.id}` : null}
-              environment={environment}
-              provider={provider}
-              deploymentId={deploymentId}
-              identity={identity}
-              value={value}
-              disabled={disabled}
-            />
+            {(provider || nodeId) && (
+              <ConfigureButton
+                project={project}
+                mainAgentId={mainAgent ? `agent-${mainAgent.id}` : null}
+                environment={environment}
+                provider={provider}
+                nodeId={nodeId}
+                deploymentId={deploymentId}
+                identity={identity}
+                value={value}
+                disabled={disabled}
+              />
+            )}
           </div>
+          {problem && (
+            <span className="text-xs text-destructive" role="alert" data-testid="token-allocation-problem">
+              {problem}
+            </span>
+          )}
         </div>
       )}
     </div>
@@ -323,6 +336,7 @@ function ConfigureButton({
   mainAgentId,
   environment,
   provider,
+  nodeId,
   deploymentId,
   identity,
   value,
@@ -330,8 +344,9 @@ function ConfigureButton({
 }: {
   project: Project;
   mainAgentId: string | null;
-  environment: string;
-  provider: CloudDeployProvider;
+  environment?: string;
+  provider?: CloudDeployProvider;
+  nodeId?: string | null;
   deploymentId: string | null;
   identity?: DeploymentIdentity;
   value: AgentTokenAllocation;
@@ -347,6 +362,7 @@ function ConfigureButton({
       const planned = await project.planDeployment({
         environment,
         provider,
+        nodeId: nodeId ?? undefined,
         tokenAllocation: value,
         deploymentId: deploymentId ?? undefined,
         mainAgentId,
@@ -374,6 +390,19 @@ function ConfigureButton({
       <Trans>Configure</Trans>
     </Button>
   );
+}
+
+/**
+ * Why a turn on this allocation would be refused: it names a size (sm/md/lg) the source's chain has no model for —
+ * the hub's own reason. Empty while the chain is unread, so an unanswered read never takes Launch away.
+ */
+export function useTokenAllocationProblem(value: AgentTokenAllocation | null): string {
+  const { t } = useLingui();
+  const size = LLM_MODEL_SIZES.find((s) => s === value?.model);
+  const chain = useLlmEndpointChain(size && value?.source ? new TypeId(value.source).id : undefined);
+  const tier = size ? chain.data?.effective_tiers?.[size] : undefined;
+  if (!tier || tier.model) return '';
+  return tier.reason || t`The token source has no model for size ${size}.`;
 }
 
 /** Whether a checked allocation says enough to deploy with. */

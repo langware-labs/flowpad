@@ -9,7 +9,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { localZone, onceParts, zoneLabel } from './time-zone';
-import { isMessagePattern, type AutomationKind, type AutomationRun, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
+import { PROMPT_WORKER, isMessagePattern, type AutomationKind, type AutomationRun, type AutomationSummary, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
 
 export interface AutomationWords {
   kind: (kind: AutomationKind) => string;
@@ -18,11 +18,17 @@ export interface AutomationWords {
   kindShort: (kind: AutomationKind) => string;
   when: (when: WhenPart) => string;
   schedule: (schedule: ScheduleWhen) => string;
+  /** A schedule in the few words a row has room for ("Every day", "Every 10 min", "Once"); nothing for one with no short form. */
+  howOften: (schedule: ScheduleWhen | null | undefined) => string;
   then: (part: ThenPart) => string;
   status: (status: RunStatus) => string;
+  /** How a rule ended — "Done", "Ended", "Cancelled" — and nothing while it still runs. */
+  ended: (reason: AutomationSummary['ended_reason']) => string;
+  /** What deleting a rule takes with it, for the confirmation. */
+  deleteNote: (a: Pick<AutomationSummary, 'asset_ref'> | null | undefined) => string;
   why: (run: AutomationRun) => string;
-  /** "today 09:00", "yesterday 18:12", "Mon 12 Oct 09:00". */
-  at: (iso: string | null | undefined) => string;
+  /** "today 09:00", "yesterday 18:12", "tomorrow 09:00", "Mon 12 Oct 09:00". `bareToday`: today is the time alone. */
+  at: (iso: string | null | undefined, options?: { bareToday?: boolean }) => string;
   duration: (ms: number | null | undefined) => string;
   /** The message classifier's sentence: IF a message arrives THEN classify it. */
   classifier: { when: string; then: string; under: (root: string) => string };
@@ -33,6 +39,10 @@ export function shortPath(path: string): string {
   const parts = path.split('/').filter(Boolean);
   return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : path;
 }
+
+/** When it runs next, or null: a spent one-shot keeps its old `next_run`, so only a future one counts. */
+export const nextRunOf = (a: Pick<AutomationSummary, 'enabled' | 'next_run'>): string | null =>
+  a.enabled && a.next_run && new Date(a.next_run).getTime() > Date.now() ? a.next_run : null;
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -100,6 +110,33 @@ export function useAutomationWords(): AutomationWords {
       return s.timezone && s.timezone !== localZone() ? `${text} · ${zoneLabel(s.timezone)}` : text;
     };
 
+    const howOften = (s: ScheduleWhen | null | undefined): string => {
+      switch (s?.preset) {
+        case 'daily':
+          return t`Every day`;
+        case 'weekdays':
+          return t`Weekdays`;
+        case 'weekly': {
+          const day = dayName(s.weekday ?? 0);
+          return t`Every ${day}`;
+        }
+        case 'monthly':
+          return t`Every month`;
+        case 'every': {
+          const seconds = s.interval_seconds ?? 0;
+          if (seconds === 86_400) return t`Every day`;
+          const hours = seconds / 3600;
+          const minutes = Math.round(seconds / 60);
+          if (seconds % 3600 === 0) return hours === 1 ? t`Every hour` : t`Every ${hours} hours`;
+          return t`Every ${minutes} min`;
+        }
+        case 'once':
+          return t`Once`;
+        default:
+          return '';
+      }
+    };
+
     const when = (w: WhenPart): string => {
       if (w.kind === 'schedule' && w.schedule) return schedule(w.schedule);
       if (w.kind === 'event' && w.event) {
@@ -126,8 +163,10 @@ export function useAutomationWords(): AutomationWords {
     const then = (p: ThenPart): string => {
       const name = p.target_name ?? '';
       switch (p.kind) {
-        case 'run_agent':
-          return name ? t`run ${name}` : t`run an agent`;
+        case 'run_agent': {
+          const skill = p.skill ?? '';
+          return skill ? t`run the ${skill} skill` : name ? t`run ${name}` : t`run an agent`;
+        }
         case 'run_process':
           return name ? t`run process ${name} with prompt` : t`run a process with a prompt`;
         case 'open_wizard':
@@ -142,6 +181,10 @@ export function useAutomationWords(): AutomationWords {
           return t`run the built-in step ${name}`;
         case 'mark_read':
           return t`mark it as read`;
+        case 'archive':
+          return t`archive the conversation`;
+        case 'find_pull_requests':
+          return t`find the pull request it links to`;
         case 'nothing':
           return t`do nothing yet`;
         default:
@@ -188,16 +231,19 @@ export function useAutomationWords(): AutomationWords {
       return run.is_test ? t`Test run: ${base}` : base;
     };
 
-    const at = (iso: string | null | undefined): string => {
+    const at = (iso: string | null | undefined, options?: { bareToday?: boolean }): string => {
       if (!iso) return '';
       const d = new Date(iso);
       if (Number.isNaN(d.getTime())) return iso;
       const now = new Date();
       const hhmm = clock.format(d);
-      if (sameDay(d, now)) return t`today ${hhmm}`;
+      if (sameDay(d, now)) return options?.bareToday ? hhmm : t`today ${hhmm}`;
       const yesterday = new Date(now);
       yesterday.setDate(now.getDate() - 1);
       if (sameDay(d, yesterday)) return t`yesterday ${hhmm}`;
+      const tomorrow = new Date(now);
+      tomorrow.setDate(now.getDate() + 1);
+      if (sameDay(d, tomorrow)) return t`tomorrow ${hhmm}`;
       const day = longDay.format(d);
       return `${day} ${hhmm}`;
     };
@@ -242,9 +288,19 @@ export function useAutomationWords(): AutomationWords {
       under: (root: string) => t`classify it under ${root}`,
     };
 
-    return { kind, kindPlural, kindShort, when, schedule, then, status, why, at, duration, classifier };
+    const ended = (reason: AutomationSummary['ended_reason']): string =>
+      reason === 'max_runs' ? t`Done` : reason === 'expired' ? t`Ended` : reason === 'cancelled' ? t`Cancelled` : '';
+    const deleteNote: AutomationWords['deleteNote'] = (a) =>
+      a?.asset_ref
+        ? t`Its folder is removed too. Past runs stay in the history.`
+        : t`Past runs stay in the history.`;
+    return { kind, kindPlural, kindShort, when, schedule, howOften, then, status, ended, deleteNote, why, at, duration, classifier };
   }, [t, i18n.locale]);
 }
+
+/** What a step does. A bare prompt says it better than the worker it runs on. */
+export const stepText = (words: AutomationWords, part: ThenPart): string =>
+  part.target === PROMPT_WORKER && part.prompt && !part.skill ? part.prompt : words.then(part);
 
 /** The full sentence for a list row: "Every weekday at 09:00 → run Chief of Staff". The message classifier
  *  has its own: "a message arrives → classify it". */

@@ -418,6 +418,11 @@ class ProcessAssets:
         # Include CWD as well as context mounts: shared assets may have been
         # authored for another harness. Project first, so even a skill-only
         # process gets the assets mount when instruction layers are empty.
+        from flow_sdk.plugins import session as plugins  # noqa: PLC0415
+
+        # Read by the prompt layers and ``resolved_add_dirs`` below, so before both.
+        loaded = await plugins.load(self.process, self._process_assets_path() / "plugins")
+        self.process.__dict__["_plugins"] = loaded
         link_skills = getattr(self.process.driver, "link_mounted_skills", None)
         if link_skills is not None:
             directories = [*self.process.resolved_add_dirs]
@@ -427,13 +432,20 @@ class ProcessAssets:
             own = (self.process.context_data or {}).get("agent_skills_dir")
             if link_skills(self._process_assets_path(), directories, own=[own] if own else []):
                 self.ensure_process_assets()
-        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, resolve_for  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, mark_launched, resolve_for  # noqa: PLC0415
 
         # Decided ONCE: the prompt's browser block and the launch switches below read this.
         launch = await resolve_for(self.process)
-        # And kept: a later change of the project default never moves this session to another browser.
-        keep_choice(self.process, launch.chosen or launch.kind)
+        # And kept: a later change of the selected browser never moves this session to another
+        # one. A session with no browser keeps nothing, so its next launch decides again.
+        if launch.browser:
+            keep_choice(self.process, launch.browser, launch.source)
+        mark_launched(self.process)
         instructions = await self._prepare_system_instruction_assets(launch)
+        # A person's session tells Flowpad when it blocks on them: Claude keeps a pending question or
+        # plan out of its transcript, so the PreToolUse hook is the only way it reaches "Needs you".
+        if self.process.is_persons_session():
+            self.process.enable_worker_report_hooks()
         hook_runtime = ProcessHookRuntime()
         supports_hooks = bool(getattr(self.process.driver, "supports_process_hooks", False))
         if self.process.process_hook_events or supports_hooks:
@@ -453,7 +465,7 @@ class ProcessAssets:
             )
         return PreparedProcessAssets(
             instruction_assets=instructions,
-            hook_runtime=hook_runtime,
+            hook_runtime=plugins.add_to(hook_runtime, loaded),
             mcp_runtime=self._mcp_runtime(launch),
             browser=launch,
         )
@@ -468,10 +480,21 @@ class ProcessAssets:
             return ProcessMcpRuntime()
         # The browser driver's own MCP server (None when it rides the worker's switch).
         browser_server = launch.mcp_spec()
+        # The run's tab file (``BrowserTab``): once a tab is given (``AgenticProcess.use_tab``, a channel's run),
+        # the browser tools see only that tab — read on every call, so it can change mid-run.
+        if browser_server is not None and getattr(self.process, "id", None):
+            from flow_sdk.core.agent_browser import TAB_FILE_ENV  # noqa: PLC0415
+            from flow_sdk.core.browser_tabs import tab_file  # noqa: PLC0415
+
+            env = {**browser_server.env, TAB_FILE_ENV: str(tab_file(self.process))}
+            browser_server = browser_server.model_copy(update={"env": env})
         servers = list(self.process.resolved_mcp_servers())
         # The browser's server is ADDED to the user's own servers: when it is the whole set,
-        # the launch is not strict, so ``~/.claude.json`` still applies.
-        additive = browser_server is not None and not servers
+        # the launch is not strict, so ``~/.claude.json`` still applies — unless the process
+        # asked to run without the owner's servers (a short internal turn that uses none of
+        # them should not wait for each of them to start).
+        own_only = bool((self.process.cli_config or {}).get("ignore_user_mcp_servers"))
+        additive = browser_server is not None and not servers and not own_only
         if browser_server is not None and all(s.name != browser_server.name for s in servers):
             servers.append(browser_server)
         mcp_runtime = prepare_mcp(servers)

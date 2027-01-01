@@ -12,9 +12,13 @@ import pytest
 
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage, FlowMessageKind
+from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.ingest.driver_registry import asset_module
+from flow_sdk.ingest.sync import sync_source
+from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.sources.binding import ActingAgent, SourceBinding
 from flow_sdk.sources.values.items import MessageData
+from flow_sdk.stream_inbox.projection import project_source_item
 
 source_module = asset_module("flow_conversation")
 FlowConversationSource = source_module.FlowConversationSource
@@ -65,14 +69,15 @@ async def _keys(source: FlowConversationSource) -> list[str]:
         return [item.origin.key async for item in source.iterate()]
 
 
-def _guest(status: str) -> dict:
-    return {"kind": FlowMessageKind.GUEST_MESSAGE, "guest_message": {"id": "gm", "status": status}}
+def _guest(status: str, **ref) -> dict:
+    return {"kind": FlowMessageKind.GUEST_MESSAGE, "guest_message": {"id": "gm", "status": status, **ref}}
 
 
-async def test_only_a_guest_message_that_passed_screening_calls_the_agent(desk):
+async def test_only_a_guest_message_that_passed_screening_and_is_no_draft_calls_the_agent(desk):
     team = await _team(desk)
     passed = await _message(team, "Her invoices page is empty.", sender=SUPPORT_AGENT, **_guest("passed"))
     await _message(team, "", sender=SUPPORT_AGENT, **_guest("pending"))
+    await _message(team, "Could you send a screenshot?", sender=SUPPORT_AGENT, **_guest("passed", draft=True))
     for status in ("held", "rejected"):  # the hub never fills their text in, but even if one were here it is not listed
         await _message(team, "must never reach a turn", sender=SUPPORT_AGENT, **_guest(status))
 
@@ -111,6 +116,24 @@ async def test_the_agents_own_words_a_steer_and_the_hubs_lines_never_call_it(des
     await _message(team, "closed", kind=FlowMessageKind.TICKET_EVENT, mentions=[ME])
 
     assert await _keys(_source(desk)) == []
+
+
+async def test_a_message_already_in_the_stream_inbox_reads_back_unchanged_with_its_own_author(desk):
+    row = make_data_source("flow_conversation", account_key=desk, config={"desk_project_id": desk}, status="active")
+    await row.save()
+    asked = await _message(await _team(desk), "please check the invoice", mentions=[ME])
+
+    async def read() -> tuple[int, str]:
+        report = await sync_source(row)
+        (item,) = await SourceItem.get_all({"data_source_id": row.id})
+        await project_source_item(item)  # placing it names its author on this channel: ``flow_conversation:<id>``
+        return report.updated, item.author_external_id
+
+    assert [await read() for _ in range(3)] == [(0, PERSON)] * 3
+    damaged = await FlowMessage.get_by_id(str(asked.id))
+    damaged.sender_id = f"flow_conversation:flow_conversation:{PERSON}"  # what reads before 2026-12-26 left
+    await damaged.save(notify=False)
+    assert await read() == (0, PERSON)
 
 
 async def test_another_desks_team_conversation_is_not_listed(desk):
@@ -180,12 +203,16 @@ async def test_on_the_owners_computer_the_owners_tag_calls_the_agent_and_only_it
     asked = await _message(team, "@agent which month?", sender=owner, mentions=[ME])
     answer = await _message(team, "March, per the logs.", sender=owner, mentions=[ME])
 
-    async def recorded(_source_id, origin):
-        return object() if origin.key == f"{answer.id}:sent" else None
+    source_id = f"ds-{uuid.uuid4().hex[:8]}"
+    await SourceItem(
+        data_source_id=source_id, provider="flow_conversation", item_scope=team, item_key=f"{answer.id}:sent",
+        external_id=f"{answer.id}:sent", body="March, per the logs.", sent_by_us=True,
+    ).save()
 
-    monkeypatch.setattr(SourceItem, "find_existing", classmethod(lambda cls, *a: recorded(*a)))
-
-    assert await _keys(_source(desk, source_id="ds-1")) == [f"{asked.id}:tagged"]
+    source = _source(desk, source_id=source_id)
+    assert await _keys(source) == [f"{asked.id}:tagged"]
+    async with source:
+        assert await source.get(source.origin(f"{answer.id}:tagged", team)) is None, "nor read back by its origin"
 
 
 async def test_an_agent_the_machine_speaks_as_knows_its_own_id_without_asking_the_hub(monkeypatch, desk):

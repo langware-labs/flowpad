@@ -18,7 +18,7 @@ Order (each layer present only when its scope applies and it has text):
 ``AGENTS``          persona / embedded agents (vibe.md, standard.md, wizards…)
 ``AUTO_OPEN``       what a vibe session's ``auto_open`` already showed
 ``LANGUAGE``        the project's ``# Language`` directive (non-English locale)
-``BROWSER``         the session's browser driver: which browser it has and what drives it
+``BROWSER``         the session's browser: its name and id, the rules for it, what drives it
 ``CREDENTIALS``     the project's credentials, by name
 ``SECRET_MANAGER``  the active vault's manager: how that vault behaves
 ``SUBJECT``         the file an app chat was opened about (``target_typeid_str``)
@@ -27,6 +27,7 @@ Order (each layer present only when its scope applies and it has text):
 from __future__ import annotations
 
 import logging
+import re
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -66,6 +67,7 @@ class LayerKey(StrEnum):
     CREDENTIALS = "credentials"
     SECRET_MANAGER = "secret_manager"
     SUBJECT = "subject"
+    PLUGINS = "plugins"
 
 
 class PromptLayer(DataSpec):
@@ -135,6 +137,7 @@ async def compose_layers(
         VIBE_PERSONA_NAME,
         ProcessAssets,
     )
+    from flow_sdk.plugins.session import layer as plugins_layer  # noqa: PLC0415
 
     data = process.context_data or {}
     agents = agents or {}
@@ -151,23 +154,104 @@ async def compose_layers(
     agents_block = "" if chief else ProcessAssets._render_agents_instruction_block(agents, process.process_persona_path)
     auto_open = auto_open_prompt_block(data) if VIBE_PERSONA_NAME in agents else ""
 
+    instructions = str(data.get("instructions") or "")
+    if instructions and data.get("launched_by_agent") and (process.cli_config or {}).get("ignore_user_instructions"):
+        instructions = (
+            "# Your role and reply rules\n"
+            "You are answering on behalf of the agent's owner. Follow these instructions for every incoming "
+            "message, including greetings. They take precedence over general assistant style and reply defaults.\n\n"
+            + instructions
+        )
     candidates = (
         (LayerKey.COMMON, shipped_layer("common")),
         (LayerKey.COMMON_UI, shipped_layer("common_ui") if is_app_launch(data) else ""),
-        (LayerKey.INSTRUCTIONS, str(data.get("instructions") or "")),
+        (LayerKey.INSTRUCTIONS, instructions),
         (LayerKey.IO, str(data.get("io_instructions") or "")),
         (LayerKey.ALWAYS_USE_SKILLS, process._resolve_always_use_skills_block()),
         (LayerKey.COS_TASKS, cos_tasks),
         (LayerKey.AGENTS, agents_block),
         (LayerKey.AUTO_OPEN, auto_open),
         (LayerKey.LANGUAGE, await _language_layer(process)),
-        (LayerKey.BROWSER, browser.instructions() if browser is not None else ""),
+        (LayerKey.BROWSER, browser_layer(browser) if browser is not None else ""),
         (LayerKey.CREDENTIALS, await _credentials_layer(process)),
         (LayerKey.SECRET_MANAGER, await _secret_manager_layer(process)),
         (LayerKey.SUBJECT, subject_layer(process.target_typeid_str) if is_app_launch(data) else ""),
+        (LayerKey.PLUGINS, plugins_layer(process.__dict__.get("_plugins") or ())),
     )
     stripped = ((key, text.strip()) for key, text in candidates)
     return [PromptLayer(key=key, text=text) for key, text in stripped if text]
+
+
+#: Why a session has the browser it has, by who decided (``BrowserLaunch.source``).
+_BROWSER_WHY = {
+    "user": "the user chose it for this session",
+    "launch": "this launch names it",
+    "tab": "this session was given a tab there",
+    "selected": "the browser selected on this computer",
+}
+#: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user. ``None``: say nothing.
+_NO_BROWSER: dict[str, tuple[str, str] | None] = {
+    "control_off": None,
+    "removed": (
+        "the user removed it from this session",
+        "ask which browser to use (`flow browser list` is this computer's list).",
+    ),
+    "nothing_selected": (
+        "none is selected on this computer",
+        "`! flow browser setup` opens the browser they used last so they can name it; naming it selects it.",
+    ),
+    "not_on_this_computer": (
+        "`{asked}` is not a browser on this computer",
+        "ask which browser to use (`flow browser list` is this computer's list).",
+    ),
+    "setup_required": (
+        "{name} (`{asked}`) is not set up yet",
+        "`! flow browser setup {asked}` opens it so they can finish setting it up.",
+    ),
+    "worker_cannot_use": (
+        "{name} (`{asked}`) cannot be used by this session's worker ({worker})",
+        "ask which browser to use (`flow browser list` is this computer's list).",
+    ),
+}
+
+
+def _browser_parts() -> dict[str, str]:
+    """``instructions/browser_control.md`` by part (``<!-- part: name -->``): the ONE file a session is
+    told about browsers from."""
+    parts = re.split(r"^<!-- part: (\w+) -->$", shipped_layer("browser_control"), flags=re.MULTILINE)
+    return {name: text.strip() for name, text in zip(parts[1::2], parts[2::2])}
+
+
+def no_browser(launch: "BrowserLaunch") -> tuple[str, str] | None:
+    """Why ``launch`` has no browser, and the one thing to hand the user; None when nothing is to be said."""
+    from flow_sdk.utils.templates import fill  # noqa: PLC0415
+
+    if (told := _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])) is None:
+        return None
+    values = {"asked": launch.asked, "name": launch.name or launch.asked, "worker": launch.worker}
+    return fill(told[0], values), fill(told[1], values)
+
+
+def browser_layer(launch: "BrowserLaunch") -> str:
+    """The ``BROWSER`` layer, from ``instructions/browser_control.md``: the session's browser by name and
+    id, its tools and the commands for it — or, with no browser, why and the one thing to hand the user.
+    Nothing when browser control is off (``reason: control_off``): that session is told nothing about browsers."""
+    from flow_sdk.core import browser_drivers  # noqa: PLC0415
+    from flow_sdk.utils.templates import fill  # noqa: PLC0415
+
+    if not (parts := _browser_parts()):  # no shipped file: nothing to say
+        return ""
+    if not launch.browser:
+        told = no_browser(launch)
+        return fill(parts["none"], {"why": told[0], "way": told[1]}) if told else ""
+    spec = browser_drivers.get(launch.kind)
+    return fill(parts["browser"], {
+        "name": launch.name or launch.browser, "id": launch.browser,
+        "why": _BROWSER_WHY.get(launch.source, _BROWSER_WHY["selected"]),
+        "about": spec.about.strip() if spec else "",
+        "tools": " / ".join(f"{prefix}*" for prefix in (spec.tool_prefixes if spec else [])) or launch.kind,
+        "tab": parts["tab_managed" if spec is not None and spec.managed else "tab_own"],
+    })
 
 
 def subject_layer(target: str | None) -> str:

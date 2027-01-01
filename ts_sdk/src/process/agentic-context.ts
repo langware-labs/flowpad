@@ -47,6 +47,9 @@ export interface AgenticContext {
   /** LLM model to use for agentic computation */
   model?: string;
 
+  /** Optional reasoning effort for workers that support it. */
+  effort?: string;
+
   /** Maximum thinking tokens for extended reasoning */
   maxThinkingTokens?: number;
 
@@ -91,6 +94,8 @@ export interface AgenticContext {
    * (string TypeIds) before save — e.g. the anchor FlowMessage a conversation
    * session is started from. */
   sharedContextEntities?: string[];
+  /** What an entry of `sharedContextEntities` is for: its sidecar data, by TypeId string. */
+  sharedContextEntityData?: Record<string, Record<string, unknown>>;
 
   /** VFS path the process is keyed to. Either an entity TypeId ("type-id") for entity-scoped processes, or "<typeid>/<sub_path>" for surface-scoped processes (e.g. a per-doc process keyed on the file path). */
   targetVfsPath?: string;
@@ -164,6 +169,7 @@ export function serializeAgenticContext(ctx: AgenticContext): Record<string, unk
     workdir: ctx.workdir,
     env_vars: ctx.envVars || {},
     model: ctx.model,
+    ...(ctx.effort !== undefined ? { effort: ctx.effort } : {}),
     max_thinking_tokens: ctx.maxThinkingTokens ?? 1024,
     permission_mode: ctx.permissionMode ?? 'bypassPermissions',
     project_id: ctx.projectId,
@@ -177,6 +183,7 @@ export function serializeAgenticContext(ctx: AgenticContext): Record<string, unk
     additional_dirs: ctx.additionalDirs ?? [],
     load_flowpad_assistant: ctx.loadFlowpadAssistant,
     shared_context_entities: ctx.sharedContextEntities,
+    shared_context_entity_data: ctx.sharedContextEntityData,
     target_typeid_str: ctx.targetVfsPath,
     context_key: ctx.contextKey,
     output_format: ctx.outputFormat,

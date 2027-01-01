@@ -1,7 +1,7 @@
 """Unit tests for the ContactsGroup entity (local address-book groups).
 
 Contract under test (no LLM, no server):
-  * A group persists ``name`` + participant-shaped ``contacts`` and both
+  * A group persists ``name`` + its members' accounts (``contacts``) and both
     round-trip a save → reload.
   * The type is registered (entity class + type metadata) so the generic
     graph CRUD path can serve it.
@@ -17,8 +17,8 @@ register_all()
 
 
 MEMBERS = [
-    {"user_id": "hub-1", "email": "alice@example.com", "name": "Alice"},
-    {"email": "bob@example.com", "name": "Bob"},
+    {"channel": "flowpad", "address": "hub-1", "name": "Alice"},
+    {"channel": "email", "address": "bob@example.com", "name": "Bob"},
 ]
 
 
@@ -30,7 +30,7 @@ async def test_contacts_group_roundtrip():
     loaded = await ContactsGroup.get_by_id(group.id)
     assert loaded is not None
     assert loaded.name == "my-class"
-    assert loaded.contacts == MEMBERS
+    assert [c.model_dump() for c in loaded.contacts] == MEMBERS
 
     # Serialized form carries the members (what the frontend adopts).
     dump = loaded.model_dump(mode="json")

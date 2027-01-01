@@ -3,7 +3,7 @@
  * classifier read as in the list.
  */
 import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import type { RuleStep, WhenPart } from '@sdk';
+import { stepsOfThen, thenOfSteps, type RuleStep, type WhenPart } from '@sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sentenceOf, useAutomationWords } from '@src/components/automations/automation-words';
 import { missingInSteps, ThenStepsEditor } from '@src/components/automations/ThenStepsEditor';
@@ -18,7 +18,7 @@ function editor(steps: RuleStep[]) {
 }
 
 describe('the steps editor', () => {
-  it.each(['mark_read', 'run_script', 'run_agent', 'prompt'] as const)('adds a %s step at the end', (kind) => {
+  it.each(['mark_read', 'archive', 'find_pull_requests', 'run_script', 'run_agent', 'prompt'] as const)('adds a %s step at the end', (kind) => {
     const onChange = editor([{ kind: 'mark_read' }]);
     fireEvent.click(screen.getByTestId('rule-step-add'));
     fireEvent.click(screen.getByTestId(`rule-step-kind-${kind}`));
@@ -50,6 +50,14 @@ describe('the steps editor', () => {
     expect(onChange).toHaveBeenLastCalledWith([b, c]);
     expect(screen.getByTestId('rule-step-up-0')).toHaveProperty('disabled', true);
     expect(screen.getByTestId('rule-step-down-2')).toHaveProperty('disabled', true);
+  });
+
+  it('says what a later step writes for the pull request, and reopens as it was saved', () => {
+    const steps: RuleStep[] = [{ kind: 'find_pull_requests' }, { kind: 'run_agent', agent: 'agent-a1', prompt: '/pr review {{PULL_REQUESTS}}\nReport only.' }];
+    editor(steps);
+    expect(screen.getByTestId('rule-step-answer-0').textContent).toContain('{{PULL_REQUESTS}}');
+    expect(screen.queryByTestId('rule-step-answer-1')).toBeNull();
+    expect(stepsOfThen(thenOfSteps(steps))).toEqual(steps);
   });
 
   it('one step has no move arrows, only remove', () => {

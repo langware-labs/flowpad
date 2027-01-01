@@ -2,8 +2,19 @@
 import asyncio
 import json
 
+import pytest
+
 from flow_sdk.tags import event_bus
 from flow_sdk.tags.bus import TagEventBus
+
+
+@pytest.fixture(autouse=True)
+def _forwarding_off_after():
+    """Left started, it tells every later test in the run that this process is the server."""
+    from flow_sdk.tags import ws_forward
+
+    yield
+    ws_forward.reset_for_tests()
 
 
 def test_allowlisted_tag_forwards_exact_envelope(monkeypatch):
@@ -35,6 +46,33 @@ def test_allowlisted_tag_forwards_exact_envelope(monkeypatch):
         ws_forward.event_bus.emit("entity.updated", "task:1")
         await asyncio.sleep(0.01)
         assert len(sent) == 1
+
+    asyncio.run(_main())
+
+
+def test_a_context_change_is_forwarded_only_while_a_page_watches_the_entity(monkeypatch):
+    async def _main():
+        from flow_sdk.app.actions import watch_registry
+        from flow_sdk.server.routes import websocket as ws_mod
+        from flow_sdk.tags import ws_forward
+
+        sent: list[str] = []
+
+        async def fake_broadcast(message: str) -> None:
+            sent.append(json.loads(message)["event"]["target"])
+
+        monkeypatch.setattr(ws_mod, "broadcast", fake_broadcast)
+        monkeypatch.setattr(ws_forward, "event_bus", TagEventBus())
+        ws_forward.reset_for_tests()
+        ws_forward.start_tag_forwarding()
+        watch_registry.add_watch("page", "task:open")
+        try:
+            for target in ("task:open", "task:closed"):
+                ws_forward.event_bus.emit("context.changed", target, {})
+            await asyncio.sleep(0.01)
+        finally:
+            watch_registry.cleanup_connection("page")
+        assert sent == ["task:open"]
 
     asyncio.run(_main())
 
@@ -177,6 +215,30 @@ def test_start_is_idempotent(monkeypatch):
     ws_forward.start_tag_forwarding()
     ws_forward.start_tag_forwarding()
     assert len(bus._subs) == len(ws_forward.FORWARDED_TAG_PATTERNS)
+
+
+def test_a_server_started_again_speaks_on_its_own_loop(monkeypatch):
+    """What a worker thread says after a second start in this process runs on that start's loop, not a closed one's."""
+    from flow_sdk.tags import ws_forward
+
+    monkeypatch.setattr(ws_forward, "event_bus", TagEventBus())
+    ws_forward.reset_for_tests()
+
+    async def start_and_say() -> bool:
+        ws_forward.start_tag_forwarding()
+        said_on: asyncio.Future = asyncio.get_running_loop().create_future()
+
+        def say() -> None:
+            try:
+                said_on.set_result(asyncio.get_running_loop() is said_on.get_loop())
+            except RuntimeError:
+                said_on.get_loop().call_soon_threadsafe(said_on.set_result, False)
+
+        await asyncio.to_thread(ws_forward.on_app_loop, say)
+        return await said_on
+
+    assert asyncio.run(start_and_say()) and asyncio.run(start_and_say())
+    ws_forward.reset_for_tests()
 
 
 def test_global_bus_untouched_by_this_suite():

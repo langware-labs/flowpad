@@ -7,7 +7,8 @@ against a hand-built entry; this proves it against what the vendor binaries
 actually emit, on all three harnesses.
 
 No backend is required and none is started. The CLI call itself will fail
-(exit 5, nothing listening) — that is irrelevant here and deliberately so: what
+(exit 2, no process scope: the worker is cut off from the session that runs
+pytest) — that is irrelevant here and deliberately so: what
 is under test is the *transcript*, i.e. that the shell invocation is captured,
 parsed, and derived into an artifact chip. Decoupling it from a live server is
 what keeps this a fast, hermetic cross-worker check rather than an E2E.
@@ -23,6 +24,7 @@ subprocesses get the sandbox HOME and every turn fails "not logged in".
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -35,7 +37,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot import CopilotAgentOptions
 from flow_sdk.transcript_analyzer import AgentTranscriptFile
 from flow_sdk.transcript_analyzer.entries import FlowCommandEntry
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import defaults_for
 from tests.test_settings import test_service_config
 
 pytestmark = pytest.mark.skipif(
@@ -87,6 +89,12 @@ def _run_turn(worker: str, options, tmp_path: Path) -> str:
     binary = shutil.which(argv[0])
     assert binary is not None, f"{worker}: {argv[0]} vanished between skip-check and spawn"
 
+    # tests/conftest.py already strips the calling session's execution scope, so
+    # `flow artifact` cannot land on it. The empty FLOW_HOME keeps the call off
+    # any running instance (and out of its CLI log) even if the model adds
+    # --process itself.
+    env = {**os.environ, "FLOW_HOME": str(tmp_path / "flow_home")}
+
     try:
         result = subprocess.run(
             [binary, *argv[1:]],
@@ -94,6 +102,7 @@ def _run_turn(worker: str, options, tmp_path: Path) -> str:
             capture_output=True,
             text=True,
             cwd=str(workdir),
+            env=env,
             timeout=_TURN_GUARD_SECONDS,
         )
     except subprocess.TimeoutExpired:
@@ -145,7 +154,7 @@ def _issued_the_command(parsed: AgentTranscriptFile) -> bool:
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 def test_real_worker_flow_artifact_derives_a_chip(worker, options_cls, extra, tmp_path: Path):
     """The cross-worker guarantee: one CLI string, one artifact chip, every harness."""
-    options = options_cls(workdir=str(tmp_path / "work"), model=small_model_for(worker), **extra)
+    options = options_cls(workdir=str(tmp_path / "work"), **defaults_for(worker).cli_config(), **extra)
     parsed = _parse(worker, _run_turn(worker, options, tmp_path))
 
     if not _issued_the_command(parsed):

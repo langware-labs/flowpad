@@ -1,24 +1,36 @@
 import { t } from '@lingui/core/macro';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { Trans } from '@lingui/react/macro';
 import { SharedTaskView } from '@src/components/task-bar/SharedTaskView';
 import { PRIORITY_CONFIG, STATUS_LABELS, statusLabel } from '@src/components/task-bar/constants';
 import { isDelegatedTask, openArtifact, STATUS_FAMILIES, statusFamily } from '@src/components/task-bar/task-utils';
 import { Input } from '@src/components/ui/input';
+import { useIsMobile } from '@src/hooks/use-mobile';
+import { MobileTaskDetails } from './MobileTaskDetails';
 import { useParentTask } from '@src/hooks/use-parent-task';
+import { useTaskConversation } from '@src/hooks/use-task-conversation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { ActionInfo, dataManager, FSRef, Task } from '@sdk';
+import { ActionInfo, dataManager, FSRef, Task, taskAssignee, TaskKind } from '@sdk';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { Archive, ArrowLeft, FileText, User as UserIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnalyzeStatusButton } from './AnalyzeStatusButton';
 import { DelegationBlock } from './DelegationBlock';
+import {
+  AskedByChip,
+  HelpTaskContextSection,
+  OpenConversationButton,
+  RequestFiles,
+} from './HelpTaskContext';
 import { MemberTasksSection } from './MemberTasksSection';
 import { OwnerButton } from './OwnerButton';
 import { ParentTaskBlock } from './ParentTaskBlock';
 import { TaskAttachments } from './TaskAttachments';
 import { TaskDescription } from './TaskDescription';
+import { TaskRelated } from './TaskRelated';
 import { AssetCollisionBadge } from '../AssetCollisionUI';
 import { TaskComments } from './TaskComments';
 import { errorMessage } from '@src/lib/error-message';
@@ -36,10 +48,6 @@ const STATUS_OPTIONS: { value: string; label: string }[] = STATUS_FAMILIES.map((
 }));
 
 const PRIORITY_OPTIONS = ['high', 'medium', 'low'] as const;
-
-/** Read-only TaskAttachments never persists — the parent panel in a member
- *  view surfaces the parent's files but can't edit them. */
-const NOOP_SAVE = async () => {};
 
 /** Normalize legacy status values (`open`) onto the current enum. */
 function normStatus(s?: string): string {
@@ -59,17 +67,19 @@ function toDateInput(v?: Date | string | null): string {
  * `task.md` holds the fields (owns_main_ref ⇒ the entity is the source of truth,
  * re-rendered on every save). The metadata is edited through a purpose-built
  * header bound to the entity, and the body is the editable Description (free
- * text, stored in `description`) over the Attachments section (the
- * files/folders this task is about, stored in `artifacts`). Received tasks
+ * text, stored in `description`) over the Related section (its conversation and
+ * everything else linked to it, with the files/folders stored in `artifacts`). Received tasks
  * (`shared_by_id`) fall through to the collaboration `SharedTaskView`.
  *
  * Member tasks (`parent_id` set — one member's copy of a group task) render the
  * parent's display fields read-only in a ParentTaskBlock ABOVE a "This task"
- * section carrying only the child's own data (status, assignee, attachments), so
+ * section carrying only the child's own data (status, assignee, related), so
  * nothing is repeated between the two.
  */
 export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
   const { navigation } = useDockNavigation();
+  const taskPeople = useTaskPeople();
+  const mobile = useIsMobile();
 
   // Keyed on the STABLE typeId so a metadata save() (which hands back a new
   // task ref) doesn't churn child state.
@@ -79,6 +89,9 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
   const parentId = task?.parent_id || null;
 
   const parent = useParentTask(parentId);
+  // The conversation the task lives in (any task); a help task also shows the request it came from.
+  const { conversationId, message: helpMessage } = useTaskConversation(task);
+  const helpConversationId = task?.kind === TaskKind.VIBE ? conversationId : null;
 
   const [title, setTitle] = useState(task?.title ?? '');
   useEffect(() => setTitle(task?.title ?? ''), [taskKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -149,6 +162,10 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
     );
   }
 
+  if (mobile && !task.parent_id && task.kind !== TaskKind.GROUP && !isDelegatedTask(task)) {
+    return <MobileTaskDetails key={task.id} task={task} people={taskPeople} />;
+  }
+
   // Received / shared tasks keep the collaboration surface (mapping + conversation).
   if (task.shared_by_id) {
     return <SharedTaskView task={task} conversationId={null} onClose={closeTask} />;
@@ -161,7 +178,7 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
   // status and its own attachments. Parent missing (deleted / not yet
   // materialized) → plain editor on the child's own fields, never a blank screen.
   const memberMode = !!parentId && !!parent;
-  const assignee = task.assignee;
+  const assignee = taskPeople.label(taskAssignee(task));
 
   // Status segmented control — always the task's OWN status (a member task owns
   // nothing but this), so it's identical in both modes. A delegated task's status
@@ -234,7 +251,7 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
               onOpenParent={() => navigation.openDock(DockPointer.forAssetEditorByTypeId('task', parent.typeId))}
             >
               {Array.isArray(parent.artifacts) && parent.artifacts.length > 0 && (
-                <TaskAttachments task={parent} save={NOOP_SAVE} readOnly />
+                <TaskAttachments task={parent} />
               )}
             </ParentTaskBlock>
           </div>
@@ -252,7 +269,9 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
               <Trans>This task</Trans>
               {assignee ? (
                 <span className="normal-case tracking-normal">
-                  <Trans>· assigned to {assignee}</Trans>
+                  <Trans>
+                    · assigned to <ContactName contact={taskPeople.person(taskAssignee(task))}>{assignee}</ContactName>
+                  </Trans>
                 </span>
               ) : null}
             </div>
@@ -275,7 +294,7 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
           </div>
 
           <div className="shrink-0">
-            <TaskAttachments task={task} save={save} />
+            <TaskRelated task={task} save={save} />
           </div>
 
           <TaskComments task={task} />
@@ -321,6 +340,7 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
             className="h-auto w-auto min-w-0 max-w-full border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0"
           />
           <OwnerButton task={task} />
+          {helpConversationId && <AskedByChip task={task} />}
           <AssetCollisionBadge />
         </div>
 
@@ -384,24 +404,38 @@ export function TaskAssetEditor({ fsRef, task }: TaskAssetEditorProps) {
             </button>
           )}
         </div>
+        {helpConversationId && <OpenConversationButton conversationId={helpConversationId} />}
       </div>
 
       {/* ── Body ───────────────────────────────────────────────── */}
-      {/* Each section takes its natural height and the column scrolls as a whole.
-          TaskAttachments' internal `flex-1` is neutralized by the plain block
-          wrapper so it can't grow and overlap the comments below it. */}
+      {/* Each section takes its natural height and the column scrolls as a whole. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <DelegationBlock task={task} />
         <div className="shrink-0">
-          <TaskDescription task={task} save={save} />
+          {helpConversationId ? (
+            <HelpTaskContextSection
+              conversationId={helpConversationId}
+              fallback={<TaskDescription task={task} save={save} />}
+            />
+          ) : (
+            <TaskDescription task={task} save={save} />
+          )}
         </div>
         <MemberTasksSection task={task} />
+        {helpConversationId && (
+          <div className="shrink-0">
+            <RequestFiles message={helpMessage} conversationId={helpConversationId} />
+          </div>
+        )}
         <div className="shrink-0">
-          <TaskAttachments task={task} save={save} />
+          <TaskRelated task={task} save={save} />
         </div>
-        <div className="shrink-0 px-6 py-4">
-          <TaskComments task={task} />
-        </div>
+        {/* A task that lives in a conversation is discussed there (its row in Related): no second place to write. */}
+        {!conversationId && (
+          <div className="shrink-0 px-6 py-4">
+            <TaskComments task={task} />
+          </div>
+        )}
       </div>
     </div>
   );

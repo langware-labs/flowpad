@@ -11,18 +11,12 @@ import { CredentialsSubview } from '@sdk';
  */
 
 /**
- * The tabs in display order — now exactly one.
- *
- * Connections is the only credential surface: an OAuth provider, an API
- * credential and a bare declared env var are all rows in one table, so the
- * Project Environment and API Keys panes have nothing left to show that this
- * one does not.
- *
- * `hubOnly` is kept in the signature because callers pass it and the ordering
- * question returns the moment a second tab does.
+ * The tabs in display order. Connections is every sign-in and credential as rows of one table;
+ * Environment is the env files a project reads and their variables. The hub reads no env file,
+ * so it has the first only.
  */
-export function credentialsTabs(_hubOnly: boolean): CredentialsSubview[] {
-  return [CredentialsSubview.CONNECTIONS];
+export function credentialsTabs(hubOnly: boolean): CredentialsSubview[] {
+  return hubOnly ? [CredentialsSubview.CONNECTIONS] : [CredentialsSubview.CONNECTIONS, CredentialsSubview.ENVIRONMENT];
 }
 
 export function credentialsPointer(tab: CredentialsSubview, projectId?: string, entry?: string): string {
@@ -41,11 +35,10 @@ export function parseCredentialsPointer(
   entry?: string;
 } {
   const [rawTab, projectId, rawEntry] = (pointer ?? '').split('/').filter(Boolean);
-  // Connections is the only live subview, so a retired one (`environment`,
-  // `api-keys`) resolves to the fallback like any unknown segment — the project
-  // segment survives either way. `RETIRED_DOCK_VIEWS` owns the forwarding of
-  // persisted tabs; a second table here would be a second place to forget.
-  const tab = rawTab === CredentialsSubview.CONNECTIONS ? CredentialsSubview.CONNECTIONS : fallback;
+  // A retired subview (`api-keys`) resolves to the fallback like any unknown segment — the project
+  // segment survives either way. `RETIRED_DOCK_VIEWS` owns the forwarding of persisted tabs.
+  const live = rawTab === CredentialsSubview.CONNECTIONS || rawTab === CredentialsSubview.ENVIRONMENT;
+  const tab = live ? (rawTab as CredentialsSubview) : fallback;
   let entry: string | undefined;
   try {
     entry = rawEntry ? decodeURIComponent(rawEntry) : undefined;

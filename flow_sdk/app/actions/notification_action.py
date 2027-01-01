@@ -23,11 +23,12 @@ import json as _json
 import logging
 import time
 import weakref
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
-from flow_sdk import toplog
+from flow_sdk import stream_inbox, toplog
 from flow_sdk.actions.action_registry import action
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.user import User
@@ -62,6 +63,14 @@ def _prompt_file_is_image_or_binary(filename: str, raw: bytes) -> bool:
     if is_image_filename(filename):
         return True
     return is_binary_bytes(bytes(raw))
+
+
+async def _send_answer(data: dict, conv: "Conversation") -> dict:
+    """What every sent (not drafted) message answers, whichever path sent it: the message's fields and the
+    conversation's open tasks as they are NOW, read back, so a sender sees what its message left open."""
+    from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
+
+    return {**data, "open_tasks": await open_tasks(str(conv.id))}
 
 
 def _fm_response_fields(fm: "FlowMessage", conv: "Conversation") -> dict:
@@ -397,6 +406,28 @@ def _parse_share_include_gitignored(body: dict) -> bool:
     return bool(config.get("include_gitignored") or config.get("includeGitignored"))
 
 
+async def _hub_repo_preview(typeid: str) -> "str | None":
+    """What a receiver needs to use an attached hub git repo: its name and its clone address.
+
+    No desktop holds a row for a hub-hosted repository, so the bare ``git_repo-<id>`` tells the
+    receiver nothing. Carried on the attachment's ``prompt_preview`` (the one header field the hub
+    keeps); None for every other type."""
+    import json  # noqa: PLC0415
+
+    kind, _, repo_id = typeid.partition("-")
+    if kind != "git_repo" or not repo_id:
+        return None
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.transport.hub_http import hub_graph_url  # noqa: PLC0415
+
+    row = await HubProxy.try_call("GET", kind, repo_id)
+    carried = {
+        "name": (row or {}).get("name") if isinstance(row, dict) else None,
+        "clone_url": hub_graph_url(kind, repo_id, "git"),
+    }
+    return json.dumps({key: value for key, value in carried.items() if value})
+
+
 async def _attach_asset_references(reply_fm: "FlowMessage", asset_typeids: list) -> None:
     """Append TYPE_ID attachments for each asset typeid string on the FlowMessage.
 
@@ -410,7 +441,10 @@ async def _attach_asset_references(reply_fm: "FlowMessage", asset_typeids: list)
     for tid in asset_typeids:
         if not isinstance(tid, str) or not tid.strip():
             continue
-        new_attachments.append(Attachment(attachment_type=AttachmentType.TYPE_ID, data=tid.strip()))
+        tid = tid.strip()
+        new_attachments.append(
+            Attachment(attachment_type=AttachmentType.TYPE_ID, data=tid, prompt_preview=await _hub_repo_preview(tid))
+        )
         added_any = True
     if added_any:
         reply_fm.attachment = new_attachments
@@ -584,32 +618,47 @@ PLAN_ROLE = {"role": "plan"}
 SENT_ROLE = {"role": "sent"}
 
 
+async def _link_sent_message(
+    process_id: str, flow_message_id: Optional[str], someone_typeid: Optional[str], tasks: Sequence[TypeId] = ()
+) -> bool:
+    """The session learns the message it sent (``SENT_ROLE``: no chip on the message -- only a launch from a
+    message starts its own session there), and the tasks it carries (``--task``). False for no such session."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+
+    proc = await AgenticProcess.get_one({"id": process_id})
+    if proc is None:
+        return False
+    changed = bool(flow_message_id) and proc.add_shared_context_entities(
+        TypeId(f"{BuiltinEntityType.FLOW_MESSAGE.value}-{flow_message_id}"), data=SENT_ROLE
+    )
+    changed = proc.add_shared_context_entities(*tasks) or changed
+    if changed:
+        await proc.save(someone_typeid)
+    return True
+
+
 async def link_origin_session(
     conversation_id: str,
     flow_message_id: Optional[str],
     process_id: str,
     someone_typeid: Optional[str],
+    tasks: Sequence[TypeId] = (),
 ) -> None:
     """A session wrote into this conversation (``flow conversation send/new/attach/reply``): link it the
     way a launch from the conversation does — the conversation learns its session, the session learns the
-    message it sent (``SENT_ROLE``: no chip on the message — only a launch from a message starts its own
-    session there). Local links only: the session never rides the message, whose shared context is
-    what ships. Best-effort: a stale id or a failed save never undoes the send."""
-    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    message it sent (``_link_sent_message``). Local links only: the session never rides the message, whose
+    shared context is what ships. A conversation it opens joins the others it sent under the same title
+    (``group_sent_together``). Best-effort: a stale id or a failed save never undoes the send."""
+    from flow_sdk.stream_inbox.sent_together import group_sent_together  # noqa: PLC0415
 
     try:
-        proc = await AgenticProcess.get_one({"id": process_id})
-        if proc is None:
+        if not await _link_sent_message(process_id, flow_message_id, someone_typeid, tasks):
             return
-        if flow_message_id and proc.add_shared_context_entities(
-            TypeId(f"{BuiltinEntityType.FLOW_MESSAGE.value}-{flow_message_id}"), data=SENT_ROLE
-        ):
-            await proc.save(someone_typeid)
         conv = await Conversation.get_one({"id": conversation_id})
-        if conv is not None and conv.add_shared_context_entities(
-            TypeId(f"agentic_process-{process_id}"), data=SESSION_ROLE
-        ):
+        session = TypeId(f"agentic_process-{process_id}")
+        if conv is not None and conv.add_shared_context_entities(session, data=SESSION_ROLE):
             await conv.save(someone_typeid)
+            await group_sent_together(conv, session)
     except Exception as e:  # noqa: BLE001
         logger.warning(
             "[link_origin_session] %s → conversation %s failed (non-fatal): %s",
@@ -618,6 +667,18 @@ async def link_origin_session(
             e,
             exc_info=True,
         )
+
+
+async def _link_made_by(message: "FlowMessage", made_by: Sequence[TypeId], someone_typeid: Optional[str]) -> None:
+    """What a message Flowpad wrote for a run came from: its run, its automation, the message it answers. PRIVATE
+    context, so none of it ships when the message is shared. The run learns the message it wrote; the conversation
+    does not take the run as its own session (``SESSION_ROLE``), which would make it the header's worker."""
+    message.add_private_context_entities(*made_by)
+    for run in (t for t in made_by if t.type == BuiltinEntityType.AGENTIC_PROCESS.value):
+        try:
+            await _link_sent_message(str(run.id), message.id, someone_typeid)
+        except Exception as e:  # noqa: BLE001 -- the answer is posted whether or not its run could be told
+            logger.warning("[link_made_by] %s → message %s failed (non-fatal): %s", run, message.id, e, exc_info=True)
 
 
 @action.post(action_name="index-plan-sessions", types=["conversation"])
@@ -784,6 +845,7 @@ async def _finalize_message_dispatch(
         fm_id=fm.id,
         someone_typeid=someone_typeid,
     )
+    stream_inbox.touch("message-sent")
     # Create the hub-side header (graph-linked to the parent Conversation so
     # delivery receipts work). The body bundle uploads in a background task.
     if is_remote_send:
@@ -901,6 +963,7 @@ async def _try_send_reply_via_hub(
             # row mirrors a hub counterpart.
             remote=True,
         )
+        stream_inbox.touch("message-sent")
     except Exception as e:
         logger.warning("[append_conversation] hub-side reply materialize failed: %s", e, exc_info=True)
         # Hub got the message; local UI will pick it up on the next refetch.
@@ -1019,6 +1082,7 @@ async def handle_add_message(
     origin_process: Optional[str] = None,
     draft: Optional["FlowMessage"] = None,
     app: Optional["MessageAppSpec"] = None,
+    made_by: Sequence[TypeId] = (),
 ) -> ApiResponse:
     """Append a message to a Conversation — the single message-send handler.
 
@@ -1037,6 +1101,8 @@ async def handle_add_message(
 
     ``app``: the message is an app message (``post_app_message``): the row is written with its ``app``. A
     server-side argument, never read from the body.
+
+    ``made_by``: what a message Flowpad writes for a run came from (``_link_made_by``). Server-side too.
 
     ``draft``: send THIS row instead of building one (``handle_send_draft``). Its files, assets and
     session carrier are already on it; the body restates its text, quote and thread, so the send
@@ -1295,7 +1361,10 @@ async def handle_add_message(
     if origin_process:
         # Link the writing session BEFORE the message is announced: a session's `--on-reply` wait
         # tells its own sends from replies by this link, and the check runs on the save's event.
-        await link_origin_session(conv.id, reply_fm.id, origin_process, someone_typeid)
+        carried_tasks = [t for t in context_typeids if t.type == BuiltinEntityType.TASK.value]
+        await link_origin_session(conv.id, reply_fm.id, origin_process, someone_typeid, carried_tasks)
+    if made_by:
+        await _link_made_by(reply_fm, made_by, someone_typeid)
 
     if start_settings is not None:
         # Guest-side row for the session this prompt opens. The host adopts the
@@ -1346,6 +1415,21 @@ async def handle_add_message(
         from flow_sdk.schema.data_spec.process_call_spec import call_attachment  # noqa: PLC0415
 
         raw_attachments = [*raw_attachments, call_attachment(prompt_call(call_prompt))]
+    # A message that says what it does to a task (``task_id`` + ``outcome`` / ``hand_to``): checked whole
+    # here, before anything is written, and carried on the message as a value both machines apply.
+    outcome_task, hand_to = None, _json_field(body.get("hand_to") or {}, {})
+    if body.get("task_id") or body.get("outcome") or hand_to:
+        from flow_sdk.app.actions.help_task_status import HelpTaskStatusError, carried_outcome  # noqa: PLC0415
+
+        try:
+            if is_draft:
+                raise HelpTaskStatusError("nothing changed: a draft moves no task; send it with its outcome")
+            outcome_task, carried = await carried_outcome(
+                conv.id, str(body.get("task_id") or "").strip(), str(body.get("outcome") or "").strip(), bool(hand_to)
+            )
+        except HelpTaskStatusError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        raw_attachments = [*raw_attachments, carried]
     if raw_attachments:
         from flow_sdk.builtin.flow_message import FlowMessage, check_sent_values  # noqa: PLC0415
 
@@ -1369,7 +1453,9 @@ async def handle_add_message(
         # Session messages always ride the HTTP slow path: the WS bridge body
         # is text-only and would drop the session-snapshot carrier attachment.
         and not remote_worker_session_id
-        # So do replies: the WS body has no room for the quote / thread root.
+        # So do replies: the WS body has no room for the quote / thread root. A quote of a message
+        # outside any thread has no root, so the quote is asked about by itself.
+        and not reply_to_id
         and not thread_root_id
         # So do tags: the WS body is text-only, and the hub must read who was tagged.
         and not mentions
@@ -1383,6 +1469,8 @@ async def handle_add_message(
             someone_typeid=someone_typeid,
         )
         if hub_response is not None:
+            if isinstance(hub_response.data, dict):
+                hub_response.data = await _send_answer(hub_response.data, conv)
             return hub_response
 
     if raw_attachments:
@@ -1463,7 +1551,22 @@ async def handle_add_message(
 
         reply_fm.delivery_status = DeliveryStatus.PENDING_SEND.value
 
+    if outcome_task is not None and hand_to:
+        # The last thing that can refuse: a hand-over the hub turns down sends nothing and changes nothing.
+        from flow_sdk.app.actions.help_task_status import hand_task_over  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        try:
+            await hand_task_over(outcome_task, hand_to, someone_typeid)
+        except HubError as e:
+            return e.fail_response("Nothing sent: could not hand the task over")
+
     reply_fm = await reply_fm.save(someone_typeid)
+
+    if not is_draft:
+        from flow_sdk.app.actions.help_task_status import act_on  # noqa: PLC0415
+
+        await act_on(reply_fm, sent_here=True)  # the outcome this message carries moves its task; no outcome, no move
 
     if reply_fm.thread_root_id and not is_draft:
         from flow_sdk.stream_inbox.native_threads import project_native_thread  # noqa: PLC0415
@@ -1474,8 +1577,6 @@ async def handle_add_message(
         # Local-only draft: skip jsonl append and hub push.
         # The UI surfaces the draft via an entity query on (conversation_id, delivery_status=draft).
         if private:
-            from flow_sdk import stream_inbox  # noqa: PLC0415
-
             stream_inbox.touch("private-message")
         return ApiSuccessResponse(data=_fm_response_fields(reply_fm, conv))
 
@@ -1492,7 +1593,14 @@ async def handle_add_message(
     if is_prompt_send and start_settings is None and remote_worker_session_id:
         await _run_if_hosted_here(remote_worker_session_id)
 
-    return ApiSuccessResponse(data=_fm_response_fields(reply_fm, conv))
+    if mentions and not pending_send:
+        # A tag written HERE never arrives from the hub, so an agent this machine serves would only find it on its next
+        # poll: announce it the way an arriving message is.
+        from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_conversation_message_tag  # noqa: PLC0415
+
+        emit_conversation_message_tag(str(reply_fm.id), str(conv.id))
+
+    return ApiSuccessResponse(data=await _send_answer(_fm_response_fields(reply_fm, conv), conv))
 
 
 async def _run_if_hosted_here(session_id: str) -> None:
@@ -1573,6 +1681,16 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
     sender_id = sender.get("user_id") or None
     sender_name = sender.get("name") or ""
     open_session = await RemoteWorkerSession.open_for_conversation(conv.id, sender_id)
+    if body.get("status_only"):
+        # A read: the open session, else the caller's newest in any state (ended / declined show), else "none".
+        # It never requests one -- checking a status must not knock on someone's machine.
+        if open_session is None and sender_id:
+            mine = await RemoteWorkerSession.get_all({"conversation_id": conv.id, "guest_user_id": sender_id})
+            mine = [r for r in mine if not r.is_prompt_request]
+            open_session = max(mine, key=lambda r: r.started_at or r.last_activity_at or "") if mine else None
+        if open_session is None:
+            return ApiSuccessResponse(data={"id": None, "status": "none"})
+        return ApiSuccessResponse(data=open_session.model_dump(mode="json"))
     if open_session is not None:
         return ApiSuccessResponse(data=open_session.model_dump(mode="json"))
 
@@ -1599,6 +1717,9 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
         return ApiFailResponse(
             message="turn_kinds must name one or more of: " + ", ".join(ALL_TURN_KINDS), status_code=400
         )
+    from flow_sdk.preferences import live_session_invite_hours  # noqa: PLC0415
+
+    invite_hours = live_session_invite_hours()
     session = RemoteWorkerSession(
         conversation_id=conv.id,
         guest_user_id=sender_id,
@@ -1607,6 +1728,7 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
         host_name=host_name,
         reply_policy=reply_policy,
         requested_turn_kinds=asked,
+        invite_valid_hours=invite_hours,
         status=RemoteWorkerSessionStatus.PENDING,
     )
     session.mark_activity()
@@ -1615,18 +1737,24 @@ async def _start_live_session_locked(conversation_id: str, body: dict, someone_t
     # snapshot that brought that here would be overwritten by this stale copy.
     # The line anchors the session in the chat as its first message; the host
     # records it as the starting message when the request lands.
-    await emit_session_event(
+    requested = await emit_session_event(
         session,
         "requested",
         someone_typeid,
         # Read on BOTH sides (the guest's session view shows it too): no "your".
         text=f"{sender_name or 'Your collaborator'} asks {host_name or 'the host'} for a live session",
         marker_extra={
-            SESSION_START_MARKER_KEY: SessionStartSettings(reply_policy=reply_policy, turn_kinds=asked).model_dump(
-                exclude_none=True
-            )
+            SESSION_START_MARKER_KEY: SessionStartSettings(
+                reply_policy=reply_policy, turn_kinds=asked, invite_valid_hours=invite_hours
+            ).model_dump(exclude_none=True)
         },
     )
+    origin_process, on_reply = str(body.get("origin_process") or "").strip(), str(body.get("on_reply") or "").strip()
+    if requested and origin_process and on_reply:
+        # The session that asked waits on the request: its approval or decline wakes it (reply_callbacks).
+        from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+        await reply_callbacks.create(origin_process, str(conv.id), requested, on_reply)
     return ApiSuccessResponse(data=session.model_dump(mode="json"))
 
 

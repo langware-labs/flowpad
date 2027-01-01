@@ -1,58 +1,48 @@
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import type { IXtermAdapter } from '../adapter/XtermAdapter.js';
-import type { ExpectedLineCoord } from '../types.js';
-import { computeStreamMetrics, type StreamMetrics } from '../scroll/StreamMetrics.js';
+
+/** The rows on screen: the first one, how many, and their height. */
+export interface VisibleRows {
+  viewportY: number;
+  rows: number;
+  cellHeight: number;
+}
 
 /**
- * Subscribe to xterm scroll events and recompute StreamMetrics on every change.
+ * The rows on screen, read on every render; re-renders when the first one changes.
  *
  * @param term  - live xterm Terminal (null-safe: returns null until mounted)
  * @param adapter - live IXtermAdapter wrapping the same terminal
- * @param coords  - all known packet coords from LineRegistry.all()
+ * @param live  - false (hidden): does not listen; the next render still has the current position
  */
-export function useScrollSync(
-  term: Terminal | null,
-  adapter: IXtermAdapter | null,
-  coords: ExpectedLineCoord[],
-): StreamMetrics | null {
-  const [metrics, setMetrics] = useState<StreamMetrics | null>(null);
-  // Keep a stable ref to coords so the effect doesn't re-run on every render
-  const coordsRef = useRef(coords);
-  coordsRef.current = coords;
+export function useScrollSync(term: Terminal | null, adapter: IXtermAdapter | null, live = true): VisibleRows | null {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!term || !live) return () => {};
+      // term.onScroll fires for buffer scrolling (data writes push lines off).
+      const disposable = term.onScroll(onChange);
 
-  useEffect(() => {
-    if (!term || !adapter) return;
+      // The native DOM 'scroll' event on .xterm-viewport fires for user-initiated
+      // viewport scrolling (mouse wheel, trackpad, keyboard). xterm v5 does NOT
+      // re-emit these through terminal.onScroll, so we must listen here directly.
+      const viewport = term.element?.querySelector('.xterm-viewport');
+      viewport?.addEventListener('scroll', onChange, { passive: true });
 
-    const recompute = () =>
-      setMetrics(computeStreamMetrics(adapter, coordsRef.current));
-
-    // Compute immediately so components don't wait for first scroll
-    recompute();
-
-    // term.onScroll fires for buffer scrolling (data writes push lines off).
-    const disposable = term.onScroll(recompute);
-
-    // The native DOM 'scroll' event on .xterm-viewport fires for user-initiated
-    // viewport scrolling (mouse wheel, trackpad, keyboard). xterm v5 does NOT
-    // re-emit these through terminal.onScroll, so we must listen here directly.
-    const viewport = term.element?.querySelector('.xterm-viewport');
-    viewport?.addEventListener('scroll', recompute, { passive: true });
-
-    return () => {
-      disposable.dispose();
-      viewport?.removeEventListener('scroll', recompute);
-    };
-  }, [term, adapter]);
-
-  // Recompute whenever coords change (new packets pushed after generate/run).
-  // Use coordsRef to avoid re-running when callers pass a new [] reference on
-  // every render (which would cause an infinite setState → render loop).
-  useEffect(() => {
-    if (!adapter) return;
-    setMetrics(computeStreamMetrics(adapter, coordsRef.current));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adapter, coords.length]);
-
-  return metrics;
+      return () => {
+        disposable.dispose();
+        viewport?.removeEventListener('scroll', onChange);
+      };
+    },
+    [term, live],
+  );
+  const firstVisibleRow = () => {
+    if (!adapter) return 0;
+    const { baseY, viewportY } = adapter.getScrollState();
+    return baseY + viewportY;
+  };
+  const viewportY = useSyncExternalStore(subscribe, firstVisibleRow, firstVisibleRow);
+  if (!adapter) return null;
+  const { rows, cellHeight } = adapter.getDimensions();
+  return { viewportY, rows, cellHeight };
 }

@@ -8,8 +8,8 @@ How to run **your local checkout's code** on the locally-installed `flowpad` —
 deployment on port **9007** that the desktop app (and a bare `flow start`) runs.
 
 > **There is exactly one supported way to patch the local install: a full, stamped
-> deployment.** Bump `flow_sdk/_version.py` to `${max(checkout,PyPI)}+local<N>`, run
-> `build_ui.py`, `uv build`, `uv tool install` the wheel, restart. This is the _Local
+> deployment.** Stamp `flow_sdk/_version.py` to `${max(checkout,PyPI)}+local<N>`, build the UI,
+> `uv build`, `uv tool install` the wheel, restart. This is the _Local
 > Deployment_ in the `deploy-pypi` skill (internal) — the same wheel path a real release
 > takes, just with a `+local<N>` label.
 >
@@ -45,42 +45,75 @@ diverged?" decision — see
 
 ## SDK / backend local deploy
 
-```bash
-# 0. Base = max(checkout _version, PyPI latest) — NOT the raw checkout. If the checkout lags
-#    PyPI, a plain/lower triple lets the backend self-updater reinstall the published wheel
-#    over your patch (see the auto-update note below).
-SDK_CHECKOUT=$(python3 -c 'print(open("flow_sdk/_version.py").read().split("\"")[1])')
-PYPI_LATEST=$(curl -s https://pypi.org/pypi/flowpad/json | python3 -c 'import sys,json;print(json.load(sys.stdin)["info"]["version"])')
-SDK=$(python3 -c 'import sys;from packaging.version import Version as V;print(max(V(sys.argv[1]),V(sys.argv[2])))' "$SDK_CHECKOUT" "$PYPI_LATEST")
-N=1     # next free +local count; restart at 1 whenever $SDK moves
+> 🛑 **A failed UI build must stop the deploy.** On 2026-12-22 two deploys in a row shipped **new
+> backend + the previous day's UI** and reported success. The UI build had crashed (`JavaScript heap
+> out of memory`), but its output was piped through `| tail -1`, which returns `tail`'s exit code, so
+> the script went on and packaged the UI left over from the last good build.
+>
+> - **Run step 1 exactly as written.** Never pipe the build through `tail`/`grep` without `pipefail`.
+> - **`STOP:` or a non-zero exit = nothing was deployed.** Do not install, do not restart; tell the user.
+> - **"Successfully built …whl" and "Installed" say nothing about the UI.** Only the UI checks do.
+> - **Out of memory:** the build needs a 12 GB heap (8 GB is no longer enough). `npm run build`, and so
+>   `build_ui.py`, still pins 8 GB in `ui/package.json`, so step 1 calls vite directly.
 
-# 1. Stamp, bake the UI into the wheel, build the wheel
+**1. Build, check and install** — save as a file and run with `bash`, from the repo root. `N` is the next
+free `+local` count; restart at 1 whenever the base version moves.
+
+```bash
+#!/bin/bash
+# local-deploy: usage: N=<next local count> bash <this file>
+set -euo pipefail
+: "${N:?set N to the next free +local count}"
+stop() { echo "STOP: $* - nothing was installed" >&2; exit 1; }
+entry() { grep -oE 'assets/index-[^"]+\.js' | head -1; }
+
+# Base = max(checkout, PyPI), NOT the raw checkout: a lower triple lets the self-updater
+# reinstall the published wheel over your patch (see the note below).
+SDK_CHECKOUT=$(python3 -c 'print(open("flow_sdk/_version.py").read().split("\"")[1])')
+PYPI_LATEST=$(curl -fsS https://pypi.org/pypi/flowpad/json | python3 -c 'import sys,json;print(json.load(sys.stdin)["info"]["version"])')
+SDK=$(python3 -c 'import sys;from packaging.version import Version as V;print(max(V(sys.argv[1]),V(sys.argv[2])))' "$SDK_CHECKOUT" "$PYPI_LATEST")
+
+# UI: start from an empty ui/dist, so an old build can never be picked up
+rm -rf ui/dist
+(cd ui && env -u VITE_API_URL DEPLOY_ENV=desktop IS_PACKAGE=true \
+  node --max-old-space-size=12288 ./node_modules/vite/bin/vite.js build) || stop "the UI build failed"
+[ -f ui/dist/index.html ] || stop "the UI build produced no index.html"
+python3 -c 'import build_ui as b; b.copy_to_dist(); b.build_sdk()' || stop "copying the UI failed"
+
+# Wheel: stamped, and the stamp leaves the tree again even on failure
+trap 'git checkout -q flow_sdk/_version.py' EXIT
 echo "__version__ = \"${SDK}+local${N}\"" > flow_sdk/_version.py
 rm -rf dist build flowpad.egg-info
-NODE_OPTIONS=--max-old-space-size=8192 python3 build_ui.py   # REQUIRED — bakes ui+ts_sdk into the wheel
-uv build
+uv build || stop "uv build failed"
+WHEEL=$(ls "$PWD"/dist/flowpad-"${SDK}+local${N}"-*.whl)
 
-# 2. Install the wheel as the uv-tool (REPLACES the whole flow_sdk copy — no stale files)
-(cd ~ && uv tool install --force --python 3.13 "$OLDPWD"/dist/flowpad-*.whl)
+# The wheel must carry the UI built just now
+BUILT=$(entry < ui/dist/index.html)
+PACKED=$(unzip -p "$WHEEL" flow_sdk/server/static/index.html | entry)
+[ -n "$BUILT" ] && [ "$BUILT" = "$PACKED" ] || stop "stale UI in the wheel (built '$BUILT', packed '$PACKED')"
+unzip -p "$WHEEL" "flow_sdk/server/static/$PACKED" | cmp - "ui/dist/$BUILT" || stop "the wheel's UI bundle differs from the build"
 
-# 3. Restart in a session of its own, from a neutral dir. A shell an agent or a Flowpad terminal
-#    opened is a child of the server it restarts: a plain `flow stop; flow start` dies with the
-#    server before the start runs, and the UI is left reconnecting to nothing.
+# Replaces the whole flow_sdk copy - no stale files
+(cd ~ && uv tool install --force --python 3.13 "$WHEEL")
+echo "INSTALLED ${SDK}+local${N} with UI $BUILT"
+```
+
+**2. Restart**, only after step 1 printed `INSTALLED`. A shell an agent or a Flowpad terminal opened is a
+child of the server it restarts: a plain `flow stop; flow start` dies with the server before the start
+runs, and the UI is left reconnecting to nothing.
+
+```bash
 scripts/restart_detached.sh
-
-# 4. Discard the +local marker from the tree
-git checkout flow_sdk/_version.py
 ```
 
 ### Verify
 
 ```bash
 FLOW=~/.local/share/uv/tools/flowpad/bin/flow
-"$FLOW" upgrade --info                                   # "version" must read ${SDK}+local${N}
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9007/api/v1/graph/bootstrap   # 200 = up
-# UI landed? swap in a string your change adds:
-curl -s http://localhost:9007/ | grep -oE '/assets/index[^"]+\.js' | head -1 \
-  | xargs -I{} curl -s http://localhost:9007{} | grep -c "<a-string-your-change-adds>"     # >0 = live
+"$FLOW" upgrade --info                                   # "version" must read ${SDK}+local${N}, "server_healthy" true
+# UI landed? REQUIRED: must print the same assets/index-*.js that step 1 printed after "with UI"
+# (read from the install: the server answers a bare curl of / with 403)
+grep -oE 'assets/index-[^"]+\.js' ~/.local/share/uv/tools/flowpad/lib/python3.13/site-packages/flow_sdk/server/static/index.html | head -1
 ```
 
 > **Why `max(checkout, PyPI)` and not the raw checkout.** The backend self-updater (`flow
@@ -177,10 +210,8 @@ Both patched halves MUST come from the **same checkout** (no mixing a release SD
 vice-versa). When `electron/` is unchanged you still **restart the shell** after the SDK install so it
 respawns the new backend and serves the rebuilt UI — restarting ≠ stamping.
 
-> **Build OOM (large bundles):** `vite build` can exhaust node's default heap on big bundles
-> (seen on 0.2.53). It's a real resource need, not a flake — run the UI build with
-> `NODE_OPTIONS="--max-old-space-size=8192"`. Concurrent `instance_ctl` dev servers eat
-> headroom; this is the clean fix, not killing their processes.
+> **Build OOM (large bundles):** the UI build needs a 12 GB heap. Use step 1 of the
+> [SDK deploy](#sdk--backend-local-deploy), which sets it and stops when the build fails.
 
 > **Which app is "the patched version"? (resolving the ambiguity.)** macOS TCC
 > **App-Management** blocks editing `/Applications/Flowpad.app` from the terminal, so the
@@ -343,9 +374,7 @@ echo "SDK_LOCAL=$SDK_LOCAL ELE_LOCAL=$ELE_LOCAL  SDK_base=$SDK (checkout=$SDK_CH
 
 # 0b. SDK / backend half:
 #   SDK_LOCAL=1 → build from THIS checkout, install as <SDK>+local<N> where <SDK>=max(checkout,PyPI):
-#       echo "__version__ = \"${SDK}+local1\"" > flow_sdk/_version.py     # base = max(checkout,PyPI), NOT raw checkout
-#       python3 build_ui.py && uv build && (cd ~ && uv tool install --force --python 3.13 dist/flowpad-${SDK}+local1-*.whl)
-#       git checkout flow_sdk/_version.py        # discard the +local marker from the tree
+#       run step 1 of "SDK / backend local deploy" above, as written; go on only if it printed INSTALLED
 #     ${SDK}+local1 > ${SDK} in semver.py (extra tag sorts newer at an EQUAL triple), so the
 #     updater leaves it alone. A genuinely higher release (${SDK%.*}.$((${SDK##*.}+1))) still
 #     wins — that's correct; the patch is meant to be ephemeral. Restart +localN at 1 when <SDK> moves.

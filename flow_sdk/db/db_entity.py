@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from typing import (
+    Awaitable,
     Callable,
     ClassVar,
     List,
     Optional,
+    Sequence,
     Tuple,
     Type,
     TypeVar,
@@ -108,28 +111,25 @@ class DBEntity(DBBaseRecord):
         This solves the issue where in-place list/dict modifications (append, remove,
         etc.) don't trigger __setattr__ and thus don't mark the entity as dirty.
         """
-        # Use class.model_fields instead of instance to avoid deprecation warning
-        for field_name in self.__class__.model_fields.keys():
-            value = getattr(self, field_name, None)
-
-            if value is None:
+        # Inspect __dict__ directly instead of walking every declared model field
+        # with getattr(): almost all fields are None or immutable scalars.
+        for field_name, value in self.__dict__.items():
+            # Private and special fields are never wrapped.
+            if field_name == "expand" or field_name.startswith("_"):
                 continue
-
-            # Skip private fields and special fields
-            if field_name.startswith("_") or field_name in ("expand",):
-                continue
-
-            # Wrap lists in TrackedList
             if isinstance(value, list) and not isinstance(value, TrackedList):
-                tracked = TrackedList(value, parent=self)
-                object.__setattr__(self, field_name, tracked)
-
-            # Wrap dicts in TrackedDict
+                object.__setattr__(self, field_name, TrackedList(value, parent=self))
             elif isinstance(value, dict) and not isinstance(value, TrackedDict):
-                tracked = TrackedDict(value, parent=self)
-                object.__setattr__(self, field_name, tracked)
+                object.__setattr__(self, field_name, TrackedDict(value, parent=self))
 
         return self
+
+    def __deepcopy__(self, memo: dict | None = None):
+        copied = super().__deepcopy__(memo)
+        for value in copied.__dict__.values():
+            if isinstance(value, (TrackedList, TrackedDict)):
+                value.belong_to(copied)
+        return copied
 
     def mark_expansion(self, expansion: str | ExpansionType):
         if self.expand is None:
@@ -394,7 +394,7 @@ class DBEntity(DBBaseRecord):
             # here — mirrors the DBEntity→typeid coercion above.
             owner = TypeId(owner)
 
-        notify_created = not self.exist_in_db
+        self._inserted = False  # before the early return: a skipped save inserted nothing
         if not self.dirty:
             return self
 
@@ -408,31 +408,29 @@ class DBEntity(DBBaseRecord):
 
         # Must notify after the entity is saved to the DB and the children are saved
         if notify:
-            if notify_created:
-                op = OperationType.CREATE
-            else:
-                op = OperationType.UPDATE
+            # What the write DID, not ``exist_in_db``: a row received from the hub has no creator stamp.
+            op = OperationType.CREATE if self._inserted else OperationType.UPDATE
             # from_entity = the save's owner — rides the notification so the
             # unified-bus adapter can stamp containment scope (phase 3).
-            # Announced once the write is DURABLE. Inside a caller's transaction
-            # (``Entity.save`` holds one across the row and its record) that is at
-            # its commit — a listener reading the row on the announcement would
-            # otherwise read the snapshot before it. With none, it is now, as
-            # before. A copy rides, so what is announced is what was written.
+            # A copy rides, so what is announced is what was written.
             self_op = DataOpMessage(data=self.model_copy(), op=op, to_entity=self.typeid, from_entity=owner)
 
             async def announce() -> None:
                 await self.add_entity_op_notification(self_op)
                 self._notify_observers(self_op)
 
-            after_commit = getattr(self._db, "after_commit", None)
-            if after_commit is None:
-                await announce()
-            else:
-                await after_commit(announce)
+            await self._once_durable(announce)
         self._dirty = False
 
         return self
+
+    @classmethod
+    async def _once_durable(cls, announce: Callable[[], Awaitable[None]]) -> None:
+        """Announce a write once it is DURABLE. Inside a caller's transaction (``Entity.save`` holds one across the
+        row and its record) that is at its commit — a listener reading the row on the announcement would otherwise
+        read the snapshot before it. With none, it is now."""
+        after_commit = getattr(cls._db, "after_commit", None)
+        await (announce() if after_commit is None else after_commit(announce))
 
     def _after_persist(self) -> None:
         """The seam between the write and its announcement.
@@ -472,10 +470,10 @@ class DBEntity(DBBaseRecord):
 
     async def delete(self):
         try:
-            await self.notify_deleted(self.typeid)
             deleted_ids = await self._db.delete(self.typeid)
             if not deleted_ids:
                 raise DeletionFailedException(self.typeid, message="Deletion failed for entity.")
+            await self._once_durable(partial(self.notify_deleted, self.typeid))
             return deleted_ids
         except DeletionFailedException:
             raise
@@ -760,9 +758,10 @@ class DBEntity(DBBaseRecord):
         return _all
 
     @classmethod
-    async def get_all_rows(cls) -> list[dict]:
-        """Every row of this type as stored fields, without building entities (see the driver)."""
-        return await cls._db.get_all_rows(cls.get_type())
+    async def get_all_rows(cls, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None) -> list[dict]:
+        """Every row of this type, or the ones named by ``ids``, as stored fields, without building entities
+        (see the driver)."""
+        return await cls._db.get_all_rows(cls.get_type(), fields, ids)
 
     @property
     def is_private(self) -> bool | None:
@@ -780,8 +779,8 @@ class DBEntity(DBBaseRecord):
         e_type = cls.get_type()
         typeid = TypeId(type=e_type, id=eid)
 
-        await cls.notify_deleted(typeid)
         deleted = await cls._db.delete_by_id(eid, e_type)
+        await cls._once_durable(partial(cls.notify_deleted, typeid))
         return deleted
 
     @classmethod

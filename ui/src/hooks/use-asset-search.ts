@@ -22,6 +22,8 @@ export interface UseAssetSearchParams {
   page: number;
   pageSize: number;
   refreshKey?: number;
+  /** Read `recordType` as what a row is SHOWN as: Documents then leaves out the docs listed under Statements. */
+  shown?: boolean;
 }
 
 export interface UseAssetSearchResult {
@@ -34,7 +36,7 @@ export interface UseAssetSearchResult {
 }
 
 export function useAssetSearch(params: UseAssetSearchParams): UseAssetSearchResult {
-  const { recordType, filter, pageSize, refreshKey } = params;
+  const { recordType, filter, pageSize, refreshKey, shown } = params;
 
   const [page, setPage] = useState(params.page);
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -68,10 +70,11 @@ export function useAssetSearch(params: UseAssetSearchParams): UseAssetSearchResu
     timerRef.current = setTimeout(() => {
       const offset = (page - 1) * pageSize;
       const urlParams = new URLSearchParams();
-      // A section lists more than its own type (Documents: markdown + .docx / .txt).
+      // A section lists more than its own type (Documents: markdown + `document_file`).
       urlParams.set('record_type', sectionRecordTypes(recordType).join(','));
       urlParams.set('offset', String(offset));
       urlParams.set('limit', String(pageSize));
+      if (shown) urlParams.set('shown', 'true');
 
       if (filter.query.length >= 2) {
         urlParams.set('q', filter.query);

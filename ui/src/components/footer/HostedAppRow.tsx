@@ -4,7 +4,7 @@ import { Project, WebApp, type HostedApp, type PageBrowser, type PagePresence } 
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { cn } from '@src/lib/utils';
 import { agenticProcessName } from '@src/navigation/agentic-process-open';
-import { formatTimeAgo } from '@src/store/pending-actions-store';
+import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { ExternalLink } from 'lucide-react';
 
 const PROCESS_PREFIX = 'agentic_process-';
@@ -13,7 +13,7 @@ const PROCESS_PREFIX = 'agentic_process-';
 const OWN_NAME: Partial<Record<PageBrowser, string>> = { edge: 'Edge', firefox: 'Firefox', safari: 'Safari' };
 
 function age(iso: string | null): string {
-  return iso ? formatTimeAgo(Date.parse(iso)) : '';
+  return iso ? formatTimeAgoShort(iso) : '';
 }
 
 /** One line of an app's open pages: which browser holds it, who opened it, the page. */

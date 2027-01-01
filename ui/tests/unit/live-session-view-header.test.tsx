@@ -69,6 +69,18 @@ describe('LiveSessionView header', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => cleanup());
 
+  it.each([RemoteWorkerSessionStatus.PENDING, RemoteWorkerSessionStatus.IDLE])(
+    'a teammate who is neither side only reads a %s session',
+    (status) => {
+      arrange(session({ status }), [], 'e0e0e0e0-0000-4000-8000-000000000009');
+      render(<LiveSessionView sessionId={SID} />, { wrapper: MemoryRouter });
+      expect(screen.getByTestId('live-session-status-line').textContent).toContain('Sam');
+      for (const id of ['approve', 'decline', 'cancel-request', 'disconnect', 'reply-policy', 'role'])
+        expect(screen.queryByTestId(`live-session-${id}`)).toBeNull();
+      expect(screen.queryByTestId('mock-composer')).toBeNull();
+    },
+  );
+
   it('titles the session after the prompt that opened it', () => {
     arrange(
       session(),
@@ -115,7 +127,10 @@ describe('LiveSessionView header', () => {
   it('a review draft reply renders the draft composer for the host, a sent reply renders as a line', () => {
     arrange(
       session({ reply_policy: 'review' }),
-      [promptMsg(START, 'go'), replyMsg('e0e0e0e0-0000-4000-8000-000000000008', 'draft answer', { delivery_status: 'draft' })],
+      [
+        promptMsg(START, 'go'),
+        replyMsg('e0e0e0e0-0000-4000-8000-000000000008', 'draft answer', { delivery_status: 'draft' }),
+      ],
       HOST,
     );
     render(

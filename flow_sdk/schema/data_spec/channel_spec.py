@@ -14,6 +14,7 @@ from pydantic import ConfigDict
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.schema.data_spec._types import NonBlank
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -45,8 +46,13 @@ class ActionSpec(DataSpec):
     needs_text: bool = False
     #: Drawn as a destructive action (closes, rejects).
     destructive: bool = False
+    #: Its colour, drawn as a tint and an edge. Empty is a plain button, and a destructive one is ``bad``.
+    tone: Literal["", "good", "warn", "bad", "info"] = ""
     #: Which conversations offer it: an open one (approve), an ended one (reopen), or ``any``.
     when: Literal["open", "ended", "any"] = "open"
+    #: It ends the conversation (a call: hang up). ``Conversation.close`` runs a channel's only one; of several (merge
+    #: or close a pull request) a person picks.
+    ends: bool = False
     #: The ``MessageMarkSpec.key`` that says it is done: when the newest message the signed-in account
     #: sent carries it, the surface draws the action as done instead of a button. Empty: never done.
     done_mark: str = ""
@@ -75,10 +81,25 @@ class ChannelSpec(DataSpec):
     quotes: bool = False
     #: People can put an emoji on a message, and so can we.
     reacts: bool = False
+    #: A calendar invite that arrives here can be answered Yes / No / Maybe (``InviteAnswering``).
+    answers_invites: bool = False
+    #: What people's addresses are here (``MessageChannel.address_kind``): what makes two of them one person.
+    address_kind: AddressKind = AddressKind.HANDLE
     needs_cloud_login: bool = False
     hosts_sessions: bool = False
+    #: Whether a person can be added to a conversation here, and what adding means
+    #: (``ChannelCapabilitiesSpec.people``): ``recipients`` copies them on the next reply (email),
+    #: ``none`` cannot (Flowpad's own chat has members instead).
+    people: Literal["none", "recipients"] = "none"
     #: What a person can do to the whole conversation here (``Acting.actions``); empty when nothing.
     actions: list[ActionSpec] = []
+    #: The conversation app that draws this channel's conversations: one Flowpad ships, by name
+    #: (``ui/.../conversation-app/shipped.ts``), or the web app in the channel's own folder, by its typeid here; empty
+    #: for a plain one.
+    app: str = ""
+    #: A conversation here opens on its app's full page, with the messages one click away: the app is what the person
+    #: came for, the messages only say when it changed. An address that names a message still opens on the messages.
+    opens_on_app: bool = False
 
 
 __all__ = ["ActionSpec", "ChannelSpec", "ChannelTransport"]

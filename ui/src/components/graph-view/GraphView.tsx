@@ -1,7 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import type Graph from 'graphology';
 import { useTheme } from 'next-themes';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GraphEngine, type NodeData } from './graph/graphEngine';
 import { AtlasGraphRenderer } from './graph/AtlasGraphRenderer';
 import { nodeDataForGraph } from './graph/graphModel';
@@ -17,10 +17,15 @@ import { useGraphUrlState, type SubgraphCodec } from './url-state';
 import { SURFACE, type GraphSurface } from './surfaces';
 import type { WorldViewColorMode } from '@src/types/WorldViewColorMode';
 import { WorldViewProjection } from '@sdk';
-import { OrgNodeManagement } from '@src/components/organization/org-node-management';
 import type { GraphPresentation } from '@src/types/GraphPresentation';
 import { Network, Orbit, RotateCcw, ZoomIn, ZoomOut, X } from 'lucide-react';
 import './graph-view.css';
+
+const OrgNodeManagement = lazy(() =>
+  import('@src/components/organization/org-node-management').then((m) => ({
+    default: m.OrgNodeManagement,
+  })),
+);
 
 export type GraphViewProps = {
   surface?: GraphSurface;
@@ -38,6 +43,8 @@ export type GraphViewProps = {
    *  itself (surfaces own cross-view navigation; this canvas only owns its own
    *  URL state). Default (undefined) keeps the standard focus behavior. */
   onNodeDoubleClickIntent?: (node: NodeData) => 'focus' | 'handled';
+  /** Surface-owned action beside the selected node's details in either renderer. */
+  renderNodeAction?: (node: NodeData) => ReactNode;
   /** Controls owned by the surface (e.g. the tag graph's shape toggle).
    *  Rendered in the SAME cluster as the renderer toggle so surfaces never
    *  grow their own competing absolutely-positioned buttons. */
@@ -63,6 +70,7 @@ export function GraphView({
   layout: layoutOverride,
   title: titleOverride,
   onNodeDoubleClickIntent,
+  renderNodeAction,
   surfaceControls,
 }: GraphViewProps) {
   const { t } = useLingui();
@@ -293,6 +301,7 @@ export function GraphView({
   // Atlas swaps the whole chrome (own controls + drawer instead of the panel),
   // so every atlas-specific branch keys on the ACTIVE renderer, not a surface.
   const atlasActive = spec.presentation && urlState.presentation === 'atlas';
+  const headerAction = selected && renderNodeAction?.(selected);
   const loadingLabel = isWorldView ? t`Loading WorldView…` : title;
   const sourceLabel = isWorldView
     ? `/api/v1/worldview/${projection}`
@@ -317,6 +326,7 @@ export function GraphView({
         {!atlasActive ? (
           <NodePanel
             node={selected}
+            headerAction={headerAction}
             localRootKey={urlState.focus}
             showWorldViewProperties={spec.signals}
             showAccess={isWorldView}
@@ -437,6 +447,7 @@ export function GraphView({
             {atlasActive && (
               <AtlasDrawer
                 node={selected}
+                headerAction={headerAction}
                 projection={surface === 'worldview' ? projection : null}
                 localRootKey={urlState.focus}
                 onClose={() => navigateSelection(null)}
@@ -474,6 +485,7 @@ const MANAGEABLE_ORG_TYPES = new Set(['organization', 'team']);
 
 function AtlasDrawer({
   node,
+  headerAction,
   projection,
   localRootKey,
   onClose,
@@ -482,6 +494,7 @@ function AtlasDrawer({
   onStructureChanged,
 }: {
   node: NodeData | null;
+  headerAction?: ReactNode;
   projection: WorldViewProjection | null;
   localRootKey: string | null;
   onClose: () => void;
@@ -501,6 +514,7 @@ function AtlasDrawer({
               <span className="atlas-drawer-kicker">{node.type}</span>
               <h2>{node.label}</h2>
             </div>
+            {headerAction}
             <button type="button" className="atlas-drawer-close" onClick={onClose} aria-label={t`Close details`}>
               <X size={16} />
             </button>
@@ -518,12 +532,14 @@ function AtlasDrawer({
               first. Every other projection (and a user node) keeps the drawer purely
               informational. */}
           {projection === WorldViewProjection.ORGANIZATION && MANAGEABLE_ORG_TYPES.has(node.type) && (
-            <OrgNodeManagement
-              nodeType={node.type}
-              nodeId={node.id}
-              nodeLabel={node.label}
-              onStructureChanged={onStructureChanged}
-            />
+            <Suspense fallback={null}>
+              <OrgNodeManagement
+                nodeType={node.type}
+                nodeId={node.id}
+                nodeLabel={node.label}
+                onStructureChanged={onStructureChanged}
+              />
+            </Suspense>
           )}
           <div className="atlas-drawer-section">
             <h3>

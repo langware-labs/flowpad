@@ -45,18 +45,22 @@ import { PROCESS_STATUS_KIND, ProcessStatusReport, parseStatusReport } from './p
 import type { ProcessKind } from './process-types';
 import { hasProcessWatch, holdProcessWatch, releaseProcessWatch } from './watch-lease';
 import {
-  ProcessStatus,
   WorkerMode,
   type SwitchModeBody,
   WorkerStatus,
-  isBusy,
-  isProcessEnded,
-  isProcessRunning,
-  isReadyForInput,
-  isWorkerRunning,
-  isWorkerTurnOver,
   type WorkerType,
 } from './agentic-types';
+import {
+  isInterrupted,
+  SessionStatus,
+  acceptsPrompt,
+  hasWorker,
+  isEnded,
+  isSessionError,
+  needsYou,
+  isWorking,
+  statusFamily,
+} from './session-status';
 import {
   clearProcessHookCallbacks,
   dispatchProcessHook,
@@ -272,7 +276,7 @@ export interface QueueEntry {
  * `fresh` is false when nothing is stored for the target currently on display.
  */
 /** `context_data` keys the backend rewrites whole; merged by replacement, never deep-merged. */
-const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context'] as const;
+const WHOLESALE_CONTEXT_KEYS = ['display_stack', 'display_context', 'automation_form', 'icon_drafts'] as const;
 
 export interface DisplayContextState {
   fresh: boolean;
@@ -316,10 +320,73 @@ export interface LaunchFailureValue {
   facts?: { folder?: string; provider?: string; key_hint?: string; source_name?: string };
 }
 
+/** One suggested next step of a `session.recap`: `label` is a button's text, `description` the prompt it sends. */
+export interface SessionRecapSuggestion {
+  label: string;
+  description: string;
+}
+
+/** A `session.recap` value: one status line and at most three suggestions. */
+/** A person's waiting reminder on a session ("Remind me" in the "Needs you" menu). */
+export interface SessionReminder {
+  trigger_id: string;
+  /** When it fires, ISO. */
+  at: string;
+  /** Sent into the session as the person's words when it fires; empty for none. */
+  prompt: string;
+}
+
+export interface SessionRecap {
+  summary: string;
+  suggestions?: SessionRecapSuggestion[];
+  /** Only on a turn that read as timed out: the recap's judgement of it (`stuck` offers a restart). */
+  verdict?: 'stuck' | 'working' | 'done' | null;
+  extra_minutes?: number | null;
+}
+
+/** One subagent of a live session, as its process lists it (`subagents`). */
+export interface SpawnedSubagentState {
+  /** The `tool-use-id` of the call that first started it; its frames carry it as `owned_by_agent`. */
+  id: string;
+  /** How the caller described it, else its type; empty when neither is known. */
+  name: string;
+  /** How its latest run stands. `null`: its turn has not ended, so it runs for as long as the main one does. */
+  state: 'running' | 'done' | 'stopped' | null;
+  /** How many times it started again after its turn ended: a resumed subagent is a new run. */
+  runs: number;
+  /** When its latest run started, on the host's clock (ISO 8601); empty when no frame said. */
+  started_at: string;
+  /** Its last reply, else what the call that launched it answered. */
+  last_words: string;
+  /** Whether its CLI streamed any of its own output: Codex and OpenCode stream none. */
+  has_output: boolean;
+}
+
+/** One open tab of a session's browser, as `browser-tabs` lists it. */
+export interface SessionBrowserTab {
+  target: string;
+  title: string;
+  url: string;
+  host: string;
+  /** Who holds it (a TypeId); '' = nobody. */
+  owner: string;
+  /** This session holds it. */
+  mine: boolean;
+  /** What a person calls another holder ("WhatsApp Web"); '' when it is this session's or nobody's. */
+  owner_name: string;
+}
+
+export interface SessionBrowserTabs {
+  browser: string;
+  tabs: SessionBrowserTab[];
+}
+
 export interface IAgenticProcess extends IEntity {
   instruction_content?: string;
   asset_ref?: string;
   workdir?: string | null;
+  /** The browser tab this session works in (a `BrowserTab` id); null when none was given. */
+  browser_tab?: string | null;
   context_data?: Record<string, unknown>;
   /** The `Deployment` this run was launched through (`Deployment.launch`);
    *  null for a process not spawned from an Agent. */
@@ -328,8 +395,19 @@ export interface IAgenticProcess extends IEntity {
   // ``privateContextEntities`` is exposed by the APIEntity getter — no
   // field is declared here for it (local-only, never on the wire).
   favorite_index?: number | null;
-  readonly status?: ProcessStatus;
-  /** Turn-in-flight boolean (``is_turn_busy``) — orthogonal to ``status``. */
+  /** The one saved session status (``session-status.ts``). */
+  readonly status?: string;
+  /** The person reviewed the current status: it is off the "Needs you" menu. */
+  readonly dismissed?: boolean;
+  /** Listed in the "Needs you" menu (backend-stored beside ``status``). */
+  readonly needs_you?: boolean;
+  /** ``closed`` with its last turn unfinished (an exit, a tab close, a typed quit). */
+  readonly turn_cut?: boolean;
+  /** When the person's waiting reminder fires (ISO), or null. */
+  readonly reminder_at?: string | null;
+  /** Where the session stands and what could come next, while it needs its person. */
+  readonly recap?: SessionRecap | null;
+  /** ``status === working`` — kept on the wire for older readers. */
   readonly busy?: boolean;
   /**
    * A print-mode worker is alive and idle, kept running by background work the agent left behind
@@ -337,6 +415,15 @@ export interface IAgenticProcess extends IEntity {
    * holds a process; ``stopBackground()`` ends it.
    */
   readonly background_work?: boolean;
+  /** The session's subagents, nested ones included, in start order. */
+  readonly subagents?: SpawnedSubagentState[];
+  /**
+   * A worker still runs this session with no terminal attached (a lost PTY link). Not dead: nothing
+   * relaunches beside it — a relaunch ends it first, and a trigger aimed at it is reported missed.
+   */
+  readonly detached?: boolean;
+  /** Its worker was ended because nobody used the session; opening it or a message starts it again. */
+  readonly resting?: boolean;
   /** Null on the wire when the backend has no transcript to derive one from. */
   readonly worker_status?: WorkerStatus | null;
   session_id?: string | null;
@@ -390,9 +477,7 @@ export interface IAgenticProcess extends IEntity {
   /** Compatibility projection: false when the backend naming state protects this name. */
   auto_rename?: boolean;
   readonly naming_state?: SessionNameState | null;
-  /** Last view mode this session was viewed in (`vibe|standard|advanced|dev`).
-   *  Per-session memory: opening the session applies it. Written only through
-   *  `viewModeMemory` under `VIEW_MODE_STORE` (default: on a mode switch). */
+  /** Backend-owned presentation. Ordinary entity saves never change it. */
   last_mode?: string | null;
   /**
    * Derived: true when the worker is ready for a new user prompt.
@@ -569,6 +654,22 @@ function headlessOutput(ptyMode: boolean): { outputFormat?: 'stream-json' } {
   return ptyMode ? {} : { outputFormat: 'stream-json' };
 }
 
+/** What `AgenticProcess.start` takes. */
+type StartOptions = {
+  instruction?: string;
+  visible?: boolean;
+  ptyTimeout?: number;
+  /** Initial PTY dimensions. Authoritative resize is issued by the
+   * InteractiveTerminal once xterm has fitted; this seed exists so the
+   * worker's first paint isn't wrapped at 80 cols on a wide viewport. */
+  cols?: number;
+  rows?: number;
+  /** Explicit user retry of a failed-to-start process: clears the
+   * server-side `start_failure` latch before launching. Without it the
+   * backend refuses to respawn a latched process. */
+  retry?: boolean;
+};
+
 // Deliberately no `implements IAgenticProcess`: that interface is the WIRE
 // shape, and this class stores the four `*_folder` fields hydrated (`FSRef`,
 // parsed from the wire's `FSRefJson`). Every other member is still checked
@@ -655,7 +756,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * before the worker boots, so the driver's `--add-dir` set is correct on the
    * first launch.
    *
-   * @returns The launched AgenticProcess (terminal dock already opened, unless `background`).
+   * @returns The launched AgenticProcess (terminal dock already opened, unless `background` or `open: false`).
    */
   static async launch(opts: {
     workerType?: WorkerType;
@@ -674,6 +775,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     enableAssistant?: boolean;
     /** String TypeIds stamped onto the process's `shared_context_entities`. */
     sharedContextEntities?: string[];
+    /** What an entry is for: its sidecar data, by TypeId string. Stamped with it, before the worker starts. */
+    sharedContextEntityData?: Record<string, Record<string, unknown>>;
     /** Discriminator stamped on the new process (e.g. ProcessKind.Conversation). */
     processType?: ProcessKind;
     /** Attachment key stamped onto `target_typeid_str` — entity-scoped
@@ -687,6 +790,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     /** Run headless (whatever `ptyMode` says) and open no tab; the caller shows the run (found again by
      *  `target`) and its way in. */
     background?: boolean;
+    /** False: start it and open no tab — the caller opens it (`openTerminalDock`) when it chooses. */
+    open?: boolean;
   }): Promise<AgenticProcess> {
     const computeNode = opts.computeNode ?? dataContext.computeNode;
     if (!computeNode) throw new Error('[AgenticProcess.launch] No local compute node');
@@ -699,6 +804,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
         ...(opts.workerType ? { workerType: opts.workerType } : {}),
         ...(opts.enableAssistant ? { loadFlowpadAssistant: true } : {}),
         ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
+        ...(opts.sharedContextEntityData ? { sharedContextEntityData: opts.sharedContextEntityData } : {}),
         ...(opts.processType ? { processType: opts.processType } : {}),
         ...(opts.target ? { targetVfsPath: opts.target } : {}),
         ...headlessOutput(ptyMode),
@@ -712,7 +818,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
         ...(opts.title ? { title: opts.title } : {}),
       },
     );
-    if (!opts.background) process.openTerminalDock();
+    if (!opts.background && opts.open !== false) process.openTerminalDock();
     return process;
   }
 
@@ -939,7 +1045,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * {@link terminalDockPointer} explicitly.
    */
   get dockPointer(): DockPointerData {
-    const finished = this.status === ProcessStatus.STOPPED || this.status === ProcessStatus.FAILED;
+    const finished = isEnded(this.status);
     return finished ? this.transcriptDockPointer : this.terminalDockPointer;
   }
 
@@ -990,20 +1096,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   auto_rename: boolean = true;
   readonly naming_state: SessionNameState | null;
 
-  /**
-   * The view mode this session was last seen in — per-SESSION mode memory.
-   *
-   * Mode used to be one global preference (plus a per-project `last_mode`), so
-   * switching to Terminal repainted every open session, not the one in hand.
-   * The mode is a property of the session you are looking at: opening a session
-   * applies this. Null until the policy mints it — written only through
-   * `viewModeMemory` (`ts_sdk/src/tabs/view-mode-memory.ts`) under
-   * `VIEW_MODE_STORE`, whose default is: on a mode switch, never on an open.
-   */
+  /** Backend-owned session presentation, updated atomically with the tab on a switch. */
   last_mode: string | null = null;
 
   /** Backend-owned lifecycle status. */
-  private _status: ProcessStatus = ProcessStatus.NEW;
+  private _status: string = SessionStatus.READY;
 
   /** Backend-derived turn-in-flight boolean (``is_turn_busy``), orthogonal to status. */
   private _busy: boolean = false;
@@ -1019,15 +1116,15 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   private _workerStatus: WorkerStatus | undefined = undefined;
 
   /** Backend-owned lifecycle status. Read-only outside this class. */
-  get status(): ProcessStatus {
+  get status(): string {
     return this._status;
   }
 
-  private set status(value: ProcessStatus) {
+  private set status(value: string) {
     this._status = value;
   }
 
-  /** Turn-in-flight. Read-only outside this class. Read via ``isBusy(this)``. */
+  /** A turn is in flight (``status === working``). Read-only outside this class. */
   get busy(): boolean {
     return this._busy;
   }
@@ -1060,6 +1157,20 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   pending_user_input?: { tool_use_id: string; tool_name: string; input: Record<string, unknown> } | null;
   /** The worker's `/goal` was judged met (newest goal check in its transcript). */
   goal_met?: boolean;
+  /** The person reviewed the current status: it is off the "Needs you" menu. */
+  dismissed?: boolean;
+  /** Listed in the "Needs you" menu (stored beside ``status`` by the backend). */
+  needs_you?: boolean;
+  /** ``closed`` with its last turn unfinished. */
+  turn_cut?: boolean;
+  /** When the person's waiting reminder fires (ISO), or null: "Remind me" in the "Needs you" menu. */
+  reminder_at?: string | null;
+  /** The person's reminder fired: on top of "Needs you" until they dismiss or open it. */
+  remind_due?: boolean;
+  /** The session runs on the hub (a deployed agent's): actions here relay there; "Remind me" is not offered. */
+  hub_route?: boolean;
+  /** Where the session stands and what could come next (a `session.recap` value), while it needs its person. */
+  recap?: SessionRecap | null;
 
   get workerStatus(): WorkerStatus | undefined {
     return this._workerStatus;
@@ -1177,6 +1288,35 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
 
   /** Process-local worker hook intent, persisted by the backend. */
   process_hook_events: HookEventType[] = [];
+
+  /** The browser tab this session works in (a `BrowserTab` id); null when none was given. */
+  browser_tab: string | null = null;
+
+  /** Give this session a tab: an open one (`target`, its id in the browser), a held row (`tab`), a new one
+   *  (`newUrl`, '' = blank) — or none at all (no argument). Its browser tools move there on their next call. */
+  async useTab(choice: { tab?: string; target?: string; newUrl?: string } = {}): Promise<string | null> {
+    const body =
+      choice.newUrl !== undefined
+        ? { new: choice.newUrl }
+        : choice.target
+          ? { target: choice.target }
+          : choice.tab
+            ? { tab: choice.tab }
+            : {};
+    const { browser_tab } = await this.post<{ browser_tab: string | null }>('use-tab', body);
+    this.browser_tab = browser_tab;
+    return browser_tab;
+  }
+
+  /** Read this session's tab in its browser again (its address, site and title); a closed one is opened again. */
+  async refreshTab(): Promise<void> {
+    await this.post('refresh-tab');
+  }
+
+  /** The session's browser and its open tabs, each with who holds it: what the tab card lists. */
+  async browserTabs(): Promise<SessionBrowserTabs> {
+    return this.get<SessionBrowserTabs>('browser-tabs');
+  }
 
   async setHook(event: HookEventType): Promise<boolean> {
     const response = await this.post<{ changed: boolean }>('set-hook', { event });
@@ -1302,6 +1442,12 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   async removeDir(path: string): Promise<void> {
     await this.post('remove-dir', { path });
     this.additional_dirs = (this.additional_dirs ?? []).filter((d) => d !== path);
+  }
+
+  /** Observe this worker without changing the requested launch model. */
+  async getCurrentModel(): Promise<string | null> {
+    const { model } = await this.get<{ model: string | null }>('current-model');
+    return model;
   }
 
   // ── Display context (the shown page speaks for itself) ─────────────────────
@@ -1443,7 +1589,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const validate = options.validate ?? false;
 
     const check = async (): Promise<void> => {
-      if (!isProcessRunning(this.status)) return;
+      if (!hasWorker(this)) return;
       const md = await this.getPlan();
       if (validate) {
         handler(md as unknown as T);
@@ -1670,7 +1816,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     this.context_data = entity.context_data;
     this.deployment_id = entity.deployment_id ?? null;
     this.favorite_index = entity.favorite_index;
-    this.status = (entity.status as ProcessStatus) ?? ProcessStatus.NEW;
+    this.status = entity.status ?? SessionStatus.READY;
     this.busy = entity.busy ?? false;
     this.workerStatus = entity.worker_status ?? undefined;
     this.session_id = entity.session_id;
@@ -1684,6 +1830,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     this.resolved_llm_endpoint_typeid = entity.resolved_llm_endpoint_typeid ?? null;
     this.process_type = entity.process_type ?? null;
     this.shell_id = entity.shell_id;
+    this.browser_tab = entity.browser_tab ?? null;
     this.visible = entity.visible;
     // Default true so an entity that predates the field (or any caller that
     // doesn't set it) behaves exactly as today (PTY). Only an explicit `false`
@@ -1716,6 +1863,16 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
       this.statusReport = parseStatusReport(entity.status_report) ?? null;
     }
     this.queue = entity.queue ?? null;
+    // Declared fields are reset by their own (empty) initializers after ``super`` landed the payload,
+    // so each one the UI reads from a first load is set here — only when the payload carries it.
+    const wire = entity as Partial<AgenticProcess>;
+    if ('needs_you' in wire) this.needs_you = wire.needs_you ?? false;
+    if ('recap' in wire) this.recap = wire.recap ?? null;
+    if ('pending_user_input' in wire) this.pending_user_input = wire.pending_user_input ?? null;
+    if ('worker_status_detail' in wire) this.worker_status_detail = wire.worker_status_detail ?? null;
+    if ('reminder_at' in wire) this.reminder_at = wire.reminder_at ?? null;
+    if ('remind_due' in wire) this.remind_due = wire.remind_due ?? false;
+    if ('hub_route' in wire) this.hub_route = wire.hub_route ?? false;
   }
 
   // NOTE: project_id projection moved server-side. The base Python
@@ -1790,8 +1947,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     return (
       this._turnOutcome === 'complete' ||
       this._turnOutcome === 'error' ||
-      this.status === ProcessStatus.FAILED ||
-      isWorkerTurnOver(this.workerStatus)
+      isSessionError(this.status) ||
+      needsYou(this.status)
     );
   }
 
@@ -1805,19 +1962,10 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   /** Resolve an already-settled failure even when no live error event was seen. */
   private completionError(): Error | null {
     if (this._error) return this._error;
-    if (this.status === ProcessStatus.FAILED) return new Error('Process failed');
-    switch (this.workerStatus) {
-      case WorkerStatus.ERROR:
-        return new Error('Process error');
-      case WorkerStatus.INTERRUPTED:
-        return new Error('Process was terminated');
-      case WorkerStatus.INACTIVE:
-        return new Error('Process became inactive before completing');
-      case WorkerStatus.API_TIMEOUT:
-        return new Error('Process timed out');
-      default:
-        return null;
-    }
+    if (isSessionError(this.status)) return new Error('Process failed');
+    if (this.status === 'error.turn.timeout') return new Error('Process timed out');
+    if (statusFamily(this.status) === 'error') return new Error('Process error');
+    return isInterrupted(this.status) ? new Error('Process was terminated') : null;
   }
 
   /** Start a headless turn without trusting a terminal status from its predecessor. */
@@ -1836,6 +1984,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    */
   private observeHeadlessTurnFrame(flowData: FlowData): void {
     if (this.pty_mode) return;
+    // A subagent's frames, its RESULT and END included, are not the main turn's.
+    if (flowData.attributes?.[FlowDataAttribute.OWNED_BY_AGENT]) return;
 
     // A separately hydrated watcher may miss/coalesce the busy-start entity
     // edge. Its first live worker frame still establishes a new turn locally.
@@ -1985,7 +2135,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
 
     // Don't echo a turn the process can't accept — it'll 409, and with nothing
     // persisted to match, the echo is stuck on screen forever (FLOWPAD-2045).
-    if (isBusy(this)) {
+    if (isWorking(this.status)) {
       return;
     }
 
@@ -2001,7 +2151,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const items = this.flowDataStream.ownItems;
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];
-      if (item.elementType === FlowElementTypes.END) break;
+      if (item.elementType === FlowElementTypes.END && !item.attributes[FlowDataAttribute.OWNED_BY_AGENT]) break;
       if (item.isOptimisticEcho && item.content === trimmed) return;
     }
 
@@ -2199,7 +2349,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * process (`pty_mode` off) has no tab and is driven by whoever holds it.
    */
   override isRetired(): boolean {
-    return this.pty_mode === true && this.visible === false && isProcessEnded(this.status);
+    return this.pty_mode === true && this.visible === false && isEnded(this.status);
   }
 
   /**
@@ -2267,14 +2417,14 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const { timeout = 60_000, interval = 300 } = options;
     // Transport-aware readiness:
     //  - live PTY: the wire status is READY (live and no turn in flight — the
-    //    same `isReadyForInput` gate the UI toggle uses, so it can't 409). READY
+    //    same `acceptsPrompt` gate the UI toggle uses, so it can't 409). READY
     //    also ignores the STALE pre-switch BUSY/terminal state right after
     //    switchMode — the resume hasn't booted yet.
     //  - headless: no persistent worker, so the gate is only that no turn holds
-    //    the slot (`isBusy`, the wire `busy`) — the same predicate the backend's
+    //    the slot (`isWorking`) — the same predicate the backend's
     //    switch-mode / restart 409 keys on, so a switch right after this resolves
     //    is not refused as "a turn is in flight".
-    const ready = () => (this.pty_mode ? isReadyForInput(this) : !isBusy(this));
+    const ready = () => (this.pty_mode ? acceptsPrompt(this) : !isWorking(this.status));
     const deadline = Date.now() + timeout;
     for (;;) {
       if (ready()) return;
@@ -2630,7 +2780,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   }
 
   /**
-   * `prompt()` when idle, `enqueue()` when a turn is running — `isBusy` (wire)
+   * `prompt()` when idle, `enqueue()` when a turn is running — `isWorking`
    * or `isPrompting` (just fired locally, not yet reflected back). The one
    * fork every "send" surface should use instead of racing `prompt()` into a
    * 409 (FLOWPAD-2045). `opts.permissionMode` is dropped on the queue path —
@@ -2641,7 +2791,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     abortController?: AbortController,
     opts?: { permissionMode?: PermissionMode },
   ): Promise<void> {
-    if (isBusy(this) || this.isPrompting) {
+    if (isWorking(this.status) || this.isPrompting) {
       await this.enqueue(text);
       return;
     }
@@ -2804,6 +2954,27 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Cancel the in-flight prompt turn. Server-side SIGTERMs the subprocess with
    * a 5 s grace then SIGKILL; a final ``<flow-end>`` arrives on the stream.
    */
+  /** The person reviewed this session: it leaves the "Needs you" menu; its status is unchanged. */
+  async dismiss(): Promise<void> {
+    await this.post('dismiss');
+  }
+
+  /** "Remind me": off the "Needs you" menu now, back at `at` (ISO), with `prompt` (optional) sent first. Replaces the waiting one. */
+  async remind(at: string, prompt?: string): Promise<SessionReminder> {
+    return this.post<SessionReminder>('remind', { at, ...(prompt ? { prompt } : {}) });
+  }
+
+  /** The person's waiting reminder on this session, or null. */
+  async reminder(): Promise<SessionReminder | null> {
+    const actionInfo = new ActionInfo('reminder', AgenticProcess.type, this.id, 'GET');
+    return (await dataManager.callAction<void, SessionReminder | null>(actionInfo)) ?? null;
+  }
+
+  /** Remove the person's waiting reminder. */
+  async cancelReminder(): Promise<void> {
+    await this.post('remind-cancel');
+  }
+
   async cancelPrompt(): Promise<void> {
     await this.post('cancel-prompt');
   }
@@ -2868,15 +3039,15 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   ): Promise<void> {
     const { sync = true, workerSessionId } = options;
 
-    if (this.status === ProcessStatus.STOPPING) {
+    if (this.status === SessionStatus.CLOSING) {
       throw new Error('Process is stopping');
     }
 
-    if (this.status === ProcessStatus.FAILED) {
+    if (isSessionError(this.status)) {
       throw new Error('Process failed to start');
     }
 
-    if (this.busy || isWorkerRunning(this.workerStatus)) {
+    if (isWorking(this.status)) {
       throw new Error('Process is already running');
     }
 
@@ -3068,7 +3239,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Use for "close tab" — shell is gone after this call.
    */
   async close(): Promise<void> {
-    if (this.status === ProcessStatus.STOPPING || this.status === ProcessStatus.STOPPED) return;
+    if (this.status === SessionStatus.CLOSING || this.status === SessionStatus.CLOSED) return;
 
     // (which respawns dead workers) does not relaunch this process.
 
@@ -3101,23 +3272,33 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * @param options - Optional instruction to execute
    * @returns Shell session ID and session ID
    */
-  async start(
-    options?: {
-      instruction?: string;
-      visible?: boolean;
-      ptyTimeout?: number;
-      /** Initial PTY dimensions. Authoritative resize is issued by the
-       * InteractiveTerminal once xterm has fitted; this seed exists so the
-       * worker's first paint isn't wrapped at 80 cols on a wide viewport. */
-      cols?: number;
-      rows?: number;
-      /** Explicit user retry of a failed-to-start process: clears the
-       * server-side `start_failure` latch before launching. Without it the
-       * backend refuses to respawn a latched process. */
-      retry?: boolean;
-    },
-    hooks?: { beforeAttach?: () => void },
-  ): Promise<boolean> {
+  /**
+   * `open` and `switch-mode` are the two calls that start or end this session's
+   * worker. They run ONE AT A TIME, in the order asked: an `open` sent while a
+   * switch was still in flight (a Retry, a second panel) started a worker beside
+   * the one being ended. A call that is alone runs at once; each keeps its own
+   * result, and a failed one does not hold up the next.
+   */
+  private lifecycleTail: Promise<void> | null = null;
+
+  private inLifecycleOrder<T>(call: () => Promise<T>): Promise<T> {
+    const result = this.lifecycleTail ? this.lifecycleTail.then(call) : call();
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.lifecycleTail = settled;
+    void settled.then(() => {
+      if (this.lifecycleTail === settled) this.lifecycleTail = null;
+    });
+    return result;
+  }
+
+  start(options?: StartOptions, hooks?: { beforeAttach?: () => void }): Promise<boolean> {
+    return this.inLifecycleOrder(() => this.startNow(options, hooks));
+  }
+
+  private async startNow(options?: StartOptions, hooks?: { beforeAttach?: () => void }): Promise<boolean> {
     // No client-side STOPPING guard. The server's ``open`` action runs
     // ``reap_if_orphaned()`` at entry: if the row is stuck in STOPPING with
     // a dead worker, it's reset to STOPPED and the start proceeds normally.
@@ -3133,30 +3314,36 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     // performance and removes the empty-shell-after-refresh failure mode
     // (the cached ``status === RUNNING`` could outlive the actual worker).
     // restart() can leave this object evicted (a stopped, hidden row is retired);
-    // re-register before the request so the launch broadcast still reaches it.
+    // re-register and pin it across POST /open so a late `closed` WS broadcast
+    // from POST /exit cannot re-evict it before the launch update lands.
     if (!dataManager.getByTypeIdFromCache(this.typeId)) dataManager.register_new_entity(this.typeId, this);
-    const actionInfo = new ActionInfo('open', AgenticProcess.type, this.id, 'POST');
-    // Sampled per launch, not per caller: the CLI reads the theme at startup, so
-    // a mid-session toggle recolors the next worker, never the running one.
-    const theme = hostTerminalTheme();
-    actionInfo.bodyParameters = { ...(options ?? {}), ...(theme ? { theme } : {}) };
-    const tOpen = performance.now();
-    toplog.log('agentic_process.load', `AgenticProcess.start POST /open sent proc=${this.id.slice(0, 8)}`);
-    const result = await dataManager.callAction<
-      unknown,
-      {
-        shell_id: string;
-        pty_id: string;
-        session_id: string | null;
-        status?: string;
-        shell: Record<string, unknown>;
-      } | null
-    >(actionInfo);
-    toplog.log(
-      ['process_load', 'agentic_process.load'],
-      `AgenticProcess.start POST /open took ${msSince(tOpen)}ms proc=${this.id.slice(0, 8)} ok=${!!result}`,
-    );
-    return this.adoptOpenPayload(result, { ptyTimeout: options?.ptyTimeout, beforeAttach: hooks?.beforeAttach });
+    const unpin = dataManager.subscribe(this.typeId, () => undefined);
+    try {
+      const actionInfo = new ActionInfo('open', AgenticProcess.type, this.id, 'POST');
+      // Sampled per launch, not per caller: the CLI reads the theme at startup, so
+      // a mid-session toggle recolors the next worker, never the running one.
+      const theme = hostTerminalTheme();
+      actionInfo.bodyParameters = { ...(options ?? {}), ...(theme ? { theme } : {}) };
+      const tOpen = performance.now();
+      toplog.log('agentic_process.load', `AgenticProcess.start POST /open sent proc=${this.id.slice(0, 8)}`);
+      const result = await dataManager.callAction<
+        unknown,
+        {
+          shell_id: string;
+          pty_id: string;
+          session_id: string | null;
+          status?: string;
+          shell: Record<string, unknown>;
+        } | null
+      >(actionInfo);
+      toplog.log(
+        ['process_load', 'agentic_process.load'],
+        `AgenticProcess.start POST /open took ${msSince(tOpen)}ms proc=${this.id.slice(0, 8)} ok=${!!result}`,
+      );
+      return await this.adoptOpenPayload(result, { ptyTimeout: options?.ptyTimeout, beforeAttach: hooks?.beforeAttach });
+    } finally {
+      unpin();
+    }
   }
 
   /**
@@ -3184,7 +3371,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   ): Promise<boolean> {
     if (!result) throw new Error('Process could not be opened (process may be terminated)');
     if (result.status) {
-      this.status = result.status as ProcessStatus;
+      this.status = result.status;
     }
     this.shell_id = result.shell_id;
     this.session_id = result.session_id;
@@ -3286,7 +3473,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   async restart(): Promise<void> {
     if (this.shell_id) await this.stop();
     // Same order as `switchMode`: the terminal's forced attach is the one `start` joins.
-    await this.start(undefined, { beforeAttach: () => this.emit('restarted', { process: this }) });
+    // A person asked for it, so it is a retry: a worker that died on arrival is refused a plain start.
+    await this.start({ retry: true }, { beforeAttach: () => this.emit('restarted', { process: this }) });
   }
 
   /**
@@ -3296,7 +3484,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * Only pre/post work differs: Interactive attaches via {@link adoptOpenPayload}
    * and emits `restarted`; CLI must NOT (it would re-attach a dead PTY).
    */
-  async switchMode(mode: WorkerMode): Promise<void> {
+  switchMode(mode: WorkerMode): Promise<void> {
+    return this.inLifecycleOrder(() => this.switchModeNow(mode));
+  }
+
+  private async switchModeNow(mode: WorkerMode): Promise<void> {
     const wantPty = mode === WorkerMode.Interactive;
     const shell = !wantPty && this.shell_id ? Shell.getByIdFromCache(this.shell_id) : null;
     const shellStatus = shell?.status;
@@ -3691,10 +3883,12 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     // `state_change` listeners (ProcessToolbar, useProcessState, useActiveTerminals)
     // would re-render at the broadcast frequency even when nothing changed.
     let statusEnteredFailed = false;
+    let statusChanged = false;
     if (data.status && data.status !== this.status) {
       const oldStatus = this.status;
-      this.status = data.status as ProcessStatus;
-      statusEnteredFailed = this.status === ProcessStatus.FAILED;
+      this.status = data.status as string;
+      statusChanged = true;
+      statusEnteredFailed = isSessionError(this.status);
       this.emit('state_change', {
         field: 'status',
         oldValue: oldStatus,
@@ -3707,7 +3901,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     }
     // Guard on the value being a real boolean (not truthiness) so a
     // ``true → false`` turn-end flip still applies and emits — else the
-    // input/toggle gates (isBusy) never re-enable.
+    // input/toggle gates (isWorking) never re-enable.
     if (typeof data.busy === 'boolean' && data.busy !== this.busy) {
       const oldBusy = this.busy;
       this.busy = data.busy as boolean;
@@ -3765,8 +3959,11 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if (
       this._turnOutcome !== 'complete' &&
       this._turnOutcome !== 'error' &&
-      (wasBusy || workerStatusChanged) &&
-      isWorkerTurnOver(this.workerStatus)
+      // The saved status entering a needs-you state is an edge of its own: a turn the backend
+      // learns of late goes ``ready`` → ``ready.done`` without ever being ``working``, and its
+      // worker status arrives in an earlier frame.
+      (wasBusy || workerStatusChanged || statusChanged) &&
+      needsYou(this.status)
     ) {
       const error = this.completionError();
       if (error) this._handleError(error);

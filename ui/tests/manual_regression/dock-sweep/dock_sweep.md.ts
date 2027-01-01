@@ -88,6 +88,13 @@ const cases = contract.url_cases.filter(
 /** Run a flow CLI verb against the sweep instance. */
 const flow = (args: string[]) => runFlow(args, INSTANCE);
 
+/** The ids of every tab open on the sweep instance. */
+async function openTabIds(): Promise<string[]> {
+  const res = await fetch(`${BACKEND}/api/v1/graph/tab/list_all`);
+  expect(res.ok, `tab/list_all: HTTP ${res.status}`).toBe(true);
+  return ((await res.json()) as { data: { tabs: { id: string }[] } }).data.tabs.map((tab) => tab.id);
+}
+
 test.describe('dock sweep', () => {
   test.beforeAll(() => {
     // Fail loudly rather than sweep against the wrong (or no) backend.
@@ -148,18 +155,47 @@ test.describe('dock sweep', () => {
       // content the fixture invents, and its absence is correct behaviour.
       // An option can name content too (`automations?trigger=<id>`): a 404 on
       // exactly the id the address invents is that same correct absence, and
-      // nothing else is excused.
+      // nothing else is excused. Asked of the hub, that absence is a 403: the
+      // hub's authorizer answers a missing target as forbidden, so a 403 does
+      // not tell an outsider whether an id exists.
       if (!c.pointer) {
         const invented = Object.values(c.options ?? {}).filter((v) => UUID.test(v));
         const unexpected = badResponses.filter(
-          (r) => !(r.startsWith('404 ') && invented.some((id) => r.includes(`/${id}`))),
+          (r) => !(/^40[34] /.test(r) && invented.some((id) => r.includes(`/${id}`))),
         );
         expect(unexpected, `failed API requests for ${address}`).toEqual([]);
       }
     });
   }
 
-  test('show mints a tab exactly when can_be_tab says so', () => {
+  // The shows below really open tabs, beside a process made for them. Both go when the test ends, however it
+  // ends: a hook has a budget of its own, so a sweep that timed out is cleaned up too.
+  let tabsBefore: Set<string> | null = null;
+  let processId = '';
+  test.afterEach(async () => {
+    if (!tabsBefore) return;
+    const opened = (await openTabIds()).filter((id) => !tabsBefore?.has(id));
+    tabsBefore = null;
+    if (opened.length) {
+      const closed = await fetch(`${BACKEND}/api/v1/graph/tab/close_many`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tab_ids: opened }),
+      });
+      expect(closed.ok, `tab/close_many: HTTP ${closed.status}`).toBe(true);
+    }
+    if (processId) {
+      const removed = await fetch(`${BACKEND}/api/v1/graph/agentic_process/${processId}`, { method: 'DELETE' });
+      expect(removed.ok, `delete process ${processId}: HTTP ${removed.status}`).toBe(true);
+    }
+  });
+
+  test('show mints a tab exactly when can_be_tab says so', async ({ page }) => {
+    tabsBefore = new Set(await openTabIds());
+    // `flow show` answers `no_browser` unless a tab is connected to place the result in.
+    await page.goto('/dock/desktop');
+    await awaitSteerable(page, BACKEND);
+
     // `flow show` is process-scoped by contract, so it needs a process to
     // belong to — the same one a worker would be running inside.
     const created = execFileSync(
@@ -176,7 +212,7 @@ test.describe('dock sweep', () => {
       ],
       { encoding: 'utf8' },
     );
-    const processId = (JSON.parse(created).data || {}).id as string;
+    processId = (JSON.parse(created).data || {}).id as string;
     expect(processId, `could not create a process on ${BACKEND}: ${created}`).toBeTruthy();
 
     const views = JSON.parse(flow(['schema', 'views']).out) as {

@@ -284,10 +284,10 @@ test 23: Selecting current project = no-op
 - validate URL unchanged, no flicker, no `terminal-panel` re-mount
 - run common validation block
 
-test 24: Popover lists every open project in stable alphabetical order
-- via REST: create `Proj-A`(5), `Proj-B`(3), `Proj-C`(5), `Proj-D`(1); set current = `Proj-B` via chip
+test 24: Popover lists every open project, the one used last first, each with its "… ago" label
+- via REST: create `Proj-A`(5), `Proj-B`(3), `Proj-C`(5), `Proj-D`(1); via chip switch to `Proj-D`, `Proj-C`, `Proj-A`, then `Proj-B`
 - click chip
-- validate row order: `Proj-A`, `Proj-B`, `Proj-C`, `Proj-D`
+- validate row order: `Proj-B`, `Proj-A`, `Proj-C`, `Proj-D`
 - validate `Proj-B` row has aria-current="true"
 - run common validation block
 

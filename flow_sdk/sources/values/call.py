@@ -8,14 +8,15 @@ call's events:
 * ``IncomingCall`` — a call a source has on the line: who is calling, which of our addresses they
   reached, and (for a call WE placed) what it is for.
 * ``CallEvent`` — one thing that happened on it: the caller finished a sentence (``heard``), the voice
-  said one (``said``), the caller is mid-sentence (``partial``), the voice asks the agent
-  (``delegate``), the line closed (``ended``).
+  said one (``said``), the caller is mid-sentence (``partial``: the sentence so far), the voice asks the
+  agent (``delegate``: what was said is what it asks about), the line closed (``ended``).
 * ``VoiceTurnData`` — a finished sentence stored as a message, so a call reads in the stream inbox
   exactly like a chat: one ``MessageData`` per sentence, the caller's and the agent's, in one thread.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import ClassVar, Literal, Optional
 
 from pydantic import ConfigDict
@@ -57,6 +58,9 @@ class CallEvent(DataSpec):
     text: str = ""
     #: The provider's id for the sentence — a stored sentence's natural key, so a replay is one row.
     item_id: str = ""
+    #: When the sentence began on the line: its text comes later, so this is what puts a call in order.
+    #: ``None``: now.
+    began_at: Optional[datetime] = None
     #: On ``delegate``: the id the answer is returned under (``CallSession.resolve``).
     ask_id: str = ""
     #: The sentence's audio, when the channel keeps it (a sound-file call does).

@@ -28,8 +28,8 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input, is_turn_busy
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus, _tail_status
 
@@ -50,7 +50,7 @@ class _NoTranscriptDriver:
 def _make_ap(
     monkeypatch,
     *,
-    status: ProcessStatus = ProcessStatus.RUNNING,
+    status: str = ss.READY,
     turn_in_flight: bool = False,
     session_id: str | None = "00000000-0000-0000-0000-000000000001",
 ) -> AgenticProcess:
@@ -58,7 +58,7 @@ def _make_ap(
         id=str(uuid.uuid4()),
         session_id=session_id,
         worker_type=WorkerType.CLAUDE_CODE,
-        status=status.value,
+        status=status,
     )
     object.__setattr__(ap, "_turn_in_flight", turn_in_flight)
     monkeypatch.setattr(
@@ -75,7 +75,7 @@ def test_running_no_transcript_no_turn_is_none_and_ready(monkeypatch) -> None:
     """THE REGRESSION: a never-prompted RUNNING worker has no derivable raw
     status (None), and is READY (not busy) — the serializer surfaces a null
     worker_status and a ``ready`` wire status."""
-    ap = _make_ap(monkeypatch, status=ProcessStatus.RUNNING, turn_in_flight=False)
+    ap = _make_ap(monkeypatch, status=ss.READY, turn_in_flight=False)
     assert ap._discover_status_from_transcript() is None
     assert is_turn_busy(ap) is False
     assert is_ready_for_input(ap) is True
@@ -85,7 +85,7 @@ def test_running_no_transcript_turn_in_flight_is_busy(monkeypatch) -> None:
     """A genuine turn spinning up has no raw status yet (None) but IS busy via
     ``_turn_in_flight`` — no flicker on a real prompt. The busy-ness comes from
     the turn signal, not a synthesized INITIALIZING worker status."""
-    ap = _make_ap(monkeypatch, status=ProcessStatus.RUNNING, turn_in_flight=True)
+    ap = _make_ap(monkeypatch, status=ss.READY, turn_in_flight=True)
     assert ap._discover_status_from_transcript() is None
     assert is_turn_busy(ap) is True
     assert is_ready_for_input(ap) is False
@@ -93,13 +93,13 @@ def test_running_no_transcript_turn_in_flight_is_busy(monkeypatch) -> None:
 
 def test_starting_no_transcript_is_initializing(monkeypatch) -> None:
     """The pre-RUNNING lifecycle boot is true initialisation."""
-    ap = _make_ap(monkeypatch, status=ProcessStatus.STARTING, turn_in_flight=False)
+    ap = _make_ap(monkeypatch, status=ss.STARTING, turn_in_flight=False)
     assert ap._discover_status_from_transcript() == WorkerStatus.INITIALIZING
 
 
 def test_running_no_session_or_shell_is_none(monkeypatch) -> None:
     """No identity at all → no derivable status (serializer maps None → IDLE)."""
-    ap = _make_ap(monkeypatch, status=ProcessStatus.RUNNING, session_id=None)
+    ap = _make_ap(monkeypatch, status=ss.READY, session_id=None)
     object.__setattr__(ap, "shell_id", None)
     assert ap._discover_status_from_transcript() is None
 
@@ -109,12 +109,12 @@ def test_running_no_session_or_shell_is_none(monkeypatch) -> None:
 def test_ready_for_input_spawned_session_no_turn(monkeypatch) -> None:
     """A spawned session (session_id present) with no turn in flight is ready to
     accept its first prompt — the bug had it reading busy forever."""
-    ap = _make_ap(monkeypatch, status=ProcessStatus.RUNNING, turn_in_flight=False)
+    ap = _make_ap(monkeypatch, status=ss.READY, turn_in_flight=False)
     assert is_ready_for_input(ap) is True
 
 
 def test_not_ready_for_input_while_turn_in_flight(monkeypatch) -> None:
-    ap = _make_ap(monkeypatch, status=ProcessStatus.RUNNING, turn_in_flight=True)
+    ap = _make_ap(monkeypatch, status=ss.READY, turn_in_flight=True)
     assert is_ready_for_input(ap) is False
 
 

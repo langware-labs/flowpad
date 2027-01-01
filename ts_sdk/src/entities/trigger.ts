@@ -9,11 +9,13 @@ import { HookEventData, TriggerAction } from './agent-hook-enums';
 import type {
   BusMap,
   AutomationCheck,
+  AutomationForm,
   AutomationRun,
   AutomationSample,
   AutomationSummary,
   PatternMatch,
   AutomationTestEvent,
+  AutomationOccurrence,
   NextRuns,
   RunOnceStarted,
   RunsQuery,
@@ -40,6 +42,10 @@ export interface CloudSchedule {
   prompt: string;
   project_id?: string | null;
   enabled?: boolean;
+  /** The deployment each run goes to; empty: the agent's one deployment. */
+  runs_on?: string;
+  /** Who gets each run's result (email), in a new conversation per run. */
+  deliver_to?: string;
 }
 
 /**
@@ -105,7 +111,7 @@ export interface MessageRule {
 export type ReportTo = 'conversation' | 'automations';
 
 /** What one step of a message rule does. `prompt` is `run_agent` on the shipped prompt worker. */
-export type RuleStepKind = 'mark_read' | 'run_script' | 'run_agent' | 'prompt';
+export type RuleStepKind = 'mark_read' | 'archive' | 'find_pull_requests' | 'run_script' | 'run_agent' | 'prompt';
 export interface RuleStep {
   kind: RuleStepKind;
   /** `agent-<uuid>` (run_agent). */
@@ -113,9 +119,19 @@ export interface RuleStep {
   prompt?: string;
   script?: string;
 }
-/** The shipped agent a bare prompt runs on, and the shipped block that marks the message read. */
+/** The shipped agent a bare prompt runs on. */
 export const PROMPT_WORKER = 'prompt-runner';
-export const MARK_READ_OP = 'mark-message-read';
+/** "Run a skill": the prompt the shipped prompt worker gets — the skill, then what the person told it. The backend
+ *  reads it back into a step's `skill` (`_SKILL_PROMPT` in `flow_sdk/automations/describe.py`). */
+export const skillPrompt = (skill: string, words = ''): string =>
+  `Use the ${skill} skill.${words.trim() ? `\n${words.trim()}` : ''}`;
+/** The ready-made steps, each the shipped block it names (`READY_STEPS` in `automation_spec.py`). */
+export const READY_STEPS: Partial<Record<RuleStepKind, string>> = {
+  mark_read: 'mark-message-read', archive: 'archive-conversation', find_pull_requests: 'find-pull-requests',
+};
+/** What the prompts after a ready-made step write for its answer (`READY_ANSWERS` in `automation_spec.py`). */
+export const READY_ANSWERS: Partial<Record<RuleStepKind, string>> = { find_pull_requests: '{{PULL_REQUESTS}}' };
+const readyKindOf = (ref: string) => (Object.keys(READY_STEPS) as RuleStepKind[]).find((kind) => READY_STEPS[kind] === ref);
 
 const agentOf = (step: RuleStep): string =>
   step.kind === 'prompt' ? PROMPT_WORKER : step.agent && !step.agent.startsWith('agent-') ? `agent-${step.agent}` : step.agent ?? '';
@@ -130,7 +146,8 @@ export function thenOfSteps(steps: RuleStep[]): TriggerThen {
   const ops: Record<string, Record<string, unknown>> = {};
   const sequence = steps.map((step, index) => {
     const id = `step-${index + 1}`;
-    if (step.kind === 'mark_read') return { id, ref: MARK_READ_OP };
+    const ready = READY_STEPS[step.kind];
+    if (ready) return { id, ref: ready };
     const script = (step.script ?? '').trim();
     ops[id] = step.kind === 'run_script'
       ? { subkind: 'cli', exe_data: { commands: { darwin: script, linux: script, win32: script } } }
@@ -152,7 +169,8 @@ export function stepsOfThen(then: TriggerThen | null | undefined): RuleStep[] {
     const ref = String(step.ref ?? '');
     const op = then.ops?.[ref];
     const data = (op?.exe_data ?? {}) as { agent?: string; prompt?: string; commands?: Record<string, string> };
-    if (ref === MARK_READ_OP) steps.push({ kind: 'mark_read' });
+    const ready = readyKindOf(ref);
+    if (ready) steps.push({ kind: ready });
     else if (op?.subkind === 'agent' && data.agent) steps.push(agentStep(data.agent, data.prompt ?? ''));
     else if (op?.subkind === 'cli' && data.commands) steps.push({ kind: 'run_script', script: Object.values(data.commands)[0] ?? '' });
     else return [];
@@ -229,6 +247,8 @@ export interface ITrigger extends IEntity {
   timezone?: string | null;
   /** The place (Deployment id) a schedule runs on; empty = every machine (legacy). */
   runs_on?: string | null;
+  /** Who gets each run's result — this machine's row only, never the trigger's file. */
+  deliver_to?: string | null;
   next_run?: Date;
   last_run?: Date;
   instruction?: string;
@@ -268,6 +288,7 @@ export interface TriggerActionRow {
   callback_name?: string | null;
   target_type_id?: string | null;
   prompt?: string | null;
+  deliver_to?: string | null;
 }
 
 // `implements ITrigger` only checks the class; it contributes no members, so every
@@ -340,6 +361,7 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     this.sched_trigger_type = entity.sched_trigger_type;
     this.timezone = entity.timezone ?? null;
     this.runs_on = entity.runs_on ?? null;
+    this.deliver_to = entity.deliver_to ?? null;
     this.next_run = entity.next_run;
     this.last_run = entity.last_run;
     this.instruction = entity.instruction;
@@ -418,6 +440,13 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return (await dataManager.callAction<undefined, NextRuns>(action)) as NextRuns;
   }
 
+  /** The person's schedules as calendar rows between two moments: what ran, and what will. */
+  static async occurrences(from: Date, to: Date): Promise<AutomationOccurrence[]> {
+    const action = new ActionInfo('occurrences', Trigger.type, null, 'GET' as HttpMethod);
+    action.queryParameters = { from: from.toISOString(), to: to.toISOString() };
+    return ((await dataManager.callAction<undefined, AutomationOccurrence[]>(action)) as AutomationOccurrence[]) ?? [];
+  }
+
   // ── Stream stream inbox automations (docs/snippets/stream-inbox-automations.md) ───────────────
 
   /**
@@ -475,7 +504,24 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return (await dataManager.callAction<undefined, AutomationRun>(action)) as AutomationRun;
   }
 
-  /** How many unread messages already carry this message rule's tag and never ran it ("Run on existing"). */
+  /** Puts fields in the form of `automation` (null: a new one) beside the chat `processId`: unsaved, only the ones
+   *  named change. */
+  static async propose(processId: string, automation: string | null, form: AutomationForm): Promise<void> {
+    const action = new ActionInfo('propose', Trigger.type, null, 'POST' as HttpMethod);
+    action.bodyParameters = { process_id: processId, automation, form };
+    await dataManager.callAction(action);
+  }
+
+  /** This automation, just saved, is the one the chat `processId` works on: the chat links it, and the page beside
+   *  the chat becomes the saved automation. */
+  static async linkChat(triggerId: string, processId: string): Promise<void> {
+    const action = byId(new ActionInfo('link-chat', Trigger.type, triggerId, 'POST' as HttpMethod));
+    action.bodyParameters = { process_id: processId };
+    await dataManager.callAction(action);
+  }
+
+  /** How many messages already carry this message rule's tag and never ran it ("Run on existing"): the unread
+   *  ones, or for a rule that only archives the ones still in the Stream Inbox. */
   static async existingCount(triggerId: string): Promise<number> {
     const action = new ActionInfo('run-existing', Trigger.type, triggerId, 'GET' as HttpMethod);
     return ((await dataManager.callAction<undefined, { count: number }>(action)) as { count: number }).count;
@@ -587,7 +633,15 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
       expr: schedule.expr,
       sched_trigger_type: schedule.sched_trigger_type ?? 'cron',
       timezone: schedule.timezone,
-      actions: [{ action_type: 'run_agent', target_type_id: agent, prompt: schedule.prompt }],
+      actions: [
+        {
+          action_type: 'run_agent',
+          target_type_id: agent,
+          prompt: schedule.prompt,
+          ...(schedule.deliver_to ? { deliver_to: schedule.deliver_to } : {}),
+        },
+      ],
+      ...(schedule.runs_on ? { runs_on: schedule.runs_on } : {}),
       enabled: schedule.enabled ?? true,
       project_id: schedule.project_id ?? null,
     };
@@ -619,6 +673,11 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     action.bodyParameters = { parent_type_id: parentTypeId, on };
     const data = await dataManager.callAction<{ parent_type_id: string; on: boolean }, { changed: number }>(action);
     return data?.changed ?? 0;
+  }
+
+  /** End an automation now (status `cancelled`): it never runs again; the row and its runs stay. */
+  static async cancel(triggerId: string): Promise<void> {
+    await dataManager.callAction(byId(new ActionInfo('cancel', Trigger.type, triggerId, 'POST' as HttpMethod)));
   }
 
   /** Delete an automation; the backend disarms it first. */

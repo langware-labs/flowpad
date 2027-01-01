@@ -10,7 +10,9 @@ import { useTheme } from 'next-themes';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { useXtermShellAttach } from '../useXtermShellAttach';
 import { retireXterm } from './retire-xterm';
+import { trackXterm } from '@src/lib/page-health';
 import { XTERM_BASE_OPTIONS, applyRtlGridContract, registerOsc52ClipboardWrite } from './terminalConfig';
+import { terminalScrollback } from './terminalScrollback';
 import { DARK_THEME, LIGHT_THEME } from './terminalThemes';
 
 interface ShellTerminalProps {
@@ -58,7 +60,8 @@ export const ShellTerminal = forwardRef<ShellTerminalHandle, ShellTerminalProps>
     if (!container || typeof window === 'undefined') return;
 
     let disposed = false;
-    const xterm = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: 10000 });
+    const xterm = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: terminalScrollback() });
+    trackXterm(xterm);
     const fit = new FitAddon();
     xterm.loadAddon(fit);
     try {

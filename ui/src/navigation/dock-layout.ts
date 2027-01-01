@@ -49,7 +49,8 @@ export function resolveDockLayout({ dock, isVibe, hasVibeSession }: DockLayoutIn
   const hubMode = dock?.page === PageId.HUB;
   // A `flow show`-pinned preview stays in the Vibe workspace's display pane; only
   // the agent's own pin (`isActiveDisplay`) — a file the USER opened keeps the asset chrome.
-  const isPreviewDisplay = !!dock && !!dock.hostProcessId && isPreviewAssetDock(dock);
+  // An agent the session pinned belongs there too: its page opens in the display and the chat stays beside it.
+  const isPreviewDisplay = !!dock && !!dock.hostProcessId && (isPreviewAssetDock(dock) || isOwnChatAssetDock(dock));
   if (dock && !hubMode && isContentAssetDock(dock) && !isPreviewDisplay) {
     // The chat beside an asset is its HOST's session (Discuss → a Vibe host tab with
     // the asset as its child), never the ambient mode. An asset with its own chat
@@ -59,7 +60,8 @@ export function resolveDockLayout({ dock, isVibe, hasVibeSession }: DockLayoutIn
   // A HOST tab (`/dock/vibe/…`) is its workspace whatever the ambient mode — the
   // host, not the mode, decides. (Its address also implies Vibe, so today the two
   // agree; the check is what keeps a future host from depending on the mode.)
-  if (!hubMode && hasVibeSession && isHostDock(dock)) return { layout: DockLayout.VIBE_WORKSPACE, assetChatBeside: false };
+  if (!hubMode && hasVibeSession && isHostDock(dock))
+    return { layout: DockLayout.VIBE_WORKSPACE, assetChatBeside: false };
   if (hubMode) return content;
   // The home is ONE screen — the tabless Vibe hero — whatever mode was on screen
   // when it was asked for. It has no mode of its own.

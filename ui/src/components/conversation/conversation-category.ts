@@ -97,6 +97,8 @@ export interface TicketFacet {
   /** Staff view of a picked ticket: `'you'` when the viewer picked it, else the picker's
    *  name (null when the roster names nobody). */
   pickedBy: string | null;
+  /** Full days the requester has waited for the viewer, who holds the ticket; 0 or absent: not a day yet. */
+  waitingDays?: number;
 }
 
 /** A conversation a help desk SOURCE delivered: the viewer is desk staff on it, whatever its messages say. */
@@ -162,11 +164,17 @@ export function conversationFacets(inp: CategoryInputs): ConversationFacets {
   // self-sent and agent replies excluded), so the row renders that answer rather
   // than a second copy of the rule that can drift. A hub runtime has no per-viewer
   // read projection yet (docs/hub-rest-consolidation.md §1): its rows arrive without
-  // the field and fall back to the latest message. Invitation rows carry a CTA, so
-  // they are unread either way.
-  const hubUnread = latestMessage
-    ? !latestMessage.is_read && !authoredBy(senderOf(latestMessage), [viewer.cloudUserId, viewer.localUserId])
-    : false;
+  // the field and fall back to the latest message and its read receipt, which names no
+  // reader: it is the viewer's own only when nobody else could have read the message.
+  // Invitation rows carry a CTA, so they are unread either way.
+  const writer = latestMessage ? senderOf(latestMessage) : null;
+  const members = inp.members ?? conv.members ?? [];
+  const readHere =
+    latestMessage?.is_read ||
+    (latestMessage?.delivery_status === 'received' &&
+      members.length > 0 &&
+      members.every((m) => isViewer(m.user_id, viewer) || m.user_id === writer?.id));
+  const hubUnread = !!latestMessage && !readHere && !authoredBy(writer, [viewer.cloudUserId, viewer.localUserId]);
   const isUnread = isInvitation || (conv.is_unread ?? hubUnread);
 
   let ticket: TicketFacet | undefined;
@@ -189,7 +197,8 @@ export function conversationFacets(inp: CategoryInputs): ConversationFacets {
       const other = staff.find((m) => m.name || m.email);
       pickedBy = mine ? 'you' : other?.name || other?.email || null;
     }
-    ticket = { state, perspective: staffView ? 'staff' : 'requester', pickedBy };
+    const waitingDays = pickedBy === 'you' && state === 'picked' ? daysSince(conv.waiting_since) : 0;
+    ticket = { state, perspective: staffView ? 'staff' : 'requester', pickedBy, waitingDays };
   }
 
   return { kind, isInvitation, isArchived, isUnread, ticket };
@@ -225,6 +234,12 @@ export const VIOLET_CHIP = 'border-violet-500/40 bg-violet-500/15 text-violet-60
 export const MUTED_CHIP = 'border-border/60 bg-muted text-muted-foreground';
 const SKY_CHIP = 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300';
 
+/** The hub keys a graph's messages and membership by typed id, and a person's by bare id. */
+export function conversationSenderId(userId: string | undefined, principal?: Record<string, unknown> | null) {
+  if (userId && principal?.type === 'context_graph' && principal.id === userId) return `context_graph-${userId}`;
+  return userId ?? null;
+}
+
 /** Whether `senderId` is the viewer. BOTH ids count: a locally written row is
  *  stamped with the desktop user id, a hub-mirrored row with the cloud user id,
  *  and the same person owns both — a message of mine that came back through the
@@ -249,6 +264,22 @@ export function ticketChip(tk: TicketFacet): ChipSpec | null {
   return { key: 'ticket-picked', icon: UserCheck, label, className: EMERALD_CHIP };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function daysSince(time: string | null | undefined): number {
+  const at = time ? new Date(time).getTime() : NaN;
+  return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((Date.now() - at) / DAY_MS));
+}
+
+/** A ticket's chip in a list: the viewer's own ticket says when its customer has waited a day for them, which the
+ *  ticket's status (`ticketChip`) does not. */
+export function ticketListChip(tk: TicketFacet): ChipSpec | null {
+  const days = tk.waitingDays;
+  return days
+    ? { key: 'ticket-waiting', icon: Clock, label: t`Waiting for you · ${days} d`, className: AMBER_CHIP }
+    : ticketChip(tk);
+}
+
 export function chipsFor(f: ConversationFacets): ChipSpec[] {
   const chips: ChipSpec[] = [];
   if (f.kind === 'helpdesk') {
@@ -263,7 +294,7 @@ export function chipsFor(f: ConversationFacets): ChipSpec[] {
     chips.push({ key: 'monitoring', icon: Activity, label: t`Monitoring`, className: AMBER_CHIP });
   }
   // The asker's side is just a conversation: the queue state is the desk's to show, not theirs.
-  const state = f.ticket && f.ticket.perspective === 'staff' ? ticketChip(f.ticket) : null;
+  const state = f.ticket && f.ticket.perspective === 'staff' ? ticketListChip(f.ticket) : null;
   if (state) chips.push(state);
   if (f.isArchived) {
     chips.push({ key: 'archived', icon: Archive, label: t`Archived`, className: MUTED_CHIP });

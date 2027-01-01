@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { TypeId } from '@sdk';
 import type { ProjectOrigin } from '@sdk/models/FSOrigin';
 
 /**
@@ -27,6 +28,8 @@ export interface IncomingProjectParams {
   /** The shared project's name is already a project here: instead of setting it up,
    *  ask — open that one, or install the shared one under another name. */
   nameTaken?: { existingProjectId: string; suggestedName: string };
+  /** The asset of it that was shared (an agent): where the set-up ends, instead of the project's home. */
+  opens?: TypeId;
 }
 
 interface IncomingProjectState {

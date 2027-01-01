@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, AsyncIterator, Literal, overload
+from typing import TYPE_CHECKING, Any, AsyncIterator, ClassVar, Literal, overload
 
 from fastapi import BackgroundTasks
 from pydantic import field_validator
@@ -41,7 +41,12 @@ from flow_sdk.flowpad_types.machine_status import (
     ProcessInfo,
     python_command,
 )
-from flow_sdk.flowpad_types.runtime_environment import ComputeNodeSize, ExecutionEnvironmentStatus, RuntimeEnvironment
+from flow_sdk.flowpad_types.runtime_environment import (
+    ComputeNodeSize,
+    ExecutionEnvironmentStatus,
+    RuntimeEnvironment,
+    current_os_type,
+)
 from flow_sdk.fs_store.operations.claude_debug_log import clear_debug_errors
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
@@ -60,28 +65,6 @@ _LOCAL_UNAME = "local"
 # not clear-membership, and target parsing for the legacy terminals/* shim is
 # restricted to these.
 TERMINAL_TAB_TYPES = frozenset({"shell", "agentic_process"})
-
-
-def _refresh_tree(staging: str, target: str) -> str:
-    """Lay a delivered tree over an existing project folder; the commit it lands on, or "".
-
-    With git on both sides the folder MOVES to the delivered commit (``fetch`` +
-    ``reset --hard``): files deleted upstream go, and files this node wrote that
-    git does not track stay. ``--update-shallow`` because the hub's clone may be
-    shallow. Without git, the delivered files are copied over the folder.
-    """
-    import shutil  # noqa: PLC0415
-    import subprocess  # noqa: PLC0415
-
-    def git(cwd: str, *args: str) -> str:
-        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
-
-    if os.path.isdir(os.path.join(staging, ".git")) and os.path.isdir(os.path.join(target, ".git")):
-        git(target, "fetch", "--quiet", "--update-shallow", staging, "HEAD")
-        git(target, "reset", "--hard", "--quiet", "FETCH_HEAD")
-        return git(target, "rev-parse", "HEAD")
-    shutil.copytree(staging, target, dirs_exist_ok=True)
-    return git(target, "rev-parse", "HEAD") if os.path.isdir(os.path.join(target, ".git")) else ""
 
 
 def build_dir_zip(local_path: str) -> BytesIO:
@@ -138,6 +121,8 @@ class ComputeNode(
     Entity,
 ):
     _api_visible = True
+    # A hub machine's row is the hub's: deleting only this copy leaves it enrolled, and the next sync brings it back.
+    owns_hub_delete: ClassVar[bool] = True
     type: str = APIField(default=BuiltinEntityType.COMPUTE_NODE.value)
     name: str = APIField(default="")
     runtime: RuntimeEnvironment = APIField(default_factory=RuntimeEnvironment)
@@ -314,6 +299,9 @@ class ComputeNode(
         if node is None and create:
             node = await cls.create_local()
         if node is not None:
+            # @local IS this machine, so it reports this machine's OS — the UI may be
+            # watching from another one (a cloud box opened from a Windows desktop).
+            node.runtime.os_type = current_os_type()
             await node._adopt_assigned_size()
         return node
 
@@ -355,7 +343,7 @@ class ComputeNode(
             type="compute_node",
             uname=_LOCAL_UNAME,
             name="@local",
-            runtime=RuntimeEnvironment(name="local_desktop_runtime"),
+            runtime=RuntimeEnvironment(name="local_desktop_runtime", os_type=current_os_type()),
             node_provider_type=ComputeProviderType.LOCAL_MACHINE,
             fs_storage_provider=StorageProvider.SANDBOX,
             fs_storage_mount_path=os_root,
@@ -956,7 +944,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
     async def _terminal_close(self, body: dict, background_tasks: BackgroundTasks) -> ApiResponse:
         from flow_sdk.builtin.agentic_process import AgenticProcess
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
         from flow_sdk.builtin.shell import Shell as ShellEntity
 
         targets = body.get("targets") if isinstance(body, dict) else None
@@ -986,7 +974,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                     missing.append(canonical)
                     continue
                 shell_id = getattr(proc, "shell_id", None)
-                proc.status = ProcessStatus.STOPPING.value
+                proc.apply_status(StatusEvent.EXIT_REQUESTED)
                 proc.visible = False
                 await proc.save()
                 # Strip membership is the Tab entity (visible=true), not
@@ -1075,12 +1063,10 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                 }
             )
 
-        all_shells, all_processes = await asyncio.gather(
-            ShellEntity.get_all(),
-            AgenticProcess.get_all(),
+        dep_shells, dep_procs = await asyncio.gather(
+            ShellEntity.get_all({"project_id": dangling_id}),
+            AgenticProcess.get_all({"project_id": dangling_id}),
         )
-        dep_shells = [s for s in all_shells if getattr(s, "project_id", None) == dangling_id]
-        dep_procs = [p for p in all_processes if getattr(p, "project_id", None) == dangling_id]
         if not dep_shells and not dep_procs:
             return ApiFailResponse(
                 message=f"No dependents reference project {dangling_id}",
@@ -1240,7 +1226,15 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         a name no visible project holds — a clone's folder name becomes its project's name."""
         from flow_sdk.builtin.project import Project  # noqa: PLC0415
 
-        return await Project.free_name(leaf, taken=lambda name: cls._next_free_leaf(name, base=base) != name)
+        return await Project.free_name(leaf, taken=lambda name: cls._leaf_taken(name, base=base))
+
+    @classmethod
+    def _leaf_taken(cls, leaf: str, base: str | None = None) -> bool:
+        """Is the folder a clone of ``leaf`` would take already claimed? Compared to the
+        leaf the slot actually uses (spaces → dashes), never the raw name."""
+        from flow_sdk.fs_store.origin.git_origin import clone_leaf  # noqa: PLC0415
+
+        return cls._next_free_leaf(leaf, base=base) != clone_leaf(leaf)
 
     @staticmethod
     def _next_free_leaf(leaf: str, base: str | None = None) -> str:
@@ -1445,6 +1439,29 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
         return await self._place_project(leaf, body.get("project_id"), deliver, body)
 
+    async def _placed_project(self, raw_id: object) -> tuple[Any, str, ApiFailResponse | None]:
+        """``(project, its folder, None)`` for a project this node materialized, else the refusal. Only a folder under
+        ``all_workspace_roots()`` counts, so a caller cannot aim an overwrite anywhere else."""
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+        from flow_sdk.config import all_workspace_roots  # noqa: PLC0415
+        from flow_sdk.fs_store.path_utils import canonical_posix_path, is_path_under  # noqa: PLC0415
+
+        try:
+            project_id = self._adopted_project_id(raw_id)
+        except ValueError as exc:
+            return None, "", ApiFailResponse(message=str(exc), status_code=400)
+        if not project_id:
+            return None, "", ApiFailResponse(message="project_id is required", status_code=400)
+        project = await Project.get_by_id(project_id)
+        path = str(getattr(project, "fs_storage_mount_path", "") or "") if project else ""
+        if not path or not os.path.isdir(path):
+            return None, "", ApiFailResponse(message=f"project {project_id} is not on this node", status_code=404)
+        real = canonical_posix_path(path)
+        if not any(is_path_under(real, canonical_posix_path(root)) for root in all_workspace_roots()):
+            message = "only a project this node materialized can be refreshed"
+            return None, "", ApiFailResponse(message=message, status_code=403)
+        return project, path, None
+
     @action.post(action_name="refresh-project")
     async def _refresh_project_action(self) -> ApiResponse:
         """Bring a project already on this node to a newly delivered tree, IN PLACE.
@@ -1465,32 +1482,22 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         import shutil  # noqa: PLC0415
         import subprocess  # noqa: PLC0415
 
-        from flow_sdk.builtin.project import Project  # noqa: PLC0415
-        from flow_sdk.config import all_workspace_roots  # noqa: PLC0415
-        from flow_sdk.fs_store.path_utils import canonical_posix_path, is_path_under  # noqa: PLC0415
+        from flow_sdk.core.compute import project_versions  # noqa: PLC0415
 
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() if request_info else {}) or {}
         staging_path = str(body.get("staging_path") or "")
         if error := self._staging_error(staging_path):
             return error
-        try:
-            project_id = self._adopted_project_id(body.get("project_id"))
-        except ValueError as exc:
-            return ApiFailResponse(message=str(exc), status_code=400)
-        if not project_id:
-            return ApiFailResponse(message="project_id is required", status_code=400)
-        project = await Project.get_by_id(project_id)
-        path = str(getattr(project, "fs_storage_mount_path", "") or "") if project else ""
-        if not path or not os.path.isdir(path):
-            return ApiFailResponse(message=f"project {project_id} is not on this node", status_code=404)
-        real = canonical_posix_path(path)
-        if not any(is_path_under(real, canonical_posix_path(root)) for root in all_workspace_roots()):
-            return ApiFailResponse(message="only a project this node materialized can be refreshed", status_code=403)
+        project, path, error = await self._placed_project(body.get("project_id"))
+        if error:
+            return error
 
         try:
-            head_commit = await asyncio.to_thread(_refresh_tree, staging_path, path)
-        except (OSError, subprocess.CalledProcessError) as exc:
+            head_commit = await asyncio.to_thread(
+                project_versions.refresh, str(project.id), Path(staging_path), Path(path)
+            )
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             detail = getattr(exc, "stderr", "") or str(exc)
             return ApiFailResponse(message=f"could not refresh the project: {str(detail)[:300]}", status_code=500)
         finally:
@@ -1498,6 +1505,85 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         return ApiSuccessResponse(
             data={"project": project.model_dump(mode="json"), "path": path, "head_commit": head_commit}
         )
+
+    @action.get(action_name="project-versions")
+    async def _project_versions_action(self) -> ApiResponse:
+        """``GET …/project-versions/<project id>`` → ``{ versions: [ProjectVersionSpec] }``: what this node keeps of a
+        project, oldest first."""
+        import asyncio  # noqa: PLC0415
+
+        from flow_sdk.core.compute import project_versions  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        project, _path, error = await self._placed_project((request_info.sub_path or "").strip("/"))
+        if error:
+            return error
+        kept = await asyncio.to_thread(project_versions.versions, str(project.id))
+        return ApiSuccessResponse(data={"versions": [v.model_dump(mode="json") for v in kept]})
+
+    @action.post(action_name="save-project-version")
+    async def _save_project_version_action(self) -> ApiResponse:
+        """Keep a delivered tree as the project's next version, running nothing.
+
+        Body: ``{ "staging_path": "<abs dir>", "project_id": "<uuid v4/v5>" }`` → the saved ``ProjectVersionSpec``, or the
+        running one when the tree is at its commit.
+        ``switch-project-version`` is what runs it, whenever the caller decides.
+        """
+        import asyncio  # noqa: PLC0415
+        import shutil  # noqa: PLC0415
+
+        from flow_sdk.core.compute import project_versions  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        body = (await request_info.get_post_data() if request_info else {}) or {}
+        staging_path = str(body.get("staging_path") or "")
+        if error := self._staging_error(staging_path):
+            return error
+        project, path, error = await self._placed_project(body.get("project_id"))
+        if error:
+            return error
+        try:
+            return await self._project_version(
+                asyncio.to_thread(project_versions.save_delivered, str(project.id), Path(staging_path), Path(path))
+            )
+        finally:
+            shutil.rmtree(staging_path, ignore_errors=True)
+
+    @action.post(action_name="switch-project-version")
+    async def _switch_project_version_action(self) -> ApiResponse:
+        """Run a version kept on this node, a newer or an older one.
+
+        Body: ``{ "project_id": "<uuid v4/v5>", "number": <int> }`` → the ``ProjectVersionSpec`` now running. Indexing
+        stays the caller's own step.
+        """
+        import asyncio  # noqa: PLC0415
+
+        from flow_sdk.core.compute import project_versions  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        body = (await request_info.get_post_data() if request_info else {}) or {}
+        number = body.get("number")
+        if type(number) is not int:
+            return ApiFailResponse(message="number is required and must be an integer", status_code=400)
+        project, path, error = await self._placed_project(body.get("project_id"))
+        if error:
+            return error
+        return await self._project_version(
+            asyncio.to_thread(project_versions.switch_to, str(project.id), number, Path(path))
+        )
+
+    @staticmethod
+    async def _project_version(work) -> ApiResponse:
+        """The version *work* answers, or why there is none."""
+        import subprocess  # noqa: PLC0415
+
+        try:
+            return ApiSuccessResponse(data=(await work).model_dump(mode="json"))
+        except LookupError as exc:
+            return ApiFailResponse(message=str(exc), status_code=404)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            detail = getattr(exc, "stderr", "") or str(exc)
+            return ApiFailResponse(message=f"could not change the project's version: {detail[:300]}", status_code=500)
 
     @action.post(action_name="init-empty-project")
     async def _init_empty_project_action(self) -> ApiResponse:
@@ -1526,9 +1612,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
         # `_next_free_leaf` already proved the path is free, so this only has to
         # create it (parents included).
-        return await self._place_project(
-            leaf, body.get("project_id"), lambda target_dir: os.makedirs(target_dir), body
-        )
+        return await self._place_project(leaf, body.get("project_id"), lambda target_dir: os.makedirs(target_dir), body)
 
     @action.post(action_name="validate-project-name")
     async def _validate_project_name_action(self) -> ApiResponse:
@@ -1550,8 +1634,10 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         workspace_root, error = self._workspace_base(body)
         if error:
             return error
+        from flow_sdk.fs_store.origin.git_origin import clone_leaf  # noqa: PLC0415
+
         suggested = self._next_free_leaf(name, base=workspace_root)
-        return ApiSuccessResponse(data={"available": suggested == name, "suggested": suggested})
+        return ApiSuccessResponse(data={"available": suggested == clone_leaf(name), "suggested": suggested})
 
     @action.post(action_name="set-default-project")
     async def _set_default_project_action(self) -> ApiResponse:
@@ -1772,7 +1858,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         ``project_id`` is optional and the answer is honestly smaller without it:
         API-key credentials are identified by ``(project_id, env_var)`` and the
         server has no notion of "the selected project", which lives in the
-        client. See ``core/connections/status.py`` for what each kind costs.
+        client. See ``builtin/connection_status.py`` for what each kind costs.
 
         A pure read. ``status/refresh`` is the verb that asks the vendor
         CLIs; keeping it out of here is what stops a GET from spawning
@@ -1782,8 +1868,8 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         (``connected=False``) — the SDK's ``get_connections()``; the screen and the
         CLI leave it off.
         """
+        from flow_sdk.builtin.connection_status import list_connections  # noqa: PLC0415
         from flow_sdk.builtin.project import Project  # noqa: PLC0415
-        from flow_sdk.core.connections.status import list_connections  # noqa: PLC0415
 
         project = await Project.get_by_id(project_id) if project_id else None
         rows = await list_connections(project=project, include_unconnected=include_unconnected)
@@ -2062,9 +2148,9 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         """Mutating git operations (e.g. ``push``). Delegates to GitRepo.dispatch().
 
         Routing (via sub_path):
-            POST /git-ops/push          body { workdir } → commit-all + pull --rebase + push
+            POST /git-ops/push          body { workdir } → commit-all + bring the remote in + push
             POST /git-ops/fetch         body { workdir } → git fetch, then status (fresh ``behind``)
-            POST /git-ops/pull          body { workdir } → pull --rebase --autostash
+            POST /git-ops/pull          body { workdir } → fetch, then rebase (or merge over an unpushed merge)
             POST /git-ops/init          body { workdir } → git init + Flowpad config (idempotent)
             POST /git-ops/restore-file  { workdir, file, hash } → checkout file at revision
             POST /git-ops/discard-file  { workdir, file, status } → undo a file's pending change

@@ -9,8 +9,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  connect: vi.fn(() => Promise.resolve(undefined)),
-  complete: null as null | ((msg: { status: string }) => void),
+  connect: vi.fn((..._args: unknown[]) => Promise.resolve(undefined)),
+  complete: null as null | ((msg: { status: string; requester?: string }) => void),
   enabled: false,
 }));
 
@@ -27,6 +27,10 @@ vi.mock('@sdk/react/hooks', () => ({
 
 import { OAuthStatus } from '@sdk';
 import { ConnectGithubButton } from '@src/components/git/ConnectGithubButton';
+
+/** The flow this button started ends: its completion names the button that asked. */
+const finish = (status: string) =>
+  act(() => h.complete?.({ status, requester: (h.connect.mock.calls[0]?.[3] as { requester: string }).requester }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -46,7 +50,7 @@ describe('ConnectGithubButton', () => {
     expect(screen.getByTestId('c')).toBeDisabled();
     expect(h.enabled).toBe(true);
 
-    act(() => h.complete?.({ status: OAuthStatus.SUCCESS }));
+    finish(OAuthStatus.SUCCESS);
     expect(onConnected).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('c')).not.toBeDisabled();
   });
@@ -57,7 +61,7 @@ describe('ConnectGithubButton', () => {
     render(<ConnectGithubButton onConnected={onConnected} onError={onError} testId="c" />);
 
     await userEvent.click(screen.getByTestId('c'));
-    act(() => h.complete?.({ status: 'error' }));
+    finish('error');
 
     expect(onConnected).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith("The GitHub connection didn't complete.");

@@ -20,12 +20,13 @@ from typing import Any, ClassVar, Optional
 from pydantic import ConfigDict, Field, model_validator
 
 from flow_sdk.schema.data_spec.credential_contract import assert_value_free
-from flow_sdk.schema.data_spec.frontmatter import AssetDocumentSpec
+from flow_sdk.schema.data_spec.dependency_spec import Dependencies
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
+from flow_sdk.schema.data_spec.secret_store_ref_spec import SecretStoreRef
 from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
-from flow_sdk.secrets.store import SecretStoreRef
 
 
-class DataSourceSpec(AssetDocumentSpec):
+class DataSourceSpec(OwnIconSpec):
     """``data_source.json``: which driver, with which config, owned by whom, polled how often."""
 
     main_file: ClassVar[str | None] = "data_source.json"
@@ -52,12 +53,15 @@ class DataSourceSpec(AssetDocumentSpec):
     gitignored: bool = True
     read_only: bool = False
     poll_interval_seconds: Optional[int] = None
+    #: Seconds one read may take; absent = the driver's own limit (``limits.read_seconds``).
+    read_limit_seconds: Optional[int] = None
     window_days: Optional[int] = None
     #: Seconds of quiet after which a thread ends and the next message starts a new one.
     thread_timeout_seconds: Optional[int] = None
     #: Times a request waits out the provider's rate limit before failing; absent = 0.
     rate_limit_retries: Optional[int] = None
-    required_capabilities: Optional[list[str]] = None
+    #: What this asset needs, in the one dependency shape (``dependency_spec``).
+    dependencies: Dependencies = Field(default_factory=dict)
     #: The store the driver's names load from (``{type, config}``); absent = the default store.
     secret_store: Optional[SecretStoreRef] = None
     #: The provider of the account this source acts as; absent = the driver's connector.

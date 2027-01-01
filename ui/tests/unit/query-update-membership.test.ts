@@ -23,6 +23,7 @@ import apiClient from '@sdk/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ID = '60c389a8-5ea3-4e41-950e-4d7049099826';
+const OTHER_ID = '7b1f4d2c-1c2e-4a9b-8f3d-0a1b2c3d4e5f';
 const POINTER = 'lens|claude/transcript/2e10503b-491f-4989-bcf7-eb7840083e62';
 
 function tabJson(visible: boolean, extra: object = {}) {
@@ -122,6 +123,89 @@ describe('DataManager: UPDATE reconciles match-filtered live-query membership', 
     fireUpdate(tabJson(true, { lane: 'sorted', updated_date: '2026-10-22T00:00:00Z' }));
 
     expect(wq.results.map((e: any) => e.id)).toEqual([ID, OTHER]);
+    unsub();
+  });
+  it('answers a shared context edge on the row, and asks the server for any other edge', async () => {
+    const CONV = 'conversation-7b0a54d1-1d0e-4c7e-9a52-0d9a6f3b2c11';
+    const linked = (extra: object = {}) => tabJson(true, { shared_context_entities: [CONV], ...extra });
+    const watch = async (direction: 'out' | 'in') => {
+      const request = new QueryRequest({
+        type: Tab.type,
+        scope: [],
+        name: `test:edgeTabs:${direction}`,
+        query: new QueryFilter({ match: QueryFilter.edge('context', 'shared', direction, CONV) }),
+        callback: () => {},
+      });
+      const unsub = await dataManager.watchQuery(request);
+      return { request, wq: watchedFor(request), unsub };
+    };
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue([linked()] as any);
+
+    // On the row: a rename stays local, and losing the link drops the row — no request either way.
+    const out = await watch('out');
+    expect(out.request.query!.asksServer).toBe(false);
+    expect(out.request.query!.forServer(() => false)!.toJSON().filter.match).toEqual({
+      op: '$EDGE',
+      operands: ['context', 'shared', 'out', CONV],
+    });
+    const asked = get.mock.calls.length;
+    fireUpdate(linked({ title: 'renamed' }));
+    expect(out.wq.results).toHaveLength(1);
+    fireUpdate(tabJson(true, { shared_context_entities: [] }));
+    expect(out.wq.results).toHaveLength(0);
+    expect(get.mock.calls.length).toBe(asked);
+    out.unsub();
+
+    // Not on the row (an edge coming in): only the server knows, so the list is asked again.
+    get.mockResolvedValue([linked()] as any);
+    const into = await watch('in');
+    expect(into.request.query!.asksServer).toBe(true);
+    const before = get.mock.calls.length;
+    get.mockResolvedValue([] as any);
+    fireUpdate(linked({ title: 'renamed again' }));
+    await vi.waitFor(() => expect(into.wq.results).toHaveLength(0));
+    expect(get.mock.calls.length).toBe(before + 1);
+    into.unsub();
+  });
+
+  it('keeps what changes while the list is being asked for again', async () => {
+    const tab = (id: string, visible: boolean) => ({ type: 'tab', id, pointer: POINTER, visible, lane: 'meanwhile' });
+    const change = (id: string, visible: boolean) =>
+      (dataManager as any).onDataOp(new TypeId('tab', id).toString(), 'update', tab(id, visible));
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue([] as any);
+    const request = new QueryRequest({
+      type: Tab.type,
+      query: new QueryFilter({ match: { visible: true, lane: 'meanwhile' } }),
+      callback: () => {},
+    });
+    const unsub = await dataManager.watchQuery(request);
+
+    // ID joins, so the list is asked for again; the answer is older than the two changes that overtake it.
+    let arrive = (_rows: unknown) => {};
+    get.mockReturnValueOnce(new Promise((done) => (arrive = done)) as any);
+    change(ID, true);
+    get.mockResolvedValue([tab(OTHER_ID, true)] as any);
+    change(OTHER_ID, true);
+    change(ID, false);
+    arrive([tab(ID, true)]);
+
+    await vi.waitFor(() => expect(watchedFor(request).results?.map((row: any) => row.id)).toEqual([OTHER_ID]));
+    unsub();
+  });
+
+  it('knows a row that changed meanwhile by its id, also when the list has it under its uname', async () => {
+    const [gone, made] = [ID, OTHER_ID].map((id, i) => ({ type: 'wiki', id, uname: `notes-${i}` }));
+    let arrive = (_rows: unknown) => {};
+    vi.spyOn(apiClient, 'get').mockReturnValueOnce(new Promise((done) => (arrive = done)) as any);
+    const request = new QueryRequest({ type: 'wiki', callback: () => {} });
+    const watching = dataManager.watchQuery(request);
+
+    (dataManager as any).onDataOp(`wiki-${gone.id}`, 'delete', gone);
+    (dataManager as any).onDataOp(`wiki-${made.id}`, 'create', made);
+    arrive([gone, made]);
+    const unsub = await watching;
+
+    expect(watchedFor(request).results.map((row: any) => row.id)).toEqual([made.id]);
     unsub();
   });
 });

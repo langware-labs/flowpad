@@ -1,6 +1,8 @@
+import { useCopied } from '@src/components/ui/copy-button';
 import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
+  Check,
   CalendarDays,
   Download,
   ExternalLink,
@@ -142,6 +144,23 @@ function openLabel(editor: AssetEditor) {
   return <Trans>Open in editor</Trans>;
 }
 
+/** Stays in the open menu for the click, so the person sees "Copied". */
+function CopyLinkItem({ url }: { url: string }) {
+  const { copied, copy } = useCopied();
+  return (
+    <DropdownMenuItem
+      className="text-xs"
+      onSelect={(e) => {
+        e.preventDefault();
+        void copy(url);
+      }}
+    >
+      {copied ? <Check className="text-green-500" /> : <LinkIcon className="text-muted-foreground" />}
+      {copied ? <Trans>Copied</Trans> : <Trans>Copy link</Trans>}
+    </DropdownMenuItem>
+  );
+}
+
 export function AttachmentChip({
   url,
   filename,
@@ -208,14 +227,6 @@ export function AttachmentChip({
       </div>
     );
   }
-
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(absoluteUrl(url));
-    } catch {
-      // ignore — clipboard may be blocked outside secure context
-    }
-  };
 
   const overlay = (
     <div className="absolute right-1 top-1 z-10">
@@ -288,10 +299,7 @@ export function AttachmentChip({
                 <Trans>Reveal in folder</Trans>
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem className="text-xs" onSelect={() => void handleCopyLink()}>
-              <LinkIcon className="text-muted-foreground" />
-              <Trans>Copy link</Trans>
-            </DropdownMenuItem>
+            <CopyLinkItem url={absoluteUrl(url)} />
             <DropdownMenuItem className="text-xs" asChild>
               <a href={url} download={filename}>
                 <Download className="text-muted-foreground" />

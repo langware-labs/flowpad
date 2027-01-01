@@ -24,7 +24,7 @@ from flow_sdk.core.network.connections import (
     remove_connection as remove_registry_connection,
 )
 
-from .ws_rest import handle_rest_message
+from .ws_rest import forget_keystroke_nodes, handle_rest_message
 
 websocket_router = APIRouter()
 
@@ -56,6 +56,9 @@ class ConnectionInfo:
     #: Safe to require: `use-presence-reporter.ts` sends `presence` forcibly from its `on_open`
     #: handler, so a real tab sets this within a round-trip of connecting.
     is_tab: bool = False
+    #: Whether the app itself runs in this tab, so a show sent to it is answered (``ui_command_result``). Only
+    #: ``presence`` says so: the SDK alone (a script, a jsdom test) also sends ``browser_context`` and answers nothing.
+    confirms_shows: bool = False
     visible: bool = True
     focused: bool = True
     last_presence_at: float = field(default_factory=time.monotonic)
@@ -115,6 +118,12 @@ def get_connection_infos() -> Dict[str, ConnectionInfo]:
     ``get_active_connections()``.
     """
     return _active_connections
+
+
+def on_screen(*ids: str) -> bool:
+    """A window shows one of these entities: its address, or an entity it reports, names it."""
+    shown = json.dumps([info.browser_context for info in list(_active_connections.values())])
+    return any(each in shown for each in ids)
 
 
 def get_active_connection_info() -> Optional[tuple[str, "ConnectionInfo"]]:
@@ -361,16 +370,16 @@ async def handle_json_message(connection_id: str, websocket: WebSocket, message_
                     _announce_tab_ready(connection_id, info)
                     # Mirror remote entities in this context to hub watches so
                     # the hub fans their updates back to us (cross-user live
-                    # updates). Cloud-facing + best-effort; never breaks the WS.
+                    # updates). Cloud-facing + best-effort, in the background: it loads every
+                    # context entity and may call the hub, and this lane carries the terminals.
                     from flow_sdk.cloud_client.context_watch import browser_context_watch
 
-                    await browser_context_watch.on_context(connection_id, ctx)
+                    browser_context_watch.submit(connection_id, ctx)
 
         elif message_type == "ui_command_result":
-            # A tab's answer to a ``run_script`` ui_command — the one request/response on that channel.
             from flow_sdk.notifications.tab_script import script_answered  # noqa: PLC0415
 
-            script_answered(message_data)
+            script_answered(message_data, connection_id)
 
         elif message_type == "presence":
             # Per-tab visibility/focus update from the UI. Fire-and-forget:
@@ -381,6 +390,7 @@ async def handle_json_message(connection_id: str, websocket: WebSocket, message_
             info = _active_connections.get(connection_id)
             if info is not None:
                 info.is_tab = True  # only the UI sends this
+                info.confirms_shows = True
                 visible = message_data.get("visible")
                 focused = message_data.get("focused")
                 if isinstance(visible, bool):
@@ -528,11 +538,12 @@ async def _cleanup_connection(connection_id: str, disconnect_reason: str) -> Non
     # other connection still holds in context).
     from flow_sdk.cloud_client.context_watch import browser_context_watch
 
-    await browser_context_watch.on_disconnect(connection_id)
+    browser_context_watch.on_disconnect(connection_id)
 
     # Park this connection's PTY subscriptions (kept, not closed) so a
     # reconnect of the same id auto-restores delivery. PTYs stay alive.
     _dispatch_pty_ws_lifecycle(connection_id, "disconnect", disconnect_reason)
+    forget_keystroke_nodes(connection_id)
 
     logger.info(
         f"Client {connection_id} removed (reason={disconnect_reason}). "
@@ -594,6 +605,38 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
     slow_since_log = 0
     # One lane per terminal: its terminal-commands run in order, off this loop.
     terminal_lanes: dict[str, asyncio.Task] = {}
+    # REST calls in flight on this socket: each answers on its own, held here until it finishes.
+    rest_calls: set[asyncio.Task] = set()
+
+    async def handle_timed(message_data: dict) -> bool:
+        """Handle one message, timed wherever it runs: inline, in its terminal's lane or as its
+        own REST task. Timed only inline, a slow REST call or terminal command left no line."""
+        nonlocal slow_logged_at, slow_since_log
+        handle_t0 = time.monotonic() if toplog.is_on("pty") else 0.0
+        continue_loop = await handle_json_message(connection_id, websocket, message_data)
+        now = time.monotonic()
+        handle_ms = (now - handle_t0) * 1000 if handle_t0 else 0.0
+        if handle_ms > 100:
+            slow_since_log += 1
+            if now - slow_logged_at >= 1.0:
+                slow_logged_at = now
+                # ``sub_path`` + the body's ``shell_id``, never the body itself: a
+                # ``terminal-command`` body carries the user's keystrokes.
+                body = message_data.get("body")
+                toplog.log(
+                    "pty",
+                    "ws_slow_message connection=%s type=%s action=%s sub_path=%s shell=%s ms=%.0f slow_in_window=%s",
+                    connection_id,
+                    message_data.get("message_type"),
+                    message_data.get("action"),
+                    message_data.get("sub_path"),
+                    body.get("shell_id") if isinstance(body, dict) else None,
+                    handle_ms,
+                    slow_since_log,
+                )
+                slow_since_log = 0
+        return continue_loop
+
     try:
         while True:
             # Receive message (text or binary)
@@ -641,41 +684,18 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
                 # A terminal start takes seconds (spawn + stream replay seq); awaited here it held
                 # every later message on this connection — restoring 12 terminals left a resize
                 # waiting 3.4s. Ordered per terminal, so a shell's input still follows its start.
-                terminal_lanes[lane] = asyncio.create_task(
-                    _after(terminal_lanes.get(lane), handle_json_message(connection_id, websocket, message_data))
-                )
+                terminal_lanes[lane] = asyncio.create_task(_after(terminal_lanes.get(lane), handle_timed(message_data)))
                 continue
 
-            # Handle message
-            handle_t0 = time.monotonic() if toplog.is_on("pty") else 0.0
-            continue_loop = await handle_json_message(connection_id, websocket, message_data)
-            if handle_t0:
-                handle_ms = (time.monotonic() - handle_t0) * 1000
-                if handle_ms > 100:
-                    slow_since_log += 1
-                    if time.monotonic() - slow_logged_at >= 1.0:
-                        slow_logged_at = time.monotonic()
-                        # ``sub_path`` + the body's ``shell_id``, never the body
-                        # itself: a ``terminal-command`` body carries the user's
-                        # keystrokes. Without these two the line could not say
-                        # which terminal stalled, or whether it was input or a
-                        # resize — ``api_path`` was never a field on a
-                        # ``rest_api_msg`` and always logged as None.
-                        body = message_data.get("body")
-                        shell_id = body.get("shell_id") if isinstance(body, dict) else None
-                        toplog.log(
-                            "pty",
-                            "ws_slow_message connection=%s type=%s action=%s sub_path=%s shell=%s "
-                            "ms=%.0f slow_in_window=%s",
-                            connection_id,
-                            message_data.get("message_type"),
-                            message_data.get("action"),
-                            message_data.get("sub_path"),
-                            shell_id,
-                            handle_ms,
-                            slow_since_log,
-                        )
-                        slow_since_log = 0
+            if message_data.get("message_type") == "rest_api_msg":
+                # A slow call awaited here held every later request on this socket: a terminal open
+                # answered in 137 ms, 4.1 s after it was sent (2026-12-13). Each call answers on its own.
+                call = asyncio.create_task(handle_timed(message_data))
+                rest_calls.add(call)
+                call.add_done_callback(rest_calls.discard)
+                continue
+
+            continue_loop = await handle_timed(message_data)
             if not continue_loop:
                 disconnect_reason = "send_failed_client_gone"
                 break

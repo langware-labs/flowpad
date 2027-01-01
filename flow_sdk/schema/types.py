@@ -152,11 +152,11 @@ class EntityType(StrEnum):
     # A generated presentation — a folder under agentic-assets/deck/ holding the
     # self-contained deck HTML + its deck.json build record (see decker skill).
     DECK = "deck"
-    # A flat tabular file asset — a .csv (editable) or .xlsx (read-only view)
+    # A flat tabular file asset — a .csv or an .xlsx workbook, both editable,
     # discovered anywhere in a project, rendered in a grid editor.
     SPREADSHEET = "spreadsheet"
-    # A read-only document file (.docx / .txt) inside a docs folder — listed with
-    # the markdown Documents and opened in a read-only preview.
+    # An Office document or a text file (DOCUMENT_FILE_EXTS) inside a docs folder —
+    # listed with the markdown Documents.
     DOCUMENT_FILE = "document_file"
     FLOWPAD_DIAGNOSIS = "flowpad_diagnosis"
     # A diagnosis someone ELSE runs and writes into on the hub, by id, with no login
@@ -214,6 +214,10 @@ class EntityType(StrEnum):
     AGENT_HOOK = "agent_hook"
     TRIGGER = "trigger"
     PROCESS_RESULT = "process_result"
+    # One real tab in a browser, used by ONE owner (a channel, a session, an agent): builtin/browser_tab.py.
+    BROWSER_TAB = "browser_tab"
+    # One thing the user put off their "needs you" list: builtin/needs_you_mark.py.
+    NEEDS_YOU_MARK = "needs_you_mark"
     FLOW_MESSAGE = "flow_message"
     # ── Flow-graph slice (GraphWorkflowManager) — DB-only entities, no asset_ref ──────
     # A station in the flow graph: binds a program (skill/callback/instruction)
@@ -292,6 +296,12 @@ class EntityType(StrEnum):
     #: One way a session drives a browser (Flowpad's own window, the user's Chrome through an
     #: extension): a folder asset, ``agentic-assets/browser_driver/<name>/``.
     BROWSER_DRIVER = "browser_driver"
+    #: The command line of one cloud provider, signed in on this machine: a folder asset,
+    #: ``agentic-assets/cloud_driver/<name>/``.
+    CLOUD_DRIVER = "cloud_driver"
+    #: A plugin a project makes and releases for coding agents: a ``plugin.json`` at its root or in
+    #: ``plugins/<name>/``. ``PLUGIN`` is a Claude Code plugin installed on this machine.
+    AGENT_PLUGIN = "agent_plugin"
     # One thread of ingested cloud messages (a Gmail thread, a Slack
     # `thread_ts`). MANY threads may point at ONE conversation — that is the
     # merge seam, and why the conversation id is not derived from the thread.

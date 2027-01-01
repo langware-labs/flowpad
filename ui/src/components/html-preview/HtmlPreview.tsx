@@ -1,15 +1,23 @@
 import { t } from '@lingui/core/macro';
 import { RefreshCw } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ActionInfo, dataManager, TypeId, type AnyEntity } from '@sdk';
-import { withStateKey } from '@sdk/page-state';
+import { ActionInfo, dataContext, dataManager, TypeId, type AnyEntity } from '@sdk';
+import { SKIN_PLEASE_MESSAGE, THEME_MESSAGE } from '@sdk/apps/nano-protocol';
+import { withStateKey } from '@sdk/apps/page-key';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 import { GitShareFrame } from '@src/components/assets/editor/GitShareBar';
+import { ViewerActions } from '@src/components/display-toolbar';
+import { hostBrand, hostSkin, onHostSkin } from '@src/components/nano-app/skin';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { ContentEpochContext } from '@src/contexts/content-epoch-context';
 import PersistentIframe, { reloadOnNewEpoch, type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { useFS } from '@src/hooks/useFS';
+import { PREVIEW_SANDBOX } from './sandbox';
 import { openShareLink, previewShareUrl } from './share-links';
 import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
+import { guestNavigation } from '@src/navigation/guest-navigation';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { cn } from '@src/lib/utils';
 
 /**
  * Render a local HTML file — a chart, a report, a small static site — in an
@@ -58,8 +66,8 @@ import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
  * un-gated origin to serve from, which is its own piece of work.
  *
  * **One frame per page per session, parked, never reloaded by a switch.** The page is a
- * `PersistentIframe`: the registry keeps a frame per `src` and only hides it when the
- * session is left, so coming back shows the page as it was — its scroll, its form, its
+ * `PersistentIframe`: the registry keeps a frame per `src` for as long as a tab that showed it
+ * is open, and only hides it when the session is left, so coming back shows the page as it was — its scroll, its form, its
  * script state — with no request. The `src` names the file and the session (`process`),
  * never the revision: a revision in the url would park a new frame for every edit and keep
  * the old ones forever. An edit reloads the SAME frame instead (`cacheKey`), also when it
@@ -70,8 +78,6 @@ import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
  * The frame is an app's MECHANISM, not an app's powers: it keeps the page's own short
  * sandbox and asks for no browser features (camera, microphone, clipboard, location).
  */
-export const PREVIEW_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads';
-
 export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: string }) {
   const { computeNode, flowId } = useAgentContext();
   const fs = useFS(computeNode?.typeId);
@@ -94,18 +100,29 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
   useEffect(() => {
     if (src) reloadOnNewEpoch(src, contentEpoch, () => frameRef.current?.refresh());
   }, [src, contentEpoch]);
-  // The page's share menu asks the host to open WhatsApp, a mail draft or the mail app,
-  // none of which the sandboxed frame can open itself. Only this frame's own page, and
-  // only the closed list in `previewShareUrl`.
+  // What the page asks of its host, heard only from this frame's own page: to open something in the app
+  // (`navigateHost`, as a served app does), or WhatsApp, a mail draft or the mail app, which the sandboxed
+  // frame cannot open itself (the closed list in `previewShareUrl`).
+  // And the look of this window: asked for when the page is ready, and told again when it changes.
+  const { navigation, currentDock } = useDockNavigation();
   useEffect(() => {
+    const wear = () =>
+      frameRef.current?.postToGuest({ type: THEME_MESSAGE, view: document.documentElement.dataset.view, ...hostSkin(), ...hostBrand() });
     const onGuest = (event: MessageEvent) => {
       if (!frameRef.current?.isGuest(event.source)) return;
+      if (event.data?.type === SKIN_PLEASE_MESSAGE) return wear();
+      const dock = guestNavigation(event.data, dataContext.project?.id);
+      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true });
       const url = previewShareUrl(event.data);
       if (url) openShareLink(url);
     };
     window.addEventListener('message', onGuest);
-    return () => window.removeEventListener('message', onGuest);
-  }, []);
+    const off = onHostSkin(wear);
+    return () => {
+      window.removeEventListener('message', onGuest);
+      off();
+    };
+  }, [navigation]);
   // A page received by git is an artifact naming this file: its share bar
   // (version, newer versions, send edits back) sits above the page.
   const [sharedAs, setSharedAs] = useState<AnyEntity | null>(null);
@@ -133,37 +150,42 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
 
   return (
     <GitShareFrame entity={sharedAs}>
-      {/* White under the frame: a page without a background of its own reads as a page, not the app. */}
-      <div className="relative h-full w-full bg-white">
-        <div className="absolute right-3 top-2 z-10 flex gap-1">
-          <button
-            type="button"
+      <div className="flex h-full w-full flex-col">
+        <ViewerActions>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
             title={t`Refresh`}
             aria-label={t`Refresh`}
             data-testid="html-preview-refresh"
             onClick={() => frameRef.current?.refresh()}
-            className={OVERLAY_BUTTON}
           >
             <RefreshCw className="h-4 w-4" />
-          </button>
+          </Button>
           {htmlRef && (
-            <OpenInBrowserButton fileRef={htmlRef} testId="html-preview-open-browser" className={OVERLAY_BUTTON} />
+            <OpenInBrowserButton
+              fileRef={htmlRef}
+              testId="html-preview-open-browser"
+              className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'h-7 w-7')}
+            />
           )}
+        </ViewerActions>
+        {/* White under the frame: a page without a background of its own reads as a page, not the app. */}
+        <div className="min-h-0 flex-1 bg-white">
+          <PersistentIframe
+            ref={frameRef}
+            src={src}
+            cacheKey={revision}
+            sandbox={PREVIEW_SANDBOX}
+            allow=""
+            tabHash={currentDock?.tabHash}
+            testId="html-preview"
+          />
         </div>
-        <PersistentIframe
-          ref={frameRef}
-          src={src}
-          cacheKey={revision}
-          sandbox={PREVIEW_SANDBOX}
-          allow=""
-          testId="html-preview"
-        />
       </div>
     </GitShareFrame>
   );
 }
-
-const OVERLAY_BUTTON =
-  'flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground';
 
 export default HtmlPreview;

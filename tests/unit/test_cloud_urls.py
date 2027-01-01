@@ -12,6 +12,8 @@ from __future__ import annotations
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
+# Loaded before any patch below: a first import inside one would keep the patched settings for good.
+from flow_sdk.cli.auth import login_ticket  # noqa: F401
 from flow_sdk.cli.auth.cloud_urls import desktop_login_callback_url
 
 
@@ -72,5 +74,6 @@ def test_the_login_url_enters_through_the_gate_on_the_callback_host(monkeypatch)
     parsed = urlparse(url)
     assert (parsed.hostname, parsed.port, parsed.path) == ("127.0.0.1", 9008, "/auth/gate")
     query = parse_qs(parsed.query)
-    assert query["cookie-gate"] == ["tok"]
+    # The link is answered to whoever asks for it, a page among them: a pass, never the token.
+    assert "gate-pass" in query and ["tok"] not in query.values()
     assert "login_callback" in query["next"][0] and not query["next"][0].startswith("http://127.0.0.1")

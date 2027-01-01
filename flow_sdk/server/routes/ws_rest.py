@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.websockets import WebSocket
 
 from flow_sdk.api.messages import APIMessage, WSMessageType
+from flow_sdk.builtin.agentic_process import transcript_cache
 from flow_sdk.request_context.auth_info import AuthResult
 from flow_sdk.request_context.execution_context import ExecutionContext, set_execution_context
 from flow_sdk.request_context.methods import get_current_request_info
@@ -19,7 +20,39 @@ from flow_sdk.responses.response import ApiFailResponse, ApiResponse
 logger = logging.getLogger(__name__)
 
 
-async def setup_rest_context(connection_id: str, message_json: dict) -> ExecutionContext:
+# The compute node a terminal's keystrokes go to, per (connection, terminal). A keystroke is
+# the one message sent dozens of times a second, and reading its node's row again for each
+# was most of its cost. Filled by the terminal's first key; dropped when a key fails (the
+# next one reads the row again) and when the connection ends.
+_keystroke_nodes: dict[str, dict[str, object]] = {}
+
+
+def _keystroke_shell(api_message: APIMessage) -> str | None:
+    if api_message.action != "terminal-command" or api_message.sub_path != "input":
+        return None
+    shell_id = (api_message.body or {}).get("shell_id")
+    return str(shell_id) if shell_id else None
+
+
+def forget_keystroke_nodes(connection_id: str) -> None:
+    _keystroke_nodes.pop(connection_id, None)
+
+
+def _caller_headers(websocket: WebSocket | None) -> list[tuple[bytes, bytes]]:
+    """Who opened the socket, as the headers an HTTP request of theirs would carry: the handshake's own (the
+    machine's token, the browser's cookie and origin) and the page key it presented, which a browser can only
+    put in the socket's URL. A check that reads them then judges that caller as it does over HTTP: with none
+    of them a worker passed for a person's click."""
+    if websocket is None:
+        return []
+    from flow_sdk.core.webapp import page_key  # noqa: PLC0415
+
+    headers = [h for h in websocket.scope["headers"] if h[0] not in (b"content-type", b"content-length")]
+    key = page_key.presented_key(websocket)
+    return [*headers, (page_key.HEADER.encode(), key.encode())] if key else headers
+
+
+async def setup_rest_context(connection_id: str, message_json: dict, websocket: WebSocket | None = None) -> ExecutionContext:
     """Set up execution context for a REST API message over WebSocket."""
     api_message = APIMessage(**message_json)
 
@@ -46,7 +79,7 @@ async def setup_rest_context(connection_id: str, message_json: dict) -> Executio
             "method": api_message.method or "GET",
             "path": api_message.api_path,
             "query_string": api_message.query_string.encode("utf-8") if api_message.query_string else b"",
-            "headers": [(b"content-type", b"application/json")],
+            "headers": [(b"content-type", b"application/json"), *_caller_headers(websocket)],
         },
         receive=receive,
     )
@@ -92,13 +125,20 @@ async def setup_rest_context(connection_id: str, message_json: dict) -> Executio
 
         # Load the target entity if specified
         target_entity = None
+        keystroke = _keystroke_shell(api_message)
+        kept = _keystroke_nodes.get(connection_id, {}).get(keystroke) if keystroke else None
         if req_info.target_entity_typeid and req_info.target_entity_typeid.id:
-            try:
-                entity_model = SchemaRegistry.get_entity_cls(req_info.target_entity_typeid.type)
-                if entity_model:
-                    target_entity = await entity_model.get_by_typeid(req_info.target_entity_typeid)
-            except Exception as e:
-                logger.debug(f"[WS_REST] Failed to load target entity: {e}")
+            if kept is not None and getattr(kept, "id", None) == req_info.target_entity_typeid.id:
+                target_entity = kept
+            else:
+                try:
+                    entity_model = SchemaRegistry.get_entity_cls(req_info.target_entity_typeid.type)
+                    if entity_model:
+                        target_entity = await entity_model.get_by_typeid(req_info.target_entity_typeid)
+                except Exception as e:
+                    logger.debug(f"[WS_REST] Failed to load target entity: {e}")
+                if keystroke and target_entity is not None:
+                    _keystroke_nodes.setdefault(connection_id, {})[keystroke] = target_entity
 
         req_info.auth_result = AuthResult(target=target_entity)
 
@@ -149,7 +189,7 @@ async def handle_rest_message(connection_id: str, websocket: WebSocket, message_
         return body
 
     try:
-        execution_context = await setup_rest_context(connection_id, message_json)
+        execution_context = await setup_rest_context(connection_id, message_json, websocket)
         async with execution_context.transaction_scope():
             req_info = get_current_request_info()
             if not req_info:
@@ -166,7 +206,10 @@ async def handle_rest_message(connection_id: str, websocket: WebSocket, message_
         response = ApiFailResponse[str](status_code=403, message="Request error", data=str(ex))
 
     finally:
+        if not isinstance(response, ApiResponse) or isinstance(response, ApiFailResponse):
+            _keystroke_nodes.get(connection_id, {}).pop(_keystroke_shell(api_message), None)
         if isinstance(response, ApiResponse):
+            await transcript_cache.warm_for(response.data)
             json_data = response.model_dump()
 
             # Check if data contains an already-wrapped response_msg (stream/pty path)

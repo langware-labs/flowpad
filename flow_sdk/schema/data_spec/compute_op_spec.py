@@ -44,7 +44,8 @@ from typing import Any, ClassVar, Literal, Optional, Union
 from pydantic import Field, field_validator, model_serializer, model_validator
 
 from flow_sdk._compat import StrEnum
-from flow_sdk.schema.data_spec import AssetDocumentSpec, DataSpec
+from flow_sdk.schema.data_spec import DataSpec
+from flow_sdk.schema.data_spec.frontmatter import OwnIconSpec
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.confirm_spec import ConfirmSpec
 from flow_sdk.schema.data_spec.decision_spec import ChoiceQuestion, Question, ScoreQuestion, YesNoQuestion
@@ -227,7 +228,8 @@ class AgentOp(ExeData):
 
     #: The agent's name, resolved through ``get_agent_local_deployment``.
     agent: str
-    #: What it is asked to do. Appended to the op's description and setup.
+    #: What it is asked to do. Appended to the op's description and setup. ``{{NAME}}`` is the text an earlier
+    #: step answered (``bind``); a prompt that opens with a command (``/pr review``) is sent with it first.
     prompt: str = ""
     #: A scope value (by name) mounted as the process's INPUT folder — a ``DataSpec``
     #: value, the way ``Agent.launch(input=…)`` mounts one. Empty: workdir mode.
@@ -684,7 +686,7 @@ class CallLogSpec(DataSpec):
     row: str = ""
 
 
-class ComputeOpSpec(AssetDocumentSpec):
+class ComputeOpSpec(OwnIconSpec):
     """``compute_op.json`` — the whole document."""
 
     main_file: ClassVar[str | None] = "compute_op.json"

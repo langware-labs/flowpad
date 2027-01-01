@@ -21,7 +21,7 @@ URL ─▶ 1 PARSE      DockPointer.fromUrl                            pure
 |---|---|---|
 | 1 Parse | `ui/src/navigation/DockPointer.ts` | Nothing but parse. |
 | 2 Canonicalize | `ui/src/routes/loaders/canonicalize.ts` | Rewrite retired spellings (legacy `/display/<proc>`, the workspace display host outside Vibe, retired WorldView and credential views). The rewrites are composed, so a URL needing several still redirects once. Also in the dispatcher: the `supported_pages` redirect, a dead project scope, bare `/dock`, legacy asset-fs paths. |
-| 3 Resolve | `resolveShellRoute` in `load-shell.ts` (shell URLs); `scopeAssetFileToItsProject` in `main-loader.ts` (Assets file URLs); per-view loaders in `load-dock-pointer.ts` | Identity-based redirects, before anything is written: a process that is certainly gone falls back to a sibling, a process URL is aligned to its project's scope, a shell a process owns goes to the process's scoped URL in one hop, an unscoped Assets file URL takes the scope of the project whose mount holds the file (by path, so an unindexed file resolves too). The registered load redirects (`ui/src/routes/loaders/load-redirects.ts`) run here too, first redirect wins, in the order `home-loader.ts` imports them (each module registers itself): agent auto-launch, the project home page on a `?homePage=open` load (`docs/navigation/project-home-page.md`); `home-loader.ts` registers the restore of the last place last. |
+| 3 Resolve | `resolveShellRoute` in `load-shell.ts` (shell URLs); `scopeAssetFileToItsProject` in `main-loader.ts` (Assets file URLs); `nanoAppPage` in `load-asset.ts` (a one-file app named by its id); per-view loaders in `load-dock-pointer.ts` | Identity-based redirects, before anything is written: a process that is certainly gone falls back to a sibling, a process URL is aligned to its project's scope, a shell a process owns goes to the process's scoped URL in one hop, an unscoped Assets file URL takes the scope of the project whose mount holds the file (by path, so an unindexed file resolves too). The registered load redirects (`ui/src/routes/loaders/load-redirects.ts`) run here too, first redirect wins, in the order `home-loader.ts` imports them (each module registers itself): agent auto-launch, the project home page on a `?homePage=open` load (`docs/navigation/project-home-page.md`); `home-loader.ts` registers the restore of the last place last. |
 | 4 Commit | `setupTabAndAdopt` (`ui/src/tabs/tab-content-lifecycle.ts`) + the per-view loader | Materialize the tab from the tab snapshot and write context (project, process, shell, workdir). |
 | 5 Layout | `ui/src/navigation/dock-layout.ts` | Pick the frame: asset workspace, Vibe workspace, Vibe new-chat / no-process home, or the content panel. A HOST tab (`VIEWER_REGISTRY.hostsTabs`, e.g. `/dock/vibe/…`) renders its workspace whatever the ambient mode. `flow-page` renders the answer. |
 | 6 Render | `flow-page` → layout → `ContentPanel` body | Render. A terminal body (`TabbedTerminal`) is a *slot*: it shows a panel the pool owns. |
@@ -70,17 +70,23 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
 - **I6 — a runtime lives as long as its tab.** `TerminalPool`, mounted once in
   `RootLayout`, renders every terminal panel ever shown through a portal into a
   container it owns. All containers share one stack, full size, that sits in the
-  `TabbedTerminal` slot shown last; a tab switch only flips which panel is visible
+  slot shown last — a `TerminalSlot`, which `TabbedTerminal` places for the tab
+  the URL names; a tab switch only flips which panel is visible
   and moves nothing, so no panel is re-laid-out and every scroll offset stays. A
   change of layout moves the stack whole, once (to the new slot, or to a
   full-size parking when no slot is on screen), and the pool puts scroll offsets
   back — it never unmounts a live terminal, so nothing re-opens, re-streams or
-  replays. A panel goes when its tab closes. (Moving single panels into a 0×0
+  replays. A workspace's session pane (`WorkspaceSessionPane`) is an ADOPT slot:
+  it takes its own session's container and never the stack — the pane is about a
+  third of the page, and the stack following it would lay every other pooled
+  terminal and chat out at that width. The adopted panel is active on the
+  workspace's own address and on every child's (`workspacePanelKey`), and bare
+  (no toolbar, bottom bar or side drawer). A panel goes when its tab closes. (Moving single panels into a 0×0
   parking re-laid-out a long chat at zero width on every switch away: 7–15 s on
   prod 0.2.179, FLOWPAD-2193.)
 
   **One narrowing — an ended agent.** A process that has ended (`stopped` /
-  `failed`, `isProcessEnded`) has no PTY left to follow, so its pooled terminal
+  `failed`, `isProcessEnded`) or whose worker rests (`resting`) has no PTY left to follow, so its pooled terminal
   is given back while its tab is **not the one shown**: when the process ends
   behind another tab, or when the user leaves a tab whose process had already
   ended. The panel unmounts through the same path a closed tab takes (the xterm
@@ -92,6 +98,11 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
   or a headless chat (it holds no terminal, and remounting a long chat is the
   redraw this invariant exists to prevent). There is no cap and no eviction by
   age: every running agent and every shell keeps its mounted terminal.
+
+  **The page in a frame** (`PersistentIframe`) lives as long as its tab too. The
+  frame of an app, an HTML document or a web page stays while a tab that showed it
+  is open, so a visit back finds it as it was, and is freed with the last of them;
+  one still on screen goes when its view leaves.
 - **I7 — a redirect takes the place of the URL being loaded, and only that URL.**
   Loaders just `redirect()`; the router's `dataStrategy`
   (`redirectHistoryStrategy`, `ui/src/routes/loaders/redirect-history.ts`) decides,
@@ -120,7 +131,7 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
 | I2 (step 2) | `ui/tests/unit/dock-loader/canonicalize.test.ts` |
 | I5 | `ui/tests/unit/dock-loader/dock-layout.test.ts` |
 | I7 | `ui/tests/unit/dock-loader/loader-redirect.test.ts` — a real `createBrowserRouter` with `redirectHistoryStrategy` on jsdom history, for a loader using `redirect()` and one using `replace()`: a click that redirects is one new entry and Back returns to where it was clicked, a replacing navigation stays a replace, a cold load that redirects leaves no extra entry |
-| I6 | `ui/tests/unit/terminal-survives-layout-swap.test.tsx`, `ui/tests/unit/terminal_tab_switch_keeps_xterm_mounted.test.tsx`, `ui/tests/unit/terminal-pool-switch-moves-nothing.test.tsx` (a switch moves no pool node; a layout change moves the stack whole; parking is full size), `ui/tests/unit/terminal-pool-releases-ended-agent.test.tsx` (an ended agent's panel goes once its tab is not shown and comes back cold; a running agent, a plain shell and a headless chat stay), `ui/tests/unit/terminal-pool-forgets-dropped-panel-scroll.test.ts` (a panel that leaves the pool takes its scroll offsets with it) |
+| I6 | `ui/tests/unit/terminal-survives-layout-swap.test.tsx`, `ui/tests/unit/terminal_tab_switch_keeps_xterm_mounted.test.tsx`, `ui/tests/unit/terminal-pool-switch-moves-nothing.test.tsx` (a switch moves no pool node; a layout change moves the stack whole; parking is full size), `ui/tests/unit/terminal-pool-releases-ended-agent.test.tsx` (an ended agent's panel goes once its tab is not shown and comes back cold; a running agent, a plain shell and a headless chat stay), `ui/tests/unit/terminal-pool-forgets-dropped-panel-scroll.test.ts` (a panel that leaves the pool takes its scroll offsets with it), `ui/tests/unit/session-layouts-random.test.tsx` (a seeded walk over a session's tab, its workspace on its own address, on a document tab and beside a terminal tab: one runtime per session, exactly the panels on screen active, a shown panel sits in its pane, the stack never enters a workspace pane, no transport switch from a layout change), `ui/tests/unit/terminal-pool-adopt.test.ts` (a workspace pane takes its own panel and never the stack), `ui/tests/unit/html-preview-served-url.test.tsx` (a document's frame stays while a tab that showed it is open and goes with the last one) |
 | All, in a browser | `ui/tests/manual_regression/navigation/` — `every_place_renders` (real entities, every mode), `terminal_round_trips` (a live terminal → every kind of place → back) and `chat_round_trips` (a long chat keeps its node and scroll position across a tab switch and a layout change) |
 | Speed | `ui/tests/manual_regression/navigation/tab_switch_perf.md.ts` — budgets on a production build (below), including leaving and returning to a long chat |
 

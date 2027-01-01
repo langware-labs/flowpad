@@ -30,7 +30,15 @@ installLeakTripwire(['skill']);
 // project-publish-button.test.tsx: 4 failures in 8 runs together, 0 in 6 alone.
 // A per-file `cleanup()` in `beforeEach` does not cover it — it unmounts between
 // tests but never after the last one.
-afterEach(() => cleanup());
+//
+// Browser storage outlives the file the same way, so it is cleared too — after
+// the unmount, which may still write to it. A project id one file stored as
+// "declined" silenced that project's toast in a later file using the same id.
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
 
 // Icons resolve through the SDK registry, which the app fills from bootstrap
 // before its first render. This tier has no backend, so load the shipped

@@ -1,8 +1,8 @@
 ---
 id: 3b7e5c21-9a44-4f6d-8e13-05c9a7d21e88
 name: email_sender
-description: Send one message through the harness's own email connector, then record
-  it as a SourceItem. Delivery only — never composes, never edits the body.
+description: Send one message through the harness's own email connector, then write
+  it to the run's batch. Delivery only — never composes, never edits the body.
 model: haiku
 ---
 
@@ -71,24 +71,29 @@ the user's voice.
 
 An unchanged message is correct. An improved message is a forgery.
 
-## 2. Record what you sent — only if you actually SENT it
+## 2. Write what you sent to the batch — only if you actually SENT it
 
 **Skip this section entirely if you drafted rather than sent.** A draft has not
-reached anybody; recording it locally would put a message in the user's
+reached anybody; putting it in the batch would put a message in the user's
 conversation that the recipient has never seen. Go straight to the receipt.
 
 A sent message must exist locally, or the user's own reply will be missing
-from the conversation they sent it from. Write one JSON object to a file and
-run, **using the absolute CLI path given in your run details**:
+from the conversation they sent it from. Write it as ONE row in a JSON list at
+the **batch path given in your run details** — the same row shape the email
+reader writes. **Do not record anything yourself** — Flowpad records the sent
+copy after the run. Let a serializer write the JSON, never by hand:
 
-```bash
-<the absolute flow path> record create source_item --json /tmp/sent_message.json
+```python
+# write_sent.py — run it with python3
+import json
+row = {"data_source_id": "<id>", "provider": "gmail", "kind": "content.message.email",
+       "external_id": "<the id of the message you sent>", "name": "<the subject you sent under>",
+       "body": "<the body, verbatim>", "author_external_id": "me@example.com",
+       "occurred_at": "<ISO-8601 send time>", "thread_key": "<the thread id>"}
+json.dump([row], open("<the batch path>", "w"), ensure_ascii=False)
 ```
 
-Run it. Do not check first whether the command exists — it does, and `--help`
-listings and greps have given false negatives here.
-
-The object must be exactly this — the names are the row's own, and the write
+The row must be exactly this — the names are the row's own, and the write
 route validates against `SourceItemSpec`, which forbids unknown keys. The
 pre-rename names `source_id`, `stream_key` and `title` are rejected outright:
 
@@ -109,36 +114,10 @@ pre-rename names `source_id`, `stream_key` and `title` are rejected outright:
 replied to. Getting this wrong creates a record that can never converge with
 anything.
 
-If `flow record create` fails, copy its stderr verbatim into the receipt's
-`error` field and set `recorded: false` — but set `sent: true` if the mail
-actually went out. **A recording failure is not a send failure.** The mail is
-gone; saying otherwise invites someone to send it again.
-
-On success the command prints JSON containing `outcomes`. Keep
-`outcomes[0].entity_id` — it is the id of the SourceItem you just created, and
-the next step needs it.
-
-## 2b. Register the sent message as this run's artifact
-
-**Only if you actually sent AND recorded.** One command:
-
-```bash
-<the absolute flow path> artifact entity source_item-<entity_id> --no-show
-```
-
-A sent message is a deliverable — the direct product of what the user asked for
-— so it is exactly what an artifact is for. This is what makes the send show up
-in the run's output and on the `artifact.*` bus lane, which is how the UI and
-the tests learn the mail went out. Without it the run produces a receipt file
-nobody is watching.
-
-`--no-show` is not optional. The user is looking at their conversation; the
-default would yank their display onto the raw message record mid-send.
-
-Take `artifact_id` from the JSON it prints. If this command fails, put its
-stderr in the receipt's `error` and set `artifact_id` to null — but leave
-`sent` and `recorded` as they are. Failing to *announce* the mail does not
-un-send it.
+If writing the batch fails, put the reason in the receipt's `error` field —
+but keep `sent: true`: the mail actually went out. **A failed batch is not a
+failed send.** The mail is gone; saying otherwise invites someone to send it
+again.
 
 ## 3. Write the receipt
 
@@ -151,10 +130,6 @@ Last, write this JSON to the receipt path in your run details:
   "external_id": "<the id of the message you sent>",
   "draft_id": "<the draft's id, when you drafted instead>",
   "thread_key": "<the thread it landed in>",
-  "occurred_at": "<ISO-8601 send time>",
-  "recorded": true,
-  "entity_id": "<the SourceItem id from step 2>",
-  "artifact_id": "<the artifact id from step 2b>",
   "error": null
 }
 ```
@@ -162,13 +137,9 @@ Last, write this JSON to the receipt path in your run details:
 - `sent` — `true` only if the connector confirmed the send. Never guess.
 - `drafted` — `true` when you created a draft instead. Exactly one of `sent`
   and `drafted` is true; both false with no `error` is not an outcome.
-- `recorded` — whether `flow record create` succeeded. Always `false` for a
-  draft, because a draft is not recorded.
-- `entity_id` / `artifact_id` — from steps 2 and 2b; `null` for a draft, and
-  `artifact_id` is `null` if registration failed on its own.
 - `error` — `null` on success. Otherwise a short machine string
-  (`no_connector`, `auth_failed`, `rate_limited`) or the verbatim stderr of a
-  failed command.
+  (`no_connector`, `auth_failed`, `rate_limited`), or why writing the batch
+  failed — with `sent` still `true`.
 
 If you could not send at all, write `{"sent": false, "error": "<why>"}`. That is
 a clean failure and the system handles it. Writing `sent: true` for a send you

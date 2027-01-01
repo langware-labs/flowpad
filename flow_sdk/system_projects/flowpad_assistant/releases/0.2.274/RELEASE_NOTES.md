@@ -16,3 +16,6 @@ source_hash: 2ed8161075e25ff7
 - **Contact picker** — your 5 most recent contacts are on top.
 - **Stream Inbox** — a conversation is as recent as its newest message.
 - **Fixes** — a return to an app that is already up asks the backend nothing.
+
+## Fixed
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

@@ -25,6 +25,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, NoReturn, Optional, overload
 
 import typer
@@ -36,6 +37,23 @@ EXIT_INVALID_ARG = 2
 EXIT_CONNECTION_ERROR = 5
 #: Ctrl-C — the shell's own convention (128 + SIGINT), not click's "Aborted!" exit 1.
 EXIT_INTERRUPTED = 130
+
+
+WINDOW_HELP = "How far back: all, 1m (a month), or a number and h, d, w or y (12h, 90d, 2w, 1y)."
+_DAY = 86400
+_WINDOW_UNITS = {"h": 3600, "d": _DAY, "w": 7 * _DAY, "y": 365 * _DAY}
+
+
+def parse_time_window(window: str) -> Optional[int]:
+    """How far back, in seconds; None = no limit (``all``, ``0``, empty). ``1m`` is a month and the only
+    ``m``: elsewhere in the CLI ``30m`` is minutes."""
+    key = window.strip().lower()
+    if key in ("", "all", "0"):
+        return None
+    found = re.fullmatch(r"([0-9]+)([hdwy])", "30d" if key == "1m" else key)
+    if not found:
+        raise ValueError(f"Unknown time window: {window!r}. {WINDOW_HELP}")
+    return min(int(found[1]) * _WINDOW_UNITS[found[2]], 100 * _WINDOW_UNITS["y"])  # a century: still a date
 
 
 def run_async(awaitable: "Awaitable[Any]") -> Any:
@@ -161,19 +179,11 @@ def local_request(method: str, url: str, **kwargs: Any) -> "requests.Response":
 
     import requests
 
-    from flow_sdk.instance_settings import cookie_gate
-    from flow_sdk.utils.networking import is_loopback
+    from flow_sdk.discovery.flowpad_discovery import local_headers
+    from flow_sdk.utils.loopback import is_loopback
 
     local = is_loopback(urlsplit(url).hostname)
-    gate = cookie_gate.get_header() if local else None
-    headers = {**dict([gate] if gate else []), **(kwargs.pop("headers", None) or {})}
-    if local:
-        from flow_sdk.utils.environment import get_execution_scope
-
-        for scope in get_execution_scope():
-            if isinstance(scope, dict) and scope.get("type") == "agentic_process" and scope.get("id"):
-                headers.setdefault("X-Flow-Process-Id", str(scope["id"]))
-                break
+    headers = {**(local_headers() if local else {}), **(kwargs.pop("headers", None) or {})}
     if headers:
         kwargs["headers"] = headers
     return requests.request(method, url, **kwargs)
@@ -185,6 +195,23 @@ def local_get(url: str, **kwargs: Any) -> "requests.Response":
 
 def local_post(url: str, **kwargs: Any) -> "requests.Response":
     return local_request("POST", url, **kwargs)
+
+
+def tell_backend_of_sign_in() -> bool:
+    """Ask the running backend to connect to the hub with the sign-in this process just stored.
+
+    A CLI sign-in is finalized in the CLI's own short-lived process: the hub connection and the
+    message catch-up it starts end with it, and the backend that is already running keeps no
+    connection. False when no backend runs or it does not connect — the next start connects anyway."""
+    import requests  # noqa: PLC0415
+
+    port = discover_port(required=False)
+    if port is None:
+        return False
+    try:
+        return local_post(f"http://127.0.0.1:{port}/api/v1/cloud/ws/connect", timeout=15).status_code == 200
+    except requests.RequestException:
+        return False
 
 
 def bad_response_message(resp: "requests.Response") -> str:
@@ -330,6 +357,13 @@ def server_error(status_code: int, body: dict) -> NoReturn:
     fail(EXIT_CONNECTION_ERROR, "SERVER_ERROR", str(body.get("message") or f"HTTP {status_code}"))
 
 
+def refused(status_code: int, body: dict) -> NoReturn:
+    """An ``on_error`` for a command whose 4xx is the caller's argument (an unknown name); anything else is the server's."""
+    if 400 <= status_code < 500:
+        fail(EXIT_INVALID_ARG, "REFUSED", str(body.get("message") or f"HTTP {status_code}"))
+    server_error(status_code, body)
+
+
 def data_source_create_path(port: int, project_id: "str | None" = None, provider: str = "") -> str:
     """Where a new data source is POSTed (under ``/graph/``).
 
@@ -338,13 +372,13 @@ def data_source_create_path(port: int, project_id: "str | None" = None, provider
     Any other source goes into a project, the way the app's add form starts on "Project": the working
     directory's, else the one this instance was last used in (``project/last-active``); only an
     instance with no project at all lands it in the user scope."""
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
 
     if not project_id:
         if provider and _driver_sends(port, provider):
             return "data_source"
         cwd = os.getcwd()
-        project_id = project_for_path(port, cwd, create=False) if is_valid_project_cwd(cwd, include_temp=True) else None
+        project_id = project_for_path(port, cwd, create=False) if is_valid_project_folder(cwd) else None
     if not project_id:
         last = get_graph_json(graph_url(port, "project/last-active"), on_error=server_error) or {}
         project_id = last.get("project_id") if isinstance(last, dict) else None
@@ -375,9 +409,9 @@ def project_for_path(port: int, cwd: str, *, create: bool) -> "str | None":
     run lands in the same project rather than a twin (``Project.find_by_cwd``'s
     own upsert rule: find, else save-new).
     """
-    from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_cwd
+    from flow_sdk.fs_store.path_utils import canonical_posix_path, is_valid_project_folder
 
-    if not is_valid_project_cwd(cwd, include_temp=True):
+    if not is_valid_project_folder(cwd):
         fail(EXIT_INVALID_ARG, "INVALID_CWD", f"{cwd} cannot be a project folder; pass --project or cd into one")
     canonical = canonical_posix_path(cwd)
     rows = get_graph_json(

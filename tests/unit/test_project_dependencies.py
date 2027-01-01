@@ -23,6 +23,7 @@ from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.project import Project
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.fs_store.path_utils import canonical_posix_path
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.flow_json_spec import FlowJsonSpec, parse_source
 from flow_sdk.schema.type_info import register_all
 from tests.unit._project_names import unique_project_name
@@ -143,6 +144,30 @@ def test_the_written_form_is_what_a_person_would_write(tmp_path):
     flow_json.drop_dependency(tmp_path, "docs")
     flow_json.drop_dependency(tmp_path, "nothing-here")
     assert json.loads((tmp_path / "flow.json").read_text()) == {"dependencies": {"os": "git+file:///r#main"}}
+
+
+@pytest.mark.parametrize("table", ["dependencies", "optionalDependencies"])
+def test_write_need_preserves_existing_dependencies_on_retry(tmp_path, table):
+    document = {"dependencies": {"chat": {"source": "file:/example", "permissions": ["permission.example.read"]}}}
+    document.setdefault(table, {})["chat-need"] = {"credential": "two"}
+    _declare(tmp_path, document)
+    need = DependencySpec(connection={"provider": "slack"})
+    flow_json.write_need(tmp_path, "chat", need)
+    flow_json.write_need(tmp_path, "chat", need)
+
+    document["dependencies"]["chat-need-2"] = {"connection": {"provider": "slack"}}
+    assert flow_json.read_strict(tmp_path).to_document() == document
+
+
+def test_write_need_keeps_an_optional_match_optional_and_limits_the_new_name(tmp_path):
+    name = "a" * 64
+    _declare(tmp_path, {"optionalDependencies": {name: {"credential": "one"}}})
+    need = DependencySpec(credential="one")
+    flow_json.write_need(tmp_path, name, need)
+
+    saved = flow_json.read_strict(tmp_path)
+    assert saved.optional_dependencies == {name: need}
+    assert saved.dependencies == {name[:-5] + "-need": need}
 
 
 def test_dropping_from_no_file_never_creates_one(tmp_path):
@@ -522,6 +547,40 @@ async def test_a_hub_project_backed_by_git_resolves(tmp_path, monkeypatch):
     assert state.state == "ready", state
     assert state.local_path.endswith("/policies")
     assert _state(await site.dependencies(), "policies").state == "ready", "a status read keeps a hub dependency without the network"
+
+
+@pytest.mark.long
+@pytest.mark.parametrize("hosted", [False, True], ids=["own-checkout", "hub-hosted"])
+async def test_a_local_package_saved_as_a_hub_project_is_counted_behind_and_pulled(tmp_path, workspace, monkeypatch, hosted):
+    """A published project picked as Local is saved as ``hub:<id>``: it says it is behind like a folder does,
+    whether the hub names the person's own git repository or hosts the files itself."""
+    remote = tmp_path / "remote-policies"
+    url = _repo(remote)
+    origin = {"kind": "git", "provider": "file", "owner": str(tmp_path), "name": "remote-policies", "branch": "main"}
+    if hosted:
+        origin = {"kind": "hub_repo", "repo": f"git_repo-{HUB_ID}", "rel_path": "."}
+        monkeypatch.setattr("flow_sdk.cloud_client.transport.hub_http.hub_graph_url", lambda *_a, **_k: url)
+        monkeypatch.setattr("flow_sdk.cli.auth.hub_login.resolve_hub_api_key", lambda **_k: "token")
+        monkeypatch.setattr("flow_sdk.builtin.drivers.hub_repo_driver._received_root", lambda _id: tmp_path / "received")
+    else:
+        _git(workspace, "clone", "-q", url, "remote-policies")
+
+    async def row(*_a, **_k):
+        return {"id": HUB_ID, "git_origin": origin}
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(row))
+    site = await _project(tmp_path, "site")
+    state = await site.add_dependency(f"hub:{HUB_ID}", name="policies", local=True)
+    assert state.state == "ready" and state.behind == 0, state
+    if not hosted:  # the hub names ``main``; the person works on a branch of their own that follows it
+        _git(Path(state.local_path), "checkout", "-qb", "mine", "--track", "origin/main")
+
+    upstream = _commit(remote, "README.md", "# v2\n")
+    assert _state(await site.check_dependency_updates(), "policies").behind == 1
+    assert _head(Path(state.local_path)) != upstream, "a check never pulls"
+    pulled = _state(await site.resolve_dependencies(update=True), "policies")
+    assert (pulled.behind, pulled.pull_error) == (0, None), pulled
+    assert _head(Path(pulled.local_path)) == upstream
 
 
 # ── warnings, readiness, sharing ────────────────────────────────────────────

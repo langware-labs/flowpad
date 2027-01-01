@@ -54,6 +54,10 @@ class Double:
 
         return ResolvedSecrets()
 
+    def fail_next(self, status: int) -> None:
+        """The hub answers the next listing ``status``, once."""
+        self.mailbox.failures.append(status)
+
     def deliver(self, text: str, *, sender: str, thread: str | None = None, subject: str = "Round trip", files=()) -> dict:
         """An inbound message; ``files`` (``{name, media_type, bytes}``) are listed as the hub lists them —
         references only, since the hub serves no attachment bytes."""

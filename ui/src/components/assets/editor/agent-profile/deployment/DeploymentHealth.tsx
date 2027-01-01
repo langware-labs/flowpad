@@ -4,6 +4,7 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { issuesConcerning, SeverityDot, useIssues } from '@src/components/asset-counters/issue-counters';
+import { SettingsLine } from '@src/components/settings/settings-card';
 import { Button } from '@src/components/ui/button';
 import { errorMessage } from '@src/lib/error-message';
 
@@ -70,13 +71,7 @@ export function DeploymentHealth({ deployment }: { deployment: Deployment }) {
   ];
 
   return (
-    <div
-      className="flex flex-wrap items-center gap-2 border-t px-2 py-1.5"
-      data-testid={`deployment-health-${deployment.id}`}
-    >
-      <span className="text-xs text-muted-foreground">
-        <Trans>Services</Trans>
-      </span>
+    <SettingsLine label={<Trans>Services</Trans>} testId={`deployment-health-${deployment.id}`}>
       {(endpoints ?? []).map((endpoint) => {
         const health = healthOf(endpoint, fresh);
         const state = health?.state ?? 'unknown';
@@ -125,16 +120,17 @@ export function DeploymentHealth({ deployment }: { deployment: Deployment }) {
         <Button
           size="sm"
           variant="ghost"
-          className="ml-auto h-6 px-1.5"
+          className="h-7 px-1.5"
           disabled={checking}
           onClick={() => void checkNow()}
-          title={t`Check every service now`}
+          title={t`Check now`}
+          aria-label={t`Check now`}
           data-testid={`deployment-health-check-${deployment.id}`}
           data-state={worstHealth(states)}
         >
           {checking ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
         </Button>
       )}
-    </div>
+    </SettingsLine>
   );
 }

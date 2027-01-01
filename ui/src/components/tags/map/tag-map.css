@@ -1,0 +1,82 @@
+/* The Tag map: the tag tree beside the cards of its tags. A tag that is only on the map is dashed. */
+.tag-browser.tag-map {
+  overflow: hidden;
+  & > header {padding:10px 18px 8px; gap:16px 12px; flex-wrap:wrap}
+  & .tb-brand {flex:1 1 calc(100% - 60px); min-width:0; gap:12px}
+  & .tb-brand > svg {flex:none; width:28px}
+  & h1 {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  & .tb-filters {order:3; flex:1 0 auto; justify-content:flex-start; margin:0}
+  & .tb-filters button {flex-direction:row; padding:5px 8px}
+  & .tb-filters small {display:inline}
+  & .tag-map-all, & .tag-map-all:enabled:hover {
+    order:4; margin-inline-start:auto; padding:6px 14px; font-size:13px; font-weight:600;
+    background:hsl(var(--primary)); color:hsl(var(--primary-foreground));
+  }
+  & .tag-map-all:enabled:hover {background:hsl(var(--primary) / .88)}
+  & > .tag-error {margin:8px 18px 0}
+  & > footer {min-height:38px; padding-inline:18px}
+
+  & .tag-map-new.basis-badge {color:var(--tb-active); border:1px dashed color-mix(in srgb,var(--tb-active) 70%,transparent)}
+  & :is([data-status=new] > form,[aria-checked=false]) .tag-mark svg:not(.tag-mark-badge) {stroke-dasharray:3.4 2.8}
+  & .tag-map-dim :is(.tag-mark,button:first-child > :not(small)) {opacity:.5}
+
+  /* A mark that is a toggle takes the room of a plain one, and lights up under the pointer. */
+  & .tag-quick {
+    padding:4px; margin:-4px; border-radius:7px;
+    &:disabled {opacity:1}
+    &:enabled:hover {background:hsl(var(--primary) / .2); box-shadow:0 0 0 1px hsl(var(--primary) / .6)}
+  }
+
+  & .tag-map-body {
+    flex:1; min-height:0; display:grid;
+    grid-template-columns:clamp(218px,36cqw,310px) minmax(0,1fr); grid-template-rows:100%;
+  }
+  & .tag-tree {padding:12px 8px 12px 12px}
+  & main {overflow:auto; scrollbar-width:thin; padding:0 2.5cqw 40px 22px}
+  & section {padding-top:10px}
+  & section + section {padding-top:26px}
+  & section[data-one] + section[data-one] {padding-top:0}
+}
+
+.tag-map-card {
+  scroll-margin-block:14px 50px; /* room for a line the form may add */ margin-inline:-12px; border-bottom:1px solid var(--tb-line);
+  & > .tag-card.tag-card {
+    --c:var(--tag-color,var(--tag-accent));
+    gap:5px; padding:12px 12px 10px;
+    & h2:not(.tag-name) {font-size:15px; font-weight:650; letter-spacing:-.015em; line-height:1.3}
+    & .tag-name > [dir=ltr] {flex:0 1 auto}
+    & p:not(.tag-error,[data-testid]) {font-size:13.5px; line-height:1.45}
+  }
+  & > form.tag-card.tag-card {
+    gap:9px; padding-block:14px;
+    & .tag-name > [dir=ltr] {flex:1}
+  }
+  &[data-head] > .tag-card.tag-card {
+    border-top:2px solid var(--c);
+    & h2:not(.tag-name) {font-size:21px; letter-spacing:-.035em}
+  }
+  &[data-on=true] {
+    border-color:transparent;
+    & > .tag-card.tag-card {
+      border-color:transparent; border-radius:12px; background:color-mix(in srgb,var(--c) 8%,var(--tb-paper));
+      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent);
+    }
+  }
+
+  & .tag-map-docs.tag-map-docs {color:var(--tb-muted); font-weight:550}
+  & .tag-map-docs[aria-expanded=true] svg {transform:rotate(90deg)}
+  & .tag-map-go {border:1px solid color-mix(in srgb,var(--tb-active) 45%,transparent)}
+  &[data-on=true] .tag-map-go:enabled {border-color:transparent; background:hsl(var(--primary)); color:hsl(var(--primary-foreground))}
+
+  & .tag-map-things {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 8px; margin-inline-start:-4px;
+    & .tb-item {width:100%; min-width:0; min-height:42px; gap:9px; padding:4px 8px; border-radius:10px}
+    & .tb-item > :first-child {flex:none; width:16px; height:16px}
+    & b {font-size:13px; font-weight:550}
+  }
+}
+@container (max-width:580px) {
+  .tag-browser.tag-map .tag-map-body {grid-template:180px minmax(0,1fr) / minmax(0,1fr)}
+  .tag-browser.tag-map .tag-tree {border-inline-end:0; border-bottom:1px solid var(--tb-line)}
+  .tag-map-card .tag-map-things {grid-template-columns:minmax(0,1fr)}
+}

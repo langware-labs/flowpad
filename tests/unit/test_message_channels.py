@@ -10,6 +10,7 @@ import uuid
 
 import pytest
 
+from flow_sdk.app.actions.source_route_action import channels_action
 from flow_sdk.builtin import data_source as data_source_module
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
 from flow_sdk.ingest.testing import make_data_source
@@ -53,7 +54,7 @@ async def test_each_channel_says_where_its_messages_arrive(monkeypatch):
     monkeypatch.setattr(data_source_module, "_hub_claims", hub_claims)
     monkeypatch.setattr(runtime, "instance_uid", lambda: HERE)
     try:
-        resp = await DataSource.channels_action(DataSource)
+        resp = await channels_action(DataSource)
         rows = {r["source_id"] or r["claim"]["id"]: r for r in resp.data["channels"]}
 
         assert rows[str(here.id)]["routed"] == "this" and rows[str(here.id)]["claim"]["deliveries"] == 3

@@ -3,31 +3,13 @@ import { t } from '@lingui/core/macro';
 import { Braces, FileText, HardDrive, MinusCircle, PlusCircle, Share2 } from 'lucide-react';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
+import { contextFile } from '../context-files';
 import { ReviewShell, ReviewSource } from './ReviewShell';
 
 /** One thing about to be sent: a file name and its text. */
 export interface ContentItem {
   name: string;
   content: string;
-}
-
-/** What each context file is, in the person's words. */
-function describe(name: string): { typeWord: string; description: string } {
-  switch (name) {
-    case 'diagnosis.value.json':
-      return {
-        typeWord: t`Diagnosis`,
-        description: t`What the check found on this computer: status, findings, versions.`,
-      };
-    case 'screen.value.json':
-      return { typeWord: t`Screen`, description: t`The screen you were on when you asked.` };
-    case 'session.value.json':
-      return { typeWord: t`Session`, description: t`The session on screen and its last messages, secrets masked.` };
-    case 'logs.value.json':
-      return { typeWord: t`Logs`, description: t`The last lines of this computer's logs, secrets masked.` };
-    default:
-      return { typeWord: t`File`, description: '' };
-  }
 }
 
 function pretty(item: ContentItem): string {
@@ -71,7 +53,7 @@ export function ContentReviewDialog({
   const selected = items.find((i) => i.name === selectedName) ?? items[0];
   if (!selected) return null;
   const out = leftOut.includes(selected.name);
-  const meta = describe(selected.name);
+  const meta = contextFile(selected.name);
   const toggle = () => onLeftOutChange(out ? leftOut.filter((n) => n !== selected.name) : [...leftOut, selected.name]);
   const iconOf = (name: string) => (name.endsWith('.json') ? Braces : FileText);
 
@@ -94,8 +76,8 @@ export function ContentReviewDialog({
       selected={{
         Icon: iconOf(selected.name),
         name: selected.name,
-        typeWord: meta.typeWord,
-        description: meta.description,
+        typeWord: meta?.label ?? t`File`,
+        description: meta?.description ?? '',
         source: (
           <ReviewSource
             Icon={HardDrive}

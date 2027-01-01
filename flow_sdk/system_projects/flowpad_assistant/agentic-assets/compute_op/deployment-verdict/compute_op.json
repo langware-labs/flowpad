@@ -1,0 +1,19 @@
+{
+  "type": "compute_op",
+  "id": "413f451c-ce2a-4800-b6a5-0108404cd40a",
+  "name": "deployment-verdict",
+  "label": "Judge an upgrade",
+  "description": "Whether a deployment still works after an upgrade. Its input is what the deployment-check block found before and after; it changes nothing.",
+  "subkind": "agent",
+  "exe_data": {
+    "agent": "deployer",
+    "retries": 1,
+    "timeout_seconds": 180,
+    "prompt": "Compare the two deployment.facts in your input folder, `before` and `after` the upgrade. Your result is a deployment.verdict."
+  },
+  "input": {
+    "before": "deployment.facts",
+    "after": "deployment.facts"
+  },
+  "output": "deployment.verdict"
+}

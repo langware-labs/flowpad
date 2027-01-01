@@ -17,7 +17,7 @@ import time
 import uuid
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Literal
+from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Literal, Protocol
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.faas.pty_session import Pty as PtySession
@@ -263,6 +263,24 @@ else:
         PtyProcess = None
         _pty_import_error = f"ptyprocess: {e}"
 
+
+def _default_terminal_signals() -> None:
+    """Run in a PTY's child before it execs: Ctrl-C and Ctrl-\\ act on what the terminal runs.
+
+    A backend started detached (``nohup``, a shell's ``&``) has both ignored, an ignored signal
+    survives ``exec``, and bash cannot give it back to a command it starts -- so Ctrl-C in such a
+    backend's terminal stopped nothing."""
+    import signal  # noqa: PLC0415
+
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+
+
+#: ``PtyProcess.spawn`` keywords for the above; winpty has no such hook (and no such inheritance).
+_TERMINAL_SIGNALS: dict[str, Any] = (
+    {} if sys.platform == PLATFORM_WIN32 else {"preexec_fn": _default_terminal_signals}
+)
+
 # Unix-only imports (for fallback process management)
 if sys.platform != PLATFORM_WIN32:
     import fcntl
@@ -373,12 +391,24 @@ def get_set_env_cmd(name: str, value: str | None) -> str:
         )
 
 
-async def _terminate_pty(process: Any) -> None:
-    """Force-terminate a live PTY in a thread: terminate(force=True) sleeps between HUP/INT/KILL (~0.4s)."""
+class TerminablePty(Protocol):
+    """The part of ``ptyprocess``/``winpty``'s ``PtyProcess`` that termination uses."""
+
+    def isalive(self) -> bool: ...
+
+    def terminate(self, force: bool = False) -> bool: ...
+
+
+async def _terminate_pty(process: TerminablePty, reap_lock: threading.Lock) -> None:
+    """Force-terminate a live PTY in a thread: terminate(force=True) sleeps between HUP/INT/KILL (~0.4s).
+
+    ``reap_lock`` keeps it apart from the reader thread's ``close()``: both sleep, then ``waitpid`` the same child,
+    and the one that finds it already reaped raises — a ``close()`` that raises never marks the PTY closed."""
 
     def _terminate() -> None:
-        if process.isalive():
-            process.terminate(force=True)
+        with reap_lock:
+            if process.isalive():
+                process.terminate(force=True)
 
     await asyncio.to_thread(_terminate)
 
@@ -949,6 +979,7 @@ class LocalComputeProvider(ComputeProvider):
                         cwd=pty_working_dir,
                         env=env,
                         dimensions=(rows, cols),
+                        **_TERMINAL_SIGNALS,
                     )
                 except Exception as spawn_exc:
                     # Don't let the spawn failure reach the caller as a bare
@@ -984,6 +1015,7 @@ class LocalComputeProvider(ComputeProvider):
                 )
 
                 pty_session_running = {"value": True}
+                reap_lock = threading.Lock()  # see ``_terminate_pty``
 
                 def read_pty_output():
                     """Read from PTY and call on_output callback."""
@@ -1050,6 +1082,13 @@ class LocalComputeProvider(ComputeProvider):
                                 on_exit(exit_code)
                             except Exception as e:
                                 logger.warning(f"Error in PTY on_exit callback: {e}")
+                        # The garbage collector would do it late, sleeping 0.1 s per terminal on the event loop,
+                        # and never for a terminal that was open at a freeze (``heap_freeze``).
+                        try:
+                            with reap_lock:
+                                pty_process.close()
+                        except Exception as e:
+                            logger.warning(f"Error closing PTY: {e}")
 
                 read_thread = threading.Thread(target=read_pty_output, daemon=True)
                 read_thread.start()
@@ -1059,6 +1098,7 @@ class LocalComputeProvider(ComputeProvider):
                     "process": pty_process,  # Store the PtyProcess object
                     "running": pty_session_running,
                     "read_thread": read_thread,
+                    "reap_lock": reap_lock,
                     "on_output": on_output,  # Store callback for potential restart
                 }
 
@@ -1116,7 +1156,7 @@ class LocalComputeProvider(ComputeProvider):
             process = pty_info.get("process")  # type: ignore[assignment]
             if process:
                 try:
-                    await _terminate_pty(process)
+                    await _terminate_pty(process, pty_info["reap_lock"])
                 except Exception:
                     pass
 
@@ -1247,7 +1287,15 @@ class LocalComputeProvider(ComputeProvider):
                 sends VFS-relative paths (no leading slash) — we rewrite those to
                 absolute OS paths here so the native dialogs can consume them.
             mode: ``"folder"`` (default) or ``"file"`` — which picker to show.
+
+        The dialog stays open until the person answers it, so it runs in a worker thread:
+        on the event loop it froze every other request of this backend for as long as it was up.
         """
+        return await asyncio.to_thread(self._pick_path_blocking, initial_dir, mode)
+
+    @staticmethod
+    def _pick_path_blocking(initial_dir: str | None, mode: str) -> str | None:
+        """``pick_folder``'s native dialog — blocks until it is answered; never call it on the event loop."""
         import subprocess
 
         from flow_sdk.config import get_os_root_path
@@ -1389,7 +1437,7 @@ class LocalComputeProvider(ComputeProvider):
             process = pty_info.get("process")  # type: ignore[assignment]
             if process:
                 try:
-                    await _terminate_pty(process)
+                    await _terminate_pty(process, pty_info["reap_lock"])
                 except Exception as e:
                     message = str(e)
                     if "there was no child process" not in message and "waitpid" not in message:

@@ -8,9 +8,12 @@
  * ``docs/``. Also covers folder grouping, folders-before-files ordering, and
  * lazy subfolder recursion over the same walk.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import apiClient from '@sdk/client';
+import { ConnectionManager } from '@sdk';
 import { childrenForPrefix, markdownFolderRoot } from '@src/components/browseable-tree/adapters/markdownFolderRoot';
 import { DEFAULT_ASSET_FILTER } from '@src/components/assets/assetFilter';
+import { DockPointer } from '@src/navigation/DockPointer';
 import { allScope, filterScope } from '@sdk/utils/scope-filter';
 import type { AssetTypeInfo } from '@src/hooks/use-asset-types';
 
@@ -97,5 +100,61 @@ describe('markdownFolderRoot vault scoping', () => {
   it('a filter scope keeps only the selected project vaults', async () => {
     const r = root(filterScope(false, ['pb']));
     expect((await r.listChildren!()).map((n) => n.label)).toEqual(['B']);
+  });
+});
+
+describe('a document listed under another section', () => {
+  it('is not listed here, nor claimed: claiming a row the tree never lists reloads it forever', async () => {
+    const TYPE = {
+      type_name: 'markdown',
+      label: 'Documents',
+      vaults: [{ typeid: 'compute_node-@local', relPath: 'Users/me/kb', absPath: '/Users/me/kb', label: 'KB', scope: 'project', project_id: 'p' }],
+    } as AssetTypeInfo;
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ files: ['docs/rules.md', 'docs/notes.md', 'specs/only.md'] });
+    const r = markdownFolderRoot(TYPE, {
+      indexType: async () => {},
+      filter: { ...DEFAULT_ASSET_FILTER, scope: allScope() },
+      shownElsewhere: new Map(['docs/rules.md', 'specs/only.md'].map((f) => [`/Users/me/kb/${f}`, 'statement_doc'])),
+    });
+    const [vault] = await r.listChildren!();
+    const [docs, ...others] = await vault.listChildren!();
+    expect(others).toEqual([]);
+    expect((await docs.listChildren!()).map((n) => n.label)).toEqual(['notes.md']);
+    const owns = (file: string) => r.ownsPointer(DockPointer.forAssetEditor('markdown', `/Users/me/kb/docs/${file}`));
+    expect([owns('notes.md'), owns('rules.md')]).toEqual([true, false]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('a file change re-lists its folder, not the vault', () => {
+  it('a created doc asks the walk for its folder only and lands in the tree', async () => {
+    const TYPE = {
+      type_name: 'markdown',
+      label: 'Documents',
+      vaults: [{ typeid: 'compute_node-@local', relPath: 'Users/me/big', absPath: '/Users/me/big', label: 'Big', scope: 'project', project_id: 'p' }],
+    } as AssetTypeInfo;
+    const get = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => ({
+      files: url.includes('under=') ? ['docs/guide/b.md', 'docs/guide/new.md'] : ['docs/a.md', 'docs/guide/b.md'],
+    }));
+    const labels = async (path: string[]) => {
+      const r = markdownFolderRoot(TYPE, { indexType: async () => {}, filter: { ...DEFAULT_ASSET_FILTER, scope: allScope() } });
+      let nodes = await r.listChildren!();
+      for (const name of path) nodes = await nodes.find((n) => n.label === name)!.listChildren!();
+      return nodes.map((n) => n.label);
+    };
+    expect(await labels(['Big', 'docs', 'guide'])).toEqual(['b.md']);
+
+    (ConnectionManager.getInstance() as unknown as { emit: (...a: unknown[]) => void }).emit(
+      'on_data_op',
+      'markdown-3f2b8c1e-7a4d-4e9b-9c6a-1d2e3f4a5b6c',
+      'create',
+      { asset_ref: '/Users/me/big/docs/guide/new.md' },
+    );
+
+    expect(await labels(['Big', 'docs', 'guide'])).toEqual(['b.md', 'new.md']);
+    expect(await labels(['Big', 'docs'])).toEqual(['guide', 'a.md']);
+    const urls = get.mock.calls.map((c) => decodeURIComponent(String(c[0])));
+    expect(urls.filter((u) => u.includes('under=docs/guide'))).toHaveLength(1);
+    expect(urls.filter((u) => !u.includes('under='))).toHaveLength(1); // the first walk, never again
   });
 });

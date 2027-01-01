@@ -14,7 +14,7 @@ import { normalizeRetiredDockPointer, Tab } from '@sdk';
 
 describe('canonicalRetiredViewDockPath', () => {
   it.each([
-    ['/dock/environment', '/dock/credentials/connections'],
+    ['/dock/environment', '/dock/credentials/environment'],
     ['/dock/connections', '/dock/credentials/connections'],
     ['/dock/api-keys', '/dock/credentials/connections'],
     ['/dock/skills', '/dock/assets/list/skill'],
@@ -27,18 +27,18 @@ describe('canonicalRetiredViewDockPath', () => {
   });
 
   it('handles the dev and win dock prefixes', () => {
-    expect(canonicalRetiredViewDockPath('/dev/environment', '')).toBe('/dev/credentials/connections');
+    expect(canonicalRetiredViewDockPath('/dev/environment', '')).toBe('/dev/credentials/environment');
     expect(canonicalRetiredViewDockPath('/win/hub/api-keys', '')).toBe('/win/hub/credentials/connections');
   });
 
   it('preserves the query string, which may hold unrelated dock options', () => {
     expect(canonicalRetiredViewDockPath('/dock/environment', '?layout=split')).toBe(
-      '/dock/credentials/connections?layout=split',
+      '/dock/credentials/environment?layout=split',
     );
   });
 
   it('drops a trailing segment — none of the three ever carried a pointer', () => {
-    expect(canonicalRetiredViewDockPath('/dock/environment/whatever', '')).toBe('/dock/credentials/connections');
+    expect(canonicalRetiredViewDockPath('/dock/environment/whatever', '')).toBe('/dock/credentials/environment');
   });
 
   it.each([
@@ -65,7 +65,7 @@ describe('canonicalRetiredViewDockPath', () => {
 
 describe('normalizeRetiredDockPointer', () => {
   it.each([
-    [ViewType.ENVIRONMENT, CredentialsSubview.CONNECTIONS],
+    [ViewType.ENVIRONMENT, CredentialsSubview.ENVIRONMENT],
     [ViewType.CONNECTIONS, CredentialsSubview.CONNECTIONS],
     [ViewType.API_KEYS, CredentialsSubview.CONNECTIONS],
   ])('resolves a saved %s tab', (retired, subview) => {

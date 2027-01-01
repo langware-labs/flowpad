@@ -7,7 +7,8 @@ places that answered these questions one at a time cannot disagree:
 |---|---|---|
 | ``project-<id>`` (root) | its dependencies, connections and credentials nobody below uses, its sources, its web apps, what is declared for it | — |
 | ``dependency:<name>`` | — | ``flow dep sync`` ✓ ``flow dep check`` (``project_setup.compile_setup``) |
-| ``connection:<provider>`` | — | ``flow connections connect`` ✓ ``connections test`` (same) |
+| ``tool:<name>`` | — | this install's ``<name>-on-path`` op (same) |
+| ``connection:<provider>[:<group>]`` | — | ``flow connections connect`` ✓ ``connections test`` (same) |
 | ``credential:<name>`` | — | ask each missing value → ``credentials set`` ✓ ``credentials check`` (same) |
 | ``data_source-<id>`` | the connections and credentials it needs, then its last setup stage | with no stages: its Verify, which holds unless a setup is owed |
 | ``stage:<source>:<wizard>`` | the stage before it (a stage is never set up before the one it follows) | the driver's stage wizard, FOR the source — recorded where the stage list reads it |
@@ -42,9 +43,15 @@ def _op(name: str, label: str, step: str, *, kind: str = "webapp_step") -> Compu
     """An in-process step of the run's web app (``webapp_step``) or source (``source_step``): the call is the
     step, the check is the same step in check mode. A web app's recovery is its coordinator's
     (``core/webapp/coordinator``), never a rung of the step."""
-    return ComputeOpSpec.model_validate({
-        "name": name, "label": label, "subkind": "cli", "exe_data": {kind: step}, "completion_check": {kind: step},
-    })
+    return ComputeOpSpec.model_validate(
+        {
+            "name": name,
+            "label": label,
+            "subkind": "cli",
+            "exe_data": {kind: step},
+            "completion_check": {kind: step},
+        }
+    )
 
 
 def _holder(asset_ref: str) -> str:
@@ -92,10 +99,12 @@ class ProjectTree:
         self.vaults = _declared_vaults(project)
         #: Each pack credential's vaults, by credential name (``Credential.vault_names``), read in ``load``.
         self._cred_vaults: dict[str, tuple[str, ...]] = {}
+        #: Each tool requirement's shipped install op, by tool name, read in ``load``.
+        self._tool_ops: dict[str, ComputeOpSpec] = {}
 
     async def _driver(self, provider: str) -> Any:
         """A driver once per tree, however many sources run it."""
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
         if provider not in self._drivers:
             self._drivers[provider] = await driver_of(provider)
@@ -125,10 +134,12 @@ class ProjectTree:
     # ── building ───────────────────────────────────────────────────────────
 
     async def load(self) -> "ProjectTree":
-        from flow_sdk.builtin.project_setup import collect_requirements, project_sources  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import collect_requirements, project_sources, tool_specs  # noqa: PLC0415
         from flow_sdk.schema.data_spec.project_setup_spec import REQUIREMENT_GAP  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL  # noqa: PLC0415
 
         requirements = await collect_requirements(self.project)
+        self._tool_ops = await tool_specs(r.name for r in requirements if r.kind == REQUIREMENT_TOOL)
         if self.vaults:
             await self._read_credential_vaults(requirements)
         self.gaps = [r for r in requirements if r.kind == REQUIREMENT_GAP]
@@ -139,9 +150,9 @@ class ProjectTree:
         for req in requirements:
             if req.kind == REQUIREMENT_GAP:
                 continue  # nobody's to run: reported beside the tree, never a node that blocks it
-            if not req.required and req.skipped is None:
-                continue  # optional: set up from its own page when wanted, never a node a project waits on
             node_id = self._requirement_node(req)
+            if not req.required and req.skipped is None:
+                continue  # runnable from its own row, never a prerequisite of the project or source
             users = [who for who in req.used_by if who in source_names]
             for who in users:
                 under.setdefault(str(source_names[who].typeid), []).append(node_id)
@@ -155,8 +166,10 @@ class ProjectTree:
         await self._declared(sources, under)
 
         self.nodes[self.root] = SetupNode(
-            id=self.root, label=str(getattr(self.project, "name", "") or "Project"),
-            children=tuple(dict.fromkeys(under[self.root])), inputs=(("project", self.pid),),
+            id=self.root,
+            label=str(getattr(self.project, "name", "") or "Project"),
+            children=tuple(dict.fromkeys(under[self.root])),
+            inputs=(("project", self.pid),),
         )
         return self
 
@@ -176,11 +189,13 @@ class ProjectTree:
             if self._skipped(node_id, label, req.skipped):
                 return node_id
             vaults = self._cred_vaults.get(req.name, ())
-            wizard, ops = compile_setup(self.pid, [req], ai=self.ai, connect_here=self.connect_here,
-                                        vaults=vaults)
+            wizard, ops = compile_setup(
+                self.pid, [req], ai=self.ai, connect_here=self.connect_here, vaults=vaults, tools=self._tool_ops
+            )
             self.ops.update(ops)
             self.nodes[node_id] = SetupNode(
-                id=node_id, label=label,
+                id=node_id,
+                label=label,
                 run=wizard.model_copy(update={"name": node_id, "label": label}) if wizard.steps else None,
                 children=self._connection_needs(req) if req.is_oauth else tuple(self._vault_node(v) for v in vaults),
             )
@@ -214,8 +229,9 @@ class ProjectTree:
 
         built = vault_setup_wizard(self.pid, name, vault)
         if built is None:
-            self.nodes[node_id] = SetupNode(id=node_id, label=label,
-                                            problem=f"vault {name!r} names an unknown secret manager {vault.manager!r}")
+            self.nodes[node_id] = SetupNode(
+                id=node_id, label=label, problem=f"vault {name!r} names an unknown secret manager {vault.manager!r}"
+            )
             return node_id
         wizard, ops = built
         self.ops.update(ops)
@@ -223,27 +239,35 @@ class ProjectTree:
         return node_id
 
     def _connection_needs(self, req) -> tuple[str, ...]:
-        """What a connection itself needs, as nodes below it: the project's credential for the provider
-        (installed from the catalog when missing), which needs the provider's sign-in to exist here or on
-        the hub. Each is set up before the one above it — a sign-in never starts for a provider nobody has."""
+        """What a connection itself needs, as nodes below it: the provider's sign-in offers the scope group it is
+        asked for, which needs the provider's sign-in to exist here or on the hub. Each is checked before the one
+        above it — a sign-in never starts for a provider nobody has. No Credential is installed for it."""
         provider = req.provider or req.name
         title = req.title or provider
-        scopes = ",".join(req.scopes)
 
         def step(node_id: str, label: str, which: str, children: tuple[str, ...] = ()) -> str:
             if node_id not in self.nodes:
                 op = _op(f"{node_id}:check", label, which, kind="requirement_step")
                 self.ops[op.name] = op
-                run = WizardSpec.model_validate({
-                    "name": op.name, "label": label,
-                    "steps": [{"id": "check", "label": label, "kind": "compute", "ref": op.name}],
-                })
+                run = WizardSpec.model_validate(
+                    {
+                        "name": op.name,
+                        "label": label,
+                        "steps": [{"id": "check", "label": label, "kind": "compute", "ref": op.name}],
+                    }
+                )
                 self.nodes[node_id] = SetupNode(id=node_id, label=label, run=run, children=children)
             return node_id
 
         available = step(f"provider:{provider}", f"{title} sign-in service", f"provider:{provider}")
-        return (step(f"oauth-credential:{provider}", f"{title} credential",
-                     f"credential:{provider}:{self.pid}:{scopes}", (available,)),)
+        return (
+            step(
+                f"group:{provider}:{req.group}",
+                f"{title} {req.group} access" if req.group else f"{title} access",
+                f"group:{provider}:{req.group}",
+                (available,),
+            ),
+        )
 
     async def _source_node(self, source, needs: list[str]) -> str:
         node_id = str(source.typeid)
@@ -260,7 +284,9 @@ class ProjectTree:
             provided = credential_node_id(str(getattr(getattr(driver, "auth", None), "credential", "") or ""))
             needs = [n for n in needs if n != provided]
         for stage in stages:
-            wizard = await self._wizard(stage.wizard, str(getattr(driver, "folder", "") or getattr(driver, "asset_ref", "") or ""))
+            wizard = await self._wizard(
+                stage.wizard, str(getattr(driver, "folder", "") or getattr(driver, "asset_ref", "") or "")
+            )
             spec = wizard.spec() if wizard is not None else None
             if spec is None:
                 logger.warning("setup: %s names the wizard %r, which is not indexed", source.provider, stage.wizard)
@@ -268,8 +294,12 @@ class ProjectTree:
             # The first stage needs what the source needs (its credentials, connections, a container); each
             # later one needs the stage before it.
             self.nodes[stage_id] = SetupNode(
-                id=stage_id, label=stage.display_label, run=spec, trusted=bool(wizard and wizard.is_system()),
-                children=(before,) if before else tuple(needs), inputs=inputs,
+                id=stage_id,
+                label=stage.display_label,
+                run=spec,
+                trusted=bool(wizard and wizard.is_system()),
+                children=(before,) if before else tuple(needs),
+                inputs=inputs,
                 record=_stage_recorder(wizard, node_id) if spec is not None else None,
             )
             if not before:
@@ -283,27 +313,30 @@ class ProjectTree:
         if not before:
             op = _op(f"{node_id}:verify", "Check the connection", "verify", kind="source_step")
             self.ops[op.name] = op
-            verify = WizardSpec.model_validate({
-                "name": op.name, "label": "Check the connection",
-                "steps": [{"id": "verify", "label": "Check the connection", "kind": "compute", "ref": op.name}],
-            })
+            verify = WizardSpec.model_validate(
+                {
+                    "name": op.name,
+                    "label": "Check the connection",
+                    "steps": [{"id": "verify", "label": "Check the connection", "kind": "compute", "ref": op.name}],
+                }
+            )
         label = str(source.name or source.provider)
         hosted = len(await source.datasets())
-        if hosted:   # a container of datasets reads as one: what setting it up is for
+        if hosted:  # a container of datasets reads as one: what setting it up is for
             label = f"{label} · hosts {hosted} dataset{'s' if hosted != 1 else ''}"
         self.nodes[node_id] = SetupNode(
-            id=node_id, label=label, children=tuple([before] if before else needs),
-            inputs=inputs, run=verify,
+            id=node_id,
+            label=label,
+            children=tuple([before] if before else needs),
+            inputs=inputs,
+            run=verify,
         )
         return node_id
 
     async def _webapps(self) -> list:
         from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
 
-        apps = await WebApp.get_all({"match": {"project_id": self.pid}})
-        # A row whose folder is gone (an app removed, an old install's path) has nothing to set up here:
-        # left in, each one failed forever and nothing could clear it.
-        return [app for app in apps if app.is_file_backed() and app.on_disk()]
+        return await WebApp.with_folder(self.pid)
 
     def _webapp_node(self, app) -> str:
         node_id = str(app.typeid)
@@ -316,13 +349,19 @@ class ProjectTree:
         # Recovery is the app's coordinator's (``core/webapp/coordinator``), never a rung of this step.
         op = _op(f"{node_id}:up", f"Start {label}", "up")
         self.ops[op.name] = op
-        load = WizardSpec.model_validate({"name": node_id, "label": f"Load {label}",
-                                          "steps": [{"id": "up", "label": "Start", "kind": "compute", "ref": op.name}]})
+        load = WizardSpec.model_validate(
+            {
+                "name": node_id,
+                "label": f"Load {label}",
+                "steps": [{"id": "up", "label": "Start", "kind": "compute", "ref": op.name}],
+            }
+        )
         setup = None
         # A stopped server is a LOAD, never a missing setup prerequisite.
         inputs = (("webapp", str(app.id)), ("display", self.display), ("project", self.pid))
-        self.nodes[node_id] = SetupNode(id=node_id, label=label, inputs=inputs, run=setup, on_load=load,
-                                        independent=True)
+        self.nodes[node_id] = SetupNode(
+            id=node_id, label=label, inputs=inputs, run=setup, on_load=load, independent=True
+        )
         return node_id
 
     async def _declared(self, sources: list, under: dict[str, list[str]]) -> None:
@@ -342,8 +381,11 @@ class ProjectTree:
             return
         # Only what lives under the project's folder or its sources' driver folders — asked of the index,
         # never every setup on the machine filtered here.
-        likes = [ExpressionNode(op=QueryOp.LIKE, operands=["asset_ref", pattern])
-                 for root in roots for pattern in asset_refs_under(root)]
+        likes = [
+            ExpressionNode(op=QueryOp.LIKE, operands=["asset_ref", pattern])
+            for root in roots
+            for pattern in asset_refs_under(root)
+        ]
         match = likes[0] if len(likes) == 1 else ExpressionNode(op=QueryOp.OR, operands=likes)
         rows = [row for row in await AssetSetup.get_all(QueryFilter(match=match)) if row.asset_ref]
         by_name = {str(row.name): row for row in rows}
@@ -356,21 +398,34 @@ class ProjectTree:
             spec = row.spec()
             node_id = f"asset_setup:{(spec.name if spec else '') or row.name}"
             if spec is None:
-                self.nodes[node_id] = SetupNode(id=node_id, label=str(row.name), problem=(
-                    f"{row.asset_ref}/asset_setup.json cannot be read"))
+                self.nodes[node_id] = SetupNode(
+                    id=node_id, label=str(row.name), problem=(f"{row.asset_ref}/asset_setup.json cannot be read")
+                )
                 continue
             prepare, run, load = await asyncio.gather(
-                wizard(spec.prepare, row.asset_ref), wizard(spec.run, row.asset_ref), wizard(spec.on_load, row.asset_ref))
-            missing = [n for n, w in ((spec.prepare, prepare), (spec.run, run), (spec.on_load, load)) if n and w is None]
+                wizard(spec.prepare, row.asset_ref),
+                wizard(spec.run, row.asset_ref),
+                wizard(spec.on_load, row.asset_ref),
+            )
+            missing = [
+                n for n, w in ((spec.prepare, prepare), (spec.run, run), (spec.on_load, load)) if n and w is None
+            ]
             children = tuple(f"asset_setup:{c}" if c in by_name else c for c in spec.children)
             # A declaration that named THIS one as its subject before it was built waits in ``under``: it is a
             # child all the same, whatever order the index handed the rows in.
             children = tuple(dict.fromkeys((*under.get(node_id, []), *children)))
             self.nodes[node_id] = SetupNode(
-                id=node_id, label=spec.label or spec.name or row.name, prepare=prepare,
-                run=run, on_load=load, children=children, trusted=row.is_system(),
+                id=node_id,
+                label=spec.label or spec.name or row.name,
+                prepare=prepare,
+                run=run,
+                on_load=load,
+                children=children,
+                trusted=row.is_system(),
                 inputs=tuple((str(k), str(v)) for k, v in (spec.inputs or {}).items()),
-                problem=f"{spec.name} names the wizard {', '.join(map(repr, missing))}, which is not here" if missing else "",
+                problem=f"{spec.name} names the wizard {', '.join(map(repr, missing))}, which is not here"
+                if missing
+                else "",
             )
             for parent in self._attach_to(spec.subject or _holder(row.asset_ref), sources):
                 # A source with stages needs it before its first stage; the stage is where it attaches.
@@ -395,6 +450,49 @@ class ProjectTree:
         return [subject]
 
 
+class SourceTree(ProjectTree):
+    """The setup tree of ONE source no project holds (saved for Me): its sign-in, then its Verify. It is not a
+    node of any project's tree, so nothing about a project is derived or declared for it."""
+
+    def __init__(self, source: Any):
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        super().__init__(SimpleNamespace(id="", name=""), connect_here=False)
+        self.source = source
+        self.root = str(source.typeid)
+
+    async def load(self) -> "SourceTree":
+        from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import _from_template  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import credential_of, source_sign_in  # noqa: PLC0415
+        from flow_sdk.ingest.health import ACCESS_DENIED  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
+            REQUIREMENT_PACK,
+            SetupRequirementSpec,
+        )
+
+        needs = []
+        driver = await self._driver(self.source.provider)
+        spec = await credential_of(self.source, driver)
+        methods = spec.signin_methods if spec else {}
+        if len(methods) > 1 or any(m.connection is None for m in methods.values()):
+            # A connection and typed values are alternatives. Only a missing or refused method needs asking.
+            if self.source.error_code == ACCESS_DENIED or not (await driver.credentials_for(self.source)).choice:
+                needs = [self._requirement_node(_from_template(spec, [], self.project))]
+        elif connection := await source_sign_in(self.source):
+            req = SetupRequirementSpec(
+                kind=REQUIREMENT_PACK,
+                credential_kind="oauth",
+                name=connection.name,
+                requirement=connection,
+                title=await _provider_title(connection.name),
+                used_by=[str(self.source.name or self.source.provider)],
+            )
+            needs = [self._requirement_node(req)]
+        await self._source_node(self.source, needs)
+        return self
+
+
 def skip_detail(mark) -> str:
     """What a node skipped here says (``mark``: its ``SetupSkipSpec``)."""
     note = str(getattr(mark, "note", "") or "").strip()
@@ -402,20 +500,23 @@ def skip_detail(mark) -> str:
 
 
 def requirement_node_id(req) -> str:
-    """The tree node a collected requirement is (``dependency:`` / ``connection:`` / ``credential:<name>``; a
-    source or a web app is its own typeid)."""
+    """The tree node a collected requirement is (``dependency:`` / ``tool:`` / ``connection:`` /
+    ``credential:<name>``; a source or a web app is its own typeid)."""
     from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
         REQUIREMENT_DEPENDENCY,
         REQUIREMENT_SOURCE,
         REQUIREMENT_WEBAPP,
     )
+    from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL  # noqa: PLC0415
 
     if req.kind in (REQUIREMENT_SOURCE, REQUIREMENT_WEBAPP):
         return str(req.typeid)
     if req.is_oauth:
-        return f"connection:{req.provider or req.name}"
+        return f"connection:{req.connection_key}"
     if req.kind == REQUIREMENT_DEPENDENCY:
         return f"dependency:{req.name}"
+    if req.kind == REQUIREMENT_TOOL:
+        return f"tool:{req.name}"
     return credential_node_id(req.name)
 
 

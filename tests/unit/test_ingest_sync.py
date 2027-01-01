@@ -9,6 +9,7 @@ notice a provider's cursor key appearing in sync.py; this test will.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -139,6 +140,17 @@ async def test_the_next_pass_starts_from_the_stored_cursor(feed_server):
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_read_that_waited_starts_where_the_one_before_it_stopped(feed_server):
+    """A read by hand and a scheduled one overlap: the second holds the row from before the first."""
+    path = _feed([("v1", _rss(("a", RECENT)))])
+    src = await _rss_source(feed_server, path)
+
+    await asyncio.gather(sync_source(await _reread(src), now=NOW), sync_source(await _reread(src), now=NOW))
+
+    assert _FEEDS[path]["seen"] == [None, "v1"]
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_a_failed_pass_leaves_the_position_and_counts_the_failure(feed_server):
     """A 503 leaves the cursor where the last good pass put it and counts one failure; the next good
     pass advances and resets the count."""
@@ -243,3 +255,46 @@ async def test_refs_under_record_mode_are_a_config_error_not_a_silent_drop(tmp_p
     refreshed = await _reread(src)
     assert refreshed.manifest == {} and refreshed.high_water is None, "the position advanced past dropped files"
     assert (refreshed.health, refreshed.error_code) == (SourceHealth.CONFIG_ERROR.value, "reflect_mode")
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_refused_sign_in_sends_the_source_to_setup_with_what_to_reconnect():
+    """Not an error to retry: back to setup, holding the connection, its group and the scopes it lacks."""
+    from flow_sdk.ingest.sync import _record_failure
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+    from flow_sdk.sources.errors import SignInRefused
+
+    src = await _source(config={"feed_url": "https://example.test/feed"})
+    refused = SignInRefused(
+        "Gmail refused the sign-in", connection=ConnectionRef(provider="google", group="gmail"),
+        missing_scopes=("gmail.modify",),
+    )
+    await _record_failure(src, refused, NOW)
+
+    row = await _reread(src)
+    (need,) = row.setup_needs
+    assert row.status == "setup" and row.error_code == "access_denied"
+    assert (need.kind, need.name, need.group, need.scopes, need.state) == (
+        "connection", "google", "gmail", ["gmail.modify"], "refused"
+    )
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_source_waiting_on_a_sign_in_checks_again_once_that_group_connects(monkeypatch):
+    from flow_sdk.builtin import data_source
+    from flow_sdk.ingest.sync import _record_failure
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+    from flow_sdk.sources.errors import SignInRefused
+
+    src = await _source(config={"feed_url": "https://example.test/feed"})
+    await _record_failure(src, SignInRefused(connection=ConnectionRef(provider="google", group="gmail")), NOW)
+    checked = []
+
+    async def verify(self):
+        checked.append(str(self.id))
+
+    monkeypatch.setattr(DataSource, "verify", verify)
+    await data_source.resume_waiting("google", "calendar")
+    assert str(src.id) not in checked, "another group's sign-in is not the one it waits on"
+    await data_source.resume_waiting("google", "gmail")
+    assert str(src.id) in checked

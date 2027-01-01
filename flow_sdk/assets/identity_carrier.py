@@ -30,6 +30,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, ClassVar, Protocol, runtime_checkable
 
+try:
+    import orjson as _orjson
+
+    def _json_loads(raw: bytes) -> object:
+        try:
+            return _orjson.loads(raw)
+        except ValueError:
+            return json.loads(raw)  # NaN, Infinity and very large integers: valid to stdlib, not to orjson
+except ImportError:
+    _json_loads = json.loads
+
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.assets.frontmatter import (
     StaleWrite,
@@ -354,19 +365,38 @@ class JsonRoot:
     def accepts(self, where: Path) -> bool:
         return where.suffix.lower() == ".json" and where.is_file()
 
-    def _load(self, where: Path) -> dict:
+    def _load_bytes(self, raw: bytes, where: Path) -> dict:
         try:
-            data = json.loads(where.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
+            data = _json_loads(raw)
+        except ValueError as exc:
             raise MalformedCarrier(f"{where}: {exc}") from exc
         if not isinstance(data, dict):
             raise MalformedCarrier(f"{where}: root must be an object")
         return data
 
+    def _load(self, where: Path) -> dict:
+        try:
+            with open(where, "rb") as fh:
+                raw = fh.read()
+        except OSError as exc:
+            raise MalformedCarrier(f"{where}: {exc}") from exc
+        return self._load_bytes(raw, where)
+
     def read(self, where: Path) -> CarrierRead:
-        if not where.exists():
+        try:
+            with open(where, "rb") as fh:
+                raw = fh.read()
+        except (FileNotFoundError, NotADirectoryError):
             return ABSENT
-        return _outcome(self._load(where).get("id"), "native-json")
+        except OSError as exc:
+            raise MalformedCarrier(f"{where}: {exc}") from exc
+        return _outcome(self._id_in(self._load_bytes(raw, where)), "native-json")
+
+    def _id_in(self, data: dict) -> object | None:
+        return data.get("id")
+
+    def _put_id(self, data: dict, entity_id: str) -> None:
+        data["id"] = entity_id
 
     def stamp(self, where: Path, entity_id: str) -> str:
         from flow_sdk.capsules.atomic import capsule_lock
@@ -377,14 +407,50 @@ class JsonRoot:
                 raise NotWritable(f"json-root carrier cannot write into {where}")
             before = _stat_or_none(where)
             data = self._load(where)
-            current = _outcome(data.get("id"), "native-json")
+            current = _outcome(self._id_in(data), "native-json")
             if isinstance(current, Found):
                 return current.id
             if isinstance(current, Foreign):
                 raise ForeignId(where, current.raw)
-            data["id"] = entity_id
+            self._put_id(data, entity_id)
             _atomic_write_text_unlocked(where, dump_json_document(data), expect=before)
             return entity_id
+
+
+@dataclass(frozen=True, slots=True)
+class JsonExtension(JsonRoot):
+    """A manifest whose format is someone else's: the id sits in OUR block of its ``extensions``.
+
+    ``schema`` is what the manifest's own ``$schema`` names. Another tool may use the same file name for
+    something else, and such a file is never written into."""
+
+    namespace: str
+    schema: str
+
+    def accepts(self, where: Path) -> bool:
+        # The zero-argument ``super()`` does not work in a slots dataclass.
+        if not JsonRoot.accepts(self, where):
+            return False
+        try:
+            data = self._load(where)
+        except MalformedCarrier:
+            return False
+        return self.schema in str(data.get("$schema") or "") or bool(self._block(data))
+
+    def _block(self, data: dict) -> dict:
+        extensions = data.get("extensions")
+        block = extensions.get(self.namespace) if isinstance(extensions, dict) else None
+        return block if isinstance(block, dict) else {}
+
+    def _id_in(self, data: dict) -> object | None:
+        return self._block(data).get("id")
+
+    def _put_id(self, data: dict, entity_id: str) -> None:
+        extensions = data.get("extensions")
+        data["extensions"] = {
+            **(extensions if isinstance(extensions, dict) else {}),
+            self.namespace: {"id": entity_id, **self._block(data)},
+        }
 
 
 def dump_json_document(data: dict) -> str:

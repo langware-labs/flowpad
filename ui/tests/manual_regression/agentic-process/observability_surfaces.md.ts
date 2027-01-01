@@ -3,7 +3,7 @@
  * Source: observability_surfaces.md
  *
  * test 1: PTY Viewer is available to all users (no dev-mode gate) from the
- *         debug menu (bug icon); opens a modal showing the raw
+ *         Debug row of the session actions menu; opens a modal showing the raw
  *         PTY stream; closes cleanly.
  * test 2: Open Transcript navigates to the claude transcript lens once a turn
  *         exists. The button is gated on hasTranscript (a real assistant turn),
@@ -12,7 +12,7 @@
  *         session exists).
  */
 import { test, expect } from '@playwright/test';
-import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, activePanel, sessionAction, debugMenuButton, waitForAssistantTurnOrSkip } from './_ap_helpers';
+import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, activePanel, sessionAction, openDebugMenu, waitForAssistantTurnOrSkip } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 test.describe('observability surfaces', () => {
@@ -24,8 +24,8 @@ test.describe('observability surfaces', () => {
     const pid = processIdFromUrl(page);
     await waitForRunningSession(page, apiBase(), pid);
 
-    // Open the debug menu (bug icon, left of the toolbar).
-    await debugMenuButton(page).click();
+    // Open the Debug row of the session actions menu.
+    await openDebugMenu(page);
     const ptyItem = page.getByRole('menuitem', { name: 'PTY Viewer' });
     await expect(ptyItem).toBeVisible();
     await ptyItem.click();

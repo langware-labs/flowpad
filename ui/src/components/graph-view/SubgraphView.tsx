@@ -24,6 +24,7 @@ export type SubgraphViewProps = {
   layout?: GraphLayout;
   title?: string;
   onNodeDoubleClickIntent?: GraphViewProps['onNodeDoubleClickIntent'];
+  renderNodeAction?: GraphViewProps['renderNodeAction'];
   /** Surface-owned controls, rendered in the shared control cluster. */
   surfaceControls?: GraphViewProps['surfaceControls'];
 };
@@ -35,6 +36,7 @@ export function SubgraphView({
   layout = 'force',
   title,
   onNodeDoubleClickIntent,
+  renderNodeAction,
   surfaceControls,
 }: SubgraphViewProps) {
   const paramsKey = JSON.stringify(params ?? {});
@@ -50,6 +52,7 @@ export function SubgraphView({
       layout={layout}
       title={title}
       onNodeDoubleClickIntent={onNodeDoubleClickIntent}
+      renderNodeAction={renderNodeAction}
       surfaceControls={surfaceControls}
     />
   );

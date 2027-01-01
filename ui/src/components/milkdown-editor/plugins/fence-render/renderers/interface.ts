@@ -410,8 +410,7 @@ function draw(source: string, host: HTMLElement, ctx: FenceRenderContext, state:
   const edit = (change: InterfaceEdit) => {
     const next = applyInterfaceEdit(source, change);
     if (next === source) return;
-    ctx.commit(next);
-    draw(next, host, ctx, state);
+    draw(ctx.commit(next, source) ? next : source, host, ctx, state);
   };
   host.replaceChildren(buildCard(parseInterfaceBlock(source), ctx.editable, ctx, edit, state));
 }

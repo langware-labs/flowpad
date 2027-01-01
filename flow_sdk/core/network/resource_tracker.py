@@ -25,6 +25,14 @@ logger = logging.getLogger(__name__)
 # reconnect gets a new socket and the client resets its accepted-sequence map.
 _DATA_OP_WIRE_SEQUENCE = count(1)
 
+# Row updates scheduled but not yet written to a connection's socket. A directly written event waits
+# for these: a client told "this was shown" must already hold the row that says so.
+_UNSENT_UPDATES: dict[str, set[asyncio.Task]] = {}
+
+# Rows every window lists and counts (the Stream Inbox, "Needs you", a page that waits) without watching each one. A window
+# that opens one must not be the only one that hears of it.
+_LISTED_EVERYWHERE = frozenset({"conversation", "flow_message"})
+
 
 def _extract_entity_parts(to_entity: Any) -> tuple[str | None, str | None, str | None]:
     """Normalize to_entity into (type, id, type-id string)."""
@@ -79,13 +87,16 @@ def _resolve_recipients(
 ) -> set[str]:
     """Resolve recipient connection ids for a notification.
 
-    For CREATE operations, broadcasts to all connections.
-    For UPDATE/DELETE, sends to explicit watchers first.
+    For CREATE operations, broadcasts to all connections, and so are the
+    changes of what every window lists (``_LISTED_EVERYWHERE``).
+    For any other UPDATE/DELETE, sends to explicit watchers first.
     If no explicit watchers are found (common for webhook-originated
     operations with no user session), falls back to all local connections
     so the frontend still receives entity updates in desktop mode.
     """
     if op == "create" or not entity_type or not entity_id:
+        return set(active_connections.keys())
+    if op in ("update", "delete") and entity_type in _LISTED_EVERYWHERE:
         return set(active_connections.keys())
 
     # UPDATE/DELETE should be sent to explicit watchers.
@@ -141,6 +152,19 @@ async def _send_payloads(ws, payloads: list[dict]):
             logger.debug("Skipped notification to disconnected client: %s", e)
         else:
             logger.warning("Failed to send entity notification: %s", e)
+
+
+def _schedule_update(loop: asyncio.AbstractEventLoop, conn_id: str, ws, payloads: list[dict]) -> None:
+    task = loop.create_task(_send_payloads(ws, payloads))
+    unsent = _UNSENT_UPDATES.setdefault(conn_id, set())
+    unsent.add(task)
+
+    def sent(done: asyncio.Task) -> None:
+        unsent.discard(done)
+        if not unsent and _UNSENT_UPDATES.get(conn_id) is unsent:
+            del _UNSENT_UPDATES[conn_id]
+
+    task.add_done_callback(sent)
 
 
 def _sync_handle_entity_op(op_message: Any):
@@ -233,7 +257,7 @@ def _sync_handle_entity_op(op_message: Any):
 
             try:
                 logger.debug(f"[notify] Scheduling send to {conn_id}")
-                loop.create_task(_send_payloads(ws, payloads))
+                _schedule_update(loop, conn_id, ws, payloads)
                 sent_count += 1
             except Exception as e:
                 logger.error(f"Failed to notify {conn_id}: {e}")
@@ -297,6 +321,9 @@ async def send_flow_data_to_entity(entity_typeid, flow_data: dict, *, also: Iter
             ws = active_connections.get(conn_id)
             if ws:
                 try:
+                    unsent = _UNSENT_UPDATES.get(conn_id)
+                    if unsent:
+                        await asyncio.wait(set(unsent))
                     await ws.send_text(payload)
                     reached.add(conn_id)
                 except Exception as e:

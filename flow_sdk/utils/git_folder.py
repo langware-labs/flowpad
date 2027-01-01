@@ -67,6 +67,19 @@ _REPO_LOCKS: "WeakValueDictionary[tuple[object, str], asyncio.Lock]" = WeakValue
 _BRANCH_FORBIDDEN = re.compile(r"[\x00-\x20~^:?*\[\\]")
 
 
+class OnConflict(StrEnum):
+    """What a push or a pull does where both sides changed the same lines."""
+
+    #: Stop there, with the conflict left in the files for the resolve agent.
+    LEAVE = "leave"
+    #: Put everything back as it was, and answer which files.
+    UNDO = "undo"
+    #: Keep this side's version of those lines.
+    MINE = "mine"
+    #: Keep the remote's.
+    THEIRS = "theirs"
+
+
 class GitErrorCode(StrEnum):
     """Why a git operation failed, in terms a caller can map to its own contract.
 
@@ -182,9 +195,7 @@ class GitFolder:
     # ------------------------------------------------------------------
 
     @classmethod
-    async def discover(
-        cls, path: str | Path, *, executor: CommandExecutor, **kwargs
-    ) -> "GitFolder":
+    async def discover(cls, path: str | Path, *, executor: CommandExecutor, **kwargs) -> "GitFolder":
         """The checkout containing ``path``.
 
         The async, executor-based counterpart of ``utils.git.find_project_root``
@@ -617,9 +628,7 @@ class GitFolder:
                 raise GitError(GitErrorCode.COMMAND_FAILED, "Could not inspect the staged change")
 
             body = "\n".join([message, "", *trailers]) if trailers else message
-            if not (
-                await self.git("-c", "commit.gpgSign=false", "commit", "--no-gpg-sign", "-m", body, env=env)
-            ).ok:
+            if not (await self.git("-c", "commit.gpgSign=false", "commit", "--no-gpg-sign", "-m", body, env=env)).ok:
                 raise GitError(GitErrorCode.COMMAND_FAILED, "Could not commit")
             if not (await self.git("reset", "-q", "HEAD", "--", scoped)).ok:
                 raise GitError(GitErrorCode.COMMAND_FAILED, "Could not finalize the commit")

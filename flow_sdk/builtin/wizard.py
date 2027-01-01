@@ -27,6 +27,7 @@ from pydantic import computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity, action
+from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.types import EntityType
 
@@ -37,7 +38,7 @@ if TYPE_CHECKING:  # pragma: no cover
 logger = logging.getLogger(__name__)
 
 
-class Wizard(Entity):
+class Wizard(OwnIcon, Entity):
     type: str = APIField(default=EntityType.WIZARD.value)
     name: str = APIField(default="")
     description: str = APIField(default="")

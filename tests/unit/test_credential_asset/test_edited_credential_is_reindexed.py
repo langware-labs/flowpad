@@ -21,10 +21,10 @@ from tests.unit.test_credential_asset.test_credential_reindex_keeps_project impo
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
-BEFORE = {"schema": 2, "name": "mailbox", "setup": "…",
-          "vars": {"ADDRESS": {"secret": False}, "PASSWORD": {"required": "ONE_OF"}, "TOKEN": {"required": "ONE_OF"}}}
-AFTER = {**BEFORE, "vars": {"ADDRESS": {"required": "ONE_OF", "way": "pair", "secret": False},
-                            "PASSWORD": {"required": "ONE_OF", "way": "pair"}, "TOKEN": {"required": "ONE_OF"}}}
+_VARS = {"ADDRESS": {"secret": False}, "PASSWORD": {}, "TOKEN": {}}
+BEFORE = {"schema": 3, "name": "mailbox", "setup": "…", "vars": _VARS,
+          "signin_methods": {"PASSWORD": {"vars": ["PASSWORD"]}, "TOKEN": {"vars": ["TOKEN"]}}}
+AFTER = {**BEFORE, "signin_methods": {"pair": {"vars": ["ADDRESS", "PASSWORD"]}, "TOKEN": {"vars": ["TOKEN"]}}}
 
 
 @pytest.fixture

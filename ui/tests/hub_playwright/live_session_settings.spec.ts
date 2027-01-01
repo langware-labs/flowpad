@@ -44,7 +44,7 @@ test('live session settings: follow-up, review policy, every session approved by
 
     // ── follow-up lives in the session view only ───────────────────────────
     const threadBubblesBefore = await alice.page.locator('[data-testid^="message-bubble-"]').count();
-    await sessionCards(alice.page).first().click();
+    await sessionCards(alice.page).first().getByTestId('session-card-name').click();
     await alice.page.waitForURL(/\/dock\/live_session\//, { timeout: 5_000 });
     await expect(alice.page.getByTestId('live-session-reply')).toHaveCount(1, { timeout: 3_000 });
     const m2 = `S1B-${Date.now()}`;
@@ -61,12 +61,12 @@ test('live session settings: follow-up, review policy, every session approved by
     });
 
     // ── review policy: the host drafts, then sends from the session ────────
-    await sessionCards(bob.page).first().click();
+    await sessionCards(bob.page).first().getByTestId('session-card-name').click();
     await bob.page.waitForURL(/\/dock\/live_session\//, { timeout: 5_000 });
     await bob.page.getByTestId('live-session-reply-policy').click();
     await bob.page.getByRole('option', { name: /reviews/ }).click();
     await shot(bob.page, 'settings-03-bob-session-view-review-policy');
-    await sessionCards(alice.page).first().click();
+    await sessionCards(alice.page).first().getByTestId('session-card-name').click();
     await alice.page.waitForURL(/\/dock\/live_session\//, { timeout: 5_000 });
     await expect(alice.page.getByTestId('live-session-reply-policy')).toContainText(/reviews/, { timeout: 5_000 });
     const m3 = `S1C-${Date.now()}`;
@@ -85,6 +85,8 @@ test('live session settings: follow-up, review policy, every session approved by
     // ── a second session waits for the host again: nothing remembers alice ──
     await alice.page.goBack();
     await alice.page.locator('textarea[placeholder^="Reply to sender"]').waitFor({ state: 'visible' });
+    await bob.page.goBack();
+    await bob.page.locator('textarea[placeholder^="Reply to sender"]').waitFor({ state: 'visible' });
     // The composer icon reopens the open session; a new one starts once this one ends.
     await sessionCards(alice.page).first().getByTestId('session-card-disconnect').click();
     await expect(sessionCards(alice.page).first()).toHaveAttribute('data-status', 'ended', { timeout: 3_000 });

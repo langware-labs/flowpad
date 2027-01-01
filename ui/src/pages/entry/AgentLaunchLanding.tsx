@@ -28,6 +28,7 @@ import { useLaunchTracker, useSetupStepTracking } from './launch-analytics';
 import { type LaunchInfo, useLaunchInfo } from './launch-info';
 import { type LaunchPlan, launchPlanToPath } from './launch-plan';
 import { errorProblem, useLaunchTarget } from './launch-target';
+import { OpeningSandbox } from './OpeningSandbox';
 import { useOpenInFlowpad } from './useOpenFlowpad';
 
 /** What the picked (or linked) target is checked out from, for the cloud leg. */
@@ -106,7 +107,10 @@ export default function AgentLaunchLanding({ params }: { params: URLSearchParams
   const [trialError, setTrialError] = useState<string | null>(null);
   // Only a caller KNOWN to be signed out, on an agent link: before bootstrap ends, signed-out is a guess,
   // and a signed-in one launches through the choice below.
-  const visitorAgentId = !isBootstrapping && !signedIn && kind === 'agent' ? linkId : null;
+  // Signed in, a person the agent's project is not shared with opens the same box of their own, keyed to them,
+  // when the owner opened the agent to visitors; only a refusal leaves them the "not shared" line.
+  const notSharedAgent = signedIn && kind === 'agent' && info?.project_shared === false;
+  const visitorAgentId = !isBootstrapping && (!signedIn || notSharedAgent) && kind === 'agent' ? linkId : null;
 
   // The controller is never offered as its own target, and a target needs somewhere to clone from.
   const candidates = projects.filter((p) => p.id !== info?.project_id && projectOriginOf(p));
@@ -265,16 +269,8 @@ export default function AgentLaunchLanding({ params }: { params: URLSearchParams
       <RuntimeStrip />
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="w-full max-w-md rounded-lg border border-border p-5 text-start" data-testid="launch-panel">
-          {signedOut && visitorAgentId && trial === 'starting' ? (
-            <div className="flex flex-col items-center gap-3 text-center" data-testid="launch-visitor-starting">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              <p className="text-sm font-medium">
-                {name ? <Trans>Opening {name}…</Trans> : <Trans>Opening your sandbox…</Trans>}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                <Trans>A sandbox of your own, ready in about a minute.</Trans>
-              </p>
-            </div>
+          {visitorAgentId && trial === 'starting' ? (
+            <OpeningSandbox name={name} testId="launch-visitor-starting" />
           ) : signedOut ? (
             <div className="flex flex-col items-center gap-3 text-center" data-testid="launch-sign-in-card">
               <p className="text-sm font-medium" data-testid="launch-sign-in-title">
@@ -344,7 +340,7 @@ export default function AgentLaunchLanding({ params }: { params: URLSearchParams
             </p>
           )}
 
-          {!signedOut && info && notShared && (
+          {!signedOut && info && notShared && trial === 'refused' && (
             <div className={errorClass} data-testid="launch-not-shared">
               <p>
                 {name ? (

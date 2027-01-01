@@ -58,31 +58,63 @@ The current code routes on `pty_mode`:
   action; the Interactive direction used to call `start()`/`open` instead, which
   has no mid-turn guard (FLOWPAD-2130).
 - **UI caller:** `useProcessSurface`
-  (`interactive-terminal/use-process-surface.ts`), driven by the **View mode** —
-  the one mode preference, selected in the one control: the footer `ViewToggle`.
-  Mount it wherever a session is on screen (`InteractiveTerminal`, and both vibe
-  workspaces, which have no terminal) and the transport follows the mode however
-  it changed. The "mode this process was last reconciled to" is keyed by process
-  id at module scope, not per mount: vibe⇄terminal swaps which component renders,
-  so a per-mount ref would lose the previous mode on exactly that transition.
+  (`interactive-terminal/use-process-surface.ts`), driven by what the screen
+  STATES: a session tab's view mode (Terminal → a PTY, Chat → headless), selected
+  with the session's one Chat | Terminal switch,
+  `SessionRunsAsSwitch`. A workspace — Vibe, and a document tab of one —
+  states none: it shows the session on whichever transport it is on, and a
+  Terminal | Chat pick made there is a request to the session
+  (`askSessionTransport`), answered by the same machine.
+  `open` and `switch-mode` for one session are sent one at a time, in the order
+  asked (`AgenticProcess.inLifecycleOrder`): a Retry's `open` waits for a switch
+  still in flight, and the reverse.
+  It has ONE caller, `SessionTransportSync` (`ui/src/pages/flow-page/session-transport-sync.tsx`), mounted once above every layout
+  (`router.tsx`, beside the terminal pool). Which session it reports is the pure
+  `onScreenSession` (`ui/src/navigation/on-screen-session.ts`): a workspace's
+  host session, or the session tab whose terminal panel is the active one — held
+  while that panel is still starting it (`active-panels.ts`; a failed start is over, so Chat is the way out of it). Layouts report
+  nothing, so two of them can never ask for the same session at once. The hook
+  only REPORTS — the transport the screen states (`null` for a workspace) and the
+  transport the session is on (`observeTransport`). Whether that means a switch, a wait or
+  nothing is decided in the SDK, `ts_sdk/src/process/transport/`:
+  `transport-machine.ts` is the pure decision (`step`, and `transportGate`, the
+  one "can it switch now" predicate), `transport-controller.ts` runs it and keeps
+  one state per process id. The state lives there, not in a component:
+  vibe⇄terminal swaps which component renders, so a per-mount ref would lose the
+  previous mode — and a switch still in flight — on exactly that transition. One
+  switch runs at a time per process, however many components show it.
 
-**Every pick is URL-first.** Selecting a mode only navigates (`?viewMode=`); the
+**Every pick that changes the screen is URL-first.** Selecting a mode on a
+session tab, and turning Vibe on or off, only navigates (`?viewMode=`); the
 mounted URL is the single writer, adopting it via `useDockViewModeOverrideSync`.
 So the mode is shareable, back-safe, and survives the URL. `viewMode` is threaded
 through the shell loader's scope-align redirect (`ProcessRouteCarry`), which
 otherwise rebuilds the URL and drops query options.
 
-The one thing navigation cannot express is the TRANSPORT — the terminal surface is
-an interactive PTY, vibe and chat are headless. That reconcile lives in an
-**effect**, not the click handler, so it happens however the mode changed (either
-control, or `window.setView()`). It fires on a mode CHANGE only, never on mount:
-merely opening a session must not kill or spawn a worker.
+The one thing navigation cannot express is the TRANSPORT — a Terminal tab is an
+interactive PTY, a Chat tab is headless. That reconcile lives in an **effect**,
+not the click handler, so it happens however the mode changed (the switch, or
+`window.setView()`). It fires on a mode CHANGE only, never on mount: merely
+opening a session must not kill or spawn a worker.
+
+**A workspace states no transport, so nothing reconciles there** — entering,
+leaving, reloading and moving between its tabs leave the worker alone, and its
+left pane is whatever the session runs as (`workspacePane`). Terminal | Chat
+inside it is the one pick that is NOT a navigation: the address would not change,
+so it is an action on the session, like Restart or Fork — `askTransport`, a
+request under its own key. The machine answers it once (it is kept as the request
+the screen stands on, so an answered pick is not repeated when something else
+moves the transport), and it is dropped when its switch fails, when a screen
+states a transport, or when the session leaves the screen. A pick still waiting is
+lit as picked; picking the other one takes it back.
 
 It is **bidirectional** (FLOWPAD-2105). It was one-directional for a stretch —
 `bf9b51706` through 0.2.16x, chat and vibe leaving a healthy PTY alone — which
 turned `pty_mode` into a one-way latch: a session that had once visited the
-terminal stayed on a PTY forever, reloads included. The round trip is back,
-with the mid-turn guard split by direction (see *Preconditions & gates*).
+terminal stayed on a PTY forever, reloads included, under a chat drawn over it.
+The round trip is back, with the mid-turn guard split by direction (see
+*Preconditions & gates*). Vibe leaving a PTY alone today is not that latch: the
+workspace shows the terminal itself, and Chat is in the same switch.
 
 (Historically this was a 2-state toggle in the bottom ribbon, then a separate
 3-valued "chat mode" preference. The latter could drift out of sync with View
@@ -148,11 +180,11 @@ above:
   permanently strand a PTY the user ended from the xterm (`/exit` → STOPPED:
   neither busy nor ready) on `pty_mode=true`, and would grey Terminal on a
   FAILED session — the very click that revives it.
-- Declines leave `lastReconciledMode` **unrecorded**, so the effect retries the
-  moment the worker goes idle instead of stranding the session. If the user has
-  gone back to a terminal mode by then, `previous === viewMode` makes the retry a
-  no-op — which is what keeps a refused kill from landing on a terminal the user
-  has returned to.
+- Declines leave the request **unanswered** (the machine's `settledKey` does not
+  move), so it is retried the moment the worker goes idle instead of stranding
+  the session. If the user has gone back to a terminal mode by then, the key is
+  the one already answered and the retry is a no-op — which is what keeps a
+  refused kill from landing on a terminal the user has returned to.
 - Re-enables the control **immediately** once the transport switch resolves, then
   fires `process.loadHistory({ force: true })` in the **background** to pull in
   turns the *other* mode produced. History reconcile is deliberately not awaited
@@ -189,7 +221,8 @@ forward are to wait or to end it. `SurfaceSwitchWaitNotice` offers **Switch anyw
 ends; confirming calls `stop-background`, and `useProcessSurface` retries the switch
 when `background_work` clears — `busy` never flips for it, so that field is its own
 retry trigger. A scheduled job (`CronCreate`) parks the worker too; stopping it ends the process, and the
-terminal's `--resume` restores the job.
+terminal's `--resume` restores the job. A worker parked only for the session's title is no
+reason to wait: the switch ends it.
 
 A different trap on the way back: after such a switch, a session resumed in the
 terminal finds the stopped work and the CLI writes a `<task-notification>` row with
@@ -205,10 +238,13 @@ for good, and the switch back to chat was greyed ("not while the agent is workin
    itself is still unguarded on purpose (loaders, watchdog, auto-recovery);
    tightening it is FLOWPAD-2117.
 
-The **`ViewToggle` itself is never disabled** — every mode is always clickable.
-Selecting a mode is pure navigation; it is the transport reconcile behind it that
-waits. (An older 2-state ribbon toggle did disable its segments; that control is
-gone — `TerminalBottomRibbon.tsx:77`.)
+The session's Terminal | Chat switch (`SessionRunsAsSwitch`) greys
+a pick the server would refuse right now — mid-turn — with the reason in its
+tooltip, on a tab and inside a workspace alike (`surfaceTransportGate`, the same
+predicate as the machine's guard). The Vibe switch in the session bar
+(`SessionSurfaceSwitch`) is never greyed: the layout moves no worker.
+A pick that is not `busy` but still cannot land (background work) goes out and
+waits, and `SurfaceSwitchWaitNotice` says why.
 
 ### `has_resumable_session` — resume vs fresh start
 

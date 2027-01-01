@@ -19,8 +19,10 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgent, HelpdeskAgentSide
+from flow_sdk.sources.families import channel_class
 
 #: The hub's names for the desk's two agents in ``project/<desk>/helpdesk_agents``.
 HUB_FIELD_OF_SIDE = {HelpdeskAgentSide.CUSTOMER: "support_agent", HelpdeskAgentSide.TEAM: "internal_agent"}
@@ -35,8 +37,11 @@ DEFAULT_INSTRUCTIONS = {
         "relay it to the team as a guest message and do not write to the customer. The team's internal agent reaches you "
         "with steer messages: answer one with what it asks, in your own words -- that answer is the message the customer "
         "gets -- and send the customer's answers back as guest messages. Beyond that first thank-you, write to the customer only to ask what the team needs, to give "
-        "the response the team hands you, and to close the ticket. Close it with `flow conversation close <ticket id>` "
-        "when the customer has plainly confirmed it works. When it looks solved but they have not confirmed, say so with "
+        "the response the team hands you, and to close the ticket. When the customer has plainly confirmed it works, "
+        "first write them a short, polite closing message as your turn's text (glad it is sorted, you are closing the "
+        'ticket, they can write here if anything comes back, e.g. "Glad it is sorted — I am closing this ticket. Write '
+        'here if anything comes back."), then close it with `flow conversation close <ticket id>`. '
+        "When it looks solved but they have not confirmed, say so with "
         "`flow conversation solved <ticket id>`: the desk closes it by itself after its number of days unless the "
         "customer writes again. Never promise a fix."
     ),
@@ -49,7 +54,9 @@ DEFAULT_INSTRUCTIONS = {
         "conversation named above the message you were given. Work its answer when it comes back, until the case is "
         "clear. Then report it to the team in this conversation: the likely cause, the evidence, the suggested fix, or "
         "what is known and still missing. When a teammate asks for details, give them here. To send the customer the "
-        "response, steer the support agent with it."
+        "response, steer the support agent with it. A steer answers `sending`, not that the customer was asked: say you "
+        "passed the request on, never that you asked the customer. Once a teammate handles the ticket the support agent "
+        "does not write to the customer: its reply comes to this conversation as a draft for that teammate to send."
     ),
 }
 
@@ -80,11 +87,15 @@ class DeskAgentExists(Exception):
     """The desk already has a running agent on that side."""
 
 
+class DeskEmailNotSet(Exception):
+    """The desk's agent runs, but the hub refused its email channel."""
+
+
 def driver_of(side: HelpdeskAgentSide):
     """The loaded driver whose channel a desk agent of *side* serves (it declares ``desk_agent_side``), or ``None``."""
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
-    return next((d for _key, d in DRIVERS.items() if getattr(d.cls, "desk_agent_side", None) == side), None)
+    return next((d for _key, d in DRIVERS.items() if (c := channel_class(d.cls)) is not None and c.desk_agent_side == side), None)
 
 
 async def desk_agents(desk_project_id: str) -> list[HelpdeskAgent]:
@@ -203,18 +214,49 @@ async def is_placed(made: HelpdeskAgent) -> bool:
 
 
 async def set_up_desk_agent(spec: HelpdeskAgent, desk_name: str, someone=None) -> HelpdeskAgent:
-    """The desk's agent on ``spec.side``, asked for, made, named on the hub and started -- in that order. Raises
-    ``DeskAgentExists`` when that side already runs, ``HubError`` when the hub refuses."""
+    """The desk's agent on ``spec.side``, asked for, made, named on the hub, started and given its email channel --
+    in that order: the email is an extra, so a refusal of it never keeps the agent from running, and setting the side
+    up again with email retries only the email. Raises ``DeskAgentExists`` when that side already runs (and no email
+    is asked for), ``HubError`` when the hub refuses, ``DeskEmailNotSet`` when only the email was refused."""
     if spec.side is HelpdeskAgentSide.CUSTOMER and someone is None:
         raise ValueError(SIGN_IN_FIRST)
     await may_name_agents(spec.desk_project_id)
     made = next((a for a in await desk_agents(spec.desk_project_id) if a.side == spec.side), None)
     if made is not None and await is_placed(made):
-        raise DeskAgentExists(f"this desk already has a {NAMES[spec.side]}")
-    made = made or await make_desk_agent(spec, desk_name, someone)
-    await wire_desk_agent(made, someone)
-    await place_desk_agent(made, someone)
+        if not spec.email:
+            raise DeskAgentExists(f"this desk already has a {NAMES[spec.side]}")
+    else:
+        made = made or await make_desk_agent(spec, desk_name, someone)
+        await wire_desk_agent(made, someone)
+        await place_desk_agent(made, someone)
+    try:
+        await set_desk_email(spec)
+    except HubError as refused:
+        raise DeskEmailNotSet(
+            f"The {NAMES[spec.side]} runs, but its email could not be set: {refused}. Set it up again to retry."
+        ) from refused
     return made
+
+
+async def set_desk_email(spec: HelpdeskAgent) -> Any:
+    """Tell the hub the email channel chosen for *spec*'s side, keeping the other side's as the desk holds it: whether
+    customers may write to the support agent's address, and where the internal agent's report is emailed. The hub
+    reads the mail and sends it, so this holds wherever the agent runs. Raises ``HubError``."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
+
+    held = await _held_helpdesk(spec.desk_project_id)
+    customers, team_email = bool(held.get("email_address")), held.get("team_email")
+    if spec.side is HelpdeskAgentSide.CUSTOMER:
+        customers = spec.email
+    else:
+        team_email = ((spec.team_email or "").strip() or None) if spec.email else None
+    if customers == bool(held.get("email_address")) and (team_email or "").lower() == (held.get("team_email") or ""):
+        return held
+    body = {"customers": customers, "team_email": team_email}
+    return await HubProxy.call(
+        "POST", BuiltinEntityType.PROJECT, spec.desk_project_id, "helpdesk_email", payload=body, strict=True
+    )
 
 
 def _runs_here(side: HelpdeskAgentSide) -> bool:
@@ -230,12 +272,17 @@ async def _agent(made: HelpdeskAgent):
     return agent
 
 
-async def _held_pair(desk_project_id: str) -> dict[str, Optional[str]]:
+async def _held_helpdesk(desk_project_id: str) -> dict[str, Any]:
+    """The desk's helpdesk config as the hub holds it."""
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
     from flow_sdk.db.drivers.db_base_record import BuiltinEntityType  # noqa: PLC0415
 
     desk = await HubProxy.call("GET", BuiltinEntityType.PROJECT, desk_project_id, strict=True)
-    held = (desk or {}).get("helpdesk") or {}
+    return (desk or {}).get("helpdesk") or {}
+
+
+async def _held_pair(desk_project_id: str) -> dict[str, Optional[str]]:
+    held = await _held_helpdesk(desk_project_id)
     return {field: held.get(field) for field in HUB_FIELD_OF_SIDE.values()}
 
 

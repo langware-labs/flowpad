@@ -6,11 +6,13 @@
   "description": "A Gmail mailbox read over IMAP and sent through SMTP, with an app password.",
   "kind": "datasource.api.gmail",
   "featured": true,
-  "auth": {
-    "credential": "gmail",
-    "vars": {
-      "GMAIL_ADDRESS": "GMAIL_ADDRESS",
-      "GMAIL_APP_PASSWORD": "GMAIL_APP_PASSWORD"
+  "dependencies": {
+    "gmail": {
+      "credential": "gmail",
+      "vars": {
+        "GMAIL_ADDRESS": "GMAIL_ADDRESS",
+        "GMAIL_APP_PASSWORD": "GMAIL_APP_PASSWORD"
+      }
     }
   },
   "config": {
@@ -29,12 +31,14 @@
     "imap_host": {
       "type": "text",
       "advanced": true,
-      "label": "IMAP host", "hint": "host[:port]; imap://host:port for a plain (non-TLS) connection"
+      "label": "IMAP host",
+      "hint": "host[:port]; imap://host:port for a plain (non-TLS) connection"
     },
     "smtp_host": {
       "type": "text",
       "advanced": true,
-      "label": "SMTP host", "hint": "host[:port]; smtp://host:port for a plain (non-TLS) connection"
+      "label": "SMTP host",
+      "hint": "host[:port]; smtp://host:port for a plain (non-TLS) connection"
     }
   }
 }

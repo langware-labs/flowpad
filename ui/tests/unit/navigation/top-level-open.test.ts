@@ -16,9 +16,22 @@ function navigateFrom(fromUrl: string, target: DockPointer, topLevel: boolean): 
   NavigationActions.resetPendingNavigationForTests();
   window.history.pushState({}, '', fromUrl);
   const navigate = vi.fn();
-  new NavigationActions(navigate, DockPointer.fromUrl(fromUrl)).openDock(target, undefined, topLevel ? { topLevel } : undefined);
+  new NavigationActions(navigate).openDock(target, undefined, topLevel ? { topLevel } : undefined);
   return String(navigate.mock.calls[0][0]);
 }
+
+describe('moving inside a page that is open beside a chat', () => {
+  const beside = `/dock/automations?creating=message&host=${PROC}&viewMode=vibe`;
+
+  it('stays beside the chat, whatever the page', () => {
+    expect(navigateFrom(beside, DockPointer.forAutomations({ trigger: SHELL }), false)).toContain(`host=${PROC}`);
+  });
+
+  it('a page of its own does not join the chat, nor does one that asks to leave it', () => {
+    expect(navigateFrom(beside, DockPointer.fromUrl('/dock/stream_inbox'), false)).not.toContain('host=');
+    expect(navigateFrom(beside, DockPointer.forAutomations(), true)).not.toContain('host=');
+  });
+});
 
 describe('opening a top-level tab from a Vibe tab', () => {
   const terminal = DockPointer.fromUrl(`/dock/shell/${SHELL}`);

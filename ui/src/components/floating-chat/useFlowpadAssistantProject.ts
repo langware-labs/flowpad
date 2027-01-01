@@ -1,5 +1,6 @@
 import { FLOWPAD_ASSISTANT_PROJECT_UNAME, Project, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useMemo } from 'react';
 
@@ -23,9 +24,10 @@ export function useFlowpadAssistantProject(): UseFlowpadAssistantProjectResult {
     () => new TypeId(Project.type, `@${FLOWPAD_ASSISTANT_PROJECT_UNAME}`),
     [],
   );
+  const started = useAfterPrimaryContent();
   // Hub mode: `@flowpad_assistant` is a local-only default system project that
   // the hub backend doesn't have (the lookup would 404). Disable the fetch.
-  const { data: project, isLoading } = useEntity<Project>(typeId, { enabled: !isHubOnly() });
+  const { data: project, isLoading } = useEntity<Project>(typeId, { enabled: !isHubOnly() && started });
 
   const target = useMemo(
     () => (project?.id ? new TypeId(Project.type, project.id).toString() : null),

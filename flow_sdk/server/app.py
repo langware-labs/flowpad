@@ -70,6 +70,7 @@ from .routes import (
     ingest_router,
     journeys_router,
     kinds_router,
+    cards_router,
     markdown_index_router,
     navigate_router,
     network_errors_router,
@@ -92,6 +93,10 @@ from .routes import (
     websocket_router,
     worldview_router,
 )
+
+
+#: Holds the background warm-up task, so it is not garbage-collected while it runs.
+_WARM_TASKS: set = set()
 
 
 async def _on_server_startup():
@@ -128,31 +133,6 @@ async def _on_server_startup():
     except Exception:
         logging.getLogger(__name__).exception("IT session leftovers could not be swept")
 
-    # A previously enabled direct callback keeps its port across restarts.
-    from flow_sdk.server import webhook_listener
-
-    try:
-        await webhook_listener.restore()
-    except Exception:
-        logging.getLogger(__name__).exception("Direct webhook listener could not start")
-
-    # A web app's lifecycle record left mid-run by the previous backend is settled from what runs now, never
-    # by redoing its work (``core/webapp/coordinator.adopt_on_start``).
-    try:
-        from flow_sdk.core.webapp.coordinator import adopt_on_start  # noqa: PLC0415
-
-        adopt_on_start()
-    except Exception:
-        logging.getLogger(__name__).exception("Web app lifecycle records could not be settled")
-
-    # The two audience doors — one listener per audience a browser can enter this box by.
-    from flow_sdk.server import audience_listener
-
-    try:
-        await audience_listener.start()
-    except Exception:
-        logging.getLogger(__name__).exception("Audience listeners could not start")
-
     # Start putting activity progress on the socket. Installed HERE rather than at import
     # time because the emitter captures the running loop to defer its coalesced flushes
     # onto — at import there is no loop, and every tick would silently go nowhere.
@@ -187,6 +167,36 @@ async def _on_server_startup():
     print(f"  server.json:   {settings.server_json_path}")
     if os.environ.get("FLOWPAD_SKIP_LOCK", "").lower() == "true":
         print("  singleton lock: skipped (FLOWPAD_SKIP_LOCK=true)")
+
+    # Before the first listener, thread or task below: a lift may write through its own connection, ON the
+    # loop. A task of this loop holding the write lock could then never commit, and both would wait until
+    # SQLite gives up (every start froze for 16 s, 2026-12). Nothing may read a row ahead of its lift either.
+    await _run_boot_lifts()
+
+    # A previously enabled direct callback keeps its port across restarts.
+    from flow_sdk.server import webhook_listener
+
+    try:
+        await webhook_listener.restore()
+    except Exception:
+        logging.getLogger(__name__).exception("Direct webhook listener could not start")
+
+    # A web app's lifecycle record left mid-run by the previous backend is settled from what runs now, never
+    # by redoing its work (``core/webapp/coordinator.adopt_on_start``).
+    try:
+        from flow_sdk.core.webapp.coordinator import adopt_on_start  # noqa: PLC0415
+
+        adopt_on_start()
+    except Exception:
+        logging.getLogger(__name__).exception("Web app lifecycle records could not be settled")
+
+    # The two audience doors — one listener per audience a browser can enter this box by.
+    from flow_sdk.server import audience_listener
+
+    try:
+        await audience_listener.start()
+    except Exception:
+        logging.getLogger(__name__).exception("Audience listeners could not start")
 
     from flow_sdk.fs_store.operations.record_retention import run_old_record_cleanup
 
@@ -284,6 +294,28 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  PTY recovery: failed to start ({_e})")
 
+    # The transcript caches a restart emptied: filled in the background so the first send is not a cold read.
+    try:
+        import asyncio as _asyncio_warm
+
+        from flow_sdk.builtin.agentic_process import transcript_cache
+
+        _WARM_TASKS.add(_asyncio_warm.create_task(transcript_cache.warm(), name="transcript-cache-warm"))
+        print("  Transcript cache warm-up: started (background)")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Transcript cache warm-up: failed to start ({_e})")
+
+    # The channels a person installed: offered under "Add a channel" as before the restart.
+    try:
+        import asyncio as _asyncio_channels
+
+        from flow_sdk.builtin.data_driver import DataDriver
+
+        _WARM_TASKS.add(_asyncio_channels.create_task(DataDriver.load_installed(), name="installed-channels"))
+        print("  Installed channels: loading (background)")
+    except Exception as _e:  # noqa: BLE001
+        print(f"  Installed channels: failed to start loading ({_e})")
+
     await _start_pty_parked_reaper()
 
     # Search uses FTS5 (built into SQLite) — no external index needed.
@@ -298,6 +330,11 @@ async def _on_server_startup():
     except Exception as e:
         print(f"  Cron scheduler: failed to start ({e})")
 
+    from flow_sdk.builtin.data_source import on_status_moved
+    from flow_sdk.ingest.poller import read_once_active
+
+    on_status_moved(read_once_active)
+
     # Arm backend→app tag forwarding (unified event bus — docs/flow-events.md).
     try:
         from flow_sdk.tags.ws_forward import start_tag_forwarding
@@ -307,18 +344,9 @@ async def _on_server_startup():
     except Exception as _e:  # noqa: BLE001
         print(f"  Tag forwarding: failed to arm ({_e})")
 
-    # Each boot migration's ``lift`` runs before anything that reads what it moves; its report is logged
-    # when it did something. A failure is logged, never raised: boot goes on.
-    for module, label in _BOOT_LIFTS:
-        try:
-            report = await importlib.import_module(f"flow_sdk.migrations.{module}").lift(dry_run=False)
-            if any(getattr(report, name, None) for name in ("stripped", "moved", "failed")):
-                for line in report.lines():
-                    logging.getLogger(__name__).info("%s", line)
-        except Exception:
-            logging.getLogger(__name__).exception("%s: lift failed", label)
     await _start_notification_scanner()
     await _start_cloud_ws_listener()
+    await _start_remote_control_worker()
     await _start_keep_alive_loop()
     await _start_session_expiry_loop()
     await _start_stream_inbox_catchup()
@@ -337,6 +365,11 @@ async def _on_server_startup():
     # expiry rebuild every schema on the HTTP path (~500 ms).
     await initialize_bootstrap()
     await _start_app_ready_signal()
+    # Last, so worker starts do not compete with the rest of startup: carry on what the restart cut.
+    from flow_sdk.request_context.detached import create_detached_task
+    from flow_sdk.server.pty_recovery import resume_cut_sessions
+
+    create_detached_task(resume_cut_sessions(), name="resume-cut-sessions")
 
 
 async def _start_keep_alive_loop() -> None:
@@ -429,6 +462,10 @@ async def _app_ready_signal() -> None:
         await reconcile_wizard_triggers()
         await reap_stale_trigger_rows()
         system_content_ready.set()
+        # A key crosses threads about eight times on its way to the PTY and back, and each crossing
+        # waits for the interpreter's switch interval whenever another thread is computing (a tree
+        # walk, the minute's upkeep). At the default 5 ms that was 46 ms at p99; at 0.5 ms, 21 ms.
+        sys.setswitchinterval(0.0005)
         # Each dataset in a data source hears from its source now, not at that source's next poll --
         # beside the ready signal, never ahead of it.
         import asyncio as _asyncio_hosted
@@ -507,6 +544,8 @@ RETIRED_TYPES = ("data_source_spec", "credential_spec", "secret_pack", "inbox_ma
 
 #: The boot lifts, in order: ``flow_sdk.migrations.<module>`` and the label a failure is logged under.
 _BOOT_LIFTS = (
+    # The saved session status moves to its new words before anything reads it.
+    ("migration_2026_12_session_status", "Session status"),
     # Deployments lost ``kind``/``slot``: this computer becomes the local node's placement, extra agent
     # slots go — before anything reads this computer.
     ("migration_2026_09_this_computer_placement", "This computer placement"),
@@ -515,6 +554,10 @@ _BOOT_LIFTS = (
     ("migration_2026_11_draft_status", "Draft message status"),
     ("migration_2026_11_offset_recency", "Conversation recency"),
     ("migration_2026_11_context_relationships", "Context relationships"),
+    ("migration_2026_12_conversations_identity", "Conversations identity"),
+    ("migration_2026_12_agent_phone_identity", "Agent phone identity"),
+    ("migration_2026_12_statement_docs", "Statement docs"),
+    ("migration_2026_12_join_contacts", "Joined contacts"),
     # Where credential values live moves off pre-0.2.178 ``credential.json`` files onto deployments —
     # before anything that reads a credential starts.
     ("migration_2026_09_credential_stores", "Credential stores"),
@@ -524,6 +567,24 @@ _BOOT_LIFTS = (
     # An authored credential's inline guide moves into ``setup.md`` beside it.
     ("migration_2026_09_credential_setup_md", "Credential guides"),
 )
+
+
+async def _run_boot_lifts() -> None:
+    """Every boot migration, in order, while nothing else of this process runs."""
+    for module, label in _BOOT_LIFTS:
+        await _boot_lift(module, label)
+
+
+async def _boot_lift(module: str, label: str) -> None:
+    """Run a boot migration's ``lift`` before anything that reads what it moves; log its report when it
+    did something. A failure is logged, never raised: boot goes on."""
+    try:
+        report = await importlib.import_module(f"flow_sdk.migrations.{module}").lift(dry_run=False)
+        if any(getattr(report, name, None) for name in ("stripped", "moved", "failed")):
+            for line in report.lines():
+                logging.getLogger(__name__).info("%s", line)
+    except Exception:
+        logging.getLogger(__name__).exception("%s: lift failed", label)
 
 
 async def _prune_retired_type_rows() -> None:
@@ -541,10 +602,6 @@ async def _prune_retired_type_rows() -> None:
 
 #: The one supervisor of the agent deployments running on this machine (``builtin/agent_serve``).
 _AGENT_SERVER = None
-
-#: The background transcript catch-up walk (``_transcript_catch_up_walk``), held
-#: so ``_shutdown_extras`` can cancel it and its child process with it.
-_TRANSCRIPT_CATCH_UP_TASK = None
 
 
 async def _start_agent_server() -> None:
@@ -579,6 +636,21 @@ async def _start_agent_server() -> None:
         await ensure_user_tasks_channel()
     except Exception:
         logging.getLogger(__name__).exception("Tasks channel: ensure failed")
+    try:
+        # The app a conversation needs, on its row, and which one that is here.
+        from flow_sdk.builtin import required_app
+
+        required_app.start()
+    except Exception:
+        logging.getLogger(__name__).exception("Required app: start failed")
+    try:
+        # The local person's own calendar, and the invitations that reach it as conversation messages.
+        from flow_sdk.stream_inbox import event_invites
+
+        event_invites.start()
+        await event_invites.ensure_user_calendar()
+    except Exception:
+        logging.getLogger(__name__).exception("Own calendar: ensure failed")
 
 
 async def _prune_web_delivery_rows() -> None:
@@ -602,7 +674,7 @@ async def _prune_web_delivery_rows() -> None:
 async def _prune_fileless_data_sources() -> None:
     """A configured data source is an asset now; rows with no ``data_source.json`` go, with their records."""
     try:
-        from flow_sdk.builtin.data_source import prune_fileless_data_sources
+        from flow_sdk.builtin.data_source_sweeps import prune_fileless_data_sources
 
         pruned = await prune_fileless_data_sources()
         if pruned:
@@ -614,7 +686,7 @@ async def _prune_fileless_data_sources() -> None:
 async def _migrate_list_configs() -> None:
     """One source reads one stream: a stored config listing N containers becomes N sources."""
     try:
-        from flow_sdk.builtin.data_source import migrate_list_configs
+        from flow_sdk.builtin.data_source_sweeps import migrate_list_configs
 
         split = await migrate_list_configs()
         if split:
@@ -662,8 +734,10 @@ async def _start_fsop_watcher() -> None:
         from flow_sdk.builtin.tag_triggers import start_tag_triggers
 
         await start_tag_triggers()
+        from flow_sdk.stream_inbox import filing_trigger
         from flow_sdk.stream_inbox.message_tags import reconcile as reconcile_message_processing
 
+        filing_trigger.start()   # first: an automation the restart picks up waits for its message's project
         await reconcile_message_processing()
         # Arm graph-level flow subscriptions (flow-events phase 5).
         from flow_sdk.graph_workflow_manager import get_graph_workflow_manager
@@ -693,115 +767,31 @@ async def _start_fsop_watcher() -> None:
 
 
 async def _start_transcript_streamer() -> None:
-    """T6: Start the TranscriptStreamer's idle sweeper, then kick off a one-shot
-    catch-up walk over existing JSONLs in the background.
+    """Attach the cursor store, then start the idle sweeper and the fast scan of live sessions.
 
-    Catch-up closes the "modified while server was down" gap: FSOp can't fire
-    for files that haven't changed since startup, and folder-mode FSOp catch-up
-    is intentionally skipped. The walk lazily constructs a streamer per file
-    (full initial parse via ``AgentTranscriptFile.__init__``), then
-    ``parse_delta()`` flushes everything as one chunk to subscribers, and
-    releases the streamer again unless a subscriber claimed the session —
-    on a fresh instance "pending" is every transcript on the machine, and a
-    parsed copy of each would otherwise sit in memory for the idle TTL.
-
-    The walk runs as a background task (not awaited in the lifespan) so the
-    server reaches the listen phase immediately — users may have thousands
-    of historical JSONLs (~7-8K is realistic), and parsing them all serially
-    would block boot for minutes. Subscribers are idempotent, so a live FSOp
-    event for the same file racing the catch-up walk is safe.
+    The full scan of every transcript is the heartbeat's (``transcript_streamer.catch_up``): its
+    first run, after the first bootstrap, also closes the "modified while server was down" gap.
     """
     try:
         import asyncio as _asyncio
 
+        from flow_sdk.builtin.agentic_process import transcript_scan
         from flow_sdk.instance_settings import get_instance_settings
         from flow_sdk.transcript_streamer import transcript_streamer_registry
 
-        # Persisted cursors: lets the catch-up walk skip every file already
-        # consumed in a prior run instead of re-parsing the full history.
+        # Persisted cursors: a scan skips every file already consumed, in this run or a prior one.
         await _asyncio.to_thread(
             transcript_streamer_registry.configure_cursors,
             get_instance_settings().transcript_cursors_path,
         )
         await transcript_streamer_registry.start_idle_sweeper()
-        # Held so shutdown can cancel it: the walk drives a child process, and
-        # a cancelled walk kills the child with it (``stream_ndjson``).
-        global _TRANSCRIPT_CATCH_UP_TASK
-        _TRANSCRIPT_CATCH_UP_TASK = _asyncio.create_task(
-            _transcript_catch_up_walk(),
-            name="transcript-catch-up",
-        )
-        print("  Transcript streamer: started (catch-up scheduled in background)")
+        transcript_scan.start()
+        from flow_sdk.builtin.agentic_process import recap_trigger
+
+        await recap_trigger.start()
+        print("  Transcript streamer: started")
     except Exception:
         logging.getLogger(__name__).exception("Transcript streamer: failed to start")
-
-
-async def _transcript_catch_up_walk() -> None:
-    """Background catch-up walk over the JSONLs under the watched dirs.
-
-    Discovery (rglob + stat) runs in a worker thread, and the persisted
-    cursor store filters out every file whose size/mtime is unchanged since
-    it was last consumed — so a routine restart parses only what actually
-    changed while the server was down, not the full history.
-
-    The parse itself runs in a child process (``transcript_streamer.catch_up``):
-    on a fresh instance "pending" is every transcript on the machine, and
-    parsing them in this process held the GIL for the whole walk. Only files a
-    process owns (or could adopt) come back through ``registry.catch_up``
-    here; the rest get a cursor row. Whatever the child did not finish — or
-    all of it, where a child cannot be spawned — takes the in-process loop.
-    """
-    try:
-        import asyncio as _asyncio
-
-        from flow_sdk.instance_settings import get_instance_settings
-        from flow_sdk.server.routes.bootstrap import first_bootstrap_served
-        from flow_sdk.transcript_streamer import transcript_streamer_registry
-
-        # Defer the historical re-parse until the first bootstrap has been served.
-        # On a fresh instance this walk re-parses the entire ~/.claude history;
-        # its parse threads hold the GIL back-to-back and would otherwise ~3×
-        # the wall time of the concurrent cold-start bootstrap. The walk is
-        # low-priority (it only closes the "modified while offline" gap and
-        # subscribers are idempotent), so letting the critical request finish
-        # first costs nothing functional.
-        await first_bootstrap_served.wait()
-
-        settings = get_instance_settings()
-        roots = [settings.claude_projects_dir, settings.codex_sessions_dir]
-
-        def _discover() -> tuple[list, int]:
-            pending = []
-            total = 0
-            for root in roots:
-                if not root.exists():
-                    continue
-                for jsonl in root.rglob("*.jsonl"):
-                    total += 1
-                    if transcript_streamer_registry.needs_catch_up(jsonl):
-                        pending.append(jsonl)
-            return pending, total
-
-        pending, total = await _asyncio.to_thread(_discover)
-        from flow_sdk.transcript_streamer.catch_up import catch_up_via_child
-
-        remaining = await catch_up_via_child(pending)
-        scanned = len(pending) - len(remaining)
-        for jsonl in remaining:
-            try:
-                await transcript_streamer_registry.catch_up(jsonl)
-                scanned += 1
-            except Exception:
-                logging.getLogger(__name__).exception("Transcript streamer catch-up failed for %s", jsonl)
-        await transcript_streamer_registry.flush_cursors()
-        logging.getLogger(__name__).info(
-            "Transcript streamer catch-up: parsed %d of %d JSONL(s) (%d fresh, skipped)",
-            scanned,
-            total,
-            total - len(pending),
-        )
-    except Exception:
-        logging.getLogger(__name__).exception("Transcript streamer catch-up failed")
 
 
 async def _start_notification_scanner() -> None:
@@ -874,6 +864,16 @@ async def _start_cloud_ws_listener() -> None:
     _asyncio.create_task(_run(), name="cloud-ws-listener-startup")
 
 
+async def _start_remote_control_worker() -> None:
+    """Serve this machine's Remote control node to the hub (``server/remote_control_worker``), when it has one."""
+    try:
+        from flow_sdk.server import remote_control_worker
+
+        remote_control_worker.start_if_needed()
+    except Exception as e:  # noqa: BLE001 — never block startup
+        logging.getLogger(__name__).info("Remote control worker: failed to start (%s)", e)
+
+
 async def _shutdown_extras():
     """Clean up server.json and stop cron scheduler."""
     import asyncio as _asyncio
@@ -882,6 +882,13 @@ async def _shutdown_extras():
     from flow_sdk.server import audience_listener, webhook_listener
 
     await _asyncio.gather(webhook_listener.stop(), audience_listener.stop())
+
+    try:
+        from flow_sdk.server import remote_control_worker
+
+        await remote_control_worker.stop()
+    except Exception:
+        logging.getLogger(__name__).debug("Remote control worker: stop failed", exc_info=True)
 
     if _AGENT_SERVER is not None:
         try:
@@ -947,24 +954,24 @@ async def _shutdown_extras():
     except Exception:
         pass
 
-    # Cancel the catch-up walk if it is still running: its child process is
-    # killed by the cancellation, so it cannot outlive the server and keep
-    # parsing transcripts for nobody.
-    global _TRANSCRIPT_CATCH_UP_TASK
-    task, _TRANSCRIPT_CATCH_UP_TASK = _TRANSCRIPT_CATCH_UP_TASK, None
-    if task is not None and not task.done():
-        task.cancel()
-        try:
-            await task
-        except BaseException:  # CancelledError is the expected outcome
-            pass
-
-    # Stop the TranscriptStreamer idle sweeper. Streamer dict drops with the
-    # process — no other cleanup needed.
+    # Stop the transcript scans and the idle sweeper. A full scan still running is cancelled, and
+    # its child process with it, so it cannot outlive the server parsing transcripts for nobody.
     try:
         from flow_sdk.transcript_streamer import transcript_streamer_registry
 
         await transcript_streamer_registry.stop_idle_sweeper()
+        from flow_sdk.builtin.agentic_process import transcript_scan
+        from flow_sdk.transcript_streamer.catch_up import stop_full_scan
+
+        await transcript_scan.stop()
+        await stop_full_scan()
+        from flow_sdk.builtin.agentic_process import recap_trigger
+
+        await recap_trigger.stop()
+        from flow_sdk.stream_inbox import filing_trigger
+
+        await filing_trigger.stop()
+        await transcript_streamer_registry.flush_cursors()
     except Exception:
         pass
 
@@ -1030,6 +1037,7 @@ app = create_app(
         semantic_checker_router,
         capabilities_router,
         kinds_router,
+        cards_router,
         toplog_router,
         graph_workflows_router,
         agents_router,

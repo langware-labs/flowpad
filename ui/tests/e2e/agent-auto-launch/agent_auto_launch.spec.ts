@@ -113,6 +113,13 @@ test('opening the project auto-launches the selected agent once, with its intro 
 });
 
 test('opening the project again does not launch a second session', async ({ page }) => {
+  // "Again" needs a first open. This test may run without the one above (alone, or
+  // on a restarted worker with a freshly seeded project), so make the launch
+  // happen here; after the one above this call has nothing left to launch.
+  await post(`${BE}/api/v1/agents/auto-launch`, { project_id: projectId });
+  const marks = await (await fetch(`${BE}/api/v1/agents/auto-launch?project_id=${projectId}`)).json();
+  expect(marks?.data?.auto_launched_agent_ids?.length).toBe(1);
+
   await page.goto(`/dock/project/${projectId}`);
   // The project view renders and the URL stays put: no redirect this time.
   await expect(page.getByText('Packages', { exact: true }).first()).toBeVisible();

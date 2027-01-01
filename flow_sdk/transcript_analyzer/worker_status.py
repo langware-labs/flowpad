@@ -203,6 +203,7 @@ ACTIVE_SECONDS = 300  # JSONL mtime within 5 min → session still being written
 # cost stays trivial for healthy sessions (which resolve in the first 4 KB).
 _TAIL_MAX_BYTES = 2 * 1024 * 1024
 
+
 # Content-free Claude/Flowpad transcript line types — they carry no worker-state
 # signal and MUST be skipped when scanning the tail for the last meaningful entry.
 # Derived from the parser's ``_META_TYPES`` (one list to keep up with Claude's format
@@ -222,7 +223,10 @@ _IGNORED_TYPES: frozenset[str] = _ignored_types()
 # (at exit); read as the last meaningful entry they hid the ``end_turn`` before them
 # (often beyond the 4 KB window) and a finished PTY turn read UNKNOWN forever.
 # ``away_summary`` is the recap written after a finished turn while the user is away.
-_IGNORED_SYSTEM_SUBTYPES: frozenset[str] = frozenset({"turn_duration", "stop_hook_summary", "away_summary"})
+# ``compact_boundary`` opens a compaction, which says nothing of the turn (``_is_claudes_own_row``).
+_IGNORED_SYSTEM_SUBTYPES: frozenset[str] = frozenset(
+    {"turn_duration", "stop_hook_summary", "away_summary", "compact_boundary"}
+)
 
 
 # Tools whose ``tool_use`` block BLOCKS on a human response. While one is pending
@@ -313,65 +317,86 @@ def _pending_user_input_tool(chunk: str) -> bool:
     return bool(open_ids - resolved)
 
 
-_TASK_NOTIFICATION_TOOL_USE_ID = re.compile(r"<tool-use-id>\s*([^<\s]+)\s*</tool-use-id>")
+_TASK_NOTIFICATION_TASK_ID = re.compile(r"<task-id>\s*([^<\s]+)\s*</task-id>")
 _TASK_NOTIFICATION_STATUS = re.compile(r"<status>\s*([^<\s]+)\s*</status>")
+#: A ``Monitor`` that runs out of time says so in an event, with no ``<status>``.
+_MONITOR_EXPIRED = re.compile(r"<event>\s*\[Monitor expired")
+#: A line with none of these neither starts a background task nor ends one.
+_BACKGROUND_TASK_MARKERS = (
+    "<task-notification>",
+    '"backgroundTaskId"',
+    '"async_launched"',
+    '"resumedAgentId"',
+    '"persistent"',
+    '"task_id"',
+)
+
+
+def _started_task_id(result: dict) -> str | None:
+    """The background task a tool's ``toolUseResult`` says it started, or ``None``.
+
+    Read from the result, not from the call's ``run_in_background``: a subagent runs in the
+    background unasked, a shell that outlives its timeout is moved there, and a refused call
+    starts nothing.
+    """
+    if result.get("status") == "async_launched":  # a subagent
+        return result.get("agentId")
+    if "persistent" in result:  # a ``Monitor``
+        return result.get("taskId")
+    return result.get("backgroundTaskId") or result.get("resumedAgentId")
 
 
 def running_background_tasks(path: "str | _Path", launched_since: "_datetime | None" = None) -> set[str]:
-    """Ids of the ``run_in_background`` tool calls whose work is still running.
+    """Ids of the background tasks that are still running: shells, subagents, monitors.
 
     Background work outlives its turn: the turn ends (``busy`` reads False) while
     a background shell or subagent is still going, and the worker wakes again on
     its ``<task-notification>``. Killing the worker in that window kills the
     work with it, so a transport switch has to wait for this set to empty.
 
-    A launch is a ``tool_use`` with ``input.run_in_background: true``; its end is
-    a ``user`` entry carrying a ``<task-notification>`` whose ``<tool-use-id>``
-    names it and whose ``<status>`` is anything but ``running``. Scans the WHOLE
-    file, not the status tail: a launch can sit far behind the tail window.
+    A task starts with the tool result that names it (:func:`_started_task_id`). It
+    ends with a ``<task-notification>`` whose ``<status>`` is anything but
+    ``running``, with a monitor's expiry event, or with the result of the ``TaskStop``
+    that ended it — a stopped shell gets no notification. Scans the WHOLE file, not
+    the status tail: a launch can sit far behind the tail window.
 
     ``launched_since`` is when the CURRENT worker started. A launch older than
     that belonged to a worker that has since died, and its work died with it,
     so it never gets a notification — counting it would block a switch forever.
     """
-    open_ids: set[str] = set()
+    running: set[str] = set()
     try:
         lines = _Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return open_ids
-    for entry in _entries(ln for ln in lines if "run_in_background" in ln or "<task-notification>" in ln):
+        return running
+    for entry in _entries(ln for ln in lines if any(marker in ln for marker in _BACKGROUND_TASK_MARKERS)):
         msg = entry.get("message", {}) if isinstance(entry.get("message"), dict) else {}
         content = msg.get("content")
-        if entry.get("type") == "assistant" and isinstance(content, list):
-            if launched_since is not None and _launched_before(entry, launched_since):
+        texts = []
+        if entry.get("type") == "user":
+            result = entry.get("toolUseResult")
+            if isinstance(result, dict):
+                if task_id := _started_task_id(result):
+                    if launched_since is None or not _launched_before(entry, launched_since):
+                        running.add(task_id)
+                elif stopped := result.get("task_id"):  # ``TaskStop``; a refused one is plain text
+                    running.discard(stopped)
+            texts = [content] if isinstance(content, str) else []
+            if isinstance(content, list):
+                texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        elif entry.get("type") == "attachment" and isinstance(entry.get("attachment"), dict):
+            # A notification that lands mid-turn is folded into that turn as a
+            # ``queued_command`` attachment, never written as a ``user`` entry.
+            texts = [str(entry["attachment"].get("prompt") or "")]
+        for text in texts:
+            if "<task-notification>" not in text:
                 continue
-            for b in content:
-                if (
-                    isinstance(b, dict)
-                    and b.get("type") == "tool_use"
-                    and b.get("id")
-                    and isinstance(b.get("input"), dict)
-                    and b["input"].get("run_in_background") is True
-                ):
-                    open_ids.add(b["id"])
-        else:
-            texts = []
-            if entry.get("type") == "user":
-                texts = [content] if isinstance(content, str) else []
-                if isinstance(content, list):
-                    texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
-            elif entry.get("type") == "attachment" and isinstance(entry.get("attachment"), dict):
-                # A notification that lands mid-turn is folded into that turn as a
-                # ``queued_command`` attachment, never written as a ``user`` entry.
-                texts = [str(entry["attachment"].get("prompt") or "")]
-            for text in texts:
-                if "<task-notification>" not in text:
-                    continue
-                tid = _TASK_NOTIFICATION_TOOL_USE_ID.search(text)
-                status = _TASK_NOTIFICATION_STATUS.search(text)
-                if tid and (status is None or status.group(1) != "running"):
-                    open_ids.discard(tid.group(1))
-    return open_ids
+            task_id = _TASK_NOTIFICATION_TASK_ID.search(text)
+            status = _TASK_NOTIFICATION_STATUS.search(text)
+            ended = status.group(1) != "running" if status else _MONITOR_EXPIRED.search(text)
+            if task_id and ended:
+                running.discard(task_id.group(1))
+    return running
 
 
 #: A task that ENDED without finishing: the report the CLI writes when a session resumes and finds work its
@@ -398,6 +423,25 @@ def _is_stop_report(entry: dict) -> bool:
         return False
     status = _TASK_NOTIFICATION_STATUS.search(content)
     return status is not None and status.group(1) in _UNANSWERED_TASK_STATUSES
+
+
+def _is_claudes_own_row(entry: dict) -> bool:
+    """True for a ``user`` row Claude Code wrote itself: no prompt, and no end of a turn.
+
+    ``isMeta`` is its own notice (a ``/goal`` it rewrites after every turn, with its ORIGINAL timestamp): read as a
+    prompt, every finished goal turn was already ``api_timeout``. ``isCompactSummary`` is the history rewritten, of a
+    finished session or, by itself, in the middle of a turn: what came before it decides. Skipped anywhere, not only
+    as the newest row: as the boundary it would hide the ``end_turn`` before it.
+    """
+    return entry.get("type") == "user" and bool(entry.get("isMeta") or entry.get("isCompactSummary"))
+
+
+def wakes_the_agent(text: str) -> bool:
+    """True for a ``<task-notification>`` the agent answers with a turn of its own: every one but a stop report."""
+    if not text.lstrip().startswith("<task-notification>"):
+        return False
+    status = _TASK_NOTIFICATION_STATUS.search(text)
+    return status is None or status.group(1) not in _UNANSWERED_TASK_STATUSES
 
 
 def _launched_before(entry: dict, cutoff: _datetime) -> bool:
@@ -462,7 +506,7 @@ def _last_user_is_tool_result(chunk: str) -> bool:
 def _last_user_text(chunk: str) -> str:
     """Extract text content from the last user entry in a JSONL chunk."""
     for entry in _entries(reversed(chunk.splitlines())):
-        if entry.get("type") == "user":
+        if entry.get("type") == "user" and not _is_claudes_own_row(entry):
             msg = entry.get("message", {})
             content = msg.get("content", "") if isinstance(msg, dict) else str(msg)
             if isinstance(content, list):
@@ -514,13 +558,8 @@ def _scan_reversed(
         # the previous turn's ``end_turn`` from reading as this turn's.
         if last_type is None and _is_stop_report(entry):
             continue
-        # A compaction summary is Claude's own rewrite of the finished history, not a prompt: nothing
-        # answers it, so read as a user turn it pins an idle session at ``working`` for good. It closes
-        # that history like an ``end_turn`` — and stopping here keeps the tail read from widening past it.
-        if t == "user" and entry.get("isCompactSummary"):
-            last_type = last_type or t
-            last_stop_reason = last_stop_reason or "end_turn"
-            break
+        if _is_claudes_own_row(entry):
+            continue
         if last_type is None:
             last_type = t
             if t == "system":
@@ -569,6 +608,8 @@ class StatusDetail(NamedTuple):
 
     text: str
     entry_id: str | None
+    #: The CLI's own code for the failure (``rate_limit``, ``cyber_policy``), when it wrote one.
+    code: str | None = None
 
 
 def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
@@ -604,6 +645,8 @@ def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
         # report it, and anything keyed on the text (the harness-login prompt)
         # would fire at a user who is signed in. An error only describes THIS
         # turn if it comes after the last thing the user said.
+        if _is_claudes_own_row(entry):
+            continue
         if entry.get("type") == "user":
             return None
         if not entry.get("isApiErrorMessage"):
@@ -617,7 +660,9 @@ def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
             continue
         text = text.strip()
         if text:
-            return StatusDetail(text=text, entry_id=entry.get("uuid") or None)
+            refused = (entry.get("message") or {}).get("stop_reason") == "refusal"
+            code = "refusal" if refused else entry.get("error")
+            return StatusDetail(text, entry.get("uuid") or None, code if isinstance(code, str) else None)
     return None
 
 
@@ -686,14 +731,16 @@ def _tail_status(path: "str | _Path") -> WorkerStatus:
             last_user_ts,
             reached_user_boundary,
         ) = _scan_reversed(chunk)
-        if window >= sz or read_bytes >= _TAIL_MAX_BYTES:
-            break
         need_wider = last_type is None or (
             last_type == "last-prompt" and last_stop_reason is None and not reached_user_boundary
         )
-        if not need_wider:
+        if not need_wider or window >= sz or read_bytes >= _TAIL_MAX_BYTES:
             break
         read_bytes = min(read_bytes * 16, _TAIL_MAX_BYTES)
+
+    # Nothing but a compaction: a fork's transcript starts with one, and waits for its first prompt.
+    if need_wider and '"isCompactSummary"' in chunk:
+        return WorkerStatus.COMPLETE
 
     # A pending user-input tool (AskUserQuestion / ExitPlanMode) dominates every
     # other reading of the tail: Claude has yielded to the user and is idle until

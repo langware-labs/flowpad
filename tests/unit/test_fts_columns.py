@@ -6,7 +6,7 @@ import json
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
@@ -134,6 +134,37 @@ async def test_fts_upsert_via_driver(fts_driver):
 
 
 @pytest.mark.asyncio
+async def test_an_upsert_replaces_only_its_own_row(fts_driver):
+    """The old row is found through the FTS index by its id, not by reading the whole table while the
+    write lock is held; a row whose TEXT names that id stays."""
+    driver, sf = fts_driver
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
+
+    deletes: list[tuple] = []
+
+    @event.listens_for(driver.engine.sync_engine, "before_cursor_execute")
+    def _note(_conn, _cursor, statement, parameters, _context, _many):
+        if statement.startswith("DELETE FROM entities_fts"):
+            deletes.append((statement, parameters))
+
+    mine, other = "0a1b2c3d-1111-4222-8333-444455556666", "9f8e7d6c-1111-4222-8333-444455556666"
+    await driver.fts_upsert(FtsEntry(entity_id=other, entity_type="note", name="other", content=f"see {mine}"))
+    for name in ("first", "second"):
+        await driver.fts_upsert(FtsEntry(entity_id=mine, entity_type="note", name=name))
+
+    async def names():
+        async with sf() as session:
+            return sorted((await session.execute(text("SELECT name FROM entities_fts"))).scalars())
+
+    assert await names() == ["other", "second"]
+    await driver.fts_delete(mine)
+    assert await names() == ["other"]
+    async with driver.engine.connect() as conn:
+        plans = [(await conn.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}", args)).first()[-1] for sql, args in deletes]
+    assert len(plans) == 4 and all(":M" in plan for plan in plans), plans  # M: answered by MATCH
+
+
+@pytest.mark.asyncio
 async def test_a_sentence_finds_its_thing_with_any_of_its_words(fts_driver):
     # A request names its thing with a few of its words, never all of them: every term required
     # finds nothing, any term ranks the thing that matches most of them first.
@@ -153,3 +184,12 @@ async def test_an_or_the_caller_writes_is_an_operator_not_a_word(fts_driver):
     await _insert_entity_and_fts(sf, "p1", "task", name="plumber", title="plumber")
     found = await driver.fts_search("plumber OR zzzz", limit=5)
     assert [e.id for e in found] == ["p1"]
+
+
+@pytest.mark.asyncio
+async def test_punctuation_in_a_query_is_text_not_syntax(fts_driver):
+    driver, sf = fts_driver
+    await _insert_entity_and_fts(sf, "d1", "markdown", name="notes", content="what's the release flow, and don't stop")
+    for query in ("what's the release flow?", "release & flow", '"release flow" don\'t', 'flow" release', "*release relea* *"):
+        assert [e.id for e in await driver.fts_search(query, limit=5)] == ["d1"], query
+    assert await driver.fts_search('"flow release"', limit=5) == [], "a quoted phrase keeps its order"

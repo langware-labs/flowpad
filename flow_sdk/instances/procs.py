@@ -20,6 +20,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from flow_sdk.utils.process_tree import wait_procs
+
 from .liveness import ProcInfo, ProcTable
 from .model import ProcRef, Role
 
@@ -157,13 +159,13 @@ def terminate_tree(roots: list, *, allow_protected: bool = False) -> tuple[list[
             p.terminate()
         except gone:
             pass
-    _, alive = psutil.wait_procs(procs, timeout=_TERM_GRACE)
+    _, alive = wait_procs(procs, timeout=_TERM_GRACE)
     for p in alive:
         try:
             p.kill()
         except gone:
             pass
-    _, survivors = psutil.wait_procs(alive, timeout=_KILL_GRACE)
+    _, survivors = wait_procs(alive, timeout=_KILL_GRACE)
     return sorted(targets), sorted(p.pid for p in survivors), refused_pids
 
 

@@ -1,5 +1,10 @@
-import { createContext, ReactNode, useContext, useRef } from 'react';
+import { createContext, ReactNode, useContext, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ViewerChatSlot } from '@src/components/assets/editor/ViewerChatToggle';
+import { FULL_SCREEN, FullScreenToggle, useExitOnEscape } from '@src/components/ui/full-screen';
 import { GenericDisplayToolbar } from './GenericDisplayToolbar';
+
+const STRIP = 'flex h-9 shrink-0 items-center gap-1 border-b bg-muted/30 px-2';
 
 interface DisplayToolbarProps {
   /** Right-aligned "open externally" target (webapps — a real external URL). */
@@ -7,9 +12,8 @@ interface DisplayToolbarProps {
   /** Right-aligned "open in a new tab" action (entities/files — in-app dock
    *  navigation). Takes precedence over `externalUrl`. */
   onOpenInTab?: () => void;
-  /** Per-type toolbar content (left), e.g. the webapp port/health strip.
-   *  Omit for types with no bespoke toolbar. */
-  perType?: ReactNode;
+  /** Left side of the strip: what is worth knowing about the shown item (a document's times). */
+  infoSlot?: ReactNode;
   /** Generic annotate action for the active display content area. */
   onAnnotate?: (target: HTMLElement) => void;
   /** Right-aligned control rendered NEXT TO the open-in-window icon — the
@@ -35,15 +39,14 @@ interface DisplayToolbarProps {
 }
 
 /**
- * Chrome over the vibe display: a toolbar strip (per-type on the left, the
+ * Chrome over the vibe display: a toolbar strip (`infoSlot` on the left, the
  * generic toolbar right-aligned) above the shown viewer. Dumb — it knows only
- * the resolved `externalUrl` and the caller-supplied `perType` node; the
- * kind→{externalUrl, perType} mapping lives in `display-descriptors`.
+ * the resolved `externalUrl` and the slots its caller fills.
  */
 export function DisplayToolbar({
   externalUrl,
   onOpenInTab,
-  perType,
+  infoSlot,
   onAnnotate,
   historySlot,
   hideStrip = false,
@@ -51,6 +54,12 @@ export function DisplayToolbar({
   children,
 }: DisplayToolbarProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const [fullScreen, setFullScreen] = useState(false);
+  // The strip holds the way out, so full screen ends with it.
+  if (hideStrip && fullScreen) setFullScreen(false);
+  useExitOnEscape(fullScreen, setFullScreen);
+  const fullScreenButton = <FullScreenToggle on={fullScreen} setOn={setFullScreen} />;
+  const [viewerActions, setViewerActions] = useState<HTMLElement | null>(null);
   const generic = (
     <GenericDisplayToolbar
       externalUrl={externalUrl}
@@ -62,19 +71,24 @@ export function DisplayToolbar({
   const showStrip = !hideStrip && !viewerOwnsBar;
 
   return (
-    <div className="flex h-full w-full flex-col">
+    // Full screen restyles this wrapper in place: the viewer never remounts.
+    <div className={`flex flex-col ${fullScreen ? FULL_SCREEN : 'h-full w-full'}`}>
       {/* Conditional STRIP, unconditional wrapper: the viewer below keeps its
           slot (and the dirty editor its buffer) either way. Not the `hidden`
           attribute — Tailwind's `.flex` utility outranks preflight's
           `[hidden]{display:none}` in the cascade, so that never hid anything. */}
       {showStrip && (
-        <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b bg-muted/30 px-2">
-          <div className="flex items-center gap-2">{perType}</div>
+        <div className={STRIP}>
+          <div className="flex min-w-0 items-center gap-2">{infoSlot}</div>
+          <div className="ms-auto">{fullScreenButton}</div>
+          <div ref={setViewerActions} className="flex items-center gap-1" />
           {generic}
         </div>
       )}
       <div ref={contentRef} className="relative min-h-0 flex-1">
-        <DisplayChromeSlot.Provider value={!hideStrip && viewerOwnsBar ? generic : null}>{children}</DisplayChromeSlot.Provider>
+        <DisplayChromeSlot.Provider value={!hideStrip && viewerOwnsBar ? <>{fullScreenButton}{generic}</> : null}>
+          <ViewerActionsSlot.Provider value={showStrip ? viewerActions : undefined}>{children}</ViewerActionsSlot.Provider>
+        </DisplayChromeSlot.Provider>
       </div>
     </div>
   );
@@ -82,8 +96,30 @@ export function DisplayToolbar({
 
 const DisplayChromeSlot = createContext<ReactNode>(null);
 
-/** The display's generic actions (history, annotate) for a viewer that draws its
+/** The display's generic actions (full screen, history, annotate) for a viewer that draws its
  *  own bar; null outside a display or when the display strip is shown. */
 export function useDisplayChromeSlot(): ReactNode {
   return useContext(DisplayChromeSlot);
+}
+
+/** Undefined: no strip. Null: a strip whose element is not attached yet. */
+const ViewerActionsSlot = createContext<HTMLElement | null | undefined>(undefined);
+
+/**
+ * A viewer's own actions and its Vibe switch: beside the generic ones in the display's
+ * strip, or in a slim bar above the viewer where there is no strip. Never over the content.
+ * The display keeps the strip, so history stays reachable while the viewer is not mounted
+ * yet (an HTML page behind `PageAllowGate`). A viewer that always draws its own address bar
+ * uses `viewerOwnsBar` + `useDisplayChromeSlot()` instead.
+ */
+export function ViewerActions({ children }: { children: ReactNode }) {
+  const strip = useContext(ViewerActionsSlot);
+  const actions = (
+    <>
+      {children}
+      <ViewerChatSlot />
+    </>
+  );
+  if (strip !== undefined) return strip && createPortal(actions, strip);
+  return <div className={`${STRIP} justify-end`}>{actions}</div>;
 }

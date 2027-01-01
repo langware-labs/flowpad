@@ -1,8 +1,10 @@
 import PersistentIframe, { type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { Button } from '@src/components/ui/button';
+import { PageAccessCard } from '@src/components/page-allow/PageAccessCard';
 import { hostOf } from '@src/lib/link-kind';
 import { openExternal } from '@src/lib/open-external';
 import { Trans } from '@lingui/react/macro';
+import { withStateKey } from '@sdk/apps/page-key';
 import { ExternalLink, Globe } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { classifyWebpageStatus } from './classify';
@@ -11,6 +13,10 @@ import { useWebpageStatus } from './useWebpageStatus';
 
 export interface WebUrlDisplayProps {
   url: string;
+  /** The key the page was opened with, when an agent showed it. */
+  stateKey?: string;
+  /** The tab showing it (`PersistentIframe`). */
+  tabHash?: string | null;
   testId?: string;
   /** Called after the page was handed to the real browser -- the pane is stale from then on. */
   onOpenedInBrowser?: () => void;
@@ -27,7 +33,7 @@ export interface WebUrlDisplayProps {
  * backend, and if it is wrong the page is still there underneath.
  */
 export const WebUrlDisplay = forwardRef<PersistentIframeHandle, WebUrlDisplayProps>(function WebUrlDisplay(
-  { url, testId, onOpenedInBrowser },
+  { url, stateKey, tabHash, testId, onOpenedInBrowser },
   ref,
 ) {
   const frameRef = useRef<PersistentIframeHandle>(null);
@@ -67,7 +73,15 @@ export const WebUrlDisplay = forwardRef<PersistentIframeHandle, WebUrlDisplayPro
 
   return (
     <div className="relative h-full w-full" data-testid="web-url-display">
-      {issue !== 'frame_blocked' && <PersistentIframe ref={frameRef} src={url} testId={testId} />}
+      {issue !== 'frame_blocked' && (
+        <PersistentIframe
+          ref={frameRef}
+          src={stateKey ? withStateKey(url, stateKey) : url}
+          tabHash={tabHash}
+          testId={testId}
+        />
+      )}
+      <PageAccessCard url={url} />
       {issue === 'unreachable' && (
         <div
           className="absolute inset-0 z-10 flex items-center justify-center bg-background/70 p-6 backdrop-blur-sm"

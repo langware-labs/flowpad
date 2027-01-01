@@ -318,7 +318,9 @@ Attach body: `{shell_id, pty_id, connection_id, cols?, rows?}`. There is **no
 
 Backend `_attach_pty_session()` (`pty_actions.py:728`):
 
-1. Resolves the `Pty` handle via `get_pty(pty_id)`. Missing → returns
+1. Resolves the `Pty` handle via `get_pty(pty_id)`. Missing, and the body carries a
+   size (the view is on screen) → respawns it first (`pty_recovery.recover_on_screen`).
+   Still missing → returns
    `PtySessionStatusMessage(status="not_found")`; the client sets `started=false`
    and `attach()` throws.
 2. `pty_handle.attach(connection_id)` — registry marks the id ATTACHED, so live

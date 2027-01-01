@@ -28,7 +28,7 @@ async function walkToAddress(page: Page) {
   await expect(page.getByTestId('first-agent-close')).toHaveCount(0);
   await page.getByTestId('first-agent-channel-email').click();
   await expect(page.getByTestId('first-agent-close')).toBeVisible();
-  await expect(page.getByRole('tablist')).toHaveCount(0); // the wizard stands alone
+  await expect(page.getByRole('heading', { name: 'Agents' })).toHaveCount(0); // the wizard stands alone
   await page.getByTestId('first-agent-prompt').fill(PROMPT);
   await page.getByTestId('first-agent-next').click();
   const gmail = page.getByTestId('first-agent-option-own_gmail');
@@ -57,7 +57,7 @@ test('email first: the wizard ends with an agent that answers my mail', async ({
   const sender = await walkToAddress(page);
   await page.getByTestId('first-agent-close').click();
   await expect(page.getByTestId('first-agent-channel-email')).toBeVisible();
-  await expect(page.getByRole('tablist').first()).toBeVisible(); // × closes: the home page is back
+  await expect(page.getByRole('heading', { name: 'Agents' })).toBeVisible(); // × closes: the home page is back
 
   const started = Date.now();
   const agent = await walkToAddress(page);

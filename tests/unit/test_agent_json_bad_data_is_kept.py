@@ -36,12 +36,11 @@ def _read(root: Path):
     return read_asset_data(root, SchemaRegistry.get("agent"))
 
 
-def test_bare_requirement_names_convert_to_variables(tmp_path):
-    root = _folder(tmp_path, requirements=["GA4_PROPERTY_ID", "TWENTY_API_KEY"])
-    reqs = _read(root).requirements
-    assert [(r["kind"], r["name"]) if isinstance(r, dict) else (r.kind, r.name) for r in reqs] == [
-        ("variable", "GA4_PROPERTY_ID"), ("variable", "TWENTY_API_KEY"),
-    ]
+def test_an_older_requirements_list_is_dropped_and_the_agent_loads(tmp_path):
+    """``requirements`` is no longer an agent.json field (its needs are ``dependencies``): no migration, the
+    agent loads without it."""
+    rec = _read(_folder(tmp_path, requirements=["GA4_PROPERTY_ID", "TWENTY_API_KEY"]))
+    assert rec.description == "Reports." and not getattr(rec, "requirements", None)
 
 
 def test_an_invalid_optional_field_loads_the_rest_of_the_agent(tmp_path):

@@ -10,10 +10,11 @@
  * `RestartButton` (the terminal does), which then carries the glow.
  */
 
-import { AgenticProcess, copyToClipboard } from '@sdk';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { AgenticProcess } from '@sdk';
 import { BrowserProfileMenu } from '@src/components/links/BrowserProfileMenu';
 import { useBrowserProfiles } from '@src/lib/browser-profiles';
-import { isProcessRunning } from '@sdk/process/agentic-types.js';
+import { hasWorker } from '@sdk';
 import { AssetManagerButton } from '@src/components/asset-manager';
 import {
   attentionEntityActionClassName,
@@ -31,7 +32,6 @@ import { PopoverAnchor } from '@src/components/ui/popover';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 import {
   Boxes,
-  Copy,
   Download,
   FolderGit2,
   GitMerge,
@@ -50,8 +50,9 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useSideWindows } from '@src/navigation';
 import { useIsAdvanced } from '@src/components/view-mode';
-import { sideTabsAt } from './side-windows';
+import { sideTabsAt } from './side-windows/SideWindowTypes';
 import { CommandStatusViewer } from './command-status-viewer';
+import { DebugSubmenu, DebugViewers, type DebugControls, type DebugViewer } from './DebugMenu';
 import { EntityShareDialog } from './EntityShareDialog';
 import { SessionInfoPopover, sessionDetailsText } from './SessionInfoPopover';
 import { useChainSession } from './useChainSession';
@@ -71,6 +72,8 @@ interface SessionActionsMenuProps {
   /** Glow the menu button on restart_required. Off when the surface has its
    *  own RestartButton carrying the signal. */
   glowOnRestart?: boolean;
+  /** The Debug row (CLI options, gutters, viewers) — set on the terminal surface only. */
+  debug?: DebugControls | null;
 }
 
 export function SessionActionsMenu({
@@ -81,6 +84,7 @@ export function SessionActionsMenu({
   embedded,
   onInjectPrompt,
   glowOnRestart = true,
+  debug,
 }: SessionActionsMenuProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -99,10 +103,11 @@ export function SessionActionsMenu({
   const [assets, setAssets] = useState<'unmounted' | 'open' | 'closed'>('unmounted');
   const [exportOpen, setExportOpen] = useState(false);
   const [commandStatusOpen, setCommandStatusOpen] = useState(false);
+  const [debugViewer, setDebugViewer] = useState<DebugViewer | null>(null);
   const [isRestarting, setIsRestarting] = useState(false);
 
   const hasSession = !!process.session_id;
-  const started = isProcessRunning(process.status);
+  const started = hasWorker(process);
   const workdir = process.workdir ?? '';
   const restartHint = useRestartRequiredHint(process);
   const commitMerge = useCommitMerge(process, onInjectPrompt);
@@ -163,16 +168,13 @@ export function SessionActionsMenu({
             <DropdownMenuLabel className="flex items-center justify-between text-xs text-muted-foreground">
               <Trans>Session</Trans>
               {hasSession && (
-                <button
-                  type="button"
-                  data-testid="session-action-copy-details"
+                <CopyButton
+                  value={() => sessionDetailsText(process)}
+                  testId="session-action-copy-details"
                   className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                  iconClassName="h-3.5 w-3.5"
                   title={t`Copy session details`}
-                  aria-label={t`Copy session details`}
-                  onClick={() => void copyToClipboard(sessionDetailsText(process))}
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </button>
+                />
               )}
             </DropdownMenuLabel>
             {hasSession && (
@@ -240,6 +242,8 @@ export function SessionActionsMenu({
               />
             ))}
 
+            {debug && <DebugSubmenu process={process} controls={debug} onOpenViewer={setDebugViewer} />}
+
             {browsers.length > 0 && (
               <BrowserProfileMenu browsers={browsers} testIdPrefix="session-action-browser-profile" />
             )}
@@ -286,8 +290,8 @@ export function SessionActionsMenu({
                 <ActionItem
                   testId="session-action-chain"
                   icon={Link2}
-                  label={t`Chain session`}
-                  hint={t`Open a session on another project that reviews this one`}
+                  label={t`Forward session`}
+                  hint={t`Forward this session to a new session on another project`}
                   disabledReason={hasSession ? null : t`Session is not running`}
                   onSelect={chain.start}
                 />
@@ -324,6 +328,15 @@ export function SessionActionsMenu({
         onClose={() => setCommandStatusOpen(false)}
         process={process}
       />
+
+      {debug && (
+        <DebugViewers
+          viewer={debugViewer}
+          onClose={() => setDebugViewer(null)}
+          process={process}
+          shell={debug.shell ?? null}
+        />
+      )}
 
       {exportOpen && (
         <EntityShareDialog

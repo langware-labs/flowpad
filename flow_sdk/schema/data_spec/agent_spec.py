@@ -1,29 +1,70 @@
 """Filesystem contracts independent of application entities."""
 
 from enum import StrEnum
-from typing import ClassVar, Optional
+from typing import Any, ClassVar, Optional
 
-from flow_sdk.schema.data_spec import AssetDocumentSpec
+from pydantic import Field
+
+from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
+from flow_sdk.schema.data_spec import AssetDocumentSpec, DataSpec
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
+from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.io.native import Text
-from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
-from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
 #: The launch settings a deployment may override for its main agent (``Deployment.main_agent_overrides``).
-PLACE_OVERRIDABLE_FIELDS: tuple[str, ...] = ("worker_type", "model", "permission_mode", "effort", "mcp_servers")
+PLACE_OVERRIDABLE_FIELDS: tuple[str, ...] = (
+    "worker_type",
+    "model",
+    "provider",
+    "permission_mode",
+    "effort",
+    "mcp_servers",
+)
+
+
+class HarnessField(StrEnum):
+    """The harness settings an agent either recommends or enforces (``AgentSpec.enforced``)."""
+
+    WORKER_TYPE = "worker_type"
+    MODEL = "model"
+    PROVIDER = "provider"
 
 
 class AgentReplyMode(StrEnum):
     """Whether the text an agent's turn ends with is sent back to the person it is answering.
 
-    ``NEVER`` never sends it; ``ALWAYS`` always does; ``AUTO`` sends it only while the agent is the one handling
-    the conversation, i.e. no person attends it (a help desk ticket nobody picked up).
+    ``NEVER`` never sends it. ``AUTO`` and ``ALWAYS`` send it while the agent is the one handling the conversation,
+    i.e. no person attends it (a help desk ticket nobody picked up). They differ on a channel that answers once (a
+    help desk): ``AUTO`` speaks on the first turn only, ``ALWAYS`` carries the conversation on.
     """
 
     NEVER = "never"
     AUTO = "auto"
     ALWAYS = "always"
+
+
+class SessionStartSpec(DataSpec):
+    """What a session opened AS an agent starts with, beyond the agent itself (``Agent.use``): the task a button gave it."""
+
+    spec_kind: ClassVar[str] = "agent.session_start"
+
+    #: The session's name; the agent's when absent.
+    name: Optional[str] = None
+    #: Its standing instructions, after the agent's own.
+    instructions: Optional[str] = None
+    #: The same key finds the same session again.
+    context_key: Optional[str] = None
+    shared_context_entities: list[str] = Field(default_factory=list)
+    shared_context_entity_data: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    context_data: dict[str, Any] = Field(default_factory=dict)
+
+    def options(self) -> dict[str, Any]:
+        """The keywords ``Deployment.use`` takes."""
+        said = self.model_dump(exclude_defaults=True)
+        if instructions := said.pop("instructions", None):
+            said["context_data"] = {**said.get("context_data", {}), "instructions": instructions}
+        return said
 
 
 class AgentSpec(AssetDocumentSpec):
@@ -43,10 +84,17 @@ class AgentSpec(AssetDocumentSpec):
     title: Optional[str] = None
     description: Optional[str] = None
     avatar: Optional[str] = None
+    #: The icon pack ``avatar`` comes from, as ``OwnIconSpec.icon_pack``.
+    icon_pack: Optional[str] = None
     #: The avatar circle's background — a palette hex. Unset = derived from the name.
     color: Optional[str] = None
     worker_type: Optional[str] = None
     model: Optional[str] = None
+    #: Whose models the agent runs on; unset, whatever funds the run.
+    provider: Optional[LMApiProvider] = None
+    #: The harness settings nobody running the agent may change. A setting with a value that is not listed here is a
+    #: recommendation: where a run starts, theirs to change.
+    enforced: Optional[list[HarnessField]] = None
     permission_mode: Optional[str] = None
     effort: Optional[str] = None
     machine_size: Optional[str] = None
@@ -82,11 +130,11 @@ class AgentSpec(AssetDocumentSpec):
     #: What every new session as this agent opens with: a place, a ``navigate`` op that can repair
     #: it (``{"op": name}``) or a wizard (``{"wizard": name}``); the first place is the active one.
     auto_open: Optional[list[AutoOpenEntry]] = None
-    #: The agent's own phone number (the one its WhatsApp channel answers on). Declaration only.
-    phone: Optional[PhoneNumberSpec] = None
-    #: What the agent needs wherever it runs — credentials, permissions, variables — derived from what
-    #: it owns and kept with any authored entries, so it ships with the agent. Never a value.
-    requirements: Optional[list[RequirementSpec]] = None
+    #: An agent that comes with Flowpad and stands among a project's own agents (the home, the Apps menu). The others work
+    #: behind the scenes and are not listed.
+    listed: Optional[bool] = None
+    #: What this asset needs, in the one dependency shape (``dependency_spec``).
+    dependencies: Dependencies = Field(default_factory=dict)
     input: Optional[ShapeForm] = None
     output: Optional[ShapeForm] = None
     system_prompt: Text = ""

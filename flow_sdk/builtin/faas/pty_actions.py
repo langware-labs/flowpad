@@ -15,12 +15,16 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Callable
 
+from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
+
 from flow_sdk import toplog
 from flow_sdk.api.messages import PtyOutputMessage, PtySessionStatusMessage, ResponseMessage
 from flow_sdk.core.network.connection import Connection
 from flow_sdk.core.network.connection_manager import get_connection_handler
 from flow_sdk.core.network.connections import is_client_gone
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 
@@ -88,6 +92,36 @@ class _PtyOutbox:
         logging.info(f"[PTY] parking connection {self.connection_id}: {why}")
         asyncio.get_running_loop().create_task(pty_registry.on_ws_disconnect(self.connection_id, reason=why))
 _PTY_EVICT_COUNT = 10
+
+#: Running cap-eviction teardowns, kept so unit tests can await them.
+_cap_evict_tasks: set[asyncio.Task] = set()
+
+
+async def _close_evicted_shell(shell_id: str) -> None:
+    from flow_sdk.builtin.shell import Shell as ShellEntity  # noqa: PLC0415
+
+    try:
+        entity = await ShellEntity.get_by_id(shell_id)
+        if entity:
+            entity.status = "closed"
+            await entity.save()
+    except (SQLAlchemyError, OSError, RuntimeError, ValueError, HTTPException) as exc:
+        logging.warning(f"[PTY] Cap-evicted shell {shell_id} was not marked closed: {exc}")
+
+
+async def _evict_detached_sessions(items: list[tuple], compute_provider: object) -> None:
+    """Tear down cap-evicted PTY sessions sequentially off the launch hot path.
+
+    Runs each OS teardown (``_terminate_pty``, ~0.4s/session) before updating
+    the evicted ``Shell`` row, one session at a time, so background eviction
+    neither blocks the new PTY's spawn nor stampedes SQLite's writer lock.
+    """
+    from flow_sdk.compute.providers.desktop.pty_session_manager import pty_registry  # noqa: PLC0415
+
+    for evict_key, session in items:
+        pty_registry.owe_teardown(evict_key, session, compute_provider, _close_evicted_shell)
+    for evict_key, _session in items:
+        await pty_registry.finish_eviction(evict_key)
 
 
 class PtyActionsMixin:
@@ -331,24 +365,29 @@ class PtyActionsMixin:
             await pty_registry.attach(pty_key, connection_id)
             return True
 
-        # Evict oldest sessions when the cap is reached, to prevent PTY device exhaustion.
+        # Evicted and not yet torn down: finish that first, or the provider hands back the old process.
+        await pty_registry.finish_eviction(pty_key, reopening=True)
+
+        # At the cap, evict the oldest: detach now so the count drops and launches cannot double-evict,
+        # then run the slow OS teardown (~0.4s each) and Shell row close in a detached background task.
         node_sessions = [k for k in pty_registry.states if k[0] == self.id]
         if len(node_sessions) >= _PTY_CAP:
             evict_keys = [k for k in node_sessions if not pty_registry.states[k].pinned][:_PTY_EVICT_COUNT]
             logging.warning(f"[PTY] Cap ({_PTY_CAP}) reached — evicting {len(evict_keys)} oldest sessions")
             toplog.log("pty", "cap_evict cap=%s evicting=%s", _PTY_CAP, [k[2] for k in evict_keys])
+            evicted_sessions = []
             for evict_key in evict_keys:
-                evict_shell_id = evict_key[2]
-                try:
-                    from flow_sdk.builtin.shell import Shell as ShellEntity
-
-                    entity = await ShellEntity.get_by_id(evict_shell_id)
-                    if entity:
-                        entity.status = "closed"
-                        await entity.save()
-                except Exception:
-                    pass
-                await pty_registry.close_session(evict_key)
+                detached = pty_registry.detach_session(evict_key)
+                if detached is not None:
+                    pty_registry.owe_teardown(evict_key, detached, self.compute_provider, _close_evicted_shell)
+                    evicted_sessions.append((evict_key, detached))
+            if evicted_sessions:
+                evict_task = create_detached_task(
+                    _evict_detached_sessions(evicted_sessions, self.compute_provider),
+                    name=f"pty-cap-evict-{len(evicted_sessions)}",
+                )
+                _cap_evict_tasks.add(evict_task)
+                add_detached_done_callback(evict_task, _cap_evict_tasks.discard)
 
         # Create output callback that sends data over WebSocket
         main_loop = asyncio.get_event_loop()
@@ -377,8 +416,9 @@ class PtyActionsMixin:
             current_pty_key = (self.id, self.node_provider_id, shell_id)
 
             # Advance the per-session output counter (activity signal; no data stored)
-            seq = session_state_holder[0].next_seq() if session_state_holder else 0
+            seq = session_state_holder[0].next_seq(len(data)) if session_state_holder else 0
             chunk_timestamp = time.time()
+            chunk_awake = time.monotonic()  # lag in awake time: a sleep between read and send is not loop lag
 
             # Write to PTY stream file for persistence
             if session_state_holder:
@@ -398,7 +438,7 @@ class PtyActionsMixin:
                 if toplog.is_on("pty"):
                     # Reader thread → event loop hop. A large lag means the loop is
                     # stalled or flooded — every client's output is late by this much.
-                    lag_ms = (time.time() - chunk_timestamp) * 1000
+                    lag_ms = (time.monotonic() - chunk_awake) * 1000
                     if lag_ms > 200 and time.time() - slow_output_logged_at[0] >= 1.0:
                         slow_output_logged_at[0] = time.time()
                         toplog.log("pty", "output_delayed shell=%s seq=%s loop_lag_ms=%.0f", shell_id, seq, lag_ms)
@@ -622,24 +662,9 @@ class PtyActionsMixin:
                 s.error_message = "PTY session not found"
                 await s.save()
 
+        # Each row carries the process that owns it (``agentic_process_id``).
         active = [s for s in all_sessions if s.status not in ("closing", "closed", "error")]
-        result = [s.model_dump(mode="json") for s in active]
-
-        # Enrich with agentic_process_id from AgenticProcess
-        try:
-            from flow_sdk.builtin.agentic_process import AgenticProcess
-
-            all_procs = await AgenticProcess.get_all()
-            pty_to_proc = {p.pty_pid: p.id for p in all_procs if p.pty_pid}
-            if pty_to_proc:
-                for r in result:
-                    proc_id = pty_to_proc.get(r.get("pty_pid"))
-                    if proc_id:
-                        r["agentic_process_id"] = proc_id
-        except Exception as e:
-            logging.debug(f"Failed to enrich shell sessions with process IDs: {e}")
-
-        return ApiSuccessResponse(data=result)
+        return ApiSuccessResponse(data=[s.model_dump(mode="json") for s in active])
 
     async def _pty_session_transcript(self) -> ApiResponse:
         """Return transcript entries for a Claude session.
@@ -817,7 +842,21 @@ class PtyActionsMixin:
 
         logging.info(f"[PTY] Attaching with connection_id: {request_connection_id}")
 
+        # 0/missing dims → None (no size override); a real 0 is not a valid size.
+        try:
+            cols = int(body.get("cols") or 0) or None
+            rows = int(body.get("rows") or 0) or None
+        except (TypeError, ValueError):
+            cols = rows = None
+
         pty_handle = self.get_pty(pty_id)
+        if not pty_handle and cols and rows:
+            # Only the view on screen claims a size: bring its terminal back now. Hidden ones
+            # answer not_found and wait for the recovery watchdog.
+            from flow_sdk.server.pty_recovery import recover_on_screen
+
+            await recover_on_screen(pty_id)
+            pty_handle = self.get_pty(pty_id)
         if not pty_handle:
             # Session not found or expired (expected after server restart)
             logging.debug(f"[PTY] Session {pty_id} not found")
@@ -855,12 +894,6 @@ class PtyActionsMixin:
         # Make the running program repaint for this freshly-attached client.
         # ``repaint`` asserts the client's size (or jiggles the winsize when it
         # is unchanged/omitted) — the size policy lives on the handle, not here.
-        # 0/missing dims → None (no size override); a real 0 is not a valid size.
-        try:
-            cols = int(body.get("cols") or 0) or None
-            rows = int(body.get("rows") or 0) or None
-        except (TypeError, ValueError):
-            cols = rows = None
         repaint_t0 = time.monotonic()
         try:
             await pty_handle.repaint(cols, rows)
@@ -982,6 +1015,9 @@ class PtyActionsMixin:
         try:
             # Convert string to bytes
             data_bytes = data.encode("utf-8")
+            from flow_sdk.builtin.agentic_process import turn_cut  # noqa: PLC0415 -- cycle
+
+            turn_cut.note_key(shell_id, data_bytes)  # before the write: the worker can be gone right after it
             await pty.write(data_bytes)
             response_msg = ResponseMessage(
                 session_id=shell_id,
@@ -1174,15 +1210,15 @@ class PtyActionsMixin:
         # Find all sessions for this compute node
         active_sessions = self.compute_provider.list_pty_sessions(self.id)
 
-        # Enrich sessions with agentic_process_id when an AgenticProcess owns the PTY
+        # Enrich sessions with agentic_process_id when an AgenticProcess owns the PTY: the shell's row says it
         if active_sessions:
-            from flow_sdk.builtin.agentic_process import AgenticProcess
+            from flow_sdk.builtin.shell import Shell
 
             try:
-                all_procs = await AgenticProcess.get_all()
-                pty_to_proc = {p.pty_pid: p.id for p in all_procs if p.pty_pid}
+                rows = await Shell.get_all_rows(["agentic_process_id"], [s["shell_id"] for s in active_sessions])
+                owners = {row["id"]: row["agentic_process_id"] for row in rows}
                 for s in active_sessions:
-                    proc_id = pty_to_proc.get(s["shell_id"])
+                    proc_id = owners.get(s["shell_id"])
                     if proc_id:
                         s["agentic_process_id"] = proc_id
             except Exception as e:

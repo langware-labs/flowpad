@@ -48,6 +48,7 @@ from flow_sdk.fs_store.indexer.functions._claude_session_stats import (
 from flow_sdk.fs_store.indexer.index_function import IndexerOptions
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.utils.shared_walk import shared_walk
 
 if TYPE_CHECKING:
     from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
@@ -88,7 +89,6 @@ def claude_sessions_fn(
             )
     return out
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
 
 # ── Extractor (head + tail read, no stat parse) ──────────────────────────────
 
@@ -306,19 +306,26 @@ def get_claude_session(uid: str, project: str | Path | None = None) -> FSRecord 
         return None
 
 
-def find_claude_session_path(uid: str, project: str | Path | None = None) -> Path | None:
-    """Where session ``uid``'s transcript is, without opening it. O(1) when ``project`` is the cwd."""
+def find_claude_session_path(uid: str, project: str | Path | None = None, *, search: bool = True) -> Path | None:
+    """Where session ``uid``'s transcript is, without opening it. O(1) when ``project`` is the cwd.
+
+    ``search=False`` looks only where the cwd says the file is and never lists the project
+    folders: the answer for a caller on the event loop that has already been told "not found".
+    """
     projects_dir = get_instance_settings().claude_projects_dir
     if not projects_dir.is_dir():
         return None
     fname = f"{uid}.jsonl"
     if project:
-        # Claude names the folder after the cwd with every non-alphanumeric char as ``-``;
-        # a wrong guess falls through to the listing of every project folder below.
-        candidate = projects_dir / re.sub(r"[^a-zA-Z0-9]", "-", str(project)) / fname
-        if candidate.exists():
-            return candidate
-    return _find_in_listing(projects_dir, fname)
+        # Claude names the folder after the cwd it runs in, every non-alphanumeric char as
+        # ``-``, and that cwd is the resolved one: a workdir under a linked folder (macOS
+        # ``/tmp``, ``/var``) is filed under its real path. A wrong guess falls through to
+        # the listing of every project folder below.
+        for cwd in (str, os.path.realpath):
+            candidate = projects_dir / re.sub(r"[^a-zA-Z0-9]", "-", cwd(project)) / fname
+            if candidate.exists():
+                return candidate
+    return _find_in_listing(projects_dir, fname) if search else None
 
 
 # Each project folder's session files, kept with the folder's mtime. A lookup that missed the
@@ -331,6 +338,14 @@ _MTIME_SETTLE_NS = 1_000_000_000
 
 
 def _find_in_listing(projects_dir: Path, fname: str) -> Path | None:
+    for folder, names in shared_walk(("claude", projects_dir), lambda: _session_folders(projects_dir)):
+        if fname in names:
+            return Path(folder) / fname
+    return None
+
+
+def _session_folders(projects_dir: Path) -> Iterator[tuple[str, frozenset[str]]]:
+    """Each project folder and the session files in it now."""
     global _folders_root
     if _folders_root != projects_dir:
         _folders.clear()
@@ -338,7 +353,7 @@ def _find_in_listing(projects_dir: Path, fname: str) -> Path | None:
     try:
         folders = [e for e in os.scandir(projects_dir) if e.is_dir()]
     except OSError:
-        return None
+        return
     seen = set()
     settled_before = time.time_ns() - _MTIME_SETTLE_NS
     for folder in folders:
@@ -354,8 +369,6 @@ def _find_in_listing(projects_dir: Path, fname: str) -> Path | None:
                 _folders[folder.path] = known
         except OSError:
             continue
-        if fname in known[1]:
-            return Path(folder.path) / fname
+        yield folder.path, known[1]
     for gone in _folders.keys() - seen:
-        del _folders[gone]
-    return None
+        _folders.pop(gone, None)  # another thread's walk may have dropped it already

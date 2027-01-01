@@ -1,17 +1,35 @@
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { useOrgRoute } from '@src/components/organization/tabs/org-route';
-import { ContactsGroup, ConversationParticipant, normalizeEmail, Team, User } from '@sdk';
+import { ContactsGroup, ConversationParticipant, Deployment, normalizeEmail, Team, User, participantKey, samePerson, teamAsParticipant } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Input } from '@src/components/ui/input';
 import { Separator } from '@src/components/ui/separator';
 import { Bot, UsersRound, X, type LucideIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { EMAIL_RE, filterContacts, participantFromContact, participantKey, useContacts } from './use-contacts';
-import { filterGroups, mergeGroupMembers, useContactsGroups } from './use-contacts-groups';
+import { useMemo, useState, type ReactNode } from 'react';
+import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
+import {
+  EMAIL_RE,
+  filterContacts,
+  isChannelOnly,
+  participantByEmail,
+  participantFromContact,
+  participantFromProfile,
+  participantOn,
+  participantsOn,
+  contactsOn,
+  useContacts,
+  type ContactChannel,
+} from './use-contacts';
+import { filterGroups, membersOf, mergeGroupMembers, useContactsGroups } from './use-contacts-groups';
 import { useRecentContacts } from './use-recent-contacts';
-import { filterTeams, useMessageableTeams, type MessageableTeam } from './use-team-suggestions';
-import { agentParticipant, filterAgents, useAgentSuggestions, type AgentSuggestion } from './use-agent-suggestions';
+import { filterTeams, useTeamSuggestions, type TeamSuggestion } from './use-team-suggestions';
+import {
+  deploymentParticipant,
+  filterDeployments,
+  useDeploymentSuggestions,
+  type DeploymentSuggestion,
+} from './use-deployment-suggestions';
 import { participantSubtitle, personName } from '@src/components/conversation/participant-display';
 
 interface ContactPickerProps {
@@ -30,13 +48,23 @@ interface ContactPickerProps {
    *  bulk-adds its members as individual chips (deduped) — groups never
    *  become chips themselves. The group-create dialog turns this off. */
   includeGroups?: boolean;
-  /** Offer the user's hub TEAMS in the dropdown (default off) — only those whose
-   *  roster the user may read. Selecting one adds every member as an individual
-   *  chip (deduped); like a group, the team itself is never a chip. */
+  /** Offer the user's hub TEAMS in the dropdown (default off). A picked team is ONE chip: it joins as one
+   *  principal, and the people on it follow it. */
   includeTeams?: boolean;
-  /** Offer the agents the user may add to a conversation (default off). Unlike a team, a picked
-   *  agent IS a chip: the hub adds it as one member. */
-  includeAgents?: boolean;
+  /** Offer the deployments the user may add to a conversation (default off). Unlike a team, a picked
+   *  deployment IS a chip: the hub adds it as one member, and the agent on its machine answers. */
+  includeDeployments?: boolean;
+  /** Who is already in, outside `value` (e.g. a roster): shown, but not offered to pick again. */
+  taken?: (participant: ConversationParticipant) => boolean;
+  /** A contact known only on a channel (a WhatsApp number, …). ``pick``: each of their profiles is a row that
+   *  adds them as a chip on that channel — only where nothing is sent (a contacts group). ``disabled`` (default):
+   *  shown, not pickable, with the reason — an existing conversation is bound to its own channel. */
+  channelContacts?: 'pick' | 'disabled';
+  /** The channel the message goes out on: only the people it reaches are listed, as it addresses them. `null` is
+   *  Flowpad itself. Left out: everybody, per `channelContacts`. */
+  on?: ContactChannel | null;
+  /** Controls beside the input (the channel, the address book). They stay on its line while the list is open. */
+  trailing?: ReactNode;
 }
 
 /**
@@ -59,23 +87,32 @@ export function ContactPicker({
   testId = 'contact-input',
   includeGroups = true,
   includeTeams = false,
-  includeAgents = false,
+  includeDeployments = false,
+  taken,
+  channelContacts = 'disabled',
+  on,
+  trailing,
 }: ContactPickerProps) {
   const [filterText, setFilterText] = useState('');
-  const typedEmail = filterText.trim();
+  const trimmed = filterText.trim();
+  const typedEmail = normalizeEmail(trimmed);
+  // Somebody typed as an email, on the channel in hand; null when it is no email, or the channel takes none.
+  const typed = typedEmail && EMAIL_RE.test(typedEmail) ? participantByEmail(typedEmail, null, on) : null;
   const [listOpen, setListOpen] = useState(false);
   const { t } = useLingui();
   const { openTeam } = useOrgRoute();
   // The contact whose detail dialog is open from a row's open icon (null = closed).
   const [detailFor, setDetailFor] = useState<User | null>(null);
   const PersonIcon = iconForType(User.type);
+  const { attributionForChannel } = useChannelAttribution();
 
-  const { contacts } = useContacts(excludeUserId, enabled);
+  const { contacts: everyone } = useContacts(excludeUserId, enabled);
+  const contacts = useMemo(() => contactsOn(everyone, on), [everyone, on]);
   const recent = useRecentContacts(contacts, enabled);
   const { groups } = useContactsGroups(enabled && includeGroups);
-  const { teams } = useMessageableTeams(enabled && includeTeams, excludeUserId);
+  const { teams } = useTeamSuggestions(enabled && includeTeams);
   const TeamIcon = iconForType(Team.type);
-  const { agents } = useAgentSuggestions(enabled && includeAgents);
+  const { deployments } = useDeploymentSuggestions(enabled && includeDeployments);
 
   const filteredContacts = useMemo(() => filterContacts(contacts, filterText), [contacts, filterText]);
   const filteredGroups = useMemo(
@@ -84,36 +121,27 @@ export function ContactPicker({
   );
 
   const filteredTeams = useMemo(() => filterTeams(teams, filterText), [teams, filterText]);
-  const filteredAgents = useMemo(() => filterAgents(agents, filterText), [agents, filterText]);
+  const filteredDeployments = useMemo(() => filterDeployments(deployments, filterText), [deployments, filterText]);
 
   const isFull = typeof max === 'number' && value.length >= max;
 
   const alreadyAdded = (participant: ConversationParticipant) => {
-    const key = participantKey(participant);
-    return !!key && value.some((p) => participantKey(p) === key);
+    return value.some((p) => samePerson(p, participant) || participantKey(p) === participantKey(participant)) || !!taken?.(participant);
   };
 
-  const addContact = (u: User) => {
-    const participant = participantFromContact(u);
-    if ((!participant.user_id && !participant.email) || alreadyAdded(participant) || isFull) return;
+  const add = (participant: ConversationParticipant | null | undefined) => {
+    if (!participant || alreadyAdded(participant) || isFull) return;
     onChange([...value, participant]);
     setFilterText('');
     setListOpen(false);
   };
-
-  const addFreeFormEmail = () => {
-    const v = normalizeEmail(filterText) || '';
-    if (!v || !EMAIL_RE.test(v) || alreadyAdded({ email: v }) || isFull) return;
-    onChange([...value, { email: v, name: null }]);
-    setFilterText('');
-    setListOpen(false);
-  };
+  const addContact = (u: User) => add(participantOn(u, on));
 
   // Bulk-add a group's members (deduped, self excluded); the group itself is
   // never a chip.
   const addGroup = (group: ContactsGroup) => {
     if (isFull) return;
-    const next = mergeGroupMembers(value, group.contacts ?? [], excludeUserId);
+    const next = mergeGroupMembers(value, membersOf(group, everyone, on), excludeUserId);
     const capped = typeof max === 'number' ? next.slice(0, max) : next;
     if (capped.length === value.length) return;
     onChange(capped);
@@ -121,27 +149,11 @@ export function ContactPicker({
     setListOpen(false);
   };
 
-  // A team adds its members (deduped, self excluded); the team itself is never
-  // a chip, so the conversation is sent to each member individually.
-  const addTeam = (team: MessageableTeam) => {
-    if (isFull) return;
-    const next = mergeGroupMembers(value, team.members, excludeUserId);
-    const capped = typeof max === 'number' ? next.slice(0, max) : next;
-    if (capped.length === value.length) return;
-    onChange(capped);
-    setFilterText('');
-    setListOpen(false);
-  };
+  // A team is ONE chip: it joins as one principal, and the people on it follow it.
+  const addTeam = (team: TeamSuggestion) => add(teamAsParticipant(team));
 
-  const addAgent = (agent: AgentSuggestion) => {
-    const participant = agentParticipant(agent);
-    if (alreadyAdded(participant) || isFull) return;
-    onChange([...value, participant]);
-    setFilterText('');
-    setListOpen(false);
-  };
+  const addDeployment = (deployment: DeploymentSuggestion) => add(deploymentParticipant(deployment));
 
-  const trimmed = filterText.trim();
   const showList = !isFull && (trimmed.length > 0 || listOpen);
   const listSource = trimmed.length > 0 ? filteredContacts : contacts;
   // The open, unfiltered list starts with the people last talked to, then a line, then everyone else.
@@ -154,22 +166,62 @@ export function ContactPicker({
   const groupSource = trimmed.length > 0 ? filteredGroups : groups;
   const visibleGroups = listOpen && !trimmed ? groupSource : groupSource.slice(0, 4);
   const visibleTeams = listOpen && !trimmed ? filteredTeams : filteredTeams.slice(0, 4);
-  const visibleAgents = listOpen && !trimmed ? filteredAgents : filteredAgents.slice(0, 4);
+  const visibleDeployments = listOpen && !trimmed ? filteredDeployments : filteredDeployments.slice(0, 4);
 
   const removeParticipant = (participant: ConversationParticipant) => {
     const key = participantKey(participant);
     onChange(value.filter((p) => participantKey(p) !== key));
   };
 
-  const contactRow = (u: User) => (
+  // A channel-only contact: one row per profile, each wearing its channel's icon, so it is plain which
+  // channel the pick goes over.
+  const profileRows = (u: User) =>
+    (on ? participantsOn(u, on) : u.profiles.map((p) => participantFromProfile(u, p))).map((participant) => {
+      const channel = String(participant.channel);
+      const address = String(participant.address);
+      const label = attributionForChannel(channel)?.label ?? channel;
+      const blocked = channelContacts !== 'pick' && !on;
+      return (
+        <div key={`${u.id}:${channel}:${address}`} className="flex items-center hover:bg-muted">
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-start text-sm disabled:opacity-50"
+            onClick={() => add(participant)}
+            disabled={blocked || alreadyAdded(participant) || disabled}
+            title={blocked ? t`Reachable on ${label} only: start a new conversation to write to them` : undefined}
+            data-testid={`contact-profile-option-${u.id}-${channel}`}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <SourceChip attribution={attributionForChannel(channel)} iconOnly />
+              <span className="truncate">{personName(u)}</span>
+            </span>
+            <span className="truncate text-xs text-muted-foreground">
+              {blocked ? <Trans>{label} only</Trans> : address}
+            </span>
+          </button>
+          <OpenButton
+            Icon={PersonIcon}
+            title={t`View contact details`}
+            onClick={() => setDetailFor(u)}
+            testId={`contact-open-${u.id}-${channel}`}
+          />
+        </div>
+      );
+    });
+
+  const contactRow = (u: User) => on || isChannelOnly(u) ? profileRows(u) : (
     <div key={u.id} className="flex items-center hover:bg-muted">
       <button
         type="button"
         className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-start text-sm disabled:opacity-50"
         onClick={() => addContact(u)}
         disabled={alreadyAdded(participantFromContact(u)) || disabled}
+        data-testid={`contact-option-${u.id}`}
       >
-        <span className="truncate">{personName(u)}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <PersonIcon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+          <span className="truncate">{personName(u)}</span>
+        </span>
         {participantSubtitle(u) && (
           <span className="truncate text-xs text-muted-foreground">{participantSubtitle(u)}</span>
         )}
@@ -183,58 +235,71 @@ export function ContactPicker({
     </div>
   );
 
+  const chips = value.length > 0 && (
+    <div className="flex flex-wrap gap-1.5">
+      {value.map((p) => (
+        <span
+          key={participantKey(p)}
+          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
+          data-testid={`contact-chip-${participantKey(p)}`}
+        >
+          <ChipIcon participant={p} />
+          {personName(p)}
+          <button
+            type="button"
+            className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+            onClick={() => removeParticipant(p)}
+            aria-label={`Remove ${personName(p)}`}
+            disabled={disabled}
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+  const input = (
+    <Input
+      placeholder={placeholder}
+      value={filterText}
+      onChange={(e) => setFilterText(e.target.value)}
+      onDoubleClick={() => setListOpen(true)}
+      onBlur={() => {
+        // Moving on from a complete email adds it, as Enter would: the person typed who they
+        // meant and went to the next field. A partial name is left for the list.
+        add(typed);
+        setTimeout(() => setListOpen(false), 150);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          setListOpen(false);
+          return;
+        }
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (filteredContacts.length === 1) {
+          addContact(filteredContacts[0]);
+        } else {
+          add(typed);
+        }
+      }}
+      disabled={disabled}
+      data-testid={testId}
+    />
+  );
+  // With nobody left to add, the chips take the input's place.
+  const field = isFull ? chips : input;
+
   return (
     <div className="flex flex-col gap-1.5">
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {value.map((p) => (
-            <span
-              key={participantKey(p)}
-              className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
-            >
-              {personName(p)}
-              <button
-                type="button"
-                className="rounded-full p-0.5 hover:bg-muted-foreground/20"
-                onClick={() => removeParticipant(p)}
-                aria-label={`Remove ${personName(p)}`}
-                disabled={disabled}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
+      {!isFull && chips}
+      {trailing ? (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{field}</div>
+          {trailing}
         </div>
-      )}
-
-      {!isFull && (
-        <Input
-          placeholder={placeholder}
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-          onDoubleClick={() => setListOpen(true)}
-          onBlur={() => {
-            // Moving on from a complete email adds it, as Enter would: the person typed who they
-            // meant and went to the next field. A partial name is left for the list.
-            if (EMAIL_RE.test(filterText.trim())) addFreeFormEmail();
-            setTimeout(() => setListOpen(false), 150);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setListOpen(false);
-              return;
-            }
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            if (filteredContacts.length === 1) {
-              addContact(filteredContacts[0]);
-            } else if (EMAIL_RE.test(filterText.trim())) {
-              addFreeFormEmail();
-            }
-          }}
-          disabled={disabled}
-          data-testid={testId}
-        />
+      ) : (
+        field
       )}
 
       {showList &&
@@ -242,40 +307,43 @@ export function ContactPicker({
           visibleContacts.length > 0 ||
           visibleGroups.length > 0 ||
           visibleTeams.length > 0 ||
-          visibleAgents.length > 0) && (
+          visibleDeployments.length > 0) && (
         <div className="max-h-40 overflow-y-auto rounded-md border border-border">
           {/* Groups first — one click adds every member. */}
-          {visibleGroups.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-start text-sm hover:bg-muted disabled:opacity-50"
-              onClick={() => addGroup(g)}
-              disabled={disabled}
-              data-testid={`contact-group-option-${g.id}`}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <UsersRound className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-                <span className="truncate">{g.displayName}</span>
-                {g.computed && (
-                  <span className="shrink-0 text-[10px] uppercase text-muted-foreground/70">
-                    <Trans>auto</Trans>
-                  </span>
-                )}
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                <Plural value={(g.contacts ?? []).length} one="# member" other="# members" />
-              </span>
-            </button>
-          ))}
-          {/* Teams — one click adds every member of the team. */}
+          {visibleGroups.map((g) => {
+            const size = membersOf(g, everyone, on).length;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-start text-sm hover:bg-muted disabled:opacity-50"
+                onClick={() => addGroup(g)}
+                disabled={disabled || !size}
+                data-testid={`contact-group-option-${g.id}`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <UsersRound className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+                  <span className="truncate">{g.displayName}</span>
+                  {g.computed && (
+                    <span className="shrink-0 text-[10px] uppercase text-muted-foreground/70">
+                      <Trans>auto</Trans>
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  <Plural value={size} one="# member" other="# members" />
+                </span>
+              </button>
+            );
+          })}
+          {/* Teams — one chip each, joining as one member. */}
           {visibleTeams.map((team) => (
             <div key={team.id} className="flex items-center hover:bg-muted">
               <button
                 type="button"
                 className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-start text-sm disabled:opacity-50"
                 onClick={() => addTeam(team)}
-                disabled={disabled}
+                disabled={alreadyAdded(teamAsParticipant(team)) || disabled}
                 data-testid={`contact-team-option-${team.id}`}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -294,19 +362,19 @@ export function ContactPicker({
               />
             </div>
           ))}
-          {/* Agents — one click adds the agent as a member. */}
-          {visibleAgents.map((agent) => (
+          {/* Deployments — one click adds the deployment as a member; the agent on its machine answers. */}
+          {visibleDeployments.map((deployment) => (
             <button
-              key={agent.id}
+              key={deployment.id}
               type="button"
               className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-start text-sm hover:bg-muted disabled:opacity-50"
-              onClick={() => addAgent(agent)}
-              disabled={alreadyAdded(agentParticipant(agent)) || disabled}
-              data-testid={`contact-agent-option-${agent.id}`}
+              onClick={() => addDeployment(deployment)}
+              disabled={alreadyAdded(deploymentParticipant(deployment)) || disabled}
+              data-testid={`contact-deployment-option-${deployment.id}`}
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <Bot className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-                <span className="truncate">{agent.name}</span>
+                <span className="truncate">{deployment.name}</span>
               </span>
               <span className="shrink-0 rounded border border-border px-1 text-[10px] text-muted-foreground">
                 <Trans>Agent</Trans>
@@ -321,15 +389,20 @@ export function ContactPicker({
         </div>
       )}
 
+      {on && showList && !typed && filteredContacts.length === 0 && (
+        <p className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="contact-none-on-channel">
+          <Trans>No {on.label} contacts found.</Trans>
+        </p>
+      )}
+
       {!isFull &&
-        filterText.trim() &&
         filteredContacts.length === 0 &&
-        EMAIL_RE.test(filterText.trim()) &&
-        !alreadyAdded({ email: filterText.trim() }) && (
+        typed &&
+        !alreadyAdded(typed) && (
           <button
             type="button"
             className="rounded-md border border-dashed border-border px-2 py-1.5 text-start text-sm text-muted-foreground hover:bg-muted disabled:opacity-50"
-            onClick={addFreeFormEmail}
+            onClick={() => add(typed)}
             disabled={disabled}
           >
             <Trans>
@@ -340,6 +413,18 @@ export function ContactPicker({
       {detailFor && <ContactDialog open onClose={() => setDetailFor(null)} user={detailFor} />}
     </div>
   );
+}
+
+/** What a chip is, before its name: the channel's own icon for somebody reached on a channel, else the
+ *  type's icon (a person, a team, an agent). */
+function ChipIcon({ participant }: { participant: ConversationParticipant }) {
+  const { attributionForChannel } = useChannelAttribution();
+  if (typeof participant.channel === 'string' && participant.channel && typeof participant.address === 'string') {
+    return <SourceChip attribution={attributionForChannel(participant.channel)} iconOnly />;
+  }
+  const type = participant.kind === 'team' ? Team.type : participant.kind === 'deployment' ? Deployment.type : User.type;
+  const Icon = iconForType(type);
+  return <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />;
 }
 
 /** A row's trailing open icon — the row's type glyph; opens the entity instead of adding it. */

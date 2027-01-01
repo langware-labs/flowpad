@@ -1,5 +1,6 @@
-import { AgenticProcess, TypeId, WorkerStatus, isBusy, type FlowData } from '@sdk';
+import { AgenticProcess, TypeId, WorkerStatus, isWorking, type FlowData } from '@sdk';
 import { useEffect, useMemo, useState } from 'react';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { useEntity } from '@src/hooks/entity-hooks';
 
 // Keep the "working" state up through brief WS lulls / a mistimed idle read so
@@ -14,13 +15,14 @@ function tsToMs(ts: string | undefined): number | null {
 }
 
 /** Timestamp of the most recent user message in the stream — "the current turn
- *  started at". Falls back to null so the caller can use `Date.now()`. */
+ *  started at". A subagent's prompt is not one: it starts the subagent's turn, not the main one.
+ *  Falls back to null so the caller can use `Date.now()`. */
 function lastTurnStart(process: AgenticProcess): number | null {
   const items = process.flowDataStream.items as FlowData[];
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
     const role = it.attributes?.role as string | undefined;
-    if (it.elementType === 'user-message' || (it.elementType === 'chat' && role === 'user')) {
+    if (!ownerOf(it) && (it.elementType === 'user-message' || (it.elementType === 'chat' && role === 'user'))) {
       // Measured against the browser's now: the echo's browser submit time, not its host `t`.
       return tsToMs(it.submittedAt ?? it.timestamp);
     }
@@ -51,7 +53,7 @@ export interface TurnActivity {
  *     (InteractiveTerminal: `propProcess` vs `useEntity`), and only the cached
  *     one gets WS broadcasts. Both headless AND PTY turns now broadcast their
  *     status live (the backend removed the INITIALIZING pin), so the reactive
- *     entity's `busy` boolean (via `isBusy`) is the single running signal — no
+ *     entity's `busy` boolean (via `isWorking`) is the single running signal — no
  *     flowDataStream derivation needed.
  *
  * A short trailing hold ({@link HOLD_MS}) smooths transient gaps so the indicator
@@ -83,7 +85,7 @@ export function useTurnActivity(process: AgenticProcess | null): TurnActivity {
 
   const reflectedStatus = reflected?.workerStatus as WorkerStatus | undefined;
   const status = reflectedStatus ?? null;
-  const running = prompting || (!!reflected && isBusy(reflected));
+  const running = prompting || (!!reflected && isWorking(reflected.status));
 
   const [active, setActive] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);

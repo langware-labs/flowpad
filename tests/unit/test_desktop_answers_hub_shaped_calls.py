@@ -72,6 +72,16 @@ async def test_a_conversation_admits_through_its_share():
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_the_first_invite_saves_the_conversation_as_hub_bound():
+    """``share`` marks it in memory only; unsaved, the first message stayed on this computer."""
+    row = _row("conversation", remote=False)
+    row.save = AsyncMock()
+    await _invite(row, {"recipient_user_id": "u-1"})
+    row.save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_a_conversation_invite_keeps_every_field_the_caller_sent():
     """Role, message, expiry, an ownership transfer: all ride to ``share`` as the invitation."""
     row = _row("conversation", remote=True)

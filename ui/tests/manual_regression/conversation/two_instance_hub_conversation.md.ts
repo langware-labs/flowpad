@@ -76,6 +76,9 @@ test('binding criterion: real alice↔bob conversation through the local hub', a
       // PROJECT_DEFAULT_INVITE_ROLE = 'reader' (flow_sdk/builtin/project.py). 'member' is not a role
       // (owner/admin/editor/reader/runner), and a scalar `role` is refused by the hub.
       invitation_targets: [{ typeid: `project-${pid}`, roles: ['reader'] }],
+      // This scenario does not rely on real email (two_instance_hub_conversation.md); local hubs
+      // without SendGrid credentials fail inline invite-email delivery with 401 -> 404.
+      notify_by_email: false,
     },
   });
   expect(invite.status()).toBe(200);

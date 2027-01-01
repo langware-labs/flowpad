@@ -45,7 +45,7 @@ async def prepare(input: PreparedAutomation, *, context) -> ReturnedValue:
         elif context.event is not None and getattr(trigger, "message_tags", None):
             from flow_sdk.stream_inbox.message_subject import _self_ids, state_of
 
-            message = await _message_of(context.event)
+            message = await message_of(context)
             if message is None:
                 raise LookupError("no such message")
             state = state_of(message, await _self_ids(), allow_foreign_agents=True)
@@ -153,7 +153,7 @@ async def accept(input: PreparedAutomation, *, context) -> ReturnedValue:
         if kind is TriggerType.TAG:
             trigger.counter += 1
             trigger.last_run = datetime.now(timezone.utc)
-            await trigger.update()
+            await trigger.save_run_state("counter", "last_run")
         elif kind is TriggerType.SCHEDULE:
             await compat.accept_schedule(trigger)
         elif kind is TriggerType.FSOP:
@@ -204,12 +204,14 @@ async def then(input: PreparedAutomation, *, context) -> ReturnedValue:
 
     trigger = context.trigger
     inputs = dict(input.inputs)
+    about: dict = {}
     if context.event is not None:
         inputs[EVENT_KEY] = context.event.model_dump(mode="json")
     if input.state is not None:
         subject = for_target(input.subject_target)
         inputs[input.scope_key] = input.state
         if subject is not None:
+            about = {"project_id": await subject.project_id(input.state), "brief": subject.brief(input.state)}
             launch = subject.launch_context(input.state)
             verdict = input.verdict
             inputs[LAUNCH_KEY] = launch.model_copy(
@@ -228,7 +230,7 @@ async def then(input: PreparedAutomation, *, context) -> ReturnedValue:
                 }
             )
     try:
-        answer = await run_then(trigger, inputs=inputs, scope_key=input.scope_key, context=context)
+        answer = await run_then(trigger, inputs=inputs, scope_key=input.scope_key, context=context, **about)
     except Exception as exc:
         answer = ReturnedValue.not_yet(f"then: {exc}")
     from flow_sdk.builtin.trigger import _failure_of
@@ -318,11 +320,14 @@ async def instruction(input: PreparedAutomation, *, context) -> ReturnedValue:
     return answer
 
 
-async def _message_of(event):
-    """The message a fire is about: the event's target is the message, or the source item it mirrors."""
+async def message_of(context):
+    """The message a run is about: its event's target is the message, or the source item it mirrors. None with no event."""
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.tags.envelope import parse_target
 
+    event = getattr(context, "event", None)
+    if event is None:
+        return None
     kind, identity = parse_target(event.target)
     if kind == "source_item":
         return await FlowMessage.get_one({"source_item_id": identity})
@@ -333,11 +338,25 @@ async def mark_message_read(input=None, *, context) -> ReturnedValue:
     """A rule's "Mark as read" step: the message the rule ran for is read, the way a person marks it."""
     from flow_sdk.app.actions.flow_message_action import handle_stream_inbox_update
 
-    message = await _message_of(context.event) if getattr(context, "event", None) is not None else None
+    message = await message_of(context)
     if message is None:
         return ReturnedValue.not_applicable("This run is not about a message.", ran=False)
     await handle_stream_inbox_update(str(message.id), {"is_read": True}, None)
     return ReturnedValue.satisfied("Marked as read.")
+
+
+async def archive_conversation(input=None, *, context) -> ReturnedValue:
+    """A rule's "Archive" step: the conversation of the message the rule ran for leaves the Stream Inbox, the way a
+    person archives it. A newer message brings it back; the run's own answer, a private message, does not."""
+    from flow_sdk.app.actions.flow_message_action import handle_conversation_archive
+
+    message = await message_of(context)
+    if message is None or not message.conversation_id:
+        return ReturnedValue.not_applicable("This run is not about a message.", ran=False)
+    archived = await handle_conversation_archive(str(message.conversation_id), None)
+    if archived.status != "SUCCESS":
+        return ReturnedValue.not_yet(f"Could not archive the conversation: {archived.message}")
+    return ReturnedValue.satisfied("Archived.")
 
 
 async def noop(input: PreparedAutomation, *, context) -> ReturnedValue:

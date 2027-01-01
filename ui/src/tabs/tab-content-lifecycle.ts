@@ -1,4 +1,7 @@
-import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { EntityTypes, Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { ViewMode } from '@src/contexts/view-mode-context';
+import { isEmbeddedView } from '@src/tabs/embedded-tab';
+import { goesHome } from '@src/tabs/guest-tab';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { isContentAssetDock } from '@src/navigation/content-asset-dock';
@@ -13,12 +16,13 @@ export interface TabSetupResult {
 }
 
 export interface TabContentAdapter {
-  setupTab(dock: DockPointer): Promise<TabSetupResult>;
+  /** `newTab`: this navigation created the tab. False for a closed tab it reopened. */
+  setupTab(dock: DockPointer, newTab?: boolean): Promise<TabSetupResult>;
   cleanupTab(dock: DockPointer, tab: Tab): Promise<void>;
 }
 
 export interface SetupTabOptions {
-  setupContent?: () => Promise<void>;
+  setupContent?: (newTab?: boolean) => Promise<void>;
   adapter?: TabContentAdapter;
   onMaterialized?: (tabs: readonly Tab[]) => void;
   /** Explicit workspace parent for a mounted-view adoption pass. */
@@ -26,6 +30,13 @@ export interface SetupTabOptions {
 }
 
 const setupInFlight = new Map<string, Promise<TabSetupResult>>();
+
+/** Tab hash → the id of the tab it goes right after (null: last), until the loader mints it. */
+const openingAfter = new Map<string, string | null>();
+
+export function placeNewTab(dock: DockPointer, afterTabId: string | null): void {
+  if (dock.tabHash && !tabManager.findByDockKey(dock.tabHash)) openingAfter.set(dock.tabHash, afterTabId);
+}
 
 const defaultAdapter: TabContentAdapter = {
   setupTab: () => Promise.resolve({ tab: null }),
@@ -53,6 +64,8 @@ function shouldMaterializeDock(dock: DockPointer): boolean {
   // materialize a persisted dock. Views render directly from the DockPointer.
   if (isHubOnly()) return false;
   if (!dock.tabHash) return false;
+  // A framed view (forkit's terminal) runs a tab of its own page, never a saved one (embedded-tab.ts).
+  if (isEmbeddedView(dock)) return false;
   if (dock.viewType === ViewType.AGENTIC_PROCESS) return false;
   return !(dock.viewType === ViewType.SHELL && dock.pointer === 'new_terminal');
 }
@@ -60,7 +73,7 @@ function shouldMaterializeDock(dock: DockPointer): boolean {
 async function materializeTab(
   dock: DockPointer,
   options: SetupTabOptions,
-): Promise<{ tab: Tab | null; tabs: readonly Tab[] }> {
+): Promise<{ tab: Tab | null; tabs: readonly Tab[]; newTab?: boolean }> {
   // Every awaited leg below is timed individually — measure per leg before
   // deciding what to cut. The reuse check reads the in-memory snapshot: the tab
   // being switched to is already in it, and a `list_all` here gated every URL
@@ -69,6 +82,8 @@ async function materializeTab(
   // `refresh()`, so this function is the one place the snapshot is adopted.
   const existing = await perfTime('materializeTab.snapshot(reuse-check)', () => tabManager.snapshotOrRefresh());
   const existingTab = tabForDockKey(existing, dock.tabHash);
+  const after = openingAfter.get(dock.tabHash ?? '');
+  openingAfter.delete(dock.tabHash ?? '');
   // The URL says which workspace, if any, is hosting this dock. Only workspace
   // CONTENT may be adopted — content assets/files and a plain terminal (a shell
   // opened from inside the workspace belongs in its display, like a file). A
@@ -87,7 +102,7 @@ async function materializeTab(
   // judged non-adoptable and silently dropped out of the workspace.
   // Anything opened inside a workspace is a tab of it, except an Assets list (one tab per scope).
   const addressesAdoptable = isAdoptableChildDock(dock) || isWorkspaceChildDock(dock);
-  const hostTabId = hostTabIdFromDock(dock);
+  const hostTabId = tabManager.hostTab(dock)?.id ?? null;
   const parentTabId = addressesAdoptable ? (options.parentTabId ?? hostTabId) : null;
   // Mirror the backend's self-parent guard: a tab can never adopt itself, and
   // would otherwise re-resolve on every return navigation forever.
@@ -125,13 +140,6 @@ async function materializeTab(
   // to the mint below, where the backend (`ensure_tab`'s adoptable-pointer
   // guard) null-heals the row — same self-heal seam as its stale siblings.
   const staleParentEdge = !!existingTab?.parent_tab_id && !addressesAdoptable;
-  // Opened with NO workspace in the URL (the Apps menu, a top-level chip): it is its own tab,
-  // so a row still grouped under a workspace leaves it (`""` = detach, `ensure_tab`).
-  const detach =
-    addressesAdoptable &&
-    !!existingTab?.parent_tab_id &&
-    options.parentTabId === undefined &&
-    !hostTabId;
   // A lens dock can't trust the row's denormalized project_id: the loader
   // activates the TARGET entity's project on every load, and the indexer may
   // re-stamp that target through the disk→DB path (`sync_to_db`), which skips
@@ -161,10 +169,13 @@ async function materializeTab(
     !!existingTab &&
     (await perfTime('materializeTab.resolveDockTarget(project)', () => tabManager.resolveDockTarget(dock)))
       .projectId !== (existingTab.project_id ?? null);
+  // A session's sub tab stays the session's, and a dependency's app its consumer's, whatever the URL's scope.
+  const takesHome =
+    !!existingTab && !hostTabId && !dock.options?.consumerProject && goesHome(existingTab, dock.scopeProjectId);
   // Reuse an existing tab verbatim EXCEPT a project-less content tab (see the
-  // project self-heal below), a tab whose derived project is stale (above), one that needs
-  // re-parenting into the active workspace, or one carrying a stale parent
-  // edge. All four fall through to `getFromDockPointer`, which re-derives
+  // project self-heal below), a tab whose derived project is stale or that goes home
+  // (above), one that needs re-parenting into the active workspace, or one carrying a
+  // stale parent edge. All of them fall through to `getFromDockPointer`, which re-derives
   // project_id from the asset and adopts (or sheds) the parent, self-healing
   // the row.
   //
@@ -177,27 +188,11 @@ async function materializeTab(
   if (
     existingTab &&
     !derivedProjectStale &&
+    !takesHome &&
     (existingTab.project_id || !isContentAssetDock(dock)) &&
     !needsReparent &&
-    !staleParentEdge &&
-    !detach
+    !staleParentEdge
   ) {
-    // A process is ONE row whether it is shown as the Vibe host or as a shell (the
-    // Vibe dock's tabHash folds onto the shell's). The row's stored pointer is what
-    // its chip reopens, so when the presentation changed, re-point it — in the
-    // background: the row's identity, label and project are unchanged, so nothing
-    // on screen waits for it (I4: a warm visit asks the backend for nothing).
-    // `new_tab` broadcasts `tabs_changed`, which refreshes the snapshot by itself;
-    // until it lands the row still reads the old presentation, so a re-point in
-    // flight is not sent twice.
-    const key = dock.tabHash!;
-    if (presentationChanged(existingTab, dock) && !repointsInFlight.has(key)) {
-      repointsInFlight.add(key);
-      void tabManager
-        .ensureDock(dock, { viewMode: dock.viewMode })
-        .catch((err: unknown) => console.warn('[tabs] re-pointing a process tab failed', err))
-        .finally(() => repointsInFlight.delete(key));
-    }
     return { tab: existingTab, tabs: existing };
   }
 
@@ -208,55 +203,44 @@ async function materializeTab(
   // doing so erases every other project's tabs, collapsing the
   // footer projects-chip to a single project. Use the scoped list only to find
   // the materialized tab, then re-read the UNSCOPED global list for adoption.
-  const { tabs: scoped } = await perfTime('materializeTab.ensureDock', () =>
-    tabManager.ensureDock(dock, {
-      parentTabId: detach ? '' : parentTabId,
+  const { tabs: scoped, created } = await perfTime('materializeTab.ensureDock', () =>
+    tabManager.ensureDock(takesHome ? dock.presentedInProject(existingTab.target_project_id) : dock, {
+      parentTabId,
+      // Unset, the backend places a new tab right after the one last on screen.
+      afterTabId: after === null ? existing.at(-1)?.id : after,
       viewMode: dock.viewMode,
       pingCaller: false,
     }),
   );
   const scopedTab = tabForDockKey(scoped, dock.tabHash);
+  // A new top-level session changes no other row, so its tab need not wait for the full list.
+  if (created && scopedTab && !parentTabId && scopedTab.target_type === EntityTypes.AgenticProcess) {
+    return { tab: scopedTab, tabs: await tabManager.adoptCreated(scopedTab, scoped), newTab: created };
+  }
 
   await perfTime('materializeTab.refresh(adopt)', () => tabManager.refresh());
   const all = tabManager.getSnapshot();
-  return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all };
+  return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all, newTab: created };
 }
 
-/** Background presentation re-points in flight, by tabHash (see `materializeTab`). */
-const repointsInFlight = new Set<string>();
-
-/** Is `dock` a session shown in another presentation (Vibe host ⇄ shell) than the
- *  one `tab` last stored? Only those two fold onto one identity. */
-function presentationChanged(tab: Tab, dock: DockPointer): boolean {
-  if (!DockPointer.isSessionView(dock.viewType) || !DockPointer.isAgenticProcessPointer(dock.pointer)) return false;
-  const stored = tab.dockPointer?.viewType;
-  return !!stored && stored !== dock.viewType;
-}
-
-/**
- * The tab id of the workspace this dock's URL says is hosting it, or null.
- *
- * A pure lookup in the already-loaded tab store — no network, so it is safe on
- * the loader path. The host is a fact the caller spelled out, not one inferred
- * from whatever workspace happened to be mounted when the loader ran.
- *
- * Null when the URL names no host, or when the host's own tab is not open yet
- * (a cold open from a shared link) — the caller falls back, and the mounted
- * workspace's adoption pass still stamps the edge.
- */
-function hostTabIdFromDock(dock: DockPointer): string | null {
-  const host = dock.hostProcessId;
-  if (!host) return null;
-  const hostKey = DockPointer.forShell(host).tabHash;
-  return tabForDockKey(tabManager.getSnapshot(), hostKey)?.id ?? null;
+// Only a live first item can consume auto. A stale show must never reverse Exit.
+export async function makeVibeTab(tab: Tab): Promise<void> {
+  if (tab.vibe_mode === 'on') return;
+  if (tab.vibe_mode !== 'auto') throw new Error('Session has left Vibe');
+  try {
+    await tabManager.transition(tab, ViewMode.Vibe, 'auto');
+  } catch (error) {
+    // Another window can have committed the very same first show.
+    if (!tab.target_id || tabManager.sessionVibeMode(tab.target_id) !== 'on') throw error;
+  }
 }
 
 function adapterFor(dock: DockPointer, options: SetupTabOptions): TabContentAdapter {
   if (options.setupContent) {
     const cleanupAdapter = options.adapter ?? defaultAdapter;
     return {
-      async setupTab() {
-        await options.setupContent?.();
+      async setupTab(_dock, newTab) {
+        await options.setupContent?.(newTab);
         return { tab: null };
       },
       cleanupTab: (cleanupDock, tab) => cleanupAdapter.cleanupTab(cleanupDock, tab),
@@ -297,7 +281,7 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
   // backend has to hear, and the cheap path never would. A pure store read.
   const opened = tabManager.lifecycle.get(key);
   const row = tabForDockKey(tabManager.getSnapshot(), key);
-  const hostTabId = hostTabIdFromDock(dock);
+  const hostTabId = tabManager.hostTab(dock)?.id ?? null;
   const hostEdgeStale = !!hostTabId && !!row && row.id !== hostTabId && row.parent_tab_id !== hostTabId;
   if (
     isContentAssetDock(dock) &&
@@ -306,11 +290,9 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
     opened.tabId &&
     options.parentTabId === undefined
   ) {
-    tabManager.lifecycle.set(key, TabLifecycleState.Opening, { tabId: opened.tabId });
     void tabManager.activate(opened.tabId).catch(() => {});
     try {
       await adapter.setupTab(dock);
-      tabManager.lifecycle.set(key, TabLifecycleState.Opened, { tabId: opened.tabId });
       return { tab: null };
     } catch (error) {
       toplog.log('tab_switch', `error ${sinceTabSwitch()} sink=tab_open_failed dock=${dockLabel(dock)} err:`, error);
@@ -330,8 +312,9 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
   const inFlight = setupInFlight.get(key);
   if (inFlight) return inFlight;
 
+  const alreadyOpened = opened?.state === TabLifecycleState.Opened;
   const promise = (async (): Promise<TabSetupResult> => {
-    tabManager.lifecycle.set(key, TabLifecycleState.Opening);
+    if (!alreadyOpened) tabManager.lifecycle.set(key, TabLifecycleState.Opening);
     let tab: Tab | null = null;
     let tabs: readonly Tab[] = [];
     try {
@@ -344,7 +327,7 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
         await adapter.setupTab(dock);
         throw new Error('Tab could not be materialized for this URL.');
       }
-      tabManager.lifecycle.set(key, TabLifecycleState.Opening, { tabId: tab.id });
+      if (!alreadyOpened) tabManager.lifecycle.set(key, TabLifecycleState.Opening, { tabId: tab.id });
       // Stamp recency on EVERY tab landing, not just terminals: `last_active_at`
       // is what scope-entry (project switching) reads as "the last tab open in
       // this project", so browse/content tabs (project, assets, plan, …) must
@@ -352,8 +335,10 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
       // their tabs. Fire-and-forget: loaders stay fast.
       void tabManager.activate(tab.id).catch(() => {});
       options.onMaterialized?.(tabs);
-      await adapter.setupTab(dock);
-      tabManager.lifecycle.set(key, TabLifecycleState.Opened, { tabId: tab.id });
+      await adapter.setupTab(dock, materialized.newTab);
+      if (!alreadyOpened || opened?.tabId !== tab.id) {
+        tabManager.lifecycle.set(key, TabLifecycleState.Opened, { tabId: tab.id });
+      }
       return { tab, tabs };
     } catch (error) {
       if (isRedirectResponse(error)) {
@@ -468,7 +453,7 @@ export async function setupTabAndAdopt(
 
 export function resetTabContentLifecycleForTests(): void {
   setupInFlight.clear();
-  repointsInFlight.clear();
+  openingAfter.clear();
   adapters.clear();
   tabManager.lifecycle.resetForTests();
 }

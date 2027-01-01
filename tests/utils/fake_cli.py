@@ -111,7 +111,7 @@ def clear_harness_capability(monkeypatch, worker_type: str) -> None:
     monkeypatch.setattr(shutil, "which", _which)
 
 
-def write_fake_cli_stub(bin_dir, name: str):
+def write_fake_cli_stub(bin_dir, name: str, script: str = "#!/bin/sh\n"):
     """Write ``<bin_dir>/<name>`` as an executable stub; returns its path.
 
     The one place a fake CLI is minted, so "what an installed CLI looks like"
@@ -119,7 +119,7 @@ def write_fake_cli_stub(bin_dir, name: str):
     naming one, because resolution tests need several (on PATH vs. discovered).
     """
     exe = bin_dir / name
-    exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    exe.write_text(script, encoding="utf-8")
     exe.chmod(0o755)
     return exe
 

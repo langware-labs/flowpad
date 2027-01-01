@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
+import { OpenContactButton } from '@src/components/contacts/ContactName';
 import { Trans } from '@lingui/react/macro';
-import { ConversationParticipant, Task, TaskKind } from '@sdk';
+import { ConversationParticipant, Task, taskAssignee, TaskKind } from '@sdk';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
@@ -11,6 +12,7 @@ import { notify } from '@src/notifications';
 import { User as UserIcon, Users } from 'lucide-react';
 import { useState } from 'react';
 import { GroupTaskDialog } from './GroupTaskDialog';
+import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { taskOwner } from '@src/components/task-bar/task-utils';
 
 interface OwnerButtonProps {
@@ -33,6 +35,7 @@ export function OwnerButton({ task }: OwnerButtonProps) {
   const [picked, setPicked] = useState<ConversationParticipant[]>([]);
   const [message, setMessage] = useState('');
   const ensureCloudLogin = useCloudLoginGate();
+  const people = useTaskPeople();
   const [sending, setSending] = useState(false);
 
   if (task.parent_id) return null;
@@ -40,12 +43,13 @@ export function OwnerButton({ task }: OwnerButtonProps) {
   const isGroup = task.kind === TaskKind.GROUP;
   // `group_name` is only ever set by the contacts-group fan-out; a task handed
   // to one person carries the person on `assignee`.
-  const assigned = taskOwner(task);
+  const assignee = taskAssignee(task);
+  const assigned = isGroup ? taskOwner(task) : people.label(assignee);
   const label = assigned ? t`Owner: ${assigned}` : t`Owner`;
   const Icon = isGroup ? Users : UserIcon;
 
   const openIndividual = () => {
-    setPicked(task.assignee ? [{ email: task.assignee, name: null }] : []);
+    setPicked(assignee ? [{ ...people.person(assignee) }] : []);
     setMessage('');
     setMode('individual');
   };
@@ -104,7 +108,7 @@ export function OwnerButton({ task }: OwnerButtonProps) {
             data-testid="task-owner-button"
             className={cn(
               'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors',
-              isGroup || task.assignee
+              isGroup || assignee
                 ? 'border-foreground/20 bg-muted text-foreground'
                 : 'border-transparent text-muted-foreground hover:bg-muted/60',
             )}
@@ -116,6 +120,7 @@ export function OwnerButton({ task }: OwnerButtonProps) {
         <PopoverContent className="w-80 p-3" align="start">
           {mode === 'menu' ? (
             <div className="flex flex-col gap-1">
+              {!isGroup && <OpenContactButton person={people.person(assignee)} />}
               <div className="px-1 pb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                 <Trans>Assign this task to</Trans>
               </div>

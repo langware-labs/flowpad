@@ -192,3 +192,29 @@ async def test_a_change_event_does_not_wake_a_disabled_source(monkeypatch):
     awake = await _source(status=SourceStatus.SETUP.value)
     assert await handle_change(SimpleNamespace(data={"source_id": awake.id})) is True
     assert calls == [awake.id], "a source mid-setup still reconciles from a nudge"
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_heartbeat_runs_at_most_a_few_polls_at_once(monkeypatch):
+    """Every due source starting together queued them all on SQLite's single writer (~2 s per 5-min burst)."""
+    import asyncio
+
+    running = {"now": 0, "max": 0, "ran": 0}
+
+    async def probe(source, now):
+        running["now"] += 1
+        running["max"] = max(running["max"], running["now"])
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        running["now"] -= 1
+        running["ran"] += 1
+        poller._inflight.discard(source.id)
+
+    monkeypatch.setattr(poller, "_run_poll", probe)
+    due = [await _source(next_poll_at=NOW - timedelta(seconds=1)) for _ in range(8)]
+    tasks: list = []
+    dispatched = await poller.dispatch_due_sources(now_fn=lambda: NOW, spawn=lambda c: tasks.append(asyncio.ensure_future(c)))
+    await asyncio.gather(*tasks)
+    assert {s.id for s in due} <= set(dispatched)
+    assert running["ran"] == len(tasks) and running["max"] == poller.HEARTBEAT_POLL_SLOTS

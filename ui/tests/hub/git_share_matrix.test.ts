@@ -209,7 +209,7 @@ async function shareByGit(ref: string): Promise<{ convId: string; fmId: string }
   });
   const fmId = add.body.data?.flow_message_id as string;
   expect(fmId, `flow_message_id (got ${JSON.stringify(add.body?.message)})`).toBeTruthy();
-  const up = await post(alice.apiUrl, `/graph/flow_message/${fmId}/upload_body`, {});
+  const up = await post(alice.apiUrl, `/graph/flow_message/${fmId}/upload_body`, { transfer_mode: 'git' });
   expect(up.body.data?.body_status, 'body READY').toBe('ready');
   return { convId: conv.id, fmId };
 }

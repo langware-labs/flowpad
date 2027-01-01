@@ -292,6 +292,18 @@ async def test_pty_close(local_provider):
     await local_provider.shutdown(node_id)
 
 
+@pytest.mark.asyncio
+async def test_a_closed_pty_gives_its_descriptor_back_without_the_garbage_collector(local_provider):
+    """A terminal that was open when the heap was frozen is never collected: its descriptor would stay open for good."""
+    node_id = await local_provider.create_node("test-pty-node", None)
+    info = await local_provider.get_or_create_pty_session(node_id, "test-session", lambda _data: None)
+
+    await local_provider.close_pty_session(node_id, "test-session")
+    await asyncio.to_thread(info["read_thread"].join, 5)
+
+    assert info["process"].closed
+
+
 def _fake_tool_venv(monkeypatch, tmp_path):
     import sys
 
@@ -379,3 +391,21 @@ def test_interactive_pty_env_leaves_path_alone_outside_the_tool_venv(monkeypatch
     env = _build_interactive_pty_env("test-session")
 
     assert env["PATH"] == os.pathsep.join(["/usr/local/bin", "/usr/bin"])
+
+
+@pytest.mark.asyncio
+async def test_the_native_path_picker_runs_off_the_event_loop(local_provider, monkeypatch):
+    """The dialog is open until the person answers it; on the loop it froze every other request."""
+    import subprocess
+    import threading
+
+    loop_thread = threading.current_thread()
+    ran_on = []
+
+    def dialog(*args, **kwargs):
+        ran_on.append(threading.current_thread())
+        return subprocess.CompletedProcess(args, 1, "", "")
+
+    monkeypatch.setattr(subprocess, "run", dialog)
+    await local_provider.pick_folder("local", None)
+    assert ran_on and ran_on[0] is not loop_thread

@@ -160,7 +160,7 @@ test('2. the stream inbox merges both sources, attributed', async ({ page }) => 
   await expect(rows.locator('[data-chip-type="source"]')).toHaveCount(2 * PER_SOURCE - PAGE);
 });
 
-test('3. a mark narrows to ONE source; × restores', async ({ page }) => {
+test('3. a mark narrows to ONE source; clicking it again restores', async ({ page }) => {
   await openStreamInbox(page);
   const bar = page.getByTestId('attached-channels');
   const rows = page.getByTestId('stream-inbox-conversation-row');
@@ -180,7 +180,6 @@ test('3. a mark narrows to ONE source; × restores', async ({ page }) => {
   // The dimmed mark greys its glyph; the lit one keeps its colour.
   await expect(mailMark.locator(':scope > :first-child')).toHaveCSS('filter', /grayscale/);
   await expect(slackMark.locator(':scope > :first-child')).toHaveCSS('filter', 'none');
-  await expect(bar.getByTestId('attached-channels-clear')).toBeVisible();
 
   // The pick narrows the QUERY to the lit sources (`channel_source_id $IN`), not the page already loaded:
   // the page is all 60 of Slack's rows.
@@ -188,11 +187,15 @@ test('3. a mark narrows to ONE source; × restores', async ({ page }) => {
   // (Chips draw once each row's channel resolves: wait for all of them before reading each.)
   await expect(rows.locator('[data-chip-type="source"]')).toHaveCount(PER_SOURCE);
   for (const chip of await rows.locator('[data-chip-type="source"]').all()) await expect(chip).toHaveText('Slack');
-  for (const sender of await rows.getByTestId('stream-inbox-row-sender').all()) await expect(sender).toHaveText('Bob');
+  // The name's own button: the sender cell also carries the trust chip of an untrusted sender. What the button
+  // opens (his contact card, or the people of the thread) depends on whether the address book already has Bob.
+  const senders = rows.getByTestId('stream-inbox-row-sender');
+  await expect(senders).toHaveCount(PER_SOURCE);
+  await expect(senders.getByRole('button', { name: 'Bob', exact: true })).toHaveCount(PER_SOURCE);
   await expect(rows.filter({ hasText: /Subject \d+/ })).toHaveCount(0);
 
-  // × lights every mark again: the first page of both sources.
-  await bar.getByTestId('attached-channels-clear').click();
+  // Clicking the only lit mark lights every mark again: the first page of both sources.
+  await slackMark.click();
   await expect(rows).toHaveCount(PAGE);
   await expect(slackMark).toHaveAttribute('aria-pressed', 'true');
   await expect(mailMark).toHaveAttribute('aria-pressed', 'true');

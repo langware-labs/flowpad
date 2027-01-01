@@ -20,7 +20,7 @@ import tomllib as _tomllib
 
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer.index_function import IndexerOptions
-from flow_sdk.fs_store.path_utils import is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import scan_admits_project_folder
 from flow_sdk.fs_store.record_types import RecordType
 
 # ── Codex project path helpers (inlined from former fs_records/codex/codex_project.py) ──
@@ -44,10 +44,7 @@ def _read_codex_projects_from_config(
         return {}
     out: dict[str, dict] = {}
     for path, entry in projects.items():
-        if not isinstance(path, str) or not is_valid_project_cwd(
-            path,
-            include_temp=include_temp,
-        ):
+        if not isinstance(path, str) or not scan_admits_project_folder(path, include_temp=include_temp):
             continue
         if isinstance(entry, dict):
             out[path] = {"trust_level": entry.get("trust_level")}
@@ -73,10 +70,7 @@ def _scan_cwd(jsonl: Path, *, include_temp: bool = False) -> str | None:
         if raw.get("type") == "session_meta":
             payload = raw.get("payload") or {}
             cwd = payload.get("cwd")
-            if isinstance(cwd, str) and is_valid_project_cwd(
-                cwd,
-                include_temp=include_temp,
-            ):
+            if isinstance(cwd, str) and scan_admits_project_folder(cwd, include_temp=include_temp):
                 return cwd
             return None
     return None

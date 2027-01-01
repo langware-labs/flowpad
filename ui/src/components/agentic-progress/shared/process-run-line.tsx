@@ -1,21 +1,12 @@
 import { useMemo } from 'react';
-import { AgenticProcess, isWorkerTerminal, ProcessStatus, TypeId } from '@sdk';
-import type { WorkerStatus } from '@sdk';
+import { AgenticProcess, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { getOneLiner } from '@src/components/hooks/event-utils';
 import { useFlowDataTrace } from '@src/hooks/use-flow-data-trace';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import type { TraceEvent } from '@src/types/trace-event';
 import { ProcessStatusLine } from './process-status-line';
-import { processStatusConfig, workerStatusConfig } from './status-indicator';
-
-function runStatusLabel(process: AgenticProcess): string {
-  const status = (process.status as ProcessStatus | undefined) ?? ProcessStatus.NEW;
-  const procConfig = processStatusConfig[status] ?? processStatusConfig[ProcessStatus.NEW];
-  const worker = (process.workerStatus ?? process.worker_status) as WorkerStatus | undefined;
-  const workerConfig = worker ? workerStatusConfig[worker] : undefined;
-  return worker && workerConfig && isWorkerTerminal(worker) ? workerConfig.label : procConfig.label;
-}
+import { getStatusLabel } from './status-indicator';
 
 function runOneLiner(process: AgenticProcess, events: TraceEvent[]): string {
   for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -42,7 +33,7 @@ export function ProcessRunLine({
   onOpenInTerminal: () => void;
 }) {
   const { events } = useFlowDataTrace(process);
-  const statusLabel = runStatusLabel(process);
+  const statusLabel = getStatusLabel(process);
   const oneLiner = useMemo(() => runOneLiner(process, events), [events, process]);
   return (
     <div className="min-w-0 space-y-0.5">

@@ -7,7 +7,7 @@ import re
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
@@ -24,6 +24,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     run_worker_auth_probe,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_opencode_mcp,
@@ -43,6 +44,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history impor
     external_session_ids,
     find_latest_opencode_session,
     find_opencode_session,
+    opencode_session_model,
     opencode_transcript_path_for_process,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history import (
@@ -51,7 +53,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history impor
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history import (
     load_transcript_history as _opencode_load_transcript_history,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_error_detail, opencode_tail_status
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.stream_worker import (
     OpenCodeCLIStreamWorker,
 )
@@ -69,7 +71,7 @@ from flow_sdk.transcript_analyzer import (
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 VENDOR = vendor_for("opencode")
 
@@ -117,21 +119,50 @@ class OpenCodeDriver:
     # created a real session from a single paste write. OpenCode sides with
     # claude here, not with codex/copilot.
     pty_submits_on_paste = True
-    # The composer's placeholder. OpenCode paints no directory-trust or
-    # first-run interstitial (verified against a pristine XDG data home), so
-    # this marker is unambiguous: it appears only once input is accepted.
+    # The composer's placeholder, or its key hint: a resumed session (``--session``) opens on an empty
+    # composer with no placeholder (measured on 1.19.6), and both paint the hint with the composer.
+    # OpenCode paints no directory-trust or first-run interstitial (verified against a pristine XDG
+    # data home), so the marker is unambiguous: it appears only once input is accepted.
     launch_screen = None
-    pty_composer_ready_pattern = re.compile(r"Ask anything")
+    pty_composer_ready_pattern = re.compile(r"Ask anything|ctrl\+p")
+    # The bare TUI ignores a ``-- <prompt>`` launch argument (measured on 1.19.6: it boots to an
+    # empty composer), so ``prompt()`` types it once the composer is ready.
+    pty_launch_drops_prompt = True
     # Ctrl-C QUITS opencode's TUI — measured on 1.18.16: a single \x03 mid-turn
     # exits the process, which printed its ``opencode -s <id>`` resume hint. So
     # the shared cancel path's Ctrl-C did not interrupt the turn, it destroyed the
-    # session. Escape stops generation and leaves the composer up.
-    pty_interrupt_sequence = b"\x1b"
+    # session. Escape stops generation and leaves the composer up; the first one only
+    # arms it ("esc again to interrupt", 1.19.6), so it is pressed twice. Sent in the keyboard
+    # protocol's own encoding: two raw ESC bytes in a row are read as one key.
+    pty_interrupt_sequence = (b"\x1b[27u", b"\x1b[27u")
     pins_resume_cwd = False  # no transcript-cwd pinning
+
+    @staticmethod
+    def pty_turn_complete(entry: Any, *, active_turn_id: str | None) -> bool:  # noqa: ARG004
+        """The store marks a stopped turn (``session_history``); a finished one has no marker."""
+        return getattr(entry, "subtype", "") == "flowpad.interrupted"
 
     # ------------------------------------------------------------------
     # CLI shape
     # ------------------------------------------------------------------
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        from flow_sdk.assets.asset_discovery import project_ancestors
+        from flow_sdk.instance_settings import get_instance_settings
+        from flow_sdk.instances.atomic import read_json
+
+        def session():
+            started = process._worker_started_at() if process.pty_mode else None
+            return opencode_session_model(process.session_id, int(started.timestamp() * 1000) if started else 0)
+
+        def configured():
+            roots = project_ancestors(process.workdir) if process.workdir else []
+            for root in [*roots, get_instance_settings().opencode_config_dir]:
+                if model := read_json(root / "opencode.json").get("model"):
+                    return model
+            return None
+
+        return await observe_model(process, session, configured)
 
     def cli_options(self, process: "AgenticProcess") -> OpenCodeAgentOptions:
         cmd = OpenCodeAgentOptions.from_json(process.cli_config)
@@ -235,7 +266,7 @@ class OpenCodeDriver:
         if event not in supported:
             raise ValueError(f"Unsupported Opencode process hook event: {event!r}")
         hook_data: dict = {"hook_event_name": event}
-        for key in ("prompt", "cwd", "session_id", "timestamp"):
+        for key in ("prompt", "cwd", "session_id", "source", "timestamp"):
             if key in raw:
                 hook_data[key] = raw[key]
         hook_data["raw_hook_data"] = raw
@@ -343,13 +374,14 @@ class OpenCodeDriver:
         the stdout tee lacks the user message. Here the tee is the richer of the
         two for a headless turn — the worker writes the user prompt into it —
         and the vendor store is a SQLite database with nothing tail-readable, so
-        it is used only through a projection, for PTY sessions that never had a
-        tee at all.
+        it is used only through a projection, for PTY sessions. A session that
+        had a chat turn and is back on a terminal still has its tee, which no
+        longer grows: the terminal's turns are in the store alone.
         """
         local = self._process_local_descriptor(process)
-        if local is not None:
-            return local
-        return self._session_descriptor(process)
+        if local is None or getattr(process, "pty_mode", False):
+            return self._session_descriptor(process) or local
+        return local
 
     def transcript_path(self, process: "AgenticProcess") -> Path | None:
         descriptor = self.transcript_descriptor(process)
@@ -395,6 +427,10 @@ class OpenCodeDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return opencode_tail_status(transcript_path)
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """The CLI's own words for the turn that failed."""
+        return opencode_error_detail(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return self._has_session(process)

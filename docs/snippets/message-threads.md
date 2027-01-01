@@ -65,7 +65,11 @@ A channel whose replies only thread (email, Slack) files the reply in the thread
 ```bash
 flow conversation show <conversation>                         # lists the threads; each message names its thread
 flow conversation show <conversation> --thread <thread-or-message-id>
-flow conversation send <conversation> "On it" --reply-to <message-id>      # Flowpad's own chat
-flow conversation reply <conversation> "On it" --reply-to <message-id>     # a data source channel
+flow conversation send <conversation> "On it" --reply-to <message-id>      # Flowpad's own chat: quotes it, opens no thread
+flow conversation send <conversation> "On it" --thread <message-id>        # Flowpad's own chat: opens or joins the thread rooted at it
+flow conversation reply <conversation> "On it" --reply-to <message-id>     # a data source channel (`send` there is refused and says so)
 flow contacts find gadi && flow conversation new gadi@langware.ai "Hi"     # no conversation yet: start one
 ```
+
+A session started from a conversation answers in it: `flow conversation new` from such a session is refused
+(`ATTACHED`, naming that conversation) unless `--force` says the user asked for a new one.

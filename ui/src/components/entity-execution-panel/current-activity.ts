@@ -138,20 +138,31 @@ export function describeCurrentActivity(
     // holds a finished operation up through the entire written reply.
     if (event.elementType === FlowElementTypes.CHAT || event.elementType === FlowElementTypes.TEXT) return null;
     if (event.elementType !== FlowElementTypes.TOOL_CALL) continue;
-    const { kind, icon, label, detail } = describeEvent(event);
-    const hideDetail = HIDDEN_DETAIL_KINDS.has(kind);
-    return {
-      // Keyed on the real detail even when it is not shown, so two different
-      // commands stay two distinct operations to the display latch.
-      key: getToolUseId(event) ?? `${kind}:${detail}`,
-      icon,
-      label: gerundFor(kind, label),
-      detail: hideDetail ? '' : shorten(kind, detail),
-      title: hideDetail ? '' : detail,
-    };
+    return activityOf(event);
   }
 
   return null;
+}
+
+function activityOf(event: FlowData): CurrentActivity {
+  const { kind, icon, label, detail } = describeEvent(event);
+  const hideDetail = HIDDEN_DETAIL_KINDS.has(kind);
+  return {
+    // Keyed on the real detail even when it is not shown, so two different
+    // commands stay two distinct operations to the display latch.
+    key: getToolUseId(event) ?? `${kind}:${detail}`,
+    icon,
+    label: gerundFor(kind, label),
+    detail: hideDetail ? '' : shorten(kind, detail),
+    title: hideDetail ? '' : detail,
+  };
+}
+
+/** The same readout for an agent on another machine, which says only the operation and, for a file, its name. */
+export function describeOperation(kind: string, detail: string): CurrentActivity {
+  const attributes = { subtype: kind, t: new Date().toISOString() };
+  const activity = activityOf(new FlowData(FlowElementTypes.TOOL_CALL, '', attributes));
+  return { ...activity, detail: shorten(kind, detail), title: detail };
 }
 
 /**

@@ -91,7 +91,9 @@ class _ImapHandler(socketserver.StreamRequestHandler):
                     self._send(f"{tag} OK [READ-ONLY] {command} completed".encode() + CRLF)
                 elif command == "UID":
                     sub, _, tail = args.partition(" ")
-                    if sub.upper() == "SEARCH":
+                    if sub.upper() == "SEARCH" and self.server.failures:  # type: ignore[attr-defined]
+                        self._send(f"{tag} NO {self.server.failures.pop(0)}".encode() + CRLF)  # type: ignore[attr-defined]
+                    elif sub.upper() == "SEARCH":
                         criteria = _tokens(tail)
                         if criteria and criteria[0].upper() == "UID":
                             criteria = [" ".join(criteria[:2]), *criteria[2:]]
@@ -214,6 +216,8 @@ class _Server(socketserver.ThreadingTCPServer):
     def __init__(self, handler, mailbox: _Gmail, lock: threading.Lock):
         super().__init__(("127.0.0.1", 0), handler)
         self.mailbox, self.lock = mailbox, lock
+        #: What the next UID SEARCH commands are refused with, one each.
+        self.failures: list[str] = []
 
 
 # ── the double ──────────────────────────────────────────────────────────────
@@ -258,6 +262,13 @@ class Double:
     async def credentials(self, _row) -> ResolvedSecrets:
         return ResolvedSecrets(shape=AuthShape.ENV, values={k: SecretStr(v) for k, v in self.secrets.items()})
 
+    def fail_next(self, status: int) -> None:
+        """The next read is refused, once, the way Gmail's IMAP says what an HTTP ``status`` would: a
+        rate limit is ``[THROTTLED]``, a failing service ``[UNAVAILABLE]``."""
+        refusal = "[THROTTLED] Too many requests (Failure)" if status == 429 else "[UNAVAILABLE] Temporary System Error (Failure)"
+        with self.lock:
+            self._servers[0].failures.append(refusal)
+
     def deliver(self, text: str, *, sender: str, thread: Optional[str] = None, files: Sequence[dict] = ()) -> dict:
         """An inbound message arriving now, in INBOX and All Mail. ``thread`` is the Message-ID it
         answers (its Gmail thread continues) or a Gmail thread id; None starts a thread. ``files``
@@ -276,6 +287,17 @@ class Double:
                 message.add_attachment(f["bytes"], maintype=maintype, subtype=subtype, filename=f["name"])
             self.mailbox.deliver(message.as_bytes(), thrid)
         return {"external_id": str(message["Message-ID"]), "thread": thrid}
+
+    def _uid(self, external_id: str) -> int:
+        return next(uid for uid, _, raw in self.mailbox.boxes[ALL_MAIL] if f"Message-ID: {external_id}".encode() in raw)
+
+    def read(self, external_id: str) -> None:
+        with self.lock:
+            self.mailbox.flag(self._uid(external_id), True)
+
+    def unread(self, external_id: str) -> bool:
+        with self.lock:
+            return self._uid(external_id) not in self.mailbox.seen
 
     def _thread_of(self, thread: Optional[str]) -> str:
         if thread and thread.startswith("<"):

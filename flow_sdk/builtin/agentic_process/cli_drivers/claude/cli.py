@@ -8,10 +8,15 @@ Auto-injects CLAUDE_PROJECT_DIR from workdir.
 
 from __future__ import annotations
 
+import functools
 import logging
-from collections.abc import Sequence
+import os
+import shutil
+import subprocess
+from collections.abc import Mapping, Sequence
 
 from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.builtin.agentic_process.cli_drivers.auth_probe import PROBE_TIMEOUT_SECONDS, _run_cli
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.trust import claude_trusts, trust_mounted_dirs
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
     quote_shell_arg,
@@ -19,7 +24,9 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgentOptions
 from flow_sdk.builtin.agentic_process.model_tiers import CLAUDE_MODEL_TIERS
+from flow_sdk.builtin.agentic_process.worker_identity import WORKER_IDENTITY_ENV
 from flow_sdk.config import PLATFORM_WIN32
+from flow_sdk.utils.semver import string2semver
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +37,33 @@ def _user_instruction_globs() -> list[str]:
 
     home = get_instance_settings().claude_home
     return [(home / "CLAUDE.md").as_posix(), (home / "rules" / "**").as_posix()]
+
+
+#: The first CLI that takes ``--system-prompt-snapshot``; an older one refuses to start with it.
+PROMPT_SNAPSHOT_SINCE = (2, 1, 257)
+
+
+def fresh_instructions_flags(env: Mapping[str, str]) -> list[str]:
+    """What makes a resumed conversation use the instructions it is launched with NOW. By default the CLI records the
+    system prompt on a conversation's first request and repeats it on every resume, whatever file it is then given.
+    Empty on a CLI too old to know the flag. Runs ``claude --version`` once per installed version: call it off the loop.
+    """
+    executable = shutil.which("claude", path=env.get("PATH"))
+    if executable is None:
+        return []
+    real = os.path.realpath(executable)
+    try:
+        version = _cli_version(executable, real, os.stat(real).st_mtime_ns)
+    except (OSError, subprocess.SubprocessError):  # not remembered: the next turn asks again
+        logger.warning("claude --version did not answer; this turn may keep the conversation's first instructions")
+        return []
+    return ["--system-prompt-snapshot", "off"] if version and version >= PROMPT_SNAPSHOT_SINCE else []
+
+
+@functools.lru_cache(maxsize=8)
+def _cli_version(executable: str, _real: str, _mtime: int) -> tuple[int, int, int] | None:
+    found = string2semver(_run_cli([executable, "--version"], os.environ, PROBE_TIMEOUT_SECONDS).stdout)
+    return found[:3] if found else None
 
 
 class ClaudeAgentOptions(AgentOptions):
@@ -97,6 +131,8 @@ class ClaudeAgentOptions(AgentOptions):
         disallowed_tools: list[str] | None = None,
         allowed_tools: list[str] | None = None,
         ignore_user_instructions: bool = False,
+        ignore_user_mcp_servers: bool = False,
+        ignore_user_env: bool = False,
     ) -> None:
         super().__init__(workdir=workdir, env_vars=env_vars)
         self.session_id = session_id
@@ -145,6 +181,12 @@ class ClaudeAgentOptions(AgentOptions):
         # From its agent's ``ignore_user_instructions``: the owner's user CLAUDE.md and rules are left out
         # (``claudeMdExcludes``). Their settings, hooks and login still apply.
         self.ignore_user_instructions = ignore_user_instructions
+        # From its agent's ``cli_options``: the launch carries the session's own MCP servers only, not the
+        # owner's (``ProcessAssets._mcp_runtime`` makes it strict). Read off ``cli_config``; no flag of its own.
+        self.ignore_user_mcp_servers = ignore_user_mcp_servers
+        # From its agent's ``cli_options``: the worker starts with no stored credential and nothing of the backend's
+        # environment but what the OS needs (``apply_worker_secret_env``, ``build_worker_spawn_env``). No flag of its own.
+        self.ignore_user_env = ignore_user_env
 
         # Auto-inject CLAUDE_PROJECT_DIR from workdir
         if workdir:
@@ -171,8 +213,6 @@ class ClaudeAgentOptions(AgentOptions):
         it must resolve against the same discovered folder. Only win32 ever has a
         ``.cmd``/``.bat`` launcher, so this branch is a no-op elsewhere.
         """
-        import os
-        import shutil
         import sys
 
         if sys.platform == PLATFORM_WIN32:
@@ -186,7 +226,8 @@ class ClaudeAgentOptions(AgentOptions):
     def prepare_launch(self, workdir: str | None, dependency_dirs: Sequence[str] = ()) -> None:
         """Claude exits on --worktree in a folder whose workspace trust it has not been given: launch it plainly
         there so its own trust prompt shows (accepting it is the person's step); then Open in Worktree works.
-        The folders Flowpad mounts with --add-dir are trusted here, so they never stop the launch."""
+        The folders Flowpad mounts with --add-dir are trusted here, so they never stop the launch; first-run setup,
+        the bypass-permissions warning and the auto-mode suggestion stay the person's answers, on the launch card."""
         trust_mounted_dirs(self.add_dirs, dependency_dirs)
         if self.worktree and not claude_trusts(workdir):
             logger.info("claude: %s is not trusted yet, launching without --worktree", workdir)
@@ -230,6 +271,10 @@ class ClaudeAgentOptions(AgentOptions):
         settings = dict(self.settings_json or {})
         if self.ignore_user_instructions:
             settings["claudeMdExcludes"] = _user_instruction_globs()
+        # A session moved to the background (left arrow) runs under Claude's one supervisor per machine, with the
+        # environment of the session that started it. Its settings move with it, so they say whose worker it is.
+        if identity := {name: self.env_vars[name] for name in WORKER_IDENTITY_ENV if name in self.env_vars}:
+            settings["env"] = {**(settings.get("env") or {}), **identity}
         if settings:
             flags.extend(["--settings", serialize_json_cli_value(settings)])
         if self.disallowed_tools:
@@ -319,7 +364,7 @@ class ClaudeAgentOptions(AgentOptions):
         "verbose",
         "effort",
     )
-    SPARSE_FIELDS = ("disallowed_tools", "allowed_tools", "ignore_user_instructions")
+    SPARSE_FIELDS = ("disallowed_tools", "allowed_tools", "ignore_user_instructions", "ignore_user_mcp_servers", "ignore_user_env")
     _COERCE = {
         "resume": bool,
         "debug": bool,
@@ -331,6 +376,8 @@ class ClaudeAgentOptions(AgentOptions):
         "disallowed_tools": lambda v: list(v or []),
         "allowed_tools": lambda v: list(v or []),
         "ignore_user_instructions": bool,
+        "ignore_user_mcp_servers": bool,
+        "ignore_user_env": bool,
     }
 
 

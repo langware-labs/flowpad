@@ -17,31 +17,36 @@ read) carries the manifest's fields; a LOADED driver also holds its class, manif
 
 from __future__ import annotations
 
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
 from pydantic import PrivateAttr, computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
+from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.named_lookup import NameNotFound
 from flow_sdk.ingest.driver_runtime import DRIVERS, DriverRuntime
+from flow_sdk.schema.data_spec.contact_profile_spec import AddressKind
 from flow_sdk.schema.data_spec.data_driver_spec import (
     CURRENT_SCHEMA,
     AuthSpec,
-    CallStart,
     DataDriverSpec,
+    DriverLimitsSpec,
     DriverOfferSpec,
     FieldHints,
     Runtime,
+    auth_of,
 )
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec
 from flow_sdk.schema.data_spec.webhook_spec import DriverWebhookSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.sources.base import Source
+from flow_sdk.sources.capabilities import EventCapabilitiesSpec
 from flow_sdk.sources.config import SourceConfig
 
 
@@ -87,8 +92,9 @@ class DataDriver(DriverRuntime, Entity):
     setup_wiki: str = APIField(default="")
     manifest_schema: int = APIField(default=CURRENT_SCHEMA)
     requires: dict[str, str] = APIField(default_factory=dict)
-    auth: Optional[AuthSpec] = APIField(default=None)
     permissions: dict[str, PermissionMappingSpec] = APIField(default_factory=dict)
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
     webhook: Optional[DriverWebhookSpec] = APIField(default=None)
     hub_desk: Optional[str] = APIField(default=None)
     setup_wizards: list[SetupStageSpec] = APIField(default_factory=list)
@@ -97,13 +103,14 @@ class DataDriver(DriverRuntime, Entity):
     group_icon_name: str = APIField(default="")
     default_name: str = APIField(default="")
     offers: list[DriverOfferSpec] = APIField(default_factory=list)
+    #: How long this driver's reads and sends may take and how many run at once, as its manifest declares
+    #: them; ``applied_limits`` is what the engine runs them under.
+    limits: DriverLimitsSpec = APIField(default_factory=DriverLimitsSpec)
     reflect: list[str] = APIField(default_factory=list)
     config: dict[str, FieldHints] = APIField(default_factory=dict)
     listed: bool = APIField(default=True)
     featured: bool = APIField(default=False)
     provisioned: bool = APIField(default=False)
-    #: How a person starts a call on it: ``webrtc`` | ``clip`` | ``dial``; blank takes no calls.
-    calls: CallStart = APIField(default=CallStart.NONE)
 
     #: DERIVED from the folder by the extractor (``DataDriverSpec.runtime_for_folder``), never
     #: authored; mirrored to the shadow.
@@ -117,6 +124,11 @@ class DataDriver(DriverRuntime, Entity):
     _folder: Optional[Path] = PrivateAttr(default=None)
     _content_hash: str = PrivateAttr(default="")
     _shipped: bool = PrivateAttr(default=False)
+
+    @property
+    def auth(self) -> Optional[AuthSpec]:
+        """What the runtime reads its values with, computed from the first of its ``dependencies``."""
+        return auth_of(self.dependencies)
 
     def __setattr__(self, name: str, value) -> None:
         """A loaded driver's verb may be replaced on the one instance (a test double's ``send``, a
@@ -140,6 +152,8 @@ class DataDriver(DriverRuntime, Entity):
     ) -> "DataDriver":
         """A driver for ``source_cls``: the loader builds one per folder, a test one per double. Not
         registered — ``DataDriver.register`` does that."""
+        if "auth" in fields:
+            raise TypeError("a driver declares `dependencies`, not `auth` (dependencies_of_auth converts one)")
         header = manifest.model_dump(exclude={"name"}, exclude_unset=True) if manifest is not None else {}
         header = {k: v for k, v in header.items() if k in cls.model_fields}
         kind = kind or (
@@ -216,6 +230,34 @@ class DataDriver(DriverRuntime, Entity):
 
         return await resolve(name)
 
+    async def on_installed(self) -> None:
+        """Load it now. One that only lies in a project waits for its first use, since its code runs in Flowpad;
+        pressing Install is that yes. Until it is loaded nothing knows it is a channel, so nobody is offered to add it."""
+        from flow_sdk.ingest.driver_registry import a_person_asked  # noqa: PLC0415
+
+        with a_person_asked():
+            found = self.loaded(self.name) is None and await self.find(self.name) is not None
+        if found:
+            await self.notify_updated()
+
+    @classmethod
+    async def load_installed(cls) -> None:
+        """Every driver a person installed here, loaded again after a restart."""
+        from flow_sdk.app.actions.message_attachment_action import installed_entity  # noqa: PLC0415
+        from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
+
+        for row in await MessageAttachment.get_all({"asset_type": cls.get_type()}):
+            if row.installed and (driver := await installed_entity(row)) is not None:
+                await driver.on_installed()
+
+    async def delete(self):
+        """Removed with its folder, its code stops here too."""
+        from flow_sdk.ingest.driver_registry import forget_removed  # noqa: PLC0415
+
+        gone = await super().delete()
+        forget_removed()
+        return gone
+
     @classmethod
     def register(cls, driver: "DataDriver") -> "DataDriver":
         return DRIVERS.register(driver)
@@ -223,10 +265,41 @@ class DataDriver(DriverRuntime, Entity):
     @computed_field
     @property
     def family(self) -> Optional[str]:
-        """``object`` / ``record`` / ``message`` — the base the driver's class extends (files, records,
-        messages); None for a driver nothing has loaded. Computed at serialization for ``sends``'s reason."""
+        """``object`` / ``record`` / ``message`` / ``calendar`` — the base the driver's class extends (files, records,
+        messages, calendar entries); None for a driver nothing has loaded. Computed at serialization for ``sends``'s reason."""
         driver = self._loaded()
         return driver.cls.family.value if driver is not None else None
+
+    @computed_field
+    @property
+    def supports_projects(self) -> bool:
+        """Whether a source of this driver may be saved in a project; a calendar is its person's alone unless
+        its driver says otherwise (``EventChannel.supports_projects``)."""
+        driver = self._loaded()
+        return driver.cls.supports_projects if driver is not None else True
+
+    @computed_field
+    @property
+    def own_events(self) -> bool:
+        """Whether this calendar is the one Flowpad's own events live on: made here, and made by itself
+        for each person (its class's ``capabilities.own_events``)."""
+        events = self._events()
+        return events is not None and events.own_events
+
+    @computed_field
+    @property
+    def answers_entries(self) -> bool:
+        """Whether an invitation on this calendar can be answered Yes / No / Maybe from here (its class's
+        ``capabilities.answers``)."""
+        events = self._events()
+        return events is not None and events.answers
+
+    def _events(self) -> Optional[EventCapabilitiesSpec]:
+        """What this driver's calendar can do; None for a driver that is no calendar, or that nothing has loaded."""
+        from flow_sdk.sources.families import EventChannel  # noqa: PLC0415
+
+        driver = self._loaded()
+        return driver.cls.capabilities if driver is not None and issubclass(driver.cls, EventChannel) else None
 
     @computed_field
     @property
@@ -267,6 +340,31 @@ class DataDriver(DriverRuntime, Entity):
 
     @computed_field
     @property
+    def starts_with(self) -> Literal["", "address", "email"]:
+        """Who a source of this driver can write to first, opening a conversation: somebody by the ``address`` the
+        channel knows them by; anybody with an ``email`` (a mailbox); ``""``: nobody."""
+        from flow_sdk.sources.families import channel_class  # noqa: PLC0415
+
+        driver = self._loaded()
+        cls = channel_class(driver.cls) if driver is not None else None
+        if cls is None or not cls.capabilities.send_new:
+            return ""
+        return "email" if cls.address_kind is AddressKind.EMAIL else "address"
+
+    @computed_field
+    @property
+    def calls(self) -> Literal["", "webrtc", "clip", "dial"]:
+        """How a person starts a call on a source of this driver (its class's ``capabilities.calls``): this browser's
+        microphone, a recorded file, a number the agent calls; ``""``: it takes no calls."""
+        from flow_sdk.sources.capabilities import Calls  # noqa: PLC0415
+        from flow_sdk.sources.families import channel_class  # noqa: PLC0415
+
+        driver = self._loaded()
+        cls = channel_class(driver.cls) if driver is not None else None
+        return cls.capabilities.calls.value if cls is not None and cls.capabilities.calls is not Calls.NONE else ""
+
+    @computed_field
+    @property
     def sign_in_title(self) -> str:
         """What a person calls the sign-in this driver reads through (its ``auth.connector``) — ``GitHub`` —
         or ``""`` when it needs none. Read off the provider registry, so no surface spells a provider name."""
@@ -293,6 +391,16 @@ class DataDriver(DriverRuntime, Entity):
         ``config`` holds only its hints. ``{}`` for a driver that declares none."""
         return _schema_of(self.config_cls) if self.config_cls is not None else {}
 
+    @computed_field
+    @property
+    def applied_limits(self) -> DriverLimitsSpec:
+        """The limits the engine runs this driver under: ``limits`` with its family's defaults filled
+        (``ingest/read_run.effective_limits``) -- what a form shows as the channel's default."""
+        from flow_sdk.ingest.read_run import effective_limits  # noqa: PLC0415
+
+        driver = self._loaded()
+        return effective_limits(self.limits, driver.cls if driver is not None else None)
+
     @property
     def config_cls(self) -> Optional[type[SourceConfig]]:
         """The loaded driver's ``Config``, or None (not loaded, or a test double with none)."""
@@ -315,6 +423,19 @@ class DataDriver(DriverRuntime, Entity):
         raw = dict(getattr(source, "config", None) or {})
         return self.config_cls.best_match(raw) if self.config_cls is not None else raw
 
+    @property
+    def conversation_app(self) -> str:
+        """The conversation app inside this driver's folder, which its conversations are shown through: its typeid here,
+        or "". The app comes and goes with the channel, so nothing declares it."""
+        driver = self._loaded()
+        if driver is None or driver._folder is None:
+            return ""
+        apps = driver._folder / AGENTIC_ASSETS_DIR / "webapp"
+        try:
+            return _conversation_app_in(apps, apps.stat().st_mtime_ns)
+        except (OSError, LookupError):  # no app in it
+            return ""
+
     def _loaded(self) -> Optional["DataDriver"]:
         """This driver when it is the loaded one; for a row read from the index, the registered driver."""
         return self if self._cls is not None else DataDriver.loaded(self.name or "")
@@ -322,6 +443,23 @@ class DataDriver(DriverRuntime, Entity):
 
 #: The run-time verbs a single driver instance may have replaced (a test's stub); computed once.
 _VERBS = frozenset(name for name, value in vars(DriverRuntime).items() if callable(value) and not name.startswith("__"))
+
+
+@lru_cache(maxsize=256)
+def _conversation_app_in(apps: Path, _changed: int) -> str:
+    """Read once per folder and change of it: a list request serializes every conversation. LookupError while an app in
+    it has no manifest yet, which is not remembered: it may be written a moment after its folder."""
+    from flow_sdk.assets import Asset  # noqa: PLC0415
+    from flow_sdk.builtin.faas.webapp_spec import is_conversation_app  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.layout import load_json_dict  # noqa: PLC0415
+
+    manifests = {folder: load_json_dict(folder / "webapp.json") for folder in sorted(apps.iterdir()) if folder.is_dir()}
+    found = next((folder for folder, said in manifests.items() if is_conversation_app(said.get("kind"))), None)
+    if found is not None:
+        return str(Asset.from_path(found).typeid)
+    if not all(manifests.values()):
+        raise LookupError(apps)
+    return ""
 
 
 @cache

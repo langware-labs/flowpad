@@ -325,6 +325,8 @@ def test_opencode_submits_on_paste():
 def test_opencode_composer_pattern_is_a_regex_trait():
     assert OpenCodeDriver.pty_composer_ready_pattern is not None
     assert OpenCodeDriver.pty_composer_ready_pattern.search("  Ask anything... \"Fix broken tests\"")
+    # a resumed session paints no placeholder, only the composer's key hint
+    assert OpenCodeDriver.pty_composer_ready_pattern.search("resume/opencodetab agentsctrl+p commands")
 
 
 def test_opencode_fork_is_a_resume_modifier():
@@ -346,3 +348,27 @@ def test_opencode_never_emits_add_dir():
     cmd = OpenCodeAgentOptions(workdir="/repo", add_dirs=["/repo/assets"])
     assert "--add-dir" not in cmd.cli_cmd(instruction="hi")
     assert "--add-dir" not in cmd.to_shell_string(instruction="hi")
+
+
+@pytest.mark.parametrize("vendor, expected", [("claude_code", "paste_then_submit"), ("codex", "paste_then_submit"), ("opencode", "write")])
+async def test_sending_a_prompt_to_a_terminal_follows_the_vendors_submit_trait(vendor, expected, monkeypatch):
+    """``send(str)`` glued ``\\r`` to the text for every vendor: Claude reads that as a paste and never submits."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+
+    wrote: list[str] = []
+
+    class _Shell:
+        async def write(self, text):
+            wrote.append("write")
+
+        async def paste_then_submit(self, text):
+            wrote.append("paste_then_submit")
+
+    async def shell(self):
+        return _Shell()
+
+    monkeypatch.setattr(AgenticProcess, "shell", shell)
+
+    await AgenticProcess(worker_type=vendor, pty_mode=True).send("hello")
+
+    assert wrote == [expected]

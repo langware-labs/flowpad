@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { t } from '@lingui/core/macro';
 import {
   AgenticProcess,
@@ -8,14 +9,17 @@ import {
   type WizardLaunchRequest,
   type WizardProcessResult,
 } from '@sdk';
-import { EntityExecutionPanel } from '@src/components/entity-execution-panel';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { notify } from '@src/notifications/notify';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { startWizardProcess } from './start-wizard-process';
 import { setWizardModalAttach } from './wizard-modal';
+
+const EntityExecutionPanel = lazy(() =>
+  import('@src/components/entity-execution-panel').then((m) => ({ default: m.EntityExecutionPanel })),
+);
 
 interface ActiveWizard {
   request: WizardLaunchRequest;
@@ -154,14 +158,16 @@ export function WizardHost() {
         </DialogHeader>
         <div className="min-h-0 flex-1">
           {active && (
-            <EntityExecutionPanel
-              target={active.target}
-              processType={ProcessKind.Wizard}
-              initialProcessId={active.process.id}
-              dense
-              emptyStateText={t`The wizard is starting.`}
-              placeholder={t`Message the setup wizard...`}
-            />
+            <Suspense fallback={<ScreenLoading />}>
+              <EntityExecutionPanel
+                target={active.target}
+                processType={ProcessKind.Wizard}
+                initialProcessId={active.process.id}
+                dense
+                emptyStateText={t`The wizard is starting.`}
+                placeholder={t`Message the setup wizard...`}
+              />
+            </Suspense>
           )}
         </div>
         <DialogFooter className="border-t px-4 py-3">

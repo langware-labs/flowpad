@@ -30,7 +30,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.request_context.execution_context import (
@@ -39,6 +39,7 @@ from flow_sdk.request_context.execution_context import (
     set_execution_context,
 )
 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -65,7 +66,7 @@ def _write_session(session_id: str) -> Path:
 async def _running_ap(session_id: str) -> AgenticProcess:
     ap = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id,
                         worker_type=WorkerType.CLAUDE_CODE)
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     ap.pty_mode = True
     await ap.save(notify=False)
     return ap
@@ -157,5 +158,40 @@ async def test_transcript_prompts_reuses_the_streamers_parsed_transcript(
         assert any(getattr(e, "text", "") == "unseen-by-streamer" for e in streamed.entries), (
             "the catch-up must advance the streamer's own object, not a side copy"
         )
+    finally:
+        transcript_streamer_registry.remove(session_id)
+
+
+@pytest.mark.asyncio
+async def test_headless_turn_end_reindexes_a_write_the_streamer_has_not_seen(
+    initialize_test_db, monkeypatch,
+) -> None:
+    """A headless turn ends while the watcher is still behind the file (seen under load in the
+    long tier: read 303608 of 309349 bytes). The turn's Write is in those unread bytes, and the
+    idle broadcast means no later flush edge rescans them — so the turn end must catch up first."""
+    scheduled: list[str] = []
+    monkeypatch.setattr(
+        AgenticProcess, "_schedule_reindex_paths",
+        lambda self, paths, source, sweep_root=None: scheduled.extend(paths),
+    )
+    session_id = str(uuid.uuid4())
+    path = _write_session(session_id)
+    ap = await _running_ap(session_id)
+    await transcript_streamer_registry.notify_change(path)
+    try:
+        env = {"sessionId": session_id, "cwd": _CWD, "version": "2.0.0"}
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                **env, "type": "assistant", "uuid": str(uuid.uuid4()),
+                "timestamp": "2026-12-09T00:00:00.000Z",
+                "message": {"role": "assistant", "stop_reason": None, "content": [
+                    {"type": "tool_use", "id": "toolu_unseen", "name": "Write",
+                     "input": {"file_path": "/tmp/flowpad-unseen.md", "content": "x\n"}},
+                ]},
+            }) + "\n")
+
+        fresh = await AgenticProcess.get_by_id(str(ap.id))
+        await fresh.end_headless_turn("test")
+        assert "/tmp/flowpad-unseen.md" in scheduled, scheduled
     finally:
         transcript_streamer_registry.remove(session_id)

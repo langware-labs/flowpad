@@ -166,7 +166,7 @@ class _PickerDisk:
 
         monkeypatch.setattr(ap, "scan_project_cwds", lambda: real_scan(include_temp=True))
         monkeypatch.setattr(ap, "join_projects", read_only_join)
-        monkeypatch.setattr(project_list, "is_valid_project_cwd", lambda _cwd: True)
+        monkeypatch.setattr(project_list, "is_indexable_project_folder", lambda _cwd: True)
         monkeypatch.setattr(project_list, "_codex_activity_by_cwd", lambda: {})
         monkeypatch.setattr(project_list, "_copilot_activity_by_cwd", lambda: {})
         monkeypatch.setattr(project_list, "_index_claude_dirs_by_cwd", lambda _root: {})
@@ -236,6 +236,24 @@ async def test_project_picker_concurrent_listings_share_one_scan(project_db, tmp
 
     assert disk.scans == 1
     assert all(_cwds(result) == [disk.cwd("folder")] for result in results)
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.asyncio
+async def test_resource_scans_share_the_picker_disk_scan(project_db, tmp_path, monkeypatch):
+    """A dashboard fires one scan-resources per type at once: their roots come from one disk scan."""
+    from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
+    from flow_sdk.builtin.faas.scan_actions import ScanActionsMixin
+
+    class _Node(ScanActionsMixin, FsRecordsActionsMixin):
+        pass
+
+    disk = _PickerDisk(monkeypatch, tmp_path, "folder")
+
+    results = await asyncio.gather(*(_Node()._scan_scoped_roots() for _ in range(6)))
+
+    assert disk.scans == 1
+    assert all(disk.cwd("folder") in {str(Path(r.path).resolve()) for r in roots} for roots in results)
 
 
 @pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -728,6 +746,9 @@ async def test_a_session_inside_an_existing_project_mints_no_project(project_db,
     import flow_sdk.fs_store.operations.all_projects as ap
     monkeypatch.setattr(ap, "get_instance_settings", lambda: patched)
     monkeypatch.setattr(isettings, "get_instance_settings", lambda: patched)
+    # The workspace root follows ``user_home`` only on the prod instance; any other instance name keeps it
+    # in the run's instance dir, shared by every test. This test scans its own.
+    monkeypatch.setattr("flow_sdk.config.agent_workspace_root", lambda: home / "Flowpad workspace")
 
     projects = await ap.get_all_projects(include_temp=True, create_missing=True)
 
@@ -803,3 +824,23 @@ async def test_a_project_is_refused_where_flowpad_never_loads_one(project_db):
     with pytest.raises(UnloadableProjectPathError, match="never loaded as a project"):
         await project_at(inside_state).save()
     assert not inside_state.exists()
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.asyncio
+async def test_a_turn_in_a_temp_folder_mints_no_project(project_db, tmp_path):
+    """A worker turn binds its process through ``get_project``; a temp workdir (an eval's scratch
+    folder) must not become a project of its own, or every run leaves one in the project lists."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.server.routes.bootstrap import get_or_create_local_project
+
+    local = await get_or_create_local_project()
+    workdir = tmp_path / "spora-dev-judge-zn9417kr"
+    workdir.mkdir()
+    process = AgenticProcess(worker_type="claude_code", workdir=str(workdir))
+
+    await process.get_project()
+
+    assert await Project.find_by_cwd(str(workdir)) is None
+    assert process.project_id == local.id

@@ -13,6 +13,7 @@ import platform
 import shutil
 import subprocess
 from collections.abc import Callable
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -240,6 +241,14 @@ def prune_old_archives(keep: int | None = None, folder: Path | None = None) -> i
     return _prune_snapshots("archive_", shutil.rmtree, "archive", keep, folder)
 
 
+def _sqlite_backup(src: Path, dest: Path) -> None:
+    """A consistent snapshot of ``src`` (its WAL included) written to ``dest``."""
+    import sqlite3  # noqa: PLC0415
+
+    with closing(sqlite3.connect(src)) as source, closing(sqlite3.connect(dest)) as target:
+        source.backup(target)
+
+
 async def backup_db() -> BackupResult:
     """Backup the SQLite database to the backups folder.
 
@@ -253,7 +262,9 @@ async def backup_db() -> BackupResult:
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_path = get_backup_folder() / f"flowpad_db_{timestamp}"
-    shutil.copy2(db_path, backup_path)
+    # SQLite's own backup, never a file copy: in WAL mode the newest rows live in ``-wal`` until a checkpoint,
+    # and a copy of the main file alone leaves them out.
+    await asyncio.to_thread(_sqlite_backup, db_path, backup_path)
     logger.info(f"Database backed up to: {backup_path}")
 
     prune_old_backups(folder=backup_path.parent)
@@ -591,6 +602,17 @@ async def clear_all_data() -> ClearAllResult:
             await fsop_watcher.stop()
             await seed_service_entities()
             await fsop_watcher.start(catch_up=False)
+
+            # The other built-in rows only startup makes: the shipped tags, and the
+            # person's own Tasks channel and calendar. Both sources come back empty:
+            # what they held was rows, and the wipe deleted those.
+            from flow_sdk.builtin.tag import seed_system_tags  # noqa: PLC0415
+            from flow_sdk.stream_inbox.event_invites import ensure_user_calendar  # noqa: PLC0415
+            from flow_sdk.tasks.cos import ensure_user_tasks_channel  # noqa: PLC0415
+
+            await seed_system_tags()
+            await ensure_user_tasks_channel()
+            await ensure_user_calendar()
         except Exception as e:  # noqa: BLE001
             logger.warning(f"clear_all_data: failed to re-install service rows (non-fatal): {e}")
 
@@ -631,7 +653,7 @@ async def archive() -> ArchiveResult:
     # Copy DB
     db_path = get_db_path()
     if db_path.exists():
-        shutil.copy2(db_path, archive_dir / "flowpad_db")
+        await asyncio.to_thread(_sqlite_backup, db_path, archive_dir / "flowpad_db")
 
     # Copy records root
     records_root = get_default_records_root()
@@ -654,7 +676,8 @@ async def archive() -> ArchiveResult:
 async def restore(backup_path: str) -> RestoreResult:
     """Restore the SQLite DB from a backup file.
 
-    Clears the index after restore so it reflects the restored DB state.
+    The backup carries its own rows and search index: never clear the index afterwards — that deletes
+    every record-backed row the restore just put back.
     """
     src = Path(backup_path)
     if not src.exists():
@@ -669,12 +692,16 @@ async def restore(backup_path: str) -> RestoreResult:
     # under the shared lifecycle lock so a restore can't straddle a concurrent
     # clear/path-switch (or a fresh session open) and leave an engine bound to
     # the just-overwritten file. The guard flags this coroutine so the nested
-    # init_db / clear_index session opens bypass the non-reentrant lock.
+    # init_db session open bypasses the non-reentrant lock.
     async def _swap_and_reinit() -> None:
         async with db_lifecycle_guard():
             await close_db()
-            shutil.copy2(src, db_path)
-            # The copied file pairs with the OLD inode's sidecars — same
+            # A NEW inode, never a rewrite in place: a connection still open elsewhere keeps the old file
+            # instead of reading one rewritten under it (an in-place copy is a "disk I/O error" there).
+            staged = Path(db_path).with_name(Path(db_path).name + ".restoring")
+            shutil.copy2(src, staged)
+            os.replace(staged, db_path)
+            # The new file must not pair with the OLD inode's sidecars — same
             # "locking protocol" hazard as clear_all_data's unlink path.
             remove_db_sidecars(db_path)
             logger.info(f"Database restored from: {src}")
@@ -683,14 +710,11 @@ async def restore(backup_path: str) -> RestoreResult:
 
             await init_db()
 
-            # Clear index — it no longer reflects the restored DB
-            await clear_index()
-
     # Same cancellation exposure as clear_all_data: a client disconnect
     # mid-swap must not strand a half-restored DB. Run to completion.
     await asyncio.shield(_swap_and_reinit())
 
-    return RestoreResult(message=f"Database restored from {src.name}. Index cleared.")
+    return RestoreResult(message=f"Database restored from {src.name}.")
 
 
 # ---------------------------------------------------------------------------

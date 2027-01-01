@@ -58,3 +58,4 @@ source_hash: 33bfcfe96384bbd7
 - An automation whose file was removed by a pull stops firing.
 - Tasks channels and sources Flowpad makes itself no longer land in a project folder.
 - Changing a schema updates the schemas that refer to it.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

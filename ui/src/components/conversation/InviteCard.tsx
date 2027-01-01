@@ -6,18 +6,21 @@ import {
   answerInvitation,
   invitationState,
   isInvitationGoneError,
+  Agent,
   type IMessageInvite,
   type Invitation,
   type InvitationState,
+  TypeId,
 } from '@sdk';
 import { COMPACT } from '@src/components/conversation/CategoryChips';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useOpenInSharedProject } from '@src/components/task-receive/use-shared-project-set-up';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
-import { errorMessage } from '@src/lib/error-message';
 
 /**
  * One share, as the person it was shared with sees it: what it is, who shared it, what became of it,
@@ -36,7 +39,12 @@ export interface InviteView {
   senderName?: string | null;
   /** When it arrived — the line's time while nothing has been answered. */
   sentAt?: string | Date | null;
+  /** What was shared, when it is an asset of the target project (an agent): the card is about it, not the project. */
+  opens?: IMessageInvite['opens'];
 }
+
+/** What a shared `type` is called: the registry's label, but for agents that heads a list of them, and this is one. */
+export const inviteTypeLabel = (type: string): string => (type === Agent.type ? t`Agent` : labelForType(type));
 
 export function inviteFromMessage(
   invite: IMessageInvite,
@@ -53,6 +61,7 @@ export function inviteFromMessage(
     resolvedAt: invite.resolved_at,
     senderName: sender,
     sentAt,
+    opens: invite.opens,
   };
 }
 
@@ -165,67 +174,88 @@ export function InviteCard({
   mine?: boolean;
 }) {
   const { navigation } = useDockNavigation();
+  const openInSharedProject = useOpenInSharedProject();
+  const [opening, setOpening] = useState(false);
   const { busy, answered, answer } = useInviteAnswer(invite.invitationId);
   // The hub's state wins once it moves past what this click decided.
   const hubAnswered = invite.state !== 'pending';
   const state: InvitationState = hubAnswered ? invite.state : (answered ?? 'pending');
   const resolvedAt = hubAnswered ? invite.resolvedAt : answered ? new Date() : null;
 
-  const Icon = iconForType(invite.targetType);
-  const typeLabel = labelForType(invite.targetType);
+  const { opens } = invite;
+  const type = opens?.type ?? invite.targetType;
+  const Icon = iconForType(type);
+  const typeLabel = inviteTypeLabel(type);
   const typeNoun = typeLabel.toLowerCase();
-  const name = invite.targetName || t`the ${typeNoun}`;
+  const name = (opens ? opens.name : invite.targetName) || t`the ${typeNoun}`;
   const sender = invite.senderName || t`Someone`;
   const target = useMemo(
     () => buildDockPointer({ type: invite.targetType, id: invite.targetId }, undefined),
     [invite.targetType, invite.targetId],
   );
+  const openShared = async (asset: TypeId) => {
+    setOpening(true);
+    try {
+      await openInSharedProject(invite.targetId, asset);
+    } catch (err) {
+      notify.error({
+        title: t`Couldn't open the project`,
+        message: errorMessage(err, t`Unknown error.`),
+        id: 'invite-open',
+      });
+    } finally {
+      setOpening(false);
+    }
+  };
   const pending = state === 'pending';
   const dim = state === 'declined' || state === 'revoked';
 
-  const actions = pending && mine ? null : pending ? (
-    <>
+  const actions =
+    pending && mine ? null : pending ? (
+      <>
+        <button
+          type="button"
+          className={OUTLINE}
+          disabled={busy !== null}
+          onClick={() => void answer('decline')}
+          data-testid="invite-decline"
+        >
+          {busy === 'decline' && <Loader2 className="me-1 inline h-3 w-3 animate-spin" />}
+          <Trans>Decline</Trans>
+        </button>
+        <button
+          type="button"
+          className={PRIMARY}
+          disabled={busy !== null}
+          onClick={() => void answer('accept')}
+          data-testid="invite-accept"
+        >
+          {busy === 'accept' ? t`Accepting…` : t`Accept`}
+        </button>
+      </>
+    ) : state === 'declined' ? null : (
       <button
         type="button"
-        className={OUTLINE}
-        disabled={busy !== null}
-        onClick={() => void answer('decline')}
-        data-testid="invite-decline"
+        className={state === 'accepted' ? PRIMARY : OUTLINE}
+        disabled={state !== 'accepted' || !target || opening}
+        title={
+          state === 'revoked'
+            ? t`${sender} stopped sharing this ${typeNoun}`
+            : !target
+              ? t`This ${typeNoun} has no page to open here`
+              : undefined
+        }
+        onClick={(e) => {
+          e.stopPropagation();
+          if (opens) void openShared(new TypeId(opens.type, opens.id));
+          else if (target) navigation.openDock(target);
+        }}
+        data-testid="invite-open"
       >
-        {busy === 'decline' && <Loader2 className="me-1 inline h-3 w-3 animate-spin" />}
-        <Trans>Decline</Trans>
+        {opening && <Loader2 className="me-1 inline h-3 w-3 animate-spin" />}
+        <Trans>Open</Trans>
       </button>
-      <button
-        type="button"
-        className={PRIMARY}
-        disabled={busy !== null}
-        onClick={() => void answer('accept')}
-        data-testid="invite-accept"
-      >
-        {busy === 'accept' ? t`Accepting…` : t`Accept`}
-      </button>
-    </>
-  ) : state === 'declined' ? null : (
-    <button
-      type="button"
-      className={state === 'accepted' ? PRIMARY : OUTLINE}
-      disabled={state !== 'accepted' || !target}
-      title={
-        state === 'revoked'
-          ? t`${sender} stopped sharing this ${typeNoun}`
-          : !target
-            ? t`This ${typeNoun} has no page to open here`
-            : undefined
-      }
-      onClick={(e) => {
-        e.stopPropagation();
-        if (target) navigation.openDock(target);
-      }}
-      data-testid="invite-open"
-    >
-      <Trans>Open</Trans>
-    </button>
-  );
+    );
 
   const chip = <InviteStateChip state={state} resolvedAt={resolvedAt} busy={busy === 'accept'} mine={mine} />;
 

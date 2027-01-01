@@ -9,3 +9,7 @@ export const MARK_BADGE = 'absolute -bottom-0.5 -end-0.5 rounded-full border-2 b
 export const MARK_TOOL = 'rounded-lg';
 // What parts the row's tools from its channels.
 export const MARK_DIVIDER = 'mx-1 h-5 w-px shrink-0 bg-border';
+// A mark that is off (or only offered): its glyph faded, the badge on it left as it is.
+export const MARK_GREYED = '[&>:first-child]:opacity-45 [&>:first-child]:grayscale';
+// A round button of the row itself: add, details.
+export const ROW_CONTROL = 'size-7 shrink-0 rounded-full text-muted-foreground';

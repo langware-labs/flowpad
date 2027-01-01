@@ -31,7 +31,7 @@ describe.each([
   ['PTY', true],
 ])('useObservedTurn — busy %s process this client did not start', (_label, pty_mode) => {
   it('opens observe-turn', async () => {
-    const ap = new AgenticProcess({ id: PROC_ID, pty_mode, busy: true, visible: false });
+    const ap = new AgenticProcess({ id: PROC_ID, pty_mode, status: 'working', busy: true, visible: false });
     dataManager.register_new_entity(PROC_TYPEID, ap);
     const spy = vi.spyOn(ap, 'observeTurn').mockResolvedValue(undefined);
 
@@ -47,7 +47,7 @@ describe('useObservedTurn — under StrictMode (the dev app)', () => {
     // observation; the re-run must open another — measured live: it found the slot still marked
     // "observing" (only the aborted call's `finally` cleared it, too late) and opened nothing, so a
     // running turn never streamed into the chat.
-    const ap = new AgenticProcess({ id: PROC_ID, pty_mode: false, busy: true, visible: false });
+    const ap = new AgenticProcess({ id: PROC_ID, pty_mode: false, status: 'working', busy: true, visible: false });
     dataManager.register_new_entity(PROC_TYPEID, ap);
     const signals: AbortSignal[] = [];
     vi.spyOn(ap, 'observeTurn').mockImplementation(

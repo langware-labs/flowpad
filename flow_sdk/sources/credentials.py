@@ -13,6 +13,7 @@ from typing import ClassVar, Optional
 from pydantic import AwareDatetime, SecretStr
 
 from flow_sdk._compat import StrEnum
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
@@ -38,6 +39,9 @@ class ResolvedSecrets(DataSpec):
     #: A declared credential with a ONE_OF group: the way it is set up by (the way's name — ``CredentialVarSpec.way``,
     #: else its one member's — the thing a source branches on), ``token`` holding the grant when that way is a sign-in. ``""``: no group, or none set up.
     choice: str = ""
+    #: The connection the person's ``token`` was read from (provider, scope group, the account the source is tied
+    #: to). None: no token, or the provider's app token. Stays on this side: never in ``wire``.
+    connection: Optional[ConnectionRef] = None
 
     def wire(self) -> dict:
         """The revealed form, for the one hop into a source host."""

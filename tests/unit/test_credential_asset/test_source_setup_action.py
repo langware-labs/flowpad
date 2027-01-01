@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from flow_sdk.app.actions.source_setup_action import setup_action, setup_run_action
 from flow_sdk.builtin import project_setup
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import NO_SETUP_PROJECT, DataSource
@@ -44,7 +45,7 @@ async def _source(**fields) -> DataSource:
 async def test_setup_runs_the_sources_own_node_of_its_projects_tree(project, started):
     source = await _source(project_id=str(project.id))
 
-    answer = await source.setup_action()
+    answer = await setup_action(source)
 
     assert started == [(str(project.id), str(source.typeid))]
     assert answer.data == {"run": project_setup.setup_run_address(str(project.id), str(source.typeid))}
@@ -53,7 +54,7 @@ async def test_setup_runs_the_sources_own_node_of_its_projects_tree(project, sta
 async def test_the_run_is_read_by_the_source_alone(project, started):
     source = await _source(project_id=str(project.id))
 
-    answer = await source.setup_run_action()
+    answer = await setup_run_action(source)
 
     assert answer.data == project_setup.setup_run(str(project.id), str(source.typeid))
     assert answer.data["running"] is False
@@ -62,11 +63,11 @@ async def test_the_run_is_read_by_the_source_alone(project, started):
 async def test_a_source_no_project_holds_has_no_setup_to_run(home, started):
     source = await _source()
 
-    answer = await source.setup_action()
+    answer = await setup_action(source)
 
     assert started == []
     assert (answer.status_code, answer.message) == (409, NO_SETUP_PROJECT)
-    assert (await source.setup_run_action()).data == {"run": "", "running": False, "tree": None}
+    assert (await setup_run_action(source)).data == {"run": "", "running": False, "tree": None}
 
 
 async def test_a_source_created_from_the_cli_belongs_to_the_open_project_and_can_be_set_up(
@@ -117,6 +118,63 @@ async def test_a_source_created_from_the_cli_belongs_to_the_open_project_and_can
 
     source = await DataSource.get_by_id(json.loads(result.stdout)["source"]["id"])
     assert str((await source.setup_project()).id) == str(project.id)
-    answer = await source.setup_action()
+    answer = await setup_action(source)
     assert started == [(str(project.id), str(source.typeid))]
     assert answer.data == {"run": project_setup.setup_run_address(str(project.id), str(source.typeid))}
+
+
+async def test_personal_setup_offers_the_template_methods_without_declaring_a_credential(home, templates):
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope
+    from flow_sdk.builtin.source_requirements import credential_sign_in
+    from flow_sdk.core.setup.derive import SourceTree
+
+    source = DataSource(name="my mail", provider="gmail", config={"address": "me@gmail.com"})
+
+    provider, group, scopes = await credential_sign_in(source)
+
+    assert (provider, group) == ("google", "gmail") and scopes
+    assert await source._signs_in()
+    tree = await SourceTree(source).load()
+    google, app = tree.ops["ask-gmail-one-of"].exe_data.choices
+    assert (google.provider, google.group, google.scopes) == (provider, group, scopes)
+    assert [(v.value, v.secret) for v in app.fields] == [("GMAIL_ADDRESS", False), ("GMAIL_APP_PASSWORD", True)]
+    assert not await credentials_in_scope(None)
+
+
+async def test_personal_setup_uses_the_saved_method_even_from_a_project(project, templates, run_flow, monkeypatch):
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope
+    from flow_sdk.core.setup.derive import SourceTree
+
+    monkeypatch.chdir(project.fs_storage_mount_path)
+    source = DataSource(name="personal", provider="gmail", config={})
+    result = await run_flow(
+        "credentials", "set", "gmail", "--project", "", "GMAIL_ADDRESS=me@example.test", "GMAIL_APP_PASSWORD=test"
+    )
+    assert result.exit_code == 0
+    ((personal, _),) = await credentials_in_scope(None)
+    assert personal.chosen == "app" and await source._signs_in()
+    tree = await SourceTree(source).load()
+    assert not tree.nodes[tree.root].children
+
+
+async def test_a_connect_from_the_source_asks_for_its_credentials_sign_in_scopes(home, catalogue):
+    """Slack's driver names a Credential and the Credential's sign-in names the scopes: a connect started from
+    the source asks for them, so the consent covers what the source reads."""
+    from flow_sdk.core.setup.wanted_scopes import scopes_for_source
+
+    catalogue("slack_channel")
+    source = DataSource(name="my slack", provider="slack", config={})
+    await source.save()
+
+    asked = await scopes_for_source("slack", str(source.id))
+
+    assert {"im:read", "mpim:read", "channels:history", "chat:write"} <= set(asked)
+    assert await scopes_for_source("google", str(source.id)) == [], "only of the provider it signs in to"
+
+    # The sign-in choice asks for the same scopes as the source.
+    from flow_sdk.core.setup.derive import SourceTree
+
+    step = SourceTree(source)
+    await step.load()
+    sign_in = step.ops["ask-slack_channel-one-of"].exe_data.choices[0]
+    assert sign_in.provider == "slack" and set(sign_in.scopes) == set(asked)

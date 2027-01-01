@@ -16,9 +16,16 @@ id: 1d29d0ab-6bc0-46b3-8e43-369ff4f15051
 > the one enforced tool limit is `disallowed_tools` on a Claude worker — use it too for a
 > command the agent must never run.
 > **4. Done means a reply the user saw.** An agent is finished after a test round the
-> user ran (`references/validation-loop.md`), not when its files exist.
+> user ran (`references/validation-loop.md`), not when its files exist. Before you call
+> it done, check the agent's output against its source (the real logs, API or file it
+> reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
+> **6. Private unless told otherwise.** Every agent and every deployment starts private: open
+> to its owner and whoever its project is shared with, answering on its `chat` and its
+> channels only. Publish it, share it with a team,
+> or open an `app` page, an `admin` page or any other port only when the user asked for that
+> one thing in their own words — never as a default, a convenience or a guess.
 
 The user has an agent that misbehaves — it gives away answers, rambles, ignores the
 page, breaks character. The fix is almost always in its prompt.
@@ -30,7 +37,7 @@ For callable work, distinguish the agent definition from the reusable FlowCall b
 
 ## 1. Find it
 
-Use the path or name the user gives. Otherwise search: `flow record search <name>`
+Use the path or name the user gives. Otherwise search: `flow record search "<name>" --type agent`
 (or the `search` action of `flowpad-assistance`), and confirm the folder with the user
 before editing — two agents can share a title.
 
@@ -50,3 +57,7 @@ description of one: it shows which rule the agent actually read.
 
 Run `references/validation-loop.md` from its step 3, starting with the failing reply:
 one change per round, then the failing turn and every turn of the same response kind.
+
+A change that makes the agent run a new program declares it (`modes/build.md` step 3.6).
+After any edit of `agent.json`, index it at once (`modes/build.md` step 4): until then the
+app holds the old fields, and its next save writes them over your edit.

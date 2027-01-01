@@ -4,8 +4,6 @@ ran). Verifies CALLBACK + RUN_SCRIPT dispatch + per-action failure isolation.
 """
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
 from flow_sdk.builtin import trigger_callbacks
@@ -13,6 +11,7 @@ from flow_sdk.builtin.trigger import Trigger, _fire_schedule_job
 from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
 from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
 from flow_sdk.schema.data_spec.trigger_types import TriggerType
+from tests.unit._detached_tasks import drain_detached
 
 pytestmark = pytest.mark.timeout(30)
 
@@ -121,7 +120,7 @@ def launches(monkeypatch):
     log: list[dict] = []
 
     async def _launch(self, prompt, *, deployment=None, wait=False, **options):
-        proc = AgenticProcess(id=str(uuid.uuid4()), name=options.get("name") or "scheduled", status="running")
+        proc = AgenticProcess(id=str(uuid.uuid4()), name=options.get("name") or "scheduled", status="working")
         calls.append({"agent_id": self.id, "prompt": prompt, "options": options, "deployment": deployment,
                       "process": proc, "lifecycle": []})
         # `launch` answers; its `executor` names the process it started.
@@ -158,12 +157,6 @@ def launches(monkeypatch):
 
 class _Calls(list):
     """A list that can also carry the fixture's worker-status knob."""
-
-
-async def _settle_detached() -> None:
-    from flow_sdk.request_context import detached
-
-    await asyncio.gather(*list(detached._DETACHED))
 
 
 async def _agent(tmp_path, name: str, **fields):
@@ -289,27 +282,10 @@ async def test_a_scheduled_run_is_supervised_to_its_end(initialize_test_db, tmp_
     ).save()
 
     await _fire_schedule_job(trigger.id)
-    await _settle_detached()
+    await drain_detached()
 
-    assert calls[0]["lifecycle"] == ["wait", "exit", "save:stopped"]
-    assert calls[0]["process"].status == "stopped"
-
-
-@pytest.mark.asyncio
-async def test_a_scheduled_run_whose_worker_errored_ends_failed(initialize_test_db, tmp_path, launches) -> None:
-    calls, _ = launches
-    calls.worker_status["value"] = "error"
-    agent = await _agent(tmp_path, "sched-errored")
-    trigger = await Trigger(
-        name="errored", trigger_type=TriggerType.SCHEDULE, sched_trigger_type="cron", expr="0 9 * * *",
-        parent_type_id=str(agent.typeid),
-        actions=[TriggerAction(action_type=ActionType.RUN_AGENT, prompt="p")],
-    ).save()
-
-    await _fire_schedule_job(trigger.id)
-    await _settle_detached()
-
-    assert calls[0]["process"].status == "failed"
+    # The turn's own end already wrote how it went; the supervisor waits, then ends the session.
+    assert calls[0]["lifecycle"] == ["wait", "exit"]
 
 
 @pytest.mark.asyncio

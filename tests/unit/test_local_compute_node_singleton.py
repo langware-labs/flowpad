@@ -146,3 +146,19 @@ async def test_nested_project_delete_preserves_local_compute_node() -> None:
         "(the guard only detaches @local from the top project)"
     )
     assert str(survivor.id) == cn_id
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.asyncio
+async def test_local_node_reports_this_machines_os_even_on_a_row_saved_without_one() -> None:
+    """The terminal picks its right-to-left contract from the OS of the machine the session runs on."""
+    from flow_sdk.flowpad_types.runtime_environment import RuntimeEnvironment, current_os_type
+    from flow_sdk.server.routes.bootstrap import compute_node_to_dict
+
+    node = await ComputeNode.get_local()
+    node.runtime = RuntimeEnvironment(name="local_desktop_runtime")  # a row minted before the node recorded its OS
+    await node.update()
+
+    reread = await ComputeNode.get_local(create=False)
+    assert reread.runtime.os_type == current_os_type()
+    assert compute_node_to_dict(reread)["runtime"]["os_type"] == current_os_type().value

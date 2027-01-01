@@ -67,6 +67,20 @@ def test_get_answers_with_the_live_login_or_nothing(monkeypatch, capsys, creds, 
     assert capsys.readouterr().out == answer
 
 
+@pytest.mark.parametrize(("request_lines", "answer"), [
+    # git >= 2.46 says it can carry another auth scheme: the session token goes as Bearer.
+    ("capability[]=authtype\nprotocol=https\nhost=hub.example.test\n\n",
+     "capability[]=authtype\nauthtype=Bearer\ncredential=eyJh.eyJz.sig\n"),
+    # an older git can only send Basic, which the hub takes for API keys alone: no answer, not a refused password.
+    ("protocol=https\nhost=hub.example.test\n\n", ""),
+])
+def test_a_session_token_goes_as_bearer_never_as_a_basic_password(monkeypatch, capsys, request_lines, answer):
+    monkeypatch.setattr(fg, "get_flowpad_credentials", lambda: {"username": "flowpad", "password": "eyJh.eyJz.sig"})
+    monkeypatch.setattr(sys, "stdin", io.StringIO(request_lines))
+    assert fg.main(["get"]) == 0
+    assert capsys.readouterr().out == answer
+
+
 @pytest.mark.parametrize("action", ["store", "erase"])
 def test_store_and_erase_do_nothing(monkeypatch, capsys, action):
     monkeypatch.setattr(fg, "get_flowpad_credentials", lambda: pytest.fail("must not read the login"))

@@ -267,6 +267,7 @@ class HubProxy:
         anonymous: bool = False,
         raw: bool = False,
         quiet: bool = False,
+        bearer: str | None = None,
     ) -> Any:
         """Call a hub graph endpoint and answer its envelope's ``data`` (``{}`` when empty).
 
@@ -274,8 +275,12 @@ class HubProxy:
         nothing came back, the hub's status on any non-200, ``server_error`` on a 200 that is not
         JSON. ``strict`` also refuses a 200 envelope that says FAIL, and refuses to send at all
         without a credential. ``raw`` answers the body's bytes; ``anonymous`` sends no login; ``quiet``
-        keeps a failure the caller handles out of the UI's hub warnings (it still raises).
+        keeps a failure the caller handles out of the UI's hub warnings (it still raises). ``bearer``
+        presents that key instead of the login, and implies ``anonymous``: no answer to it touches the login.
         """
+        headers = None
+        if bearer is not None:
+            headers, anonymous = {"Authorization": f"Bearer {bearer}"}, True
         url = _require_url(entity_type, entity_id, action, sub_path, scope=scope)
         if strict and not anonymous:
             await _require_credential()
@@ -285,7 +290,7 @@ class HubProxy:
             payload = {}  # the hub parses DELETE bodies (``members`` expects one)
         resp = await cls.send(
             method, url, params=params, json=None if files else payload, files=files,
-            timeout=timeout, anonymous=anonymous, quiet=quiet,
+            headers=headers, timeout=timeout, anonymous=anonymous, quiet=quiet,
         )  # fmt: skip
         return _unwrap(resp, method=method, url=url, strict=strict, raw=raw)
 

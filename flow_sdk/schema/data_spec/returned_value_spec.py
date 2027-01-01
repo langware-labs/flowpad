@@ -406,8 +406,8 @@ class NavigateResult(ReturnedValue):
     ``NOT_FOUND`` — it does not resolve on this machine; ``REFUSED`` — the page
     refuses to be shown inside Flowpad. Only ``NOT_YET`` is worth a repair.
 
-    The browser's own rendering is NOT part of it: a call never waits for the UI
-    to acknowledge. ``delivered`` means "handed to a live session or browser tab".
+    A session show confirms tab placement, not rendering inside the tab.
+    Direct navigation confirms dispatch to a live browser tab.
     """
 
     spec_kind: ClassVar[str] = "compute.returned.navigate"
@@ -420,7 +420,8 @@ class NavigateResult(ReturnedValue):
     delivered: bool = False
     #: Why, in the display's own vocabulary (``ui/src/components/webapp-display/classify.ts``):
     #: ``ok`` · ``not_running`` · ``hung`` · ``server_error`` · ``redirect_loop`` · ``not_http`` ·
-    #: ``not_found`` · ``frame_blocked`` · ``no_browser``. ``None`` when nothing was checked.
+    #: ``not_found`` · ``frame_blocked`` · ``no_browser`` · ``no_editor`` · ``show_failed`` · ``unconfirmed``.
+    #: ``None`` when nothing was checked.
     verdict: Optional[str] = None
 
 

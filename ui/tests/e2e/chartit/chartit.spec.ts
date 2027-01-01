@@ -186,17 +186,17 @@ test('a C4 chart from the skill template renders as chips, boundary, legend and 
 test('charts call charts: box zooms in, arrow opens its sequence chart, participant comes back', async ({ page }) => {
   await openChart(page, 'food-delivery');
   await page.getByTestId('chart-c4-element').filter({ hasText: 'Order API' }).getByTestId('chart-c4-open').click();
-  await expect(page).toHaveURL(/orders-code|editor\/chart/);
+  await expect(page).toHaveURL(chartUrl('orders-code'));
   await expect(page.getByTestId('chart-c4-element').filter({ hasText: 'PricingEngine' })).toBeVisible();
 
   await openChart(page, 'food-delivery');
   await page.getByTestId('chart-c4-relation').filter({ hasText: 'Calls' }).getByTestId('chart-c4-open').click();
   await expect(page.getByTestId('chart-participant')).toHaveCount(2);
-  await expect(page).toHaveURL(/place-order-flow/);
+  await expect(page).toHaveURL(chartUrl('place-order-flow'));
 
   await page.getByTestId('chart-participant-open').click();
   await expect(page.getByTestId('chart-c4-element').filter({ hasText: 'Order API' })).toBeVisible();
-  await expect(page).toHaveURL(/food-delivery/);
+  await expect(page).toHaveURL(chartUrl('food-delivery'));
 });
 
 test('a link chip opens the file, a type chip opens its data schema', async ({ page }) => {

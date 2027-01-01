@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 
 const base = require("./electron-builder.json");
@@ -130,6 +131,15 @@ if (process.env.FLOWPAD_LAUNCHER === "1") {
 
 const overrideVersion = process.env.RELEASE_VERSION || process.env.FLOWPAD_RELEASE_VERSION;
 if (overrideVersion) {
+  // A release must carry the generated licence notices (scripts/third-party-licenses.js, run by
+  // `npm run licenses`; it deletes its output when a component has no licence text). electron-builder
+  // silently skips a missing extraResources file, so check here (FLOWPAD-2345).
+  const noticesDir = process.env.FLOWPAD_NOTICES_DIR || path.resolve(__dirname, "..");
+  const notices = ["THIRD_PARTY_LICENSES.txt", ...(process.platform === "darwin" ? ["LICENSES.chromium.html"] : [])];
+  const absent = notices.filter((f) => !fs.existsSync(path.join(noticesDir, f)));
+  if (absent.length) {
+    throw new Error(`[electron-builder.config] release build without ${absent.join(", ")}: run \`npm run licenses\` first`);
+  }
   const cleaned = overrideVersion.replace(/^v/, "");
   base.extraMetadata = base.extraMetadata || {};
   base.extraMetadata.version = cleaned;

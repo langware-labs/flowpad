@@ -25,6 +25,13 @@
       "hint": "The Slack account that sent the Connect code — the only one this source reaches."
     }
   },
+  "offers": [
+    {
+      "key": "bot",
+      "title": "Flow Slack bot",
+      "description": "Add the Flowpad bot to Slack. It replies as the bot."
+    }
+  ],
   "setup_wizards": [
     {
       "stage": "connect",

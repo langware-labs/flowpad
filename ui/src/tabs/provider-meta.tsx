@@ -1,3 +1,6 @@
+import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
+import { SessionTabLine } from '@src/components/tabs/SessionTabLine';
+import { isOnNeedsYou } from '@src/store/session-queries';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -9,12 +12,11 @@ import { CopyButton } from '@src/components/ui/copy-button';
  * it; keeping it here avoids a component file exporting non-components (which
  * breaks Vite Fast Refresh) and a circular controller↔row-item import.
  */
-import { AgenticProcess, getDisplayStatus, isProcessRunning, ProcessStatus, Tab, TypeId } from '@sdk';
+import { AgenticProcess, hasWorker, sessionStatusLabel, Tab, TypeId } from '@sdk';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { flowIconComponent } from '@sdk/react/FlowIcon';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
-import { formatTimeAgo, useLastStatusChange } from '@src/store/pending-actions-store';
 import { useEntityLocationLabel } from '@src/components/graph-view/ui/EntityIcon';
 import { TabTooltipName, useInTabTip } from '@src/components/tabs/TabTooltipName';
 import { AgentCardBody } from '@src/components/agents/AgentIntroCard';
@@ -80,7 +82,7 @@ function formatDateTime(date: Date | string | undefined | null): string {
   });
 }
 
-const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+export const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="flex items-baseline gap-2">
     <span className="w-14 shrink-0 text-[10px] text-muted-foreground">{label}</span>
     <span className="text-[10px] text-foreground">{value}</span>
@@ -106,7 +108,6 @@ export const WorkdirLine: React.FC<{ workdir: string; className?: string }> = ({
         testId="tab-workdir-copy"
         stopPropagation
         className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-        copiedIconClassName="text-emerald-500"
       />
     </div>
   );
@@ -118,10 +119,10 @@ const ProcessInfoTooltip: React.FC<{ process: AgenticProcess; statusReason?: str
 }) => {
   const { t } = useLingui();
   const workdir = process.workdir;
-  const isAlive = isProcessRunning(process.status ?? ProcessStatus.NEW);
-  const status = getDisplayStatus(process) ?? ProcessStatus.NEW;
+  const isAlive = hasWorker(process);
+  const status = sessionStatusLabel(process.status, process);
   const workerSessionId = process.session_id ?? null;
-  const lastStatusChangedAt = useLastStatusChange(process.id ?? null);
+  const lastStatusChangedAt = Date.parse(String(process.updated_date ?? '')) || null;
   const displayName = useMemo(
     () => resolveProcessDisplayName(process),
     [process.context_data, process.name, process.instruction_content],
@@ -138,7 +139,7 @@ const ProcessInfoTooltip: React.FC<{ process: AgenticProcess; statusReason?: str
         <span className="text-[11px] font-semibold capitalize text-foreground">{status}</span>
         {lastStatusChangedAt !== null && (
           <span className="text-[10px] text-muted-foreground" data-testid="tab-status-ago">
-            {formatTimeAgo(lastStatusChangedAt)}
+            {formatTimeAgoShort(lastStatusChangedAt)}
           </span>
         )}
       </div>
@@ -176,10 +177,18 @@ export const ProcessTabCard: React.FC<{
   const inTabTip = useInTabTip();
   const { data: process } = useEntity<AgenticProcess>(new TypeId(AgenticProcess.type, processId));
   const agent = useLaunchingAgent(process);
+  const needsYou = process && isOnNeedsYou(process) ? <NeedsYouCardActions process={process} /> : null;
   const details = process && isAdvanced ? <ProcessInfoTooltip process={process} statusReason={statusReason} /> : null;
 
   if (!agent) {
-    if (details) return <div className="p-2.5">{details}</div>;
+    if (details)
+      return (
+        <div className="space-y-1.5 p-2.5">
+          {details}
+          {needsYou}
+          {process && <SessionTabLine process={process} />}
+        </div>
+      );
     // A plain session, outside advanced mode: what it is doing and where.
     if (process) {
       return (
@@ -188,10 +197,12 @@ export const ProcessTabCard: React.FC<{
           {statusReason && <p className="text-[11px] text-amber-500">{statusReason}</p>}
           <p className="text-[11px] text-muted-foreground">
             {process.worker_type && <span>{workerLabel(process.worker_type)} · </span>}
-            <span className="capitalize">{getDisplayStatus(process) ?? ProcessStatus.NEW}</span>
+            <span>{sessionStatusLabel(process.status, process)}</span>
             <span> · {formatTimeAgoShort(process.updated_date)}</span>
           </p>
           {process.workdir && <WorkdirLine workdir={process.workdir} />}
+          {needsYou}
+          <SessionTabLine process={process} />
         </div>
       );
     }
@@ -211,6 +222,12 @@ export const ProcessTabCard: React.FC<{
         <div className="border-t border-border p-2.5">{details}</div>
       ) : (
         process?.workdir && <WorkdirLine workdir={process.workdir} className="border-t border-border px-3 py-2" />
+      )}
+      {process && (
+        <div className="space-y-1.5 px-3 pb-2">
+          {needsYou}
+          <SessionTabLine process={process} />
+        </div>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { type FlowMessage } from '@sdk';
 import { sendReply } from '@sdk/entities/notifications';
-import { carriedValue } from '@sdk/entities/flow-message';
+import { carriedValue, valueAttachment } from '@sdk/entities/flow-message';
 
 /** Mirrors `flow_sdk/schema/data_spec/message_form_spec.py`. */
 export const MESSAGE_FORM_TYPE = 'message_form';
@@ -147,9 +147,7 @@ export async function submitFormAnswers(
   const answers: FormAnswers = { form_id: formId, values };
   return sendReply({ conversationId }, '', files, {
     replyToId: messageId,
-    attachment: [
-      { attachment_type: 'type_id', data: `${FORM_ANSWERS_TYPE}-${formId}`, prompt_preview: JSON.stringify(answers) },
-    ],
+    attachment: [valueAttachment(FORM_ANSWERS_TYPE, formId, answers)],
   });
 }
 

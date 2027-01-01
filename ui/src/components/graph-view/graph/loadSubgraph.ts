@@ -1,6 +1,6 @@
-import { apiClient } from '@sdk';
 import type Graph from 'graphology';
-import { graphFromPayload, type GraphLayout, type GraphPayload } from './loadDepGraph';
+import { graphFromPayload, type GraphLayout } from './loadDepGraph';
+import { fetchSubgraph } from './fetchSubgraph';
 
 /**
  * Fetch a named entity-subgraph projection (layer 2 — see
@@ -13,7 +13,6 @@ export async function loadSubgraph(
   params: Record<string, string>,
   layout: GraphLayout,
 ): Promise<Graph> {
-  const qs = new URLSearchParams(params).toString();
-  const data = await apiClient.get<GraphPayload>(`/api/v1/subgraph/${projection}${qs ? `?${qs}` : ''}`);
+  const data = await fetchSubgraph(projection, params);
   return graphFromPayload(data, { layout, directed: layout === 'dagre', dropOrphans: false });
 }

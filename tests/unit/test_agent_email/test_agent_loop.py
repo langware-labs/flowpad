@@ -4,6 +4,7 @@ It follows its channels (one added restarts the loop over both), survives a loop
 (started again), and ends when the deployment does. :func:`serve` is faked to record what it was
 given; the timings are shortened so each case is a few recheck cycles.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -13,6 +14,7 @@ import pytest
 
 import flow_sdk.builtin.agent_loop as agent_loop
 import flow_sdk.builtin.agent_serve as agent_serve
+from flow_sdk.builtin import deployment_process
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.data_source import DataSource
 
@@ -44,8 +46,13 @@ def served(monkeypatch):
 
 async def _channel(agent: Agent) -> DataSource:
     channel_id = f"C{uuid.uuid4().hex[:10].upper()}"
-    source = DataSource(name=f"slack {channel_id}", provider="slack", channel="slack",
-                        config={"channel": {"id": channel_id, "name": channel_id.lower()}}, owner=agent.typeid)
+    source = DataSource(
+        name=f"slack {channel_id}",
+        provider="slack",
+        channel="slack",
+        config={"channel": {"id": channel_id, "name": channel_id.lower()}},
+        owner=agent.typeid,
+    )
     await source.save()
     return source
 
@@ -89,3 +96,16 @@ async def test_the_loop_follows_its_channels_survives_a_failure_and_ends_with_it
     deployment.serving = False
     await deployment.save()
     await asyncio.wait_for(task, timeout=2)  # the deployment stopped: the process's loop ends
+
+
+async def test_the_loop_ends_in_standby(mail_db, served, tmp_path, monkeypatch):
+    monkeypatch.setattr(deployment_process, "_home", lambda: tmp_path)
+    runs, _fail = served
+    agent = Agent(name=f"looped-{uuid.uuid4().hex[:8]}", worker_type="claude", project_id=await _project_id())
+    await agent.save()
+    deployment = await agent.run_locally()
+    task = asyncio.create_task(agent_loop.run(deployment.id))
+    await _until(lambda: runs)
+
+    deployment_process.enter_standby(str(deployment.id))
+    await asyncio.wait_for(task, timeout=2)

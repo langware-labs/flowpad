@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
-from typing import AsyncIterator, Awaitable, Callable, Generic, List, Optional
+from typing import TYPE_CHECKING, AsyncIterator, Awaitable, Callable, Generic, List, Optional, Sequence
 
 from pydantic import BaseModel
 
@@ -15,6 +15,11 @@ from flow_sdk.db.drivers.query import QueryFilter
 from flow_sdk.flowpad_types.enums import BuiltInConstant
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.settings import is_desktop
+
+if TYPE_CHECKING:
+    from flow_sdk.db.drivers.query import ExpressionNode
+    from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
+    from flow_sdk.server.search_filters import ScopeFilter
 
 #: The id of the row being created that its writer proved absent inside the current writer
 #: transaction (``Entity.mirror_batch``). A driver may skip what only an existing row needs — the
@@ -230,6 +235,10 @@ class DBDriver(Generic[RecordType]):
     async def get_by_id(self, eid: str, entity_type: str) -> Optional[RecordType]:
         return await self.get_by_prop("id", eid, entity_type)
 
+    async def type_of(self, eid: str) -> Optional[str]:
+        """The type of the row with this id, whatever it is; None when no row has it."""
+        raise NotImplementedError("type_of is not implemented")
+
     async def get_by_namespace(self, namespace: str, entity_type: str) -> Optional[RecordType]:
         return await self.get_by_prop("namespace", namespace, entity_type)
 
@@ -277,8 +286,10 @@ class DBDriver(Generic[RecordType]):
         field_name: str,
         expected_value: object,
         value: object,
+        *,
+        also: dict[str, object] | None = None,
     ) -> tuple[Optional[RecordType], bool]:
-        """Atomically patch one JSON data field on an existing matching row."""
+        """Atomically patch one JSON data field, and ``also`` with it, on an existing matching row."""
         raise NotImplementedError("compare_and_set_data_field is not implemented")
 
     async def update_existing_data_field(
@@ -298,9 +309,10 @@ class DBDriver(Generic[RecordType]):
         yield
 
     async def update_existing_data_fields(
-        self, entity_id: str, entity_type: str, values: dict[str, object]
+        self, entity_id: str, entity_type: str, values: dict[str, object], *, expected: dict[str, object] | None = None
     ) -> tuple[DBBaseRecord | None, bool]:
-        """Atomically patch fields without creating a missing entity."""
+        """Atomically patch fields, or ``"<dict field>.<key>"``, without creating a missing entity; with
+        ``expected``, only while those fields hold these values."""
         raise NotImplementedError("update_existing_data_fields is not implemented")
 
     def defer_to_commit(self, callback: Callable[[], Awaitable[None]]) -> bool:
@@ -329,11 +341,45 @@ class DBDriver(Generic[RecordType]):
         """
         raise NotImplementedError("get_all is not implemented")
 
-    async def get_all_rows(self, entity_type: str) -> list[dict]:
-        """Every row of ``entity_type`` as its stored fields (plus ``id`` and ``updated_date``),
-        without building an entity per row. For read paths that scan a whole type and need a
-        few fields: building the entities is what costs (Pydantic, FsRef resolution)."""
+    async def field_values(self, entity_types: Sequence[str], field: str, match=None) -> list:
+        """The distinct values of one stored ``field`` across ``entity_types``, filtered by ``match`` in the
+        store; no entity is built. For a scan that needs one field of many rows."""
+        raise NotImplementedError("field_values is not implemented")
+
+    async def get_all_across_types(
+        self, entity_types: Sequence[str], match: "ExpressionNode"
+    ) -> List[RecordType]:
+        """All entities whose type is in ``entity_types`` and that satisfy ``match``,
+        queried in one pass across those types."""
+        raise NotImplementedError("get_all_across_types is not implemented")
+
+    async def get_all_rows(
+        self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None
+    ) -> list[dict]:
+        """Every row of ``entity_type``, or the ones named by ``ids``, as its stored fields (plus ``id`` and
+        ``updated_date``), without building an entity per row. For read paths that scan a whole type and need a
+        few fields: building the entities is what costs (Pydantic, FsRef resolution).
+        ``fields`` names the only stored fields to read; a field a row lacks reads as None."""
         raise NotImplementedError("get_all_rows is not implemented")
+
+    async def count_entities_grouped_by_type(
+        self, scope: "ScopeFilter | None" = None, *, shown: bool = False, types: Sequence[str] | None = None
+    ) -> dict[str, int]:
+        """Entity count per type, optionally narrowed by ``scope``. A type with no rows is absent.
+        ``shown`` counts by the type a row is shown as (``TypeInfo.view_of``). ``types`` are the only
+        types the caller needs; any other type may be absent."""
+        raise NotImplementedError("count_entities_grouped_by_type is not implemented")
+
+    async def fts_upsert(
+        self,
+        entry: "FtsEntry | list[FtsEntry]",
+        batch_size: int = 500,
+        *,
+        skip_delete: bool = False,
+    ) -> None:
+        """Insert or replace full-text-search rows. A driver without a search index keeps this
+        no-op, so callers write search rows without asking whether the driver has an index.
+        ``skip_delete`` leaves out the delete of the rows' previous entries (for rows proven new)."""
 
     async def get_peers(
         self,

@@ -6,12 +6,13 @@ import {
   Conversation,
   dataManager,
   FlowMessage,
-  ProcessStatus,
   Skill,
   Spec,
   Task,
   TaskKind,
   TypeId,
+  isEnded,
+  needsYou,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
 import { useSessionDisplayName } from '@src/hooks/use-session-display-name';
@@ -36,11 +37,13 @@ import { localAttachmentUrl, dockPointerForLocalFile } from './attachment-url';
 import { AttachmentDownloadWarning } from './AttachmentDownloadWarning';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { ContextTable, EmptyHint, Row, RowAction, SectionHeader, humanType } from '../context-panel/parts';
+import { useThingIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { ICON_BY_TYPE } from './EntityChip';
 import { buildAssistancePrompt } from './prompt-building';
 import { conversationMessagesRequest } from './conversation-messages-query';
 import type { WorkerType } from './conversation-session-constants';
 import { useConversationSession } from './useConversationSession';
+import type { ConversationProject } from './useConversationProject';
 import {
   buildAttachmentEntries,
   buildPrivateTypeIds,
@@ -60,9 +63,8 @@ interface ConversationContextPanelProps {
   task: Task | null;
   conversation: Conversation | null;
   conversationId: string;
-  /** Wraps any action that needs a `cwd`/project (still passed in case future
-   *  Private Context entry types need it; currently unused here). */
-  ensureMapped?: (continuation: () => void | Promise<void>) => void;
+  /** The conversation's project questions — a session started here runs in the project it resolves. */
+  project?: ConversationProject;
   /** Currently-selected message ids. Drives bubble highlight and (only when
    *  `selectedEntityKey` is null) the origin-overlap highlight on entity
    *  rows. */
@@ -124,7 +126,7 @@ export function ConversationContextPanel({
   task,
   conversation,
   conversationId,
-  ensureMapped,
+  project,
   selectedMessageIds,
   selectedEntityKey,
   onSelectEntity,
@@ -267,7 +269,7 @@ export function ConversationContextPanel({
     launch: launchSession,
   } = useConversationSession({
     conversation,
-    ensureMapped,
+    project,
     buildPrompt,
   });
   const showStartSession = !conversationProcess;
@@ -465,7 +467,7 @@ function SharedEntityRow({
     entity?.displayName ?? typeId.id,
   );
   const assetRef = (entity as unknown as { asset_ref?: string | null })?.asset_ref ?? undefined;
-  const Icon = ICON_BY_TYPE[typeId.type] ?? ExternalLink;
+  const Icon = useThingIcon()(typeId.type, { id: typeId.id });
   // Tasks in a parent/child relationship get a refined type label
   // ("Group Task" / "Member Task"); everything else uses the plain type word.
   const role =
@@ -1049,7 +1051,7 @@ function PrivateDerivationRow({
   const { t } = useLingui();
   const Icon = ICON_BY_TYPE.task ?? ExternalLink;
   const status = process.status;
-  const ready = status === ProcessStatus.STOPPED || status === ProcessStatus.FAILED;
+  const ready = isEnded(status) || needsYou(status);
   const name =
     linkedTask?.displayName ??
     linkedTask?.id ??

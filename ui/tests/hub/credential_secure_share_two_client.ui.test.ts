@@ -137,10 +137,14 @@ describe('secured transfer — the journey in the UI', () => {
     await openConversation(alice, conv.id);
     const sent = alice.page.getByTestId('sealed-sent').first();
     await pollUntil(async () => {
-      await alice.page.reload({ waitUntil: 'domcontentloaded' });
-      await sent.waitFor({ timeout: 10_000 }).catch(() => undefined);
       const line = sent.getByTestId('sealed-receiver').first();
-      return (await line.getAttribute('data-stage').catch(() => null)) === 'filled' ? true : null;
+      if (await line.count()) {
+        if ((await line.getAttribute('data-stage').catch(() => null)) === 'filled') return true;
+        // Reload only after the panel has rendered: an immediate reload right after
+        // openConversation() aborts Vite's in-flight module graph with ERR_INSUFFICIENT_RESOURCES.
+        await alice.page.reload({ waitUntil: 'domcontentloaded' });
+      }
+      return null;
     }, 30_000, 'Alice sees Delivered');
     // Bob's Flowpad ran the credential's test right after filling and told Alice its state.
     expect(await sent.getByTestId('sealed-receiver').first().getAttribute('data-test')).not.toBe('');

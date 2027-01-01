@@ -16,9 +16,16 @@ id: ab9ffc74-0bdf-4bf2-97c8-8e48defe4f90
 > the one enforced tool limit is `disallowed_tools` on a Claude worker — use it too for a
 > command the agent must never run.
 > **4. Done means a reply the user saw.** An agent is finished after a test round the
-> user ran (`references/validation-loop.md`), not when its files exist.
+> user ran (`references/validation-loop.md`), not when its files exist. Before you call
+> it done, check the agent's output against its source (the real logs, API or file it
+> reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
+> **6. Private unless told otherwise.** Every agent and every deployment starts private: open
+> to its owner and whoever its project is shared with, answering on its `chat` and its
+> channels only. Publish it, share it with a team,
+> or open an `app` page, an `admin` page or any other port only when the user asked for that
+> one thing in their own words — never as a default, a convenience or a guess.
 
 A person talks to this agent in a chat: a tutor, a guide, a helper with a persona.
 Its quality is almost entirely its prompt.

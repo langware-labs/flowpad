@@ -3,7 +3,14 @@ import {
   automationsPointer,
   type AutomationsRoute,
 } from '@src/components/automations/automations-pointer';
-import { PROJECT_DEPLOY_MAIN_AGENT_PARAM, PROJECT_DEPLOYMENT_PARAM, UUID_SOURCE, pointerForWebUrl, webUrlFromPointer } from '@sdk';
+import {
+  PROJECT_DEPLOY_MAIN_AGENT_PARAM,
+  PROJECT_DEPLOYMENT_PARAM,
+  PROJECT_PLUGIN_PARAM,
+  UUID_SOURCE,
+  pointerForWebUrl,
+  webUrlFromPointer,
+} from '@sdk';
 import {
   Agent,
   AgenticProcess,
@@ -28,6 +35,8 @@ import {
   type WorldViewProjection as WorldViewProjectionName,
 } from '@sdk';
 import { ViewType, VIEWER_REGISTRY } from '../types/ViewType';
+import { stateKey } from '@sdk/apps/page-key';
+import { appDockAddress } from './app-dock';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -40,6 +49,7 @@ import {
   AssetRoutingMethod,
   editorForPath,
   editorForType,
+  isFileOnlyEditor,
   LOCAL_COMPUTE_NODE,
 } from './asset-doc-types';
 import {
@@ -92,6 +102,9 @@ export const THREAD_PARAM = 'thread';
 /** Agent mailbox scope carried from an agent's Stream Inbox into its conversation. */
 export const AGENT_PARAM = 'agent';
 export const NODE_PARAM = 'node';
+/** What a conversation is shown as: `page` — its app's full page (`conversation-app/`), `chat` — its messages.
+ *  Absent: its messages, or the page where its channel says it opens on it. */
+export const APP_PAGE_PARAM = 'app';
 export const PANEL_PARAM = 'panel';
 
 /** The graph-workflow studio's panel tabs, as they appear in the URL. */
@@ -168,15 +181,7 @@ export const CHILD_PARAM = 'child';
 export const CHILD_SECTION_PARAM = 'child_section';
 const CHILD_SEGMENT = 'child';
 /** The sections a child can be opened from. */
-export const CHILD_SECTIONS = [
-  'channel',
-  'data_source',
-  'schedule',
-  'mcp',
-  'skill',
-  'doc',
-  'credential',
-] as const;
+export const CHILD_SECTIONS = ['channel', 'data_source', 'schedule', 'mcp', 'skill', 'doc', 'credential'] as const;
 export type ChildSection = (typeof CHILD_SECTIONS)[number];
 
 function isChildSection(value: string | undefined): value is ChildSection {
@@ -316,7 +321,7 @@ export const WORKSPACE_PARAM = 'workspace';
 export const WORKSPACE_ENTRY_PARAM = 'workspaceEntry';
 
 /**
- * URL query-param key carrying the STATE KEY a page runs with (`flow_sdk/server/page_state.py`). Normally
+ * URL query-param key carrying the STATE KEY a page runs with (`flow_sdk/core/webapp/page_key.py`). Normally
  * the app's own key, minted once at startup: every navigation made inside the app carries it
  * (`NavigationActions.openDock`), so a dock WITHOUT a known key is one a link from outside named, and it
  * asks the user before it runs a page. An agent that opens a page may give it a key of its own, to hand
@@ -349,6 +354,15 @@ export const CAPABILITY_PARAM = 'capability';
  * added) and is excluded from `tabHash`. Pairs with `DockPointer.accessKeyRequest`.
  */
 export const ACCESS_KEY_REQUEST_PARAM = 'access-key-request';
+
+/**
+ * URL query-param key carrying a machine's request for a new DEVICE onto the hub's Machines page
+ * (`/dock/hub/machines?device-request=<id>&node=<compute_node typeid>`). The machine mints the id
+ * (it lives 10 minutes) and shows that URL as a code; the phone that scans it offers itself to the
+ * machine with the id, and waits there for Approve. Travels with {@link NODE_PARAM}. Rides in
+ * `options` and is excluded from `tabHash`. Pairs with `DockPointer.deviceRequest`.
+ */
+export const DEVICE_REQUEST_PARAM = 'device-request';
 
 /**
  * URL query-param key asking the app to open the Remote control panel — the one that drops from
@@ -810,6 +824,15 @@ export class DockPointer implements IDockPointer {
       .withOption(STREAM_INBOX_DATE_PARAM, f.date === 'any' ? null : f.date);
   }
 
+  /** Whether the conversation is shown as its app's full page, in place of the chat. `opensOnApp`: its channel opens
+   *  on that page (`ChannelSpec.opens_on_app`), unless the address names a message, a thread or the chat. */
+  showsAppPage(opensOnApp = false): boolean {
+    if (this.viewType !== ViewType.CONVERSATION) return false;
+    const asked = this.options?.[APP_PAGE_PARAM];
+    if (asked) return asked === 'page';
+    return opensOnApp && !this.threadId && !DockPointer.parseConversationPointer(this.pointer).messageId;
+  }
+
   /**
    * The user journey this dock is showing, or null. URL-carried (reload- and
    * back-safe) and excluded from `tabHash`, so a journey overlays the current
@@ -851,6 +874,16 @@ export class DockPointer implements IDockPointer {
    */
   get accessKeyRequest(): { id: string; node: string } | null {
     const id = this.options?.[ACCESS_KEY_REQUEST_PARAM];
+    const node = this.options?.[NODE_PARAM];
+    return id && node ? { id, node } : null;
+  }
+
+  /**
+   * The device request this dock carries — its id and the machine (a compute_node typeid) that
+   * shows the code — or null. Both or nothing. See {@link DEVICE_REQUEST_PARAM}.
+   */
+  get deviceRequest(): { id: string; node: string } | null {
+    const id = this.options?.[DEVICE_REQUEST_PARAM];
     const node = this.options?.[NODE_PARAM];
     return id && node ? { id, node } : null;
   }
@@ -1030,6 +1063,12 @@ export class DockPointer implements IDockPointer {
   static forAutomations(route: Partial<AutomationsRoute> = {}, layout: Layout = Layout.DOCK): DockPointer {
     const full: AutomationsRoute = { place: 'list', ...route };
     return new DockPointer(ViewType.AUTOMATIONS, automationsPointer(full.place), automationsOptions(full), layout);
+  }
+
+  /** The Icon Builder's page: icons for one thing, or for its tab. What it is for rides OPTIONS: one page per chat. */
+  static forIconBuilder(target?: TypeId | null, tab = false): DockPointer {
+    const options = { ...(target ? { for: target.toString() } : {}), ...(tab ? { tab: '1' } : {}) };
+    return new DockPointer(ViewType.ICON_BUILDER, undefined, options);
   }
 
   /**
@@ -1390,6 +1429,35 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** Project Home's People tab, rebased onto `/dock/project/<projectId>/project-people`. */
+  static forProjectPeople(projectId: string, layout: Layout = Layout.DOCK): DockPointer {
+    return DockPointer.rebaseAssetsOntoProject(
+      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_PEOPLE, undefined, layout),
+      projectId,
+    );
+  }
+
+  /** The project's plugins, rebased onto `/dock/project/<projectId>/project-plugins`: on one plugin's page
+   *  (`pluginId`), and there on one of its tabs. */
+  static forProjectPlugins(
+    projectId: string,
+    opts: { pluginId?: string | null; tab?: string | null } = {},
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    const options: Record<string, string> = {};
+    if (opts.pluginId) options[PROJECT_PLUGIN_PARAM] = opts.pluginId;
+    if (opts.tab) options.tab = opts.tab;
+    return DockPointer.rebaseAssetsOntoProject(
+      new DockPointer(
+        ViewType.ASSETS,
+        AssetMode.PROJECT_PLUGINS,
+        Object.keys(options).length ? options : undefined,
+        layout,
+      ),
+      projectId,
+    );
+  }
+
   /**
    * The project's Deployments page, rebased onto `/dock/project/<projectId>/project-deployments`: on one
    * deployment (`deploymentId`), or with New deployment open and `mainAgentId` (an agent id) preset as main.
@@ -1403,7 +1471,12 @@ export class DockPointer implements IDockPointer {
     if (opts.deploymentId) options[PROJECT_DEPLOYMENT_PARAM] = opts.deploymentId;
     if (opts.mainAgentId) options[PROJECT_DEPLOY_MAIN_AGENT_PARAM] = opts.mainAgentId;
     return DockPointer.rebaseAssetsOntoProject(
-      new DockPointer(ViewType.ASSETS, AssetMode.PROJECT_DEPLOYMENTS, Object.keys(options).length ? options : undefined, layout),
+      new DockPointer(
+        ViewType.ASSETS,
+        AssetMode.PROJECT_DEPLOYMENTS,
+        Object.keys(options).length ? options : undefined,
+        layout,
+      ),
       projectId,
     );
   }
@@ -1475,7 +1548,7 @@ export class DockPointer implements IDockPointer {
    * `compute_node-@local`; live UUIDs remain an I/O concern.
    */
   canonicalLegacyAssetFsDock(): DockPointer | null {
-    const assetsPointer = this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+    const assetsPointer = this.assetsPointer;
     const canonicalPrefix = `fs/${AssetRoutingMethod.VFS}/`;
     if (!assetsPointer?.startsWith('fs/') || assetsPointer.startsWith(canonicalPrefix)) {
       return null;
@@ -1763,6 +1836,21 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** The Calendar page: /dock/calendar[/<row id>][?view=day|upcoming|past][&date=YYYY-MM-DD][&show=<mark>,<mark>].
+   *  No `view` is the week. `date` names the day, or the week, the Day and Week views show (none = today). The row
+   *  (an entry, or a run of an automation) is open beside the view; `show` narrows it to the picked marks. */
+  static forCalendar(
+    entryId?: string | null,
+    opts?: { view?: 'week' | 'day' | 'upcoming' | 'past'; date?: string | null; show?: readonly string[] },
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    const options: Record<string, string> = {};
+    if (opts?.view && opts.view !== 'week') options.view = opts.view;
+    if (opts?.date) options.date = opts.date;
+    if (opts?.show?.length) options.show = [...opts.show].sort().join(',');
+    return new DockPointer(ViewType.CALENDAR, entryId || undefined, options, layout);
+  }
+
   /** The one address for an Agent's stream inbox surface. `channel` (a `channelKeyOf` key) opens it
    *  narrowed to that channel — a query option, like `forStreamInbox`'s; the path grammar is unchanged.
    *
@@ -1793,6 +1881,23 @@ export class DockPointer implements IDockPointer {
    *  `withViewMode` for a surface (Vibe maps it to the Vibe host dock). */
   static forSession(processId: string): DockPointer {
     return new DockPointer(ViewType.SHELL, `${AgenticProcess.type}${TypeId.DELIMITER}${processId}`);
+  }
+
+  /** A session IN VIBE — its Vibe host dock. The one spelling of that address:
+   *  `navigation.enterVibe` navigates to it; a loader redirect or a link target reads it. */
+  static forVibeSession(processId: string): DockPointer {
+    return DockPointer.forSession(processId).withViewMode(VIBE_MODE);
+  }
+
+  /** The tabless Vibe home, whose prompt opens the next Vibe tab. */
+  static vibeHome(): DockPointer {
+    return DockPointer.root().withViewMode(VIBE_MODE);
+  }
+
+  /** This dock as a tab INSIDE the Vibe of `host` (`agentic_process-<id>`) — the one
+   *  spelling of a nested tab's address. */
+  nestedInVibe(host: string | null): DockPointer {
+    return this.withHost(host).withViewMode(VIBE_MODE);
   }
 
   /**
@@ -2054,6 +2159,27 @@ export class DockPointer implements IDockPointer {
     return Object.keys(queryOptions).length ? queryOptions : undefined;
   }
 
+  /** The Tags overview or one exact dot-path, including implied and observed tags. */
+  static forTagBrowser(
+    tag?: string | null,
+    options?: Record<string, string>,
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    return new DockPointer(ViewType.TAG, tag ? `browse/${encodeURIComponent(tag)}` : 'browse', options, layout);
+  }
+
+  /**
+   * A project's statements blocks: all of them, the ones under a tag, or the one with that tag.
+   * `options.project` says whose (absent: the open project's). Not a scope: that would move the window there.
+   */
+  static forBlockBrowser(
+    tag?: string | null,
+    options?: Record<string, string>,
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    return new DockPointer(ViewType.TAG, tag ? `blocks/${encodeURIComponent(tag)}` : 'blocks', options, layout);
+  }
+
   /**
    * Tag graph/tree at `/dock/tag/graph[/<name>]` — <name> is a dot-path
    * TAG NAME (not a typeid; ghost tags are first-class). Focus lives in
@@ -2078,16 +2204,18 @@ export class DockPointer implements IDockPointer {
     const pointer = tag ? `graph/${encodeURIComponent(tag)}` : 'graph';
     const carry = { ...(options?.carry ?? {}) };
     if (options?.view) carry.view = options.view;
+    // Tag graphs default to Atlas. Preserve an explicit Sigma choice too.
+    if (options?.render) carry.render = options.render;
     return new DockPointer(ViewType.TAG, pointer, DockPointer.subgraphOptions({ ...options, carry }), layout);
   }
 
-  /** Split a TAG pointer: `graph[/<name>]` → `{ sub: 'graph', tag }`. */
-  static parseTagPointer(pointer: string | undefined): { sub: string; tag: string | null } | null {
-    if (!pointer) return null;
-    const idx = pointer.indexOf('/');
-    const sub = idx < 0 ? pointer : pointer.slice(0, idx);
-    if (sub !== 'graph') return null;
-    const tag = idx < 0 ? null : pointer.slice(idx + 1);
+  /** Tags share one tab. The first segment selects the tag browser, the block browser or the graph;
+   *  without one it is the tag browser, which is what the shared tab's stored pointer ('') opens. */
+  static parseTagPointer(
+    pointer: string | undefined,
+  ): { sub: 'browse' | 'blocks' | 'graph'; tag: string | null } | null {
+    const [sub, tag, extra] = (pointer || 'browse').split('/');
+    if ((sub !== 'browse' && sub !== 'blocks' && sub !== 'graph') || extra !== undefined) return null;
     return { sub, tag: tag ? DockPointer.tryDecode(tag) : null };
   }
 
@@ -2275,7 +2403,7 @@ export class DockPointer implements IDockPointer {
    */
   static forConversation(
     conversationId: string,
-    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null },
+    sub?: { messageId?: string | null; thread?: string | null; agentId?: string | null; app?: 'page' | 'chat' },
     layout: Layout = Layout.DOCK,
   ): DockPointer {
     const pointer = sub?.messageId ? `${conversationId}/message/${sub.messageId}` : conversationId;
@@ -2286,6 +2414,7 @@ export class DockPointer implements IDockPointer {
     const options: Record<string, string> = {};
     if (sub?.thread) options[THREAD_PARAM] = sub.thread;
     if (sub?.agentId) options[AGENT_PARAM] = sub.agentId;
+    if (sub?.app) options[APP_PAGE_PARAM] = sub.app;
     return new DockPointer(ViewType.CONVERSATION, pointer, options, layout);
   }
 
@@ -2550,6 +2679,12 @@ export class DockPointer implements IDockPointer {
     if (VIEWER_REGISTRY[this.viewType]?.scopeKeyed) {
       return `${pagePrefix}${this.viewType}|${scopeFilterKey(this.scopeFilter ?? ALL_SCOPE_FILTER)}`;
     }
+    const app = this.appIdentity;
+    if (app) {
+      const route = app.route === undefined ? '' : `/${app.route}`;
+      const subject = app.subject ? `?subject=${encodeURIComponent(app.subject)}` : '';
+      return this.plainKey + route + subject;
+    }
     // The two pointer-REDUCING folds (Preferences drops the pointer entirely,
     // Conversation/Apps keep the host segment). Both emit `plainKey`'s own shape
     // over a reduced pointer, so they share one arm — see `foldedPointer`.
@@ -2579,6 +2714,16 @@ export class DockPointer implements IDockPointer {
     // First segment only: `<conversationId>/message/<id>` → `<conversationId>`.
     if (meta?.foldsSubPointer) return (this.pointer ?? '').split('/')[0];
     return null;
+  }
+
+  /** The app's mount and the record it edits are addresses. Runtime and other options are transient. */
+  private get appIdentity(): { route?: string; subject?: string } | null {
+    const app = appDockAddress(this);
+    if (!app) return null;
+    const { route, options } = app;
+    const { subject } = options;
+    if (route === null && !subject) return null;
+    return { route: route ?? undefined, subject: subject || undefined };
   }
 
   /** Identity for a dock that none of `tabHash`'s special arms claim: the page
@@ -2620,6 +2765,21 @@ export class DockPointer implements IDockPointer {
     return this.toJSON() ?? (this.isRoot ? this.plainJSON : null);
   }
 
+  /** The inverse of {@link presentedInProject}: this dock shown in its content's OWN
+   *  project — a project pointer is re-rooted at `projectId`, any other dock drops
+   *  its presenting project and names its own in the URL, which moves its tab there. */
+  inOwnProject(projectId: string): DockPointer {
+    const isProject = this.viewType === ViewType.PROJECT;
+    const pointer = isProject
+      ? `${projectId}/${DockPointer.splitProjectPointer(this.pointer).assetSubPointer}`
+      : this.pointer;
+    const options =
+      isProject || this.scopeKeyed ? this.options : withScopeFilterOptions(this.options, projectScope(projectId));
+    const copy = new DockPointer(this.viewType, pointer, options, this.layout, this.page);
+    copy.storedWorkspaceContent = this.storedWorkspaceContent;
+    return copy;
+  }
+
   /** This dock, presented in `projectId` (see {@link presentedIn}). */
   presentedInProject(projectId: string): DockPointer {
     const copy = new DockPointer(this.viewType, this.pointer, this.options, this.layout, this.page);
@@ -2636,8 +2796,14 @@ export class DockPointer implements IDockPointer {
     // backend reconciles by this hash (`_pointer_to_hash`), so it is the row's identity.
     const host = this.workspaceHost ? { tabHash: this.tabHash } : null;
     const presented = this.presentedIn ? { presentedIn: this.presentedIn } : null;
-    if (!json || (!host && !presented)) return json;
-    return JSON.stringify({ ...JSON.parse(json), ...host, ...presented });
+    // A page an agent showed runs with the key its session minted, and that key is how the page finds
+    // the session: the tab keeps it, or reopening the tab hands the page the app's own key instead.
+    const pageKey = this.options?.[STATE_KEY_PARAM];
+    const keyed = pageKey && pageKey !== stateKey() ? pageKey : null;
+    if (!json || (!host && !presented && !keyed)) return json;
+    const stored = JSON.parse(json) as { options?: Record<string, string> };
+    const options = keyed ? { options: { ...stored.options, [STATE_KEY_PARAM]: keyed } } : null;
+    return JSON.stringify({ ...stored, ...options, ...host, ...presented });
   }
 
   private baseJSON(): string | null {
@@ -2657,6 +2823,15 @@ export class DockPointer implements IDockPointer {
         viewType: this.viewType,
         pointer: this.pointer ?? '',
         options: this.options,
+        tabHash: this.tabHash,
+      });
+    }
+    const app = this.appIdentity;
+    if (app) {
+      return JSON.stringify({
+        viewType: this.viewType,
+        pointer: this.pointer,
+        options: app,
         tabHash: this.tabHash,
       });
     }
@@ -2690,7 +2865,10 @@ export class DockPointer implements IDockPointer {
     // ASSETS scope-folding above, and the same reduction `tabHash` keys on.
     const folded = this.foldedPointer;
     if (folded !== null) {
-      return JSON.stringify({ viewType: this.viewType, pointer: folded });
+      // A project page held by a workspace keeps its address: its chip reopens the page, not the project,
+      // and the backend can tell it from the project anchor.
+      const pointer = this.projectLandingPage && this.workspaceHost ? this.pointer : folded;
+      return JSON.stringify({ viewType: this.viewType, pointer });
     }
     return this.plainJSON;
   }
@@ -2815,6 +2993,9 @@ export class DockPointer implements IDockPointer {
     // A desk is a HUB project, usually not a row on this machine: its tab names no local entity (asking for
     // the project here would fail the tab on a desk this computer has never seen).
     if (this.viewType === ViewType.SUPPORT_DESK) return null;
+    // The Calendar is a page, not an entity: the id in its pointer is the entry that is open on it (a source
+    // item), and there is no entity type called 'calendar' to fetch it as.
+    if (this.viewType === ViewType.CALENDAR) return null;
     if (this.viewType === ViewType.HELPDESK) {
       const { projectId } = DockPointer.parseHelpdeskPointer(pointer);
       return projectId ? DockPointer.tryTypeId(Project.type, projectId) : null;
@@ -2896,7 +3077,7 @@ export class DockPointer implements IDockPointer {
    * - raw editor when its pointer already carries an absolute VFS path
    */
   get resourceVfsPath(): VFSPath | null {
-    const assetsPointer = this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+    const assetsPointer = this.assetsPointer;
     if (assetsPointer) {
       const fsPath = DockPointer.parseAssetFsPointer(assetsPointer);
       if (fsPath) return fsPath;
@@ -2922,6 +3103,39 @@ export class DockPointer implements IDockPointer {
     }
 
     return null;
+  }
+
+  /**
+   * This PATH-addressed document dock, addressed by its record's id instead — the
+   * one address a document's tab is kept under. Null when this is not a path
+   * document dock, or the record's type opens in a different editor than the path.
+   */
+  documentById(typeId: TypeId): DockPointer | null {
+    const editor = assetEditorOf(this.pathDocumentSub);
+    if (!editor || editorForType(typeId.type) !== editor) return null;
+    const byId = DockPointer.forAssetEditorByTypeId(typeId.type, typeId, this.layout);
+    const rebased =
+      this.viewType === ViewType.PROJECT
+        ? DockPointer.rebaseAssetsOntoProject(byId, DockPointer.splitProjectPointer(this.pointer).projectId)
+        : byId;
+    return new DockPointer(rebased.viewType, rebased.pointer, this.options, this.layout, this.page);
+  }
+
+  /** Whether this dock addresses a document by PATH in an editor that has a record behind it. */
+  get isPathDocument(): boolean {
+    return this.pathDocumentSub !== null;
+  }
+
+  /** The Assets sub-pointer this dock carries, as a plain Assets dock or rebased under a project. */
+  private get assetsPointer(): string | null {
+    return this.viewType === ViewType.ASSETS ? (this.pointer ?? null) : this.assetSubPointer;
+  }
+
+  private get pathDocumentSub(): string | null {
+    const sub = this.assetsPointer;
+    if (!this.assetEditorValue(sub, AssetRoutingMethod.VFS)) return null;
+    const editor = assetEditorOf(sub);
+    return editor && !isFileOnlyEditor(editor) ? sub : null;
   }
 
   /**

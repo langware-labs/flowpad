@@ -64,6 +64,8 @@ async def test_without_a_decision_api_every_ask_is_todays_even_an_exact_screen_n
     ("utterance", "kind", "value", "verb"),
     [
         ("open data sources", "view", "data-sources", "show"),
+        ("open tags", "view", "tag/browse", "show"),
+        ("open the tag graph", "view", "tag/graph", "show"),
         ("connections", "view", "credentials", "show"),  # an alias, not the slug it resembles
         ("take me to preferences", "view", "preferences", "navigate"),
         ("open https://linear.app", "url", "https://linear.app", "show"),
@@ -161,7 +163,7 @@ def test_a_typo_rule_never_turns_one_screen_into_another(utterance):
     """Look-alike screens (tasks / tags ~0.67) and loose phrases stay below the typo bar."""
     hit = navigator.rule_hit(utterance)
     core = utterance.split(" ", 1)[1]
-    # An exact type name opens that type's list ("tags" -> the tag list): a name, not a typo.
+    # An exact name may open a screen or a type's list.
     assert (
         hit is None
         or hit.value.split("/")[0].replace("-", " ") in (core, core.rstrip("s"))

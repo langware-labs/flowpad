@@ -13,8 +13,8 @@
  * annotation markers) — that needs Claude to actively think+respond for minutes
  * with non-deterministic output, so they are skipped per the live-claude rule.
  *
- * Column visibility & trace filters: the ProcessToolbar debug menu
- * (aria-label="Debug"), "Gutters" section, checkboxes: "Trace events", "Time gutter",
+ * Column visibility & trace filters: the Debug row of the ProcessToolbar's
+ * session actions menu (`session-action-debug`), "Gutters" section, checkboxes: "Trace events", "Time gutter",
  * "Annotations", "Prompt annotations", time fields "Time", "Index (seq)",
  * "Line", "Abs line", "Row time range", "Anchor time range".
  * Column header bar (18px strip) hide/show buttons:
@@ -69,12 +69,11 @@ async function ensurePtyContent(page: Page) {
 }).toPass({ timeout: adjusted(60_000) });
 }
 
-function colDropdown(page: Page) {
-  return page.locator('button[aria-label="Debug"]');
-}
-
+/** The Debug row lives in the session actions menu (☰); open the menu, then the row. */
 async function openColDropdown(page: Page) {
-  await colDropdown(page).click();
+  const activePanel = page.locator('[data-testid="terminal-panel"][data-active="true"]');
+  await activePanel.locator('[data-testid="process-toolbar-menu"]').click();
+  await page.getByTestId('session-action-debug').click();
   await expect(page.getByText('Time gutter', { exact: false }).first()).toBeVisible({ timeout: adjusted(5_000) });
   // The per-field toggles (Time, Index, Abs line, …) live in a submenu.
   await page.getByRole('menuitem', { name: 'Time Gutter Fields' }).click();

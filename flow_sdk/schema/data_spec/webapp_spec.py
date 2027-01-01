@@ -138,6 +138,8 @@ class WebappManifestSpec(DataSpec):
     title: str = ""
     #: The app's icon: a lucide icon name or an emoji (what the icon picker stores). Empty = the type's icon.
     icon: str = ""
+    #: The icon pack ``icon`` comes from, as ``OwnIconSpec.icon_pack``.
+    icon_pack: Optional[str] = None
     #: Where a click on the app opens it: ``flowpad`` (a Flowpad tab) or ``browser`` (the system browser).
     open_in: Literal["flowpad", "browser"] = "flowpad"
     description: str = ""

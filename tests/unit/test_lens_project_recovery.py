@@ -20,7 +20,7 @@ import pytest
 
 from flow_sdk.builtin.claude_session import ClaudeSession
 from flow_sdk.fs_store.indexer.roots import resolve_project_id_for_cwd
-from flow_sdk.fs_store.path_utils import is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import is_valid_project_folder
 
 # The active session id from the RCA (never indexed → "Entity not found").
 CLAUDE_SID = "7313667f-ab48-4add-8918-e6b30b8f8a77"
@@ -34,7 +34,7 @@ async def test_unindexed_claude_session_recovers_project_from_cwd(
     # working dir the transcript was recorded in, the one the folder encodes.
     cwd = tmp_path / "workdir"
     cwd.mkdir()
-    assert is_valid_project_cwd(cwd, include_temp=True), (
+    assert is_valid_project_folder(cwd), (
         "fixture premise: the lens transcript must belong to a real project, "
         "not HOME/an infrastructure root"
     )

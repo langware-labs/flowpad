@@ -52,37 +52,47 @@ still move filesystem walks and parsing off the event loop:
 |------|--------------|---------------------|
 | `capability-discovery` | env probe for claude/codex/chrome | subprocess |
 | `pty-recovery` | respawn visible sessions whose worker died | loop (cheap) + 5s watchdog |
-| `transcript-catch-up` | parse transcripts changed while down | thread per parse (see §3) |
+| `transcript-full-scan` | every transcript ahead of its cursor, once a minute | thread (see §3) |
+| `transcript-fast-scan` | follow live sessions' transcripts every 5 s | worker thread (one job per pass) |
 | `system-content-index` | system projects + markdown docs + assistant assets | DB-bound, hash-gated (see §4) |
 
-## 3. Transcript streamer catch-up
+## 3. Transcript scans
 
 Claude/Codex/Copilot CLI sessions write JSONL transcripts on disk; the
-backend tails them (FSOp watcher → `TranscriptStreamerRegistry.notify_change`)
-to power live transcript views, summaries, and naming. The watcher only sees
-changes while the server is up, so startup schedules a one-shot catch-up walk
-(`app.py:_transcript_catch_up_walk`) for the "modified while down" gap.
+backend follows them to power status, live transcript views, summaries, and
+naming. It finds a change by looking, not from an OS file event — macOS
+`fseventsd` was seen to deliver nothing for minutes (2026-12-05), and a silent
+watcher looks the same as a silent session. Two scans end in
+`TranscriptStreamerRegistry.notify_change`:
 
-Four mechanisms keep the walk near-free:
+- **Fast scan**, every 5 s (`agentic_process/transcript_scan.py`): only
+  sessions that have a worker. Two queries and one thread job per pass: one
+  `stat` per session, and a session with no session id yet asks its driver for
+  its file. Sessions with no file share one walk of their store (`utils/shared_walk.py`).
+- **Full scan**, once a minute on the heartbeat, starting after the first
+  bootstrap (`transcript_streamer/catch_up.full_scan`): every transcript
+  under the Claude and Codex folders. One at a time; its first run also closes
+  the "modified while down" gap.
+
+What keeps the full scan near-free:
 
 - **Persisted cursors** (`flow_sdk/transcript_streamer/cursors.py`):
   `~/.flow/instances/<name>/transcript_cursors.json` maps each transcript path
   to the `(size, mtime_ns)` last fully consumed. The walk skips every file
-  whose stat matches (`registry.needs_catch_up`). Without this, a fresh
-  process re-parsed the user's entire CLI history (thousands of files) from
-  byte 0 on every boot. Measured: first boot parses everything once and
-  builds the file; subsequent boots parse only the actively-written handful
-  (2–4 of ~3,000).
+  whose stat matches (`registry.needs_catch_up`). Without this, every boot
+  went through the user's entire CLI history (thousands of files) again.
+  Measured: the first boot goes through everything once and builds the file;
+  subsequent boots only through the actively-written handful (2–4 of ~3,000).
 - **Off-loop parsing**: `TranscriptStreamer.notify_change` runs
   `parse_delta()` (and the eager first-parse in the streamer constructor) via
   `asyncio.to_thread`. The per-streamer lock is held across the thread hop so
-  delta state stays single-threaded. The walk's `rglob` + stat filtering also
-  run in a thread.
+  delta state stays single-threaded. The walk and the head reads also run in a
+  thread.
 - **Stat-before-parse cursor updates**: the registry stats the file *before*
   parsing and records that stat after. A file that grows mid-parse re-delivers
   on the next notification. Subscribers are idempotent — over-delivery is
   safe, under-delivery is not. Flushes are dirty-gated, atomic (tmp+rename),
-  and ride the 60s idle sweeper plus end-of-walk.
+  and ride the 60s idle sweeper plus end-of-walk and shutdown.
 - **Release after dispatch** (`registry.catch_up`): the walk keeps a parsed
   streamer only when the subscriber claimed the session (an `AgenticProcess`
   owns it). The cursor row is what records "consumed"; an unclaimed streamer
@@ -90,25 +100,34 @@ Four mechanisms keep the walk near-free:
   until the one-hour idle TTL. Measured on 120 synthetic sessions (88 MB on
   disk): 120 streamers / 211 MB retained after the walk before this, 0 / 0.1 MB
   after, same 198,000 entries dispatched, same 120 cursor rows.
-- **Parsing in a child process** (`transcript_streamer/catch_up.py` +
-  `catch_up_child.py`): the walk hands its pending list to
-  `python -m flow_sdk.transcript_streamer.catch_up_child` (stdin request,
-  NDJSON records back — the same protocol as the indexer's `scan_child`), which
-  parses one file at a time and streams back only the session id, the
-  `session_meta` fact, the vendor and the pre-parse stat. The parent resolves
-  owners with one `session_id IN (...)` query per 200 records; a file nobody
+- **Remembered folder listings** (`catch_up._transcripts`): adding, removing or
+  renaming an entry moves its folder's own times, so a folder is listed again
+  only after its stamp (device, inode, mtime, ctime) moved. Every file is still
+  `stat`-ed on every pass, because a file that grows leaves its folder as it
+  was. Measured on 7,600 folders / 11,500 files, nothing changed: 35 ms CPU per
+  pass, 345 ms when every folder was listed.
+- **The owner is read from the head** (`catch_up._whose`): a changed file is
+  read only as far as the line that names its session. One
+  `session_id IN (...)` query per 200 files finds the owners; a file nobody
   owns (and no id-less running process could adopt) only gets its cursor row
-  (`registry.mark_consumed`), the rest — rare — take `registry.catch_up`
-  in-process. The child never opens the instance DB. Fail-open: a child that
-  cannot spawn latches and the walk parses in-process; a stream that dies
-  part-way hands the unfinished files to the same loop. Shutdown cancels the
-  walk task, which kills the child. Measured on a fresh instance against the
-  real `~/.claude` + `~/.codex` (5,442 files, same tip): in-process, the
-  server sat at a median 83% CPU for 106 s and the `@local/status` call was
-  p95 477 ms / max 922 ms; through the child, the server's median is 1.3%
-  CPU (the child takes the ~95%), status p95 38 ms / max 95 ms, the walk
-  takes 55 s, and the server's footprint peaks at 220 MB instead of 991 MB.
-  Same cursor rows either way.
+  (`registry.mark_consumed`), the rest — rare — take `registry.catch_up`.
+  Measured on 11,504 real transcripts (12.1 GB): the session is known after
+  29 KB at most (median 201 bytes), so a fresh instance reads all heads in a few
+  seconds instead of parsing every file.
+
+A session a process owns goes on where it stood. Its cursor row also holds a
+`TranscriptCheckpoint` (`transcript_analyzer/checkpoint.py`): the place in the
+file, what the file adds up to there, and where its last prompt, todo list and
+plan stand. A streamer that is built again, after a restart or an idle hour,
+reads those and the last 200-odd lines before that place (a message still open
+in several rows, a call without its result) and delivers only what follows. The
+last lines carry a checksum: a file that was rewritten is read and delivered
+whole. A checkpoint is saved only once the owner has worked through everything
+it was given, so a crash repeats the lines after the last save and never skips
+one. A reader of all prompts asks `TranscriptStreamer.prompts()`, which reads the
+earlier ones once and keeps only them; a reader of the full transcript asks
+`_caught_up_transcript()`, which parses the file for that reader and keeps nothing. Rows of
+deleted transcripts are dropped once per server run, a minute after its start.
 
 History: before these fixes the walk parsed all 3,054 JSONLs synchronously on
 the event loop every boot — one measured boot froze the entire loop for 68
@@ -278,7 +297,7 @@ import { LazyAsset } from '@sdk/lazy';
 import { useLazyAsset } from '@sdk/react/hooks';
 
 const { data, isLoading, isRefreshing, error, reload } = useLazyAsset(
-  LazyAsset.AssetCatalog, undefined, { priority: 'background' },
+  LazyAsset.AssetCatalog, undefined,
 );
 ```
 
@@ -289,12 +308,14 @@ replaces the editor or raises a bootstrap error.
 
 `priority: 'demand'` is the default: a selected view or opened control may
 start its required read immediately. Background adapters wait for
-`usePrimaryContentReady()`. `PrimaryContentProvider` resets readiness per
-navigation without remounting editors; selected content registers pending
+`useAfterPrimaryContent()`, which latches after the first paint: a later
+navigation does not hold them again. Selected content registers pending
 identity, reference, body and Suspense work through
 `usePrimaryContentPending()` inside `PrimaryContentRegion`. A primary view
 must demand-load anything it awaits, or it would wait on its own readiness.
 This barrier schedules optional work; it never waits for all resources.
+Deferred chrome (top bar, footer, login gate) waits on the same hook; only
+identity and content reads may hold it.
 
 The inventory is split by when a read is useful:
 

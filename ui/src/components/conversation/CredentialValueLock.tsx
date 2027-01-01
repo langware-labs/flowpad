@@ -2,10 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Info, Lock } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Credential, type CredentialTestState, credentialsService, dataContext, type SealedCard, TypeId } from '@sdk';
+import { type Credential, type CredentialTestState, credentialsService, dataContext, type SealedCard, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { useTestVerdict } from '@src/components/credentials/credential-test-verdict';
 import { useCredentialsStatus, useRefreshCredentials } from '@src/components/credentials/use-credentials';
+import { useSecretManager } from '@src/components/credentials/use-secret-manager';
+import { useVaultValues } from '@src/components/credentials/use-vault-values';
+import { VaultRow } from '@src/components/credentials/VaultRow';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { Button } from '@src/components/ui/button';
@@ -90,7 +93,11 @@ function LockShell({ kind, children }: { kind: 'sealed' | 'vault'; children: Rea
           <Lock className="h-3 w-3" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-80" align="start" data-testid="credential-lock-popover">
+      <PopoverContent
+        className={cn(kind === 'vault' ? 'w-[580px] max-w-[calc(100vw-1rem)]' : 'w-80')}
+        align="start"
+        collisionPadding={8}
+        data-testid="credential-lock-popover">
         {children}
       </PopoverContent>
     </Popover>
@@ -105,7 +112,7 @@ function LockBody({
   children,
 }: {
   title: string;
-  line: string;
+  line?: string;
   rows: [string, string][];
   children?: ReactNode;
 }) {
@@ -127,7 +134,7 @@ function LockBody({
           <Info className="h-3.5 w-3.5" />
         </button>
       </div>
-      <p className="mb-3 text-xs text-muted-foreground">{line}</p>
+      {line && <p className="mb-3 text-xs text-muted-foreground">{line}</p>}
       {details && (
         <div className="mb-3 text-xs" data-testid="credential-lock-detail-rows">
           {rows.map(([k, v]) => (
@@ -238,56 +245,20 @@ function VaultBody({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const refresh = useRefreshCredentials();
-  const { busy, act } = useAct();
-  const [access, setAccess] = useState<'ok' | 'denied' | 'requested'>('ok');
+  const { busy, note, fetch, need } = useVaultValues(name, projectId, useRefreshCredentials());
   const [tested, setTested] = useState<CredentialTestState | null>(null);
   const verdict = useTestVerdict();
-  // Read on open only: whether the values are here, and which manager holds the vault.
+  // Read on open only: whether the values are here, and where the vault stands.
   const { data: status } = useCredentialsStatus(projectId);
-  const { data: where } = useQuery({
-    queryKey: ['secret-vault-label', projectId, vault],
-    queryFn: async () => {
-      const [{ vaults }, managers] = await Promise.all([
-        credentialsService.vaultList(projectId),
-        credentialsService.listManagers(),
-      ]);
-      const spec = vaults[vault];
-      const configured = spec?.config?.vault;
-      return {
-        manager: managers.find((m) => m.name === spec?.manager)?.title || spec?.manager || '',
-        vault: typeof configured === 'string' && configured ? configured : vault,
-      };
-    },
-  });
-  const manager = where?.manager || t`your secret manager`;
-  const vaultLabel = where?.vault ?? vault;
+  const { data: vaults, isSuccess } = useSecretManager(projectId);
+  const held = vaults.rows.find((v) => v.name === vault) ?? null;
+  const manager = held?.manager_title || t`your secret manager`;
+  const vaultLabel = held?.place || vault;
   const row = status?.credentials.find((c) => c.name === name);
   const here = !!row && row.vars.filter((v) => vars.includes(v.env_var)).every((v) => v.present);
 
-  const fetch = () =>
-    act(
-      async () => {
-        try {
-          const res = await credentialsService.fetch(name, projectId, conversationId);
-          if (res.denied.length) setAccess('denied');
-          setTested(res.test ?? null);
-        } catch (error) {
-          if (describeApiError(error, '').code !== 'denied') throw error;
-          setAccess('denied');
-        }
-        await refresh();
-      },
-      t`Could not fetch ${name}`,
-    );
-  const request = () =>
-    act(
-      async () => {
-        await new Credential({ id: typeId.id } as never).requestSecretAccess(vault);
-        setAccess('requested');
-      },
-      t`Could not request access`,
-    );
+  const fetchHere = () =>
+    void fetch(t`Could not fetch ${name}`, conversationId).then((res) => res && setTested(res.test ?? null));
   const open = () => {
     const pointer = buildDockPointer(
       { type: typeId.type, id: typeId.id },
@@ -296,16 +267,13 @@ function VaultBody({
     if (pointer) navigation.openDock(pointer);
   };
 
-  const line =
-    access === 'requested'
-      ? t`Access to the ${vaultLabel} vault requested.`
-      : access === 'denied'
-        ? t`You need access to the ${vaultLabel} vault.`
-        : tested
-          ? verdict(tested, 'self').text
-          : here
-            ? t`Ready on this machine.`
-            : t`Get it from the ${vaultLabel} vault.`;
+  const line = tested
+    ? verdict(tested, 'self').text
+    : here
+      ? t`Ready on this machine.`
+      : isSuccess && !held
+        ? t`This project has no vault named ${vault}.`
+        : undefined;
   return (
     <LockBody
       title={t`Key is in ${manager}`}
@@ -318,23 +286,32 @@ function VaultBody({
         [t`On this machine`, here ? t`Yes` : t`Not yet`],
       ]}
     >
-      {access !== 'ok' ? (
-        <Button
-          size="sm"
-          disabled={busy || access === 'requested'}
-          onClick={() => void request()}
-          data-testid="credential-lock-request"
-        >
-          <Trans>Request access</Trans>
-        </Button>
-      ) : here ? (
+      {here ? (
         <Button size="sm" onClick={open} data-testid="credential-lock-open">
           <Trans>Open credential</Trans>
         </Button>
       ) : (
-        <Button size="sm" disabled={busy} onClick={() => void fetch()} data-testid="credential-lock-fetch">
-          <Trans>Fetch</Trans>
-        </Button>
+        held && (
+          <div className="min-w-0 flex-1 rounded-md border">
+            <VaultRow
+              projectId={projectId}
+              vault={held}
+              siblings={vaults.rows.length}
+              need={need(vars.length)}
+              whenOpen={{
+                label: t`Fetch`,
+                main: true,
+                run: fetchHere,
+                disabled: busy,
+                testId: 'credential-lock-fetch',
+              }}
+              onOpened={fetchHere}
+              credential={{ id: typeId.id, title: name }}
+              note={note}
+              testId="credential-lock-vault"
+            />
+          </div>
+        )
       )}
     </LockBody>
   );

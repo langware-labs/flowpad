@@ -93,7 +93,10 @@ def _make_vendor_repo(root: Path) -> Path:
     subprocess.run(["git", "add", "-A"], cwd=root, check=True, timeout=20)
     subprocess.run(
         ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "seed"],
-        cwd=root, check=True, capture_output=True, timeout=20,
+        cwd=root,
+        check=True,
+        capture_output=True,
+        timeout=20,
     )
     return root
 
@@ -110,7 +113,10 @@ def _tracked_changes(repo: Path) -> list[str]:
         line
         for line in subprocess.run(
             ["git", "status", "--porcelain"],
-            cwd=repo, capture_output=True, text=True, timeout=20,
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=20,
         ).stdout.splitlines()
         if not line.startswith("??")
     ]
@@ -156,7 +162,9 @@ def vendor_repo(tmp_path: Path) -> str:
     return f"git+file://{root}"
 
 
-async def test_adding_a_url_clones_links_and_discovers_the_desk(tmp_path: Path, vendor_repo: str, workspace: Path) -> None:
+async def test_adding_a_url_clones_links_and_discovers_the_desk(
+    tmp_path: Path, vendor_repo: str, workspace: Path
+) -> None:
     """The whole flow in one call: URL in, dependency + desk out.
 
     Nothing declared the desk — it exists because the clone was indexed and the
@@ -266,8 +274,7 @@ async def test_saving_a_vendor_agent_does_not_dirty_the_checkout(tmp_path: Path,
 
     tracked = _tracked_changes(checkout)
     assert tracked == [], (
-        f"saving a vendor-supplied agent must leave the checkout pullable; "
-        f"these tracked files were modified: {tracked}"
+        f"saving a vendor-supplied agent must leave the checkout pullable; these tracked files were modified: {tracked}"
     )
 
 
@@ -292,8 +299,7 @@ async def test_two_projects_share_one_folder_with_independent_links(tmp_path: Pa
     folder = await Folder.get_by_id(folder_tid.removeprefix("folder-"))
     assert folder is not None
     assert not getattr(folder, "project_id", None), (
-        "a shared Folder must not be stamped with one project's id — the link "
-        "belongs in each project's context"
+        "a shared Folder must not be stamped with one project's id — the link belongs in each project's context"
     )
 
     await a.remove_dependency(sa.name)
@@ -360,6 +366,19 @@ async def test_an_update_check_counts_commits_behind_and_pull_brings_them_in(tmp
     assert (Path(state.local_path) / "NEWS.md").is_file()
 
 
+async def test_a_page_opened_before_the_clone_was_there_does_not_disown_it(tmp_path: Path, vendor_repo: str) -> None:
+    """A listing holds the project as it was when its request came, and waits while the add clones. It used to go on
+    without the link the add wrote, and save the clone as one the person made: never looked at for updates again."""
+    project = await _project(tmp_path, "customer-a")
+    page = await Project.get_by_id(project.id)
+    await project.add_dependency(vendor_repo)
+    assert page is not project and page.include_dirs == []
+    assert [s.state for s in await page.dependencies()] == ["ready"]
+
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+    assert [s.behind for s in await page.check_dependency_updates()] == [1]
+
+
 async def test_a_pull_that_would_lose_local_changes_says_so(tmp_path: Path, vendor_repo: str) -> None:
     """A conflicting local edit is kept, and the row says why the checkout stayed behind —
     before this, a failed pull was only logged and the row read plain "ready"."""
@@ -375,14 +394,18 @@ async def test_a_pull_that_would_lose_local_changes_says_so(tmp_path: Path, vend
     assert pulled["vendor"].pull_error == "Has local changes — can't pull without losing them", pulled["vendor"]
     assert readme.read_text(encoding="utf-8") == "local side\n"
     listed = {s.name: s for s in await project.dependencies()}
-    assert listed["vendor"].pull_error == pulled["vendor"].pull_error, "the dialog re-reads the listing: it must still say why"
+    assert listed["vendor"].pull_error == pulled["vendor"].pull_error, (
+        "the dialog re-reads the listing: it must still say why"
+    )
 
 
 async def test_a_checkout_the_person_made_is_never_counted_behind(tmp_path: Path, vendor_repo: str) -> None:
-    """Only a clone Flowpad made is Flowpad's to keep current: a folder dependency on the
-    person's own checkout is never flagged, however far behind it is."""
+    """Only a clone Flowpad made, or a Local package, is flagged: a folder ``flow.json`` names is the
+    person's own checkout, however far behind it is."""
     mine = tmp_path / "mine"
-    subprocess.run(["git", "clone", "-q", vendor_repo.removeprefix("git+"), str(mine)], check=True, capture_output=True, timeout=20)
+    subprocess.run(
+        ["git", "clone", "-q", vendor_repo.removeprefix("git+"), str(mine)], check=True, capture_output=True, timeout=20
+    )
     _commit_upstream(vendor_repo, "NEWS.md", "new\n")
     subprocess.run(["git", "fetch", "-q"], cwd=mine, check=True, capture_output=True, timeout=20)
 
@@ -391,6 +414,67 @@ async def test_a_checkout_the_person_made_is_never_counted_behind(tmp_path: Path
     assert state.state == "ready", state
     checked = {s.name: s for s in await project.check_dependency_updates()}
     assert all(s.behind == 0 for s in checked.values()), checked
+
+
+async def _local_checkout(tmp_path: Path, vendor_repo: str) -> tuple[Project, Path]:
+    """A project using the person's own checkout of the vendor as a Local package."""
+    mine = tmp_path / "mine"
+    subprocess.run(
+        ["git", "clone", "-q", vendor_repo.removeprefix("git+"), str(mine)], check=True, capture_output=True, timeout=20
+    )
+    project = await _project(tmp_path, "customer-a")
+    state = await project.add_dependency(str(mine), local=True)
+    assert state.state == "ready" and state.behind == 0, state
+    return project, mine
+
+
+@pytest.mark.long  # 2.3s
+async def test_a_local_package_is_counted_behind_and_pulled_when_asked(tmp_path: Path, vendor_repo: str) -> None:
+    """A Local package names the person's own checkout: they are told it is behind, and only asking pulls it."""
+    project, mine = await _local_checkout(tmp_path, vendor_repo)
+    (tmp_path / "plain").mkdir()
+    await project.add_dependency(str(tmp_path / "plain"), local=True)
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+
+    checked = {s.name: s for s in await project.check_dependency_updates()}
+    assert (checked["mine"].behind, checked["plain"].behind) == (1, 0), checked
+    await project.resolve_dependencies()
+    assert not (mine / "NEWS.md").exists(), "opening the project never pulls"
+
+    pulled = {s.name: s for s in await project.resolve_dependencies(update=True)}
+    assert (mine / "NEWS.md").is_file()
+    assert all(s.state == "ready" and s.behind == 0 and s.pull_error is None for s in pulled.values()), pulled
+
+
+@pytest.mark.long  # 1.4s
+@pytest.mark.parametrize(
+    ("committed", "why"),
+    [
+        (False, "Has local changes — can't pull without losing them"),
+        (True, "Has unpushed commits — pull this folder yourself"),
+    ],
+)
+async def test_a_local_package_with_the_persons_own_work_is_left_as_it_is(
+    tmp_path: Path, vendor_repo: str, committed: bool, why: str
+) -> None:
+    project, mine = await _local_checkout(tmp_path, vendor_repo)
+    tracked = mine / "agentic-assets/agent/globex-support/system_prompt.md"
+    tracked.write_text("mine\n", encoding="utf-8")
+    if committed:
+        subprocess.run(
+            ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "mine"],
+            cwd=mine,
+            check=True,
+            timeout=20,
+        )
+    before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=mine, timeout=20)
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+
+    await project.check_dependency_updates()
+    pulled = {s.name: s for s in await project.resolve_dependencies(update=True)}
+    assert (pulled["mine"].behind, pulled["mine"].pull_error) == (1, why), pulled["mine"]
+    assert tracked.read_text(encoding="utf-8") == "mine\n"
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=mine, timeout=20) == before
 
 
 async def test_readiness_counts_updates_without_blocking(tmp_path: Path, vendor_repo: str) -> None:
@@ -405,6 +489,25 @@ async def test_readiness_counts_updates_without_blocking(tmp_path: Path, vendor_
     readiness = await readiness_of(project)
     assert readiness.updates == 1
     assert readiness.ready and readiness.to_do == []
+
+
+@pytest.mark.long  # 1.3s
+async def test_the_stored_status_follows_the_check_and_the_pull(tmp_path: Path, vendor_repo: str) -> None:
+    """The setup button reads the STORED status, answered moments before the check when a project opens: the
+    check and the pull must each make it due, or the key stays dark, then stays blue after the update."""
+    from flow_sdk.core.project_status import fresh  # noqa: PLC0415
+
+    async def updates() -> int:
+        return (await fresh(str(project.id))).value["updates"]
+
+    project = await _project(tmp_path, "customer-a")
+    await project.add_dependency(vendor_repo)
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+    assert await updates() == 0
+    await project.check_dependency_updates()
+    assert await updates() == 1
+    await project.resolve_dependencies(update=True)
+    assert await updates() == 0
 
 
 async def test_a_checkout_already_in_the_workspace_is_used_not_cloned_over(
@@ -433,22 +536,32 @@ async def test_a_checkout_already_in_the_workspace_is_used_not_cloned_over(
 
 
 def _commit_skill(vendor_repo: str, name: str) -> None:
-    _commit_upstream(vendor_repo, f".claude/skills/{name}/SKILL.md", f"---\nname: {name}\ndescription: {name} v2\n---\n")
+    _commit_upstream(
+        vendor_repo, f".claude/skills/{name}/SKILL.md", f"---\nname: {name}\ndescription: {name} v2\n---\n"
+    )
 
 
 async def _skills_under(root: "str | Path") -> set[str]:
     from flow_sdk.builtin.skill import Skill  # noqa: PLC0415
 
     base = Path(root).resolve()
-    return {Path(s.asset_ref).name for s in await Skill.get_all() if s.asset_ref and Path(s.asset_ref).resolve().is_relative_to(base)}
+    return {
+        Path(s.asset_ref).name
+        for s in await Skill.get_all()
+        if s.asset_ref and Path(s.asset_ref).resolve().is_relative_to(base)
+    }
 
 
-async def test_a_checkout_that_moved_is_indexed_again_and_is_never_written_to(tmp_path: Path, vendor_repo: str, monkeypatch) -> None:
+async def test_a_checkout_that_moved_is_indexed_again_and_is_never_written_to(
+    tmp_path: Path, vendor_repo: str, monkeypatch
+) -> None:
     """A pull the person ran themselves in a ``file:`` dependency reaches the index at the next resolve
     (opening the project). Their checkout is only read: indexing leaves no edit that would make that
     pull refuse. A checkout that did not move is not walked again."""
     mine = tmp_path / "mine"
-    subprocess.run(["git", "clone", "-q", vendor_repo.removeprefix("git+"), str(mine)], check=True, capture_output=True, timeout=20)
+    subprocess.run(
+        ["git", "clone", "-q", vendor_repo.removeprefix("git+"), str(mine)], check=True, capture_output=True, timeout=20
+    )
     project = await _project(tmp_path, "customer-a")
     await project.add_dependency(f"file:{mine}")
     assert await _skills_under(mine) == {"triage-ticket"}
@@ -481,11 +594,15 @@ async def test_pull_to_latest_indexes_what_it_brought(tmp_path: Path, vendor_rep
     assert await _skills_under(state.local_path) == {"triage-ticket", "escalate"}
 
 
-async def test_a_skill_the_pull_removed_leaves_the_index_and_only_under_that_dependency(tmp_path: Path, vendor_repo: str) -> None:
+async def test_a_skill_the_pull_removed_leaves_the_index_and_only_under_that_dependency(
+    tmp_path: Path, vendor_repo: str
+) -> None:
     """Removal is limited to the dependency whose checkout moved: a dead row under another folder stays."""
     notes = tmp_path / "notes"
     (notes / ".claude" / "skills" / "scratch").mkdir(parents=True)
-    (notes / ".claude" / "skills" / "scratch" / "SKILL.md").write_text("---\nname: scratch\ndescription: s\n---\n", encoding="utf-8")
+    (notes / ".claude" / "skills" / "scratch" / "SKILL.md").write_text(
+        "---\nname: scratch\ndescription: s\n---\n", encoding="utf-8"
+    )
     project = await _project(tmp_path, "customer-a")
     state = await project.add_dependency(vendor_repo)
     await project.add_dependency(f"file:{notes}")

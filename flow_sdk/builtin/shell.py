@@ -34,6 +34,7 @@ from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.utils.process_tree import wait_procs
 from flow_sdk.utils.serialization import now_epoch_ms
 
 if TYPE_CHECKING:
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.faas.compute_node import ComputeNode
     from flow_sdk.builtin.faas.pty_session import Pty
     from flow_sdk.fs_store.type_id import TypeId
+    from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,9 @@ logger = logging.getLogger(__name__)
 # exists only while a ``start_pty`` holds or awaits it, so the registry does not
 # keep one lock per shell ever opened.
 _START_PTY_LOCKS = new_registry()
+#: How long terminate_worker waits after SIGTERM, then after SIGKILL.
+TERMINATE_WAIT_S = 3.0
+KILL_WAIT_S = 2.0
 
 
 async def _next_unseen_pty_output(
@@ -479,8 +484,13 @@ class Shell(Entity):
 
         return True
 
-    def _live_pty_matches_spawn_args(self, spawn_args: list[str]) -> bool:
-        """True if the current live PTY already runs the requested direct worker."""
+    def _live_pty_matches_spawn_args(self, spawn_args: list[str], live_session_id: str | None = None) -> bool:
+        """True if the current live PTY already runs the requested direct worker.
+
+        ``live_session_id`` is the session the live worker reports now. A harness can move a
+        worker off the id it was launched with; when the requested session is that one, the
+        launch-time id on its argv is not a mismatch.
+        """
         if not self.compute_node_id or not spawn_args:
             return False
 
@@ -497,6 +507,8 @@ class Shell(Entity):
         expected_session_id = self._argv_flag_value(spawn_args, "--session-id") or self._argv_flag_value(
             spawn_args, "--resume"
         )
+        if live_session_id and live_session_id == expected_session_id:
+            expected_session_id = None
         return self._cmdline_matches_expected(
             cmdline,
             expected_exe=spawn_args[0],
@@ -613,6 +625,7 @@ class Shell(Entity):
         connection_id: str | None = None,
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
+        live_session_id: str | None = None,
     ) -> bool:
         """Spawn the OS PTY. Idempotent — no-op if already alive.
 
@@ -638,7 +651,7 @@ class Shell(Entity):
             existing = cn.get_pty(self.id)
 
             if existing and existing.is_alive:
-                if spawn_args is not None and not self._live_pty_matches_spawn_args(spawn_args):
+                if spawn_args is not None and not self._live_pty_matches_spawn_args(spawn_args, live_session_id):
                     await existing.kill()
                     existing = None
                 else:
@@ -658,6 +671,10 @@ class Shell(Entity):
                 return False
             elif self.status in ("running", "closed"):
                 await self._cleanup_stale_session()
+            if existing is None and self._session_id():
+                # No handle at all (a backend restart) is no proof either: a detached worker can
+                # still run the session, and a fresh ``--resume`` beside it answers everything twice.
+                await self.terminate_worker()
 
             # A terminal on this node sees the project's ATTACHED secrets, the
             # same set a worker gets. Transient: it reaches the child process
@@ -746,6 +763,41 @@ class Shell(Entity):
             return False
         return owner == get_instance_settings().instance_name
 
+    async def detached_workers(self) -> list[psutil.Process]:
+        """Workers still running this shell's session with no live PTY of this backend attached:
+        the terminal link was lost (a backend restart, a dead PTY reader) but the process kept the
+        session. Such a worker is not dead — relaunching beside it puts two workers on one session.
+        Empty while the PTY is alive (its worker is attached, not detached) or without a session."""
+        session_id = self._session_id()
+        if not session_id:
+            return []
+        if self.compute_node_id:
+            pty_handle = self.compute_node.get_pty(self.id)
+            if pty_handle is not None and pty_handle.is_alive:
+                return []
+        named = await asyncio.to_thread(self._session_worker_procs, session_id, set())
+        return [*named, *await self._background_workers()]
+
+    def _session_id(self) -> str | None:
+        """The worker session this shell last launched (``--session-id``/``--resume``), or None.
+        It is the id on the worker's argv and stays so when the harness moves the worker to
+        another session: the process follows the live id, the shell keeps the launch id."""
+        launch_cmd = getattr(self, "last_launch_cmd", None)
+        return launch_cmd.get("session_id") if isinstance(launch_cmd, dict) else None
+
+    async def is_detached(self) -> bool:
+        """Whether a worker runs this shell's session with no terminal attached (``detached_workers``)."""
+        return bool(await self.detached_workers())
+
+    async def _background_workers(self) -> list[psutil.Process]:
+        """Workers the harness moved out of this terminal that still run its session (``background_workers``
+        is optional on a driver)."""
+        from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+
+        owner = await AgenticProcess.get_by_id(self.agentic_process_id) if self.agentic_process_id else None
+        find = getattr(owner.driver, "background_workers", None) if owner and owner.session_id else None
+        return await asyncio.to_thread(find, owner) if find else []
+
     async def terminate_worker(self) -> None:
         """Gracefully kill EVERY worker on this shell's session and wait for full reap.
 
@@ -753,7 +805,8 @@ class Shell(Entity):
         all live processes whose argv carries this session's id — a relaunch
         overwrites ``worker_pid`` (see ``start_pty``), so a still-live previous
         worker can be orphaned with no pid record; its held JSONL session lock
-        would make every subsequent ``claude --resume`` collide and stall.
+        would make every subsequent ``claude --resume`` collide and stall. One the
+        harness moved to the background goes too (``_background_workers``).
 
         SIGTERM the victims and their descendants, wait up to 3s for the kernel
         to reap them, then SIGKILL any survivors and wait again. Returns only
@@ -775,17 +828,17 @@ class Shell(Entity):
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
 
-        launch_cmd = getattr(self, "last_launch_cmd", None)
-        session_id = launch_cmd.get("session_id") if isinstance(launch_cmd, dict) else None
+        session_id = self._session_id()
         if session_id:
             seen = {p.pid for p in victims}
+            background = await self._background_workers()
 
             # Both the argv sweep and each match's ``children(recursive=True)``
             # walk the full process table; run the whole collection off-loop so
             # it can't stall other requests.
             def _sweep() -> list[psutil.Process]:
                 out: list[psutil.Process] = []
-                for proc in self._session_worker_procs(session_id, seen):
+                for proc in [*self._session_worker_procs(session_id, seen), *background]:
                     out.append(proc)
                     try:
                         out.extend(c for c in proc.children(recursive=True) if c.pid not in seen)
@@ -805,14 +858,14 @@ class Shell(Entity):
                 pass
 
         # wait_procs is blocking; offload so we don't stall the event loop.
-        gone, alive = await asyncio.to_thread(psutil.wait_procs, victims, 3.0)
+        gone, alive = await asyncio.to_thread(wait_procs, victims, TERMINATE_WAIT_S)
         if alive:
             for p in alive:
                 try:
                     p.kill()
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     pass
-            await asyncio.to_thread(psutil.wait_procs, alive, 2.0)
+            await asyncio.to_thread(wait_procs, alive, KILL_WAIT_S)
 
     # ── I/O ───────────────────────────────────────────────────────────────────
 
@@ -1157,7 +1210,9 @@ class Shell(Entity):
             except RuntimeError as exc:  # no PTY session: the command never started
                 return CliResult.of_process(command, None, "", str(exc), executor=executor)
             raw = b""
-            deadline = started + timeout
+            # The wait starts once the command is typed: a shell still starting up (``write`` waits for
+            # its prompt) must not spend the command's budget before the command runs.
+            deadline = loop.time() + timeout
             while not (done := self.sentinel_exit(raw, marker)) and loop.time() < deadline and not feed.closed:
                 raw += await feed.next(timeout=min(poll_interval, max(deadline - loop.time(), 0.0)))
         printed = _strip_pty_keep_lines(self.sentinel_output(raw, marker)).strip("\n")
@@ -1182,7 +1237,7 @@ class Shell(Entity):
 
     async def wait_for_input_ready(self, timeout: float = 5.0) -> None:
         """Public gate: block until the PTY is at its prompt (readline initialised)
-        so an injected write lands. ``write``/``write_then_submit`` gate on this
+        so an injected write lands. ``write``/``paste_then_submit`` gate on this
         internally; a raw ``write_raw`` (e.g. ``AgenticProcess.input``) must call
         this FIRST, or a freshly-(re)booted TUI silently drops the keystrokes.
         """
@@ -1286,29 +1341,12 @@ class Shell(Entity):
     async def paste_then_submit(self, text: str) -> None:
         """Paste *text* (bracketed) into a TUI's composer, then press Enter as its own key once the
         terminal is quiet. Glued to the text, the Enter of a long or multi-line prompt is read as
-        part of the paste: the prompt is typed and never sent."""
+        part of the paste: the prompt is typed and never sent. Typed as bare keys it is a race even with
+        a pause before Enter: a Codex that wakes up late reads both at once and takes them for a paste."""
         await self.wait_for_input_ready()
         await self.write_raw(f"\x1b[200~{text}\x1b[201~".encode())
         await self.wait_for_input_ready()
         await self.write_raw(b"\r")
-
-    async def write_then_submit(self, text: str, submit_delay: float = 0.4) -> None:
-        """Type *text* into the PTY, settle, then send Enter as a SEPARATE write.
-
-        Unlike :meth:`write` (text and ``\\r`` in one write), this splits the
-        keystrokes the way a human pastes-then-presses-Enter. Required by
-        rich TUI agents (GitHub Copilot CLI, Codex) whose input box treats a
-        paste with a trailing ``\\r`` as literal text and never submits — the
-        text silently accumulates and later turns get concatenated into one
-        message. A discrete Enter after the input settles submits reliably.
-        """
-        pty_handle = self.compute_node.get_pty(self.id)
-        if not pty_handle:
-            raise RuntimeError("No PTY session — call start_pty() first")
-        await self._wait_for_shell_ready()
-        await pty_handle.write(text.encode())
-        await asyncio.sleep(submit_delay)
-        await pty_handle.write(b"\r")
 
     async def read(self) -> bytes:
         """Return all accumulated PTY output so far (from disk stream file).
@@ -1561,11 +1599,11 @@ class Shell(Entity):
         if self.agentic_process_id:
             try:
                 from flow_sdk.builtin.agentic_process import AgenticProcess
-                from flow_sdk.builtin.process_lifecycle import ProcessStatus
+                from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
                 owner = await AgenticProcess.get_by_id(self.agentic_process_id)
                 if owner is not None and owner.shell_id == self.id:
-                    owner.status = ProcessStatus.STOPPING.value
+                    owner.apply_status(StatusEvent.EXIT_REQUESTED)
                     owner.context_data = {
                         **owner.context_data,
                         "_shell_exit_pending": True,
@@ -1601,7 +1639,7 @@ class Shell(Entity):
         # read cannot race the PTY reader thread's on_exit callback.
         if owner is not None:
             try:
-                from flow_sdk.builtin.process_lifecycle import ProcessStatus
+                from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 
                 latest_owner = await type(owner).get_by_id(owner.id)
                 if latest_owner is not None and latest_owner.shell_id == self.id:
@@ -1609,7 +1647,7 @@ class Shell(Entity):
                         key: value for key, value in latest_owner.context_data.items() if key != "_shell_exit_pending"
                     }
                     latest_owner.sidecar_shell_id = None
-                    latest_owner.status = ProcessStatus.STOPPED.value
+                    latest_owner.apply_status(StatusEvent.WORKER_EXITED)
                     latest_owner.visible = False
                     await latest_owner.save()
             except Exception as e:

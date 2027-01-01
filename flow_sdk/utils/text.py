@@ -15,3 +15,10 @@ def sync_count_tokens(texts: str | list[str]) -> int:
     if isinstance(texts, str):
         return len(encoder.encode(texts))
     return sum(len(enc) for enc in encoder.encode_batch(texts))
+
+
+def strip_lone_surrogates(text: str) -> str:
+    """``text`` with each lone UTF-16 surrogate (half an emoji, e.g. ``"\\ud83d"`` from text cut in a
+    JavaScript payload) replaced by U+FFFD, so it can be encoded as UTF-8. A whole emoji is kept, and so is
+    a surrogate PAIR that arrived as two code points (it is joined back into one)."""
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")

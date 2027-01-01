@@ -1,6 +1,7 @@
 import {
   SubAgent,
   AgentKind,
+  type AgenticContext,
   AgenticProcess,
   apiClient,
   capabilityManager,
@@ -21,7 +22,6 @@ import { errorDetail } from '@src/lib/error-message';
 
 /** The umbrella kind: 'whichever harness this box is set to use'. */
 const HARNESS = CapabilityKinds.Harness;
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { appendUploadedFileRefs } from '@src/utils/upload-to-input-dir';
@@ -52,7 +52,7 @@ import type { WorkerType } from '@src/components/workers/worker-types';
 // `extract_subagent_from_path`, and the Agent asset has no subagent `name`, so
 // it materialized as a nameless "you are the 'agent' agent".
 /** Minimal navigation surface the launcher needs (from useDockNavigation). */
-type OpenShell = { openShellProcess: (procId: string, opts?: { viewMode?: ViewMode }) => void };
+type OpenShell = { enterVibe: (target: { processId: string }) => unknown };
 
 /**
  * Ride the SDK-shipped `vibe` persona on a process so the driver's directive
@@ -139,7 +139,10 @@ export async function createVibeProcessForProject(opts: {
   workerType?: WorkerType;
   /** Entity TypeIds the session starts with in its context. */
   sharedContextEntities?: string[];
-}): Promise<AgenticProcess> {
+  /** The session's name. */
+  title?: string;
+  /** What else it starts with (a Vibe button's task, `open-vibe-task.ts`). */
+} & Pick<AgenticContext, 'instructions' | 'contextData' | 'contextKey' | 'sharedContextEntityData'>): Promise<AgenticProcess> {
   const { projectId, workdir, targetVfsPath, navigation, open = true, model, workerType } = opts;
   const target = targetVfsPath ?? (projectId ? chatTargetForProject(projectId) : undefined);
 
@@ -157,19 +160,23 @@ export async function createVibeProcessForProject(opts: {
       ...(model ? { model } : {}),
       ...(workerType ? { workerType } : {}),
       ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
+      instructions: opts.instructions,
+      contextData: opts.contextData,
+      contextKey: opts.contextKey,
+      sharedContextEntityData: opts.sharedContextEntityData,
     },
     // Headless JSON-stream transport — the vibe chat is a side panel, not a
     // terminal; PTY transport would pre-fill (not run) the first prompt.
     // `watchProcess: false` = don't AWAIT the watch inside createProcess (a
     // second round trip that gated navigation); it is established below.
-    { pty_mode: false, watchProcess: false },
+    { pty_mode: false, watchProcess: false, title: opts.title },
   );
   // A lease the workspace (or the process's end) gives back — see launch-watch.ts.
   holdLaunchWatch(proc);
   // The URL only needs the id, and the persona only has to be embedded before
   // the first prompt — which every caller awaits — so neither belongs ahead of
   // the navigation.
-  if (open) navigation?.openShellProcess(proc.id, { viewMode: ViewMode.Vibe });
+  if (open) void navigation?.enterVibe({ processId: proc.id });
   try {
     await embedVibeSubagent(proc);
   } catch (e) {

@@ -24,6 +24,7 @@ stays correct.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, Iterable, Sequence
 
 if TYPE_CHECKING:
@@ -34,6 +35,10 @@ def _body(spec: "McpSpec") -> dict[str, Any]:
     """The claude/copilot server body — the ``mcpServers`` value."""
     if spec.is_remote:
         body: dict[str, Any] = {"type": spec.transport or "http", "url": spec.url}
+        if spec.headers:
+            # Verbatim: a ``${VAR}`` stays a reference the CLI expands from the
+            # process env (``mcp_credentials``) — no value is ever rendered here.
+            body["headers"] = dict(spec.headers)
     else:
         body = {"type": "stdio", "command": spec.command}
         if spec.args:
@@ -92,6 +97,7 @@ def to_codex_overrides(specs: Sequence["McpSpec"]) -> tuple[tuple[str, Any], ...
         base = f"mcp_servers.{spec.name}"
         if spec.is_remote:
             out.append((f"{base}.url", spec.url))
+            out.extend((f"{base}.{key}", value) for key, value in _codex_headers(spec.headers).items())
         else:
             out.append((f"{base}.command", spec.command))
             if spec.args:
@@ -99,6 +105,30 @@ def to_codex_overrides(specs: Sequence["McpSpec"]) -> tuple[tuple[str, Any], ...
         if spec.env:
             out.append((f"{base}.env", dict(spec.env)))
     return tuple(out)
+
+
+def _codex_headers(headers: dict[str, str]) -> dict[str, Any]:
+    """Headers in codex's keys. Codex does not expand ``${VAR}`` in ``http_headers``; it reads a header
+    from the env by NAME: ``Authorization: Bearer ${V}`` → ``bearer_token_env_var``, a whole ``${V}`` →
+    ``env_http_headers``. Anything else is passed as written. Never a value: references stay names."""
+    from flow_sdk.schema.data_spec.mcp_spec import VAR_REF  # noqa: PLC0415
+
+    plain: dict[str, str] = {}
+    from_env: dict[str, str] = {}
+    out: dict[str, Any] = {}
+    for key, value in headers.items():
+        bearer = re.fullmatch(r"Bearer\s+(\$\{[^}]+\})", value.strip()) if key.lower() == "authorization" else None
+        if bearer and (m := VAR_REF.fullmatch(bearer.group(1))):
+            out["bearer_token_env_var"] = m.group(1)
+        elif m := VAR_REF.fullmatch(value.strip()):
+            from_env[key] = m.group(1)
+        else:
+            plain[key] = value
+    if plain:
+        out["http_headers"] = plain
+    if from_env:
+        out["env_http_headers"] = from_env
+    return out
 
 
 def to_opencode_mcp(specs: Sequence["McpSpec"]) -> dict[str, Any]:
@@ -109,6 +139,8 @@ def to_opencode_mcp(specs: Sequence["McpSpec"]) -> dict[str, Any]:
             # No env for a remote server: opencode's nearest channel is
             # ``headers``, and inventing that mapping here would be a guess.
             entry: dict[str, Any] = {"type": "remote", "url": spec.url, "enabled": True}
+            if spec.headers:
+                entry["headers"] = dict(spec.headers)
         else:
             entry = {
                 "type": "local",
@@ -129,4 +161,10 @@ def mcp_snapshot(specs: Sequence["McpSpec"]) -> dict[str, Any]:
     live process genuinely does not have the new server yet), while changing how
     a flag is spelled must not.
     """
-    return {"mcp": [spec.model_dump(mode="json") for spec in specs]}
+    # The fields added after live processes existed are left out while empty, so adding them moved no
+    # live restart hash (``exclude_defaults`` would drop older defaults too, and move every one).
+    return {"mcp": [spec.model_dump(mode="json", exclude={k for k in _LATER_FIELDS if not getattr(spec, k)}) for spec in specs]}
+
+
+#: ``McpSpec`` fields added after the snapshot shipped (:func:`mcp_snapshot`).
+_LATER_FIELDS = ("headers", "credential")

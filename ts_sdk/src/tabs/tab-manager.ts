@@ -1,11 +1,13 @@
+import { buildDetached } from '../APIEntity';
 import type { IEntity } from '../IEntity';
 import type { IDockPointer } from '../models/DockPointer';
 import { TypeId } from '../models/TypeId';
+import { EntityFactory } from '../schema/factory';
 import { EntityTypes } from '../schema/types';
-import { Tab, type INewTabOpts, type ITab, type TabEnsureResult } from '../entities/tab';
+import { ViewType } from '../utils/ui/view-types';
+import { Tab, type ConfirmedStops, type INewTabOpts, type ITab, type TabEnsureResult, type VibeMode } from '../entities/tab';
 import { ConnectionManager, type BroadcastMessage, type DataOpType } from '../websocket';
 import { TabLifecycleRegistry } from './tab-lifecycle-registry';
-import { ViewModeEvent, viewModeMemory } from './view-mode-memory';
 import { computeReorder } from './tab-order';
 import { resolveNextTabPure } from './tab-selection';
 import {
@@ -24,15 +26,16 @@ type TabConnection = Pick<ConnectionManager, 'on' | 'off'>;
  * SDK state. */
 export interface TabGateway {
   listAll(): Promise<Tab[]>;
+  history(limit: number): Promise<Tab[]>;
   newTab(pointer: string, options?: INewTabOpts): Promise<Tab[]>;
   getFromDockPointer(
     dock: IDockPointer,
-    options?: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean },
+    options?: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean; viewMode?: string | null },
   ): Promise<TabEnsureResult>;
   resolveDockTarget(dock: IDockPointer): ReturnType<typeof Tab.resolveDockTarget>;
   activateById(tabId: string): Promise<void>;
-  closeById(tabId: string): Promise<Tab[]>;
-  closeManyByIds(tabIds: string[], projectId?: string | null): Promise<Tab[]>;
+  closeById(tabId: string, confirmed?: ConfirmedStops): Promise<Tab[]>;
+  closeManyByIds(tabIds: string[], projectId?: string | null, confirmed?: ConfirmedStops): Promise<Tab[]>;
   renameById(tabId: string, name: string): Promise<Tab[]>;
   setNameById(tabId: string, name: string, options?: { pingCaller?: boolean }): Promise<Tab[]>;
   reorder(
@@ -41,6 +44,7 @@ export interface TabGateway {
     beforeId: string | null,
     projectId?: string | null,
   ): Promise<Tab[]>;
+  moveOutById(tabId: string, afterId: string | null, beforeId: string | null): Promise<string | null>;
 }
 
 export interface TabManagerOptions {
@@ -147,7 +151,10 @@ export class TabManager {
   }
 
   ensureInitialLoad(): void {
-    if (this.loadedOnce) return;
+    if (this.loadedOnce || this.hydrated) {
+      this.loadedOnce = true;
+      return;
+    }
     this.loadedOnce = true;
     this.refreshInBackground();
   }
@@ -190,6 +197,25 @@ export class TabManager {
     this.notify();
   }
 
+  /**
+   * Show a tab this window just created without waiting for the full list, which is re-read behind it.
+   * `strip` is its project's tabs as the server answered: the new row goes after its neighbour there, and
+   * nothing else of that scoped list is adopted. A read already running may predate the row and would
+   * take it away again, so that one is waited for.
+   */
+  async adoptCreated(tab: Tab, strip: readonly Tab[]): Promise<readonly Tab[]> {
+    if (this.refreshInFlight) {
+      await this.refresh();
+      return this.snapshot;
+    }
+    const before = strip[strip.findIndex((row) => row.id === tab.id) - 1];
+    const others = this.snapshot.filter((row) => row.id !== tab.id);
+    const at = others.findIndex((row) => row.id === before?.id) + 1 || others.length;
+    this.adoptGlobal([...others.slice(0, at), tab, ...others.slice(at)]);
+    this.refreshInBackground();
+    return this.snapshot;
+  }
+
   previewReorder(reorderId: string, afterId: string | null, beforeId: string | null): void {
     const byId = new Map(this.snapshot.map((tab) => [tab.id, tab]));
     const order = computeReorder(
@@ -198,6 +224,8 @@ export class TabManager {
       afterId,
       beforeId,
     );
+    // Asked on every pointer move of a drag; only a new order is worth a render.
+    if (order.every((id, i) => this.snapshot[i]?.id === id)) return;
     this.snapshot = order.map((id) => byId.get(id)).filter((tab): tab is Tab => tab != null);
     this.notify();
   }
@@ -211,13 +239,19 @@ export class TabManager {
 
 
 
+  /** A session's open tab — its terminal, chat and Vibe presentations are one row — or null. */
+  sessionTab(processId: string): Tab | null {
+    return this.snapshot.find((t) => t.visible && tabOwnsTarget(t, processId, EntityTypes.AgenticProcess)) ?? null;
+  }
+
+  /** The Vibe mode of a session's open tab (`Tab.vibe_mode`), or null when it has none. */
+  sessionVibeMode(processId: string): VibeMode | null {
+    return this.sessionTab(processId)?.vibe_mode ?? null;
+  }
+
   findByDockKey(key: string | null | undefined): Tab | null {
     return tabForDockKey(this.snapshot, key);
   }
-
-
-
-
 
   setPendingIntent(key: string | null): void {
     this.pendingIntentKey = key;
@@ -250,6 +284,11 @@ export class TabManager {
     return this.gateway.listAll();
   }
 
+  /** The top-level tabs last used, newest first, open and closed alike. Not the strip's list. */
+  history(limit: number): Promise<Tab[]> {
+    return this.gateway.history(limit);
+  }
+
   /** A list has been adopted — an empty snapshot now means "no tabs", not "not loaded yet". */
   isHydrated(): boolean {
     return this.hydrated;
@@ -271,8 +310,7 @@ export class TabManager {
     return this.gateway.newTab(pointer, options);
   }
 
-  /** Get-or-create the dock's tab. `viewMode` is the mode the dock is shown in;
-   *  a minted row reports it to view-mode memory as `TabCreate`. */
+  /** An open passes a mode only to initialize a new tab. */
   async ensureDock(
     dock: IDockPointer,
     options: {
@@ -282,27 +320,58 @@ export class TabManager {
       pingCaller?: boolean;
     } = {},
   ): Promise<TabEnsureResult> {
-    const { viewMode, ...placement } = options;
-    const result = await this.gateway.getFromDockPointer(dock, placement);
-    if (result.created) {
-      const tab = tabForDockKey(result.tabs, dock.tabHash);
-      if (tab) this.recordViewModeEvent(tab, ViewModeEvent.TabCreate, viewMode);
+    return this.gateway.getFromDockPointer(dock, options);
+  }
+
+  /** One pending change per session. Repeated clicks or concurrent first shows share the same result. */
+  private readonly transitions = new Map<string, { mode: string; result: Promise<void> }>();
+
+  isTransitioning(id: string): boolean {
+    return this.transitions.has(id);
+  }
+
+  transition(tab: Tab, mode: string, intent: 'auto' | 'switch'): Promise<void> {
+    const id = tab.id;
+    const pending = this.transitions.get(id);
+    if (pending) {
+      if (pending.mode === mode) return pending.result;
+      return Promise.reject(new Error('A session switch is already in progress'));
     }
+    const commit = async () => {
+      // A refresh mutates cached rows in place. Capture the precondition before sending.
+      const revision = tab.workspace_revision;
+      let failure: unknown;
+      try {
+        await Tab.transition(id, mode, intent, revision);
+      } catch (error) {
+        failure = error;
+      }
+      // A lost reply can still mean the change committed. Follow the saved layout without replaying it.
+      const saved = (await this.refresh()).find((row) => row.id === id);
+      if (saved?.session_mode !== mode || saved.workspace_revision <= revision) {
+        if (failure instanceof Error) throw failure;
+        throw new Error('Session changed in another window');
+      }
+    };
+    const result = commit().finally(() => this.transitions.delete(id));
+    this.transitions.set(id, { mode, result });
     return result;
   }
 
-  /** Report a tab event to view-mode memory, against the tab's target. */
-  recordViewModeEvent(tab: Tab, event: ViewModeEvent, mode: string | null | undefined): void {
-    if (!mode || !viewModeMemory.wants(event)) return;
-    viewModeMemory.record(
-      event,
-      { tab: viewModeMemory.targetFor(this.typeIdOrNull(tab.target_type, tab.target_id)) },
-      mode,
-    );
+  /** The open session tab `dock` is a sub tab of (`<hash>|@<session>`), or null. */
+  hostTab(dock: IDockPointer): Tab | null {
+    const host = dock.tabHash?.split('|@')[1];
+    return host ? this.findByDockKey(`${ViewType.SHELL}|${host}`) : null;
   }
 
-  resolveDockTarget(dock: IDockPointer): ReturnType<typeof Tab.resolveDockTarget> {
-    return this.gateway.resolveDockTarget(dock);
+  /** That session's project: a sub tab belongs there, whatever project owns its content. */
+  hostProject(dock: IDockPointer): string | null {
+    return this.hostTab(dock)?.project_id ?? null;
+  }
+
+  async resolveDockTarget(dock: IDockPointer): ReturnType<typeof Tab.resolveDockTarget> {
+    const resolved = await this.gateway.resolveDockTarget(dock);
+    return { ...resolved, projectId: this.hostProject(dock) ?? resolved.projectId };
   }
 
   activate(tabId: string): Promise<void> {
@@ -331,12 +400,14 @@ export class TabManager {
     if (tab) tab.last_active_at = Date.now();
   }
 
-  close(tabId: string): Promise<Tab[]> {
-    return this.gateway.closeById(tabId);
+  close(tabId: string, confirmed?: ConfirmedStops): Promise<Tab[]> {
+    return confirmed ? this.gateway.closeById(tabId, confirmed) : this.gateway.closeById(tabId);
   }
 
-  closeMany(tabIds: string[], projectId?: string | null): Promise<Tab[]> {
-    return this.gateway.closeManyByIds(tabIds, projectId);
+  closeMany(tabIds: string[], projectId?: string | null, confirmed?: ConfirmedStops): Promise<Tab[]> {
+    return confirmed
+      ? this.gateway.closeManyByIds(tabIds, projectId, confirmed)
+      : this.gateway.closeManyByIds(tabIds, projectId);
   }
 
   rename(tabId: string, name: string): Promise<Tab[]> {
@@ -354,6 +425,13 @@ export class TabManager {
     projectId?: string | null,
   ): Promise<Tab[]> {
     return this.gateway.reorder(tabId, afterId, beforeId, projectId);
+  }
+
+  /** Move a workspace's nested tab to the top level, into the drop-gap; the top-level tab. */
+  async moveOut(tabId: string, afterId: string | null, beforeId: string | null): Promise<Tab | null> {
+    const movedId = await this.gateway.moveOutById(tabId, afterId, beforeId);
+    const tabs = await this.refresh();
+    return tabs.find((tab) => tab.id === movedId) ?? null;
   }
 
   async getTerminalTabsSnapshot(scope: TabScope = 'all', projectId: string | null = null): Promise<Tab[]> {
@@ -385,11 +463,14 @@ export class TabManager {
       const type = (data as { type?: string | null } | null)?.type;
       if (type === EntityTypes.Shell || type === EntityTypes.AgenticProcess) return;
       const id = data?.id;
-      const name = (data as { name?: string | null } | null)?.name;
       const remote = (data as { remote?: unknown } | null)?.remote;
       if (!type || !id) return;
       const tab = this.snapshot.find((candidate) => tabOwnsTarget(candidate, id, type));
       if (!tab) return;
+      // As a tab is named when it opens (`getTabName`): a conversation, an app or an agent by its title.
+      const entity = EntityFactory.getEntityConstructor(type) ? buildDetached(() => EntityFactory.createEntity(data)) : null;
+      const said = entity && !entity.hasSyntheticDisplayName ? entity.displayName : null;
+      const name = said ?? (data as { name?: string | null }).name;
       const nameChanged = typeof name === 'string' && name.length > 0 && tab.name !== name;
       const remoteChanged = typeof remote === 'boolean' && tab.target_remote !== remote;
       if (!nameChanged && !remoteChanged) return;
@@ -428,16 +509,8 @@ export class TabManager {
     this.broadcastHandler = null;
     this.attachedConnection = null;
     this.pendingIntentKey = null;
+    this.transitions.clear();
     this.lifecycle.resetForTests();
-  }
-
-  private typeIdOrNull(type: string | null | undefined, id: string | null | undefined): TypeId | null {
-    if (!type || !id) return null;
-    try {
-      return new TypeId(type, id);
-    } catch {
-      return null;
-    }
   }
 
   private parseTarget(target: TypeId | string): string | null {

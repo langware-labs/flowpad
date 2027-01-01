@@ -32,6 +32,11 @@ describe('launch failure', () => {
   it.each<[object, string, string]>([
     [{ code: 'folder_not_trusted', fix: 'trust_folder', facts: { folder: '/w/proj' } }, 'Trust folder proj?', 'Trust'],
     [{ code: 'first_run_setup', fix: 'finish_setup' }, 'Claude needs a one-time setup', 'Finish setup'],
+    [
+      { code: 'auto_mode_suggestions', fix: 'dismiss_auto_mode_suggestions' },
+      'Claude suggests auto mode as your default',
+      'Keep full access',
+    ],
     [{ code: 'signed_out', fix: 'connect' }, "Claude isn't connected to an account", 'Connect'],
     [{ code: 'key_rejected', fix: 'replace_key', facts: { provider: 'X' } }, 'X key **** was rejected', 'Replace key'],
     [{ code: 'not_installed', fix: 'install' }, "Claude isn't installed on this computer", 'Install'],

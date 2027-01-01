@@ -9,12 +9,12 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationMessage } from '@sdk/entities/conversation';
 
-const mocks = vi.hoisted(() => ({ openLink: vi.fn(), openLinkInVibe: vi.fn() }));
+const mocks = vi.hoisted(() => ({ openLink: vi.fn(), enterVibe: vi.fn() }));
 
 vi.mock('@src/navigation', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useDockNavigation: () => ({
-    navigation: { openLink: mocks.openLink, openLinkInBrowser: vi.fn(), openLinkInVibe: mocks.openLinkInVibe, openLinkInBrowserProfile: vi.fn() },
+    navigation: { openLink: mocks.openLink, openLinkInBrowser: vi.fn(), enterVibe: mocks.enterVibe, openLinkInBrowserProfile: vi.fn() },
   }),
 }));
 // The tag strip reads the tag definitions; this suite is about links.
@@ -71,7 +71,7 @@ describe('message links behave like terminal links', () => {
     expect(menu.textContent).toContain('Open in Flowpad');
     expect(menu.textContent).toContain('Open in browser');
     fireEvent.click(screen.getByTestId('link-menu-vibe'));
-    expect(mocks.openLinkInVibe).toHaveBeenCalledWith(URL, FM, run);
+    expect(mocks.enterVibe).toHaveBeenCalledWith({ link: URL, source: FM, host: run });
   });
 
   it('a non-primary click does not open the link', async () => {

@@ -20,3 +20,4 @@ source_hash: 767e147e06c754b6
 ## Fixed
 - A served app's own module imports are no longer refused by the page key.
 - The chat list shows a finished turn followed by an away summary as complete, not unknown.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

@@ -5,7 +5,7 @@
  * never a value.
  */
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CredentialStatusRow, CredentialsStatus } from '@sdk';
 
@@ -18,15 +18,17 @@ vi.mock('@src/navigation/useDockNavigation', async () => {
   return { useDockNavigation: () => ({ navigation: nav, currentDock }) };
 });
 vi.mock('@src/components/credentials/use-credentials', () => ({
-  useCredentials: () => ({ status: creds.status, templates: [], ready: true, refresh: creds.refresh }),
+  useCredentials: (projectId: string) => ({ status: projectId === 'p1' ? creds.status : null, templates: [], ready: true, refresh: creds.refresh }),
 }));
 vi.mock('@src/components/credentials/CredentialDialog', () => ({
   CredentialDialog: ({ draft }: { draft: { mode: string } }) => <div data-testid="credential-dialog" data-mode={draft.mode} />,
 }));
+// Its own tested surface.
+vi.mock('@src/components/credentials-view/SecretVaultPanel', () => ({ SecretVaultPanel: () => null }));
 vi.mock('@src/components/connections-manager/add-connection-dialog', () => ({ AddConnectionDialog: () => null }));
 vi.mock('@sdk', async (orig) => {
   const actual = await orig<typeof import('@sdk')>();
-  return { ...actual, credentialsService: { remove: creds.remove }, dataContext: { project: { typeId: { id: 'p1' } } } };
+  return { ...actual, credentialsService: { remove: creds.remove }, dataContext: { project: { id: 'p1', typeId: { id: '@local' } } } };
 });
 
 import { AgentCredentialsSection } from '@src/components/agent-resources/AgentCredentialsSection';
@@ -127,10 +129,28 @@ describe('agent credentials', () => {
     expect(screen.getByTestId('credential-var-login-GCLOUD_ADC')).toHaveTextContent('gcloud auth application-default login');
   });
 
-  it('Set values opens the one credential form with a values draft', async () => {
+  it('draws one card per sign-in method, the met one checked and a connection one with its own Connect', () => {
+    creds.status = status([
+      row({
+        signin: { method: 'key', met: true, missing: [] },
+        methods: [
+          { name: 'signin', label: 'Sign in with Google', hint: '', vars: [], connection: { provider: 'google', group: 'gmail' }, recommended: true },
+          { name: 'key', label: 'App password', hint: '', vars: ['OPENAI_API_KEY'], recommended: false },
+        ],
+      }),
+    ]);
+    render(<CredentialView typeid="credential-11111111-1111-4111-8111-111111111111" onGone={() => undefined} />);
+    expect(screen.getByTestId('credential-method-key')).toHaveAttribute('data-met', 'true');
+    expect(screen.getByTestId('credential-method-signin')).toHaveTextContent('Recommended');
+    expect(screen.getByTestId('credential-method-connect-signin')).toBeInTheDocument();
+    // The either-or lives in the cards; the variable list says no "one of".
+    expect(screen.getByTestId('credential-child-vars')).not.toHaveTextContent('one of');
+  });
+
+  it('Set values opens the one credential form with a values draft', () => {
     creds.status = status([row({})]);
     render(<CredentialView typeid="credential-11111111-1111-4111-8111-111111111111" onGone={() => undefined} />);
-    await act(async () => fireEvent.click(screen.getByTestId('credential-child-set-values')));
+    fireEvent.click(screen.getByTestId('credential-child-set-values'));
     expect(screen.getByTestId('credential-dialog')).toHaveAttribute('data-mode', 'values');
   });
 

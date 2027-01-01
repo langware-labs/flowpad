@@ -27,14 +27,19 @@ def _flat_pricing(
     base_out: float,
     cached_in: float | None = None,
 ) -> ModelPricing:
-    """Flat per-MTok input/output, with an optional flat cached-input rate."""
-    items: list[ItemPrice] = []
-    if cached_in is not None:
-        items.append(ItemPrice({"io": "input", "cache": "read"}, cached_in / _M))
-    items.extend([
-        ItemPrice({"io": "input", "cache": "none"}, base_in / _M),
+    """Flat per-MTok input/output, with an optional flat cached-input rate.
+
+    The rows follow the dims the opencode parser emits: ``reasoning`` is billed as output (opencode
+    reports the answer and its reasoning apart), ``cache_read`` at the cached rate, or as input where
+    the provider has none.
+    """
+    items = [
+        ItemPrice({"io": "input"}, base_in / _M),
         ItemPrice({"io": "output"}, base_out / _M),
-    ])
+        ItemPrice({"io": "reasoning"}, base_out / _M),
+        ItemPrice({"io": "cache_read"}, (base_in if cached_in is None else cached_in) / _M),
+        ItemPrice({"io": "cache_write"}, base_in / _M),
+    ]
     return ModelPricing(model=model, items=tuple(items))
 
 
@@ -44,6 +49,9 @@ GLM_5 = _flat_pricing("z-ai/glm-5", 1.10, 3.50)
 GLM_4_7 = _flat_pricing("z-ai/glm-4.7", 0.60, 2.00)
 GLM_4_7_FLASH = _flat_pricing("z-ai/glm-4.7-flash", 0.10, 0.40)
 GLM_4_6 = _flat_pricing("z-ai/glm-4.6", 0.40, 1.75)
+# Vertex global endpoint, 2026-11 -- the rates the hub meters these models at.
+GEMINI_4_NEON = _flat_pricing("google/gemini-4-neon", 3.00, 15.00, cached_in=0.15)
+GEMINI_4_CARBON = _flat_pricing("google/gemini-4-carbon", 2.00, 10.00, cached_in=0.10)
 
 OPENCODE_PRICING: dict[str, ModelPricing] = {
     "z-ai/glm-5.2": GLM_5_2,
@@ -52,6 +60,8 @@ OPENCODE_PRICING: dict[str, ModelPricing] = {
     "z-ai/glm-4.7-flash": GLM_4_7_FLASH,
     "z-ai/glm-4.7": GLM_4_7,
     "z-ai/glm-4.6": GLM_4_6,
+    "google/gemini-4-neon": GEMINI_4_NEON,
+    "google/gemini-4-carbon": GEMINI_4_CARBON,
 }
 
 # The tier map's mid model — what an unqualified opencode run resolves to.

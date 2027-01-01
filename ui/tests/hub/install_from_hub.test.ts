@@ -59,8 +59,11 @@ beforeAll(async () => {
   const dst = await postApi(dev1.apiUrl, '/graph/project', { type: 'project', name: path.basename(targetRoot), fs_storage_mount_path: targetRoot });
   sourceId = src.data.id;
   targetId = dst.data.id;
-  // The hub row the desk reflects into — created BEFORE publishing.
-  await hubJson(token, '/graph/project', { type: 'project', id: sourceId, name: path.basename(sourceRoot) });
+  // Link the source project through the desk — creates its hub row and marks
+  // the local project remote=true before publishing (never rely on an async
+  // hub-to-desk WS echo from an out-of-band hub POST).
+  const linked = await postApi(dev1.apiUrl, `/graph/project/${sourceId}/share`, {});
+  if (linked.status !== 'SUCCESS') throw new Error(`project share failed: ${JSON.stringify(linked).slice(0, 200)}`);
 
   // A skill in the source project, created through the desk so it is indexed
   // at its placement (`<source>/.claude/skills/<name>/SKILL.md`).
@@ -109,9 +112,9 @@ describe('one-click install: hub → desktop → browser SDK → install', () =>
       hubBody = desk.data.rows.find((r: { typeid: string }) => r.typeid === typeid)?.hub_body ?? null;
       if (!hubBody) await new Promise((r) => setTimeout(r, 200));
     }
-    // The source project has a hub row (beforeAll), so it is linked: the
-    // document goes to its hub repo, and that repo is WHERE the row says to
-    // install from — the place every member can reach.
+    // The source project was linked via /share (beforeAll), so it has
+    // remote=true: the document goes to its hub repo, and that repo is WHERE
+    // the row says to install from — the place every member can reach.
     expect(hubBody).toEqual({ status: 'published', code: null });
     const view = await hubJson(token, `/graph/project/${sourceId}/published`);
     const row = view.rows.find((r: { typeid: string }) => r.typeid === typeid);

@@ -14,6 +14,8 @@ export interface WorkerTypeSelectProps {
   className?: string;
   triggerClassName?: string;
   testId?: string;
+  /** The agent this session runs enforces its worker: shown, not changeable. */
+  setByAgent?: boolean;
 }
 
 /**
@@ -33,6 +35,7 @@ export function WorkerTypeSelect({
   className,
   triggerClassName,
   testId = 'vibe-worker-select',
+  setByAgent = false,
 }: WorkerTypeSelectProps) {
   const { t } = useLingui();
   const { warnings } = useHarnessAvailability();
@@ -46,14 +49,10 @@ export function WorkerTypeSelect({
   };
 
   return (
-    <Select
-      value={selected}
-      onValueChange={handleValueChange}
-      disabled={disabled}
-    >
+    <Select value={selected} onValueChange={handleValueChange} disabled={disabled || setByAgent}>
       <SelectTrigger
         aria-label={t`Worker`}
-        title={workerLabel(selected)}
+        title={setByAgent ? t`Set by the agent` : workerLabel(selected)}
         data-testid={testId}
         className={cn(
           'h-7 w-auto min-w-[146px] shrink-0 rounded-md border-input bg-background px-2 text-xs shadow-none',

@@ -1,4 +1,4 @@
-import { ComputeNodeSize, ComputeNodeSizeLabels, WorkerModelTier } from '@sdk';
+import { ComputeNodeSize, ComputeNodeSizeLabels, LMApiProvider, WorkerModelTier } from '@sdk';
 import { WORKER_TYPES } from '@src/hooks/useWorkerHistory';
 
 /**
@@ -24,6 +24,16 @@ import { WORKER_TYPES } from '@src/hooks/useWorkerHistory';
  */
 export const AGENT_WORKER_TYPES = WORKER_TYPES;
 
+/**
+ * Fold either worker vocabulary onto the DRIVER short-id so both spellings
+ * compare equal. `claude` alone differs (`worker_type` is `claude_code`), and
+ * comparing raw silently matches nothing for it. Mirrors `VENDORS` (vendors.py).
+ */
+export function toDriverKey(worker: string | null | undefined): string {
+  const value = (worker ?? '').trim();
+  return value === 'claude_code' ? 'claude' : value;
+}
+
 /** Size tiers. `Agent.model` also accepts a concrete model id, so this is a
  *  suggestion list, not a constraint. */
 export const AGENT_MODEL_TIERS = Object.values(WorkerModelTier);
@@ -32,6 +42,14 @@ export const AGENT_MODEL_TIERS = Object.values(WorkerModelTier);
 export const AGENT_PERMISSION_MODES = ['bypassPermissions', 'askUser'] as const;
 
 export const AGENT_EFFORTS = ['low', 'medium', 'high'] as const;
+
+/** Whose models an agent may ask to run on. */
+export const AGENT_PROVIDERS = [
+  LMApiProvider.Anthropic,
+  LMApiProvider.OpenAI,
+  LMApiProvider.OpenRouter,
+  LMApiProvider.Vertex,
+];
 
 /** Cloud box sizes the hub deploys onto. CLOSED, unlike the lists above: the
  *  hub's `Agent.machine_size` is the `ComputeNodeSize` enum, so free text
@@ -75,16 +93,16 @@ export const MACHINE_SIZE_PRICE: Record<MachineBilling, Record<ComputeNodeSize, 
   },
 };
 
-/** A size's strength, for its tooltip: what the hub creates per billing (change with the hub). */
+/** A size's strength, written under each size: what the hub creates per billing (change with the hub). */
 export const MACHINE_SIZE_SPECS: Record<MachineBilling, Record<ComputeNodeSize, string>> = {
   hourly: {
-    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB',
-    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB',
-    [ComputeNodeSize.LARGE]: '4 CPU · 8 GB',
+    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB RAM',
+    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB RAM',
+    [ComputeNodeSize.LARGE]: '4 CPU · 8 GB RAM',
   },
   monthly: {
-    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB',
-    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB',
-    [ComputeNodeSize.LARGE]: '8 CPU · 32 GB',
+    [ComputeNodeSize.SMALL]: '2 CPU · 2 GB RAM',
+    [ComputeNodeSize.MEDIUM]: '2 CPU · 4 GB RAM',
+    [ComputeNodeSize.LARGE]: '8 CPU · 32 GB RAM',
   },
 };

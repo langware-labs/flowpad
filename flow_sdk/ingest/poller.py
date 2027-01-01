@@ -16,8 +16,9 @@ anyway — one slow feed would then starve every other housekeeping task. So the
 task selects what is due, hands each source to its own background task, and
 returns in milliseconds.
 
-``_inflight`` is the entire concurrency control: one poll per source at a time.
-No locks, no timeouts, no backoff.
+``_inflight`` is the concurrency control here: one poll per source at a time. No locks, no
+backoff. How long a poll may read is not this file's: every cycle reads under its source's
+limit (``read_run.py``), so a silent provider frees its slot instead of holding it forever.
 """
 from __future__ import annotations
 
@@ -155,7 +156,9 @@ async def _attention_loop() -> None:
                 continue
             if not _claim(source_id):
                 continue
-            create_detached_task(_run_poll(source, datetime.now(timezone.utc)), name=f"ingest-poll:{source_id}")
+            create_detached_task(
+                _run_poll(source, datetime.now(timezone.utc), trigger="attention"), name=f"ingest-poll:{source_id}"
+            )
         # Wait to the nearest upcoming edge (a due round or a lease expiry)
         # instead of a fixed 1s spin — most wakeups were dead time under a 5s
         # cadence. Clamped so a renewal arming a fresh "due now" round never
@@ -209,9 +212,10 @@ async def _resolve_new_sources(only: Optional[set[str]]) -> None:
     """Settle every row still NEW before selecting what is due.
 
     NEW means nobody has decided how the source starts. A save decides it — except for a source file
-    the indexer met before its driver was loaded: importing a driver inside the indexer's sync
-    deadlocks, so the row waits for this tick, where loading is legal. Without this it would sit NEW
-    forever: never polled, and no later save to move it. Usually an empty query.
+    the indexer met before its driver was loaded, which waits for this tick. Without this it would
+    sit NEW forever: never polled, and no later save to move it. The tick loads no project code: a
+    source of a project's own driver that has not run here is parked for a person's Verify.
+    Usually an empty query.
     """
     try:
         pending = await DataSource.get_all({"status": SourceStatus.NEW.value})
@@ -269,12 +273,29 @@ async def dispatch_due_sources(
         if not _claim(source.id):
             continue
         dispatched.append(source.id)
-        spawn(_run_poll(source, now))
+        spawn(_run_heartbeat_poll(source, now))
 
     return dispatched
 
 
-async def poll_source(source: DataSource, now: Optional[datetime] = None, *, follow_up: bool = False) -> bool:
+#: How many heartbeat polls run at once. Every due source starting together made each one's first write
+#: (the pre-schedule) and its sync queue on SQLite's single writer: ~2 s of lock waiting per 5-min burst for
+#: 13 sources, felt by whatever the person saved in that window. A source waiting here is still claimed.
+HEARTBEAT_POLL_SLOTS = 3
+# One gate per event loop: a Semaphore binds to the loop that first waits on it.
+_heartbeat_slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+
+async def _run_heartbeat_poll(source: DataSource, now: datetime) -> None:
+    loop = asyncio.get_running_loop()
+    gate = _heartbeat_slots.get(loop) or _heartbeat_slots.setdefault(loop, asyncio.Semaphore(HEARTBEAT_POLL_SLOTS))
+    async with gate:
+        await _run_poll(source, now)
+
+
+async def poll_source(
+    source: DataSource, now: Optional[datetime] = None, *, follow_up: bool = False, trigger: str = "change"
+) -> bool:
     """Poll one source NOW, under the same in-flight guard as the tick lanes.
 
     Returns whether it ran. The one entry point for an out-of-band poll — a
@@ -293,11 +314,11 @@ async def poll_source(source: DataSource, now: Optional[datetime] = None, *, fol
         if follow_up:
             _again.add(source.id)
         return False
-    await _run_poll(source, now or datetime.now(timezone.utc))
+    await _run_poll(source, now or datetime.now(timezone.utc), trigger=trigger)
     return True
 
 
-async def _run_poll(source: DataSource, now: datetime) -> None:
+async def _run_poll(source: DataSource, now: datetime, *, trigger: str = "schedule") -> None:
     """Owns its own slot: whatever happens, the source is released."""
     try:
         # Push the next due time out BEFORE any I/O. If this process dies
@@ -305,22 +326,21 @@ async def _run_poll(source: DataSource, now: datetime) -> None:
         # re-picked — and re-crashed — on every tick.
         #
         # Known, deferred: on the attention fast lane this is a second row
-        # write per round (`request_poll_action` already saved the same
-        # reschedule when it armed the lane). Not a correctness problem — the
-        # same value twice — but the fast lane needs a design pass before the
+        # write per round (`request_poll_action` made the source due, this
+        # pushes it out again). The fast lane needs a design pass before the
         # pre-schedule can be skipped for it without losing the crash guard.
         try:
             source.schedule_next(now)
-            await source.save_runtime()
+            await source.save_runtime("next_poll_at")
         except Exception:  # noqa: BLE001
             logger.debug("[ingest] could not pre-schedule %s", source.id, exc_info=True)
 
         from flow_sdk.ingest.sync import sync_source  # noqa: PLC0415
 
-        await sync_source(source, now=now)
+        await sync_source(source, now=now, trigger=trigger)
         while source.id in _again:  # the row object carries the cursor the last pass wrote
             _again.discard(source.id)
-            await sync_source(source, now=datetime.now(timezone.utc))
+            await sync_source(source, now=datetime.now(timezone.utc), trigger=trigger)
     except Exception:  # noqa: BLE001 — sync_source classifies its own failures;
         # anything reaching here is a bug, and it must not kill the poller.
         logger.warning("[ingest] poll failed for %s", source.id, exc_info=True)
@@ -334,6 +354,14 @@ async def _heartbeat_dispatch() -> None:
     dispatched = await dispatch_due_sources()
     if dispatched:
         logger.info("[ingest] dispatched %d source(s)", len(dispatched))
+
+
+async def read_once_active(source: DataSource) -> None:
+    """Someone just finished setting this source up and is looking at it: run the tick now, not within a minute.
+    The tick itself, so its gates, slots and pre-schedule all hold. Only the server registers it
+    (``on_status_moved``): a script that verifies a source leaves the reading to the server."""
+    if source.is_due():
+        create_detached_task(dispatch_due_sources(), name=f"ingest-first-read:{source.id}")
 
 
 #: How long a reflected page stays pageable. A consumer further behind re-walks its tree —

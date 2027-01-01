@@ -358,7 +358,7 @@ async def test_a_refusal_needs_a_person_and_a_server_error_does_not(driver, tmp_
 
 async def test_a_stored_list_of_drives_splits_into_one_source_per_drive_labelled_by_its_picked_name():
     parts = DriveSource.Config.split({"drives": [{"id": "D1", "name": "Marketing"}, "D2"], "base_url": "x"})
-    assert parts == [("Marketing", {"drive": "D1", "base_url": "x"}), ("D2", {"drive": "D2", "base_url": "x"})]
+    assert parts == [("Marketing", {"drive": {"id": "D1", "name": "Marketing"}, "base_url": "x"}), ("D2", {"drive": "D2", "base_url": "x"})]
     assert DriveSource.Config.split({"drive": "D1"}) is None
 
 
@@ -368,6 +368,7 @@ async def test_the_query_is_the_configured_shared_drive_else_my_drive(driver, tm
         binding = SourceBinding(config={"base_url": base, "drive": "D1"}, credentials=TOKEN)
         assert DriveSource(binding).query().drive == "D1"
         assert DriveSource(SourceBinding(config={})).query().drive == ""
+        assert DriveSource(SourceBinding(config={"drive": {"id": "D1", "name": "Marketing"}})).query().drive == "D1"
         result = await driver.traverse(_source(tmp_path, base, drive="D1"), _view())
     assert len(result.refs) == 1
 

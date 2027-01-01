@@ -175,6 +175,14 @@ backfill announces nothing (storm caps in `IngestMode`). Both funnel into
 and [data-sources.md](data-sources.md#the-pipeline) for the ingest side of the
 fence.
 
+A sweep that places nothing touches no count, so it has to know what is placed.
+An item is placed when a message references it — or, for a desk message two
+owners read (one row, which references the first owner's item), when its own
+owner has a thread on the key (`_placed_beside`). A sweep projects such an item
+once more per change of its message, silently: when no arrival projected it, or
+the conversation was deleted and came back, the conversation does not know yet
+who wrote it.
+
 Both lanes are armed by `start_stream_inbox_projection`, which `flow_sdk.stream_inbox.start_stream_inbox`
 calls at server startup **before** subscribing the agent runner — the runner
 keys off the projection's own announcement, so the order is a contract.
@@ -203,7 +211,42 @@ touched thread recounted or destroyed when empty, and a conversation with no
 messages and no threads left goes with it. Mandatory under the reference
 model, not hygiene: an orphaned reference renders blank. Hub-native messages
 never carry `source_item_id`, so a mixed conversation loses only its channel
-half.
+half. An item removed while it is being placed leaves nothing either: its first
+placement asks for the item again once the message is written.
+
+## Filing — a new message gets its project and its group
+
+When a message's classification succeeds (`message_tags.process_message`), `filing_trigger.note`
+schedules one run of the `message-filing` agent for its conversation: the small model on Claude's own
+sign-in, one JSON reply, no tool, in the instance's runs folder, deleted afterwards — the session
+recap's launch rules (`builtin/agentic_process/recap_trigger`). It follows the classifier's switch:
+no classification, no filing. At most three run at once, two minutes each.
+
+* **A link says it with no agent** (`filing.file_by_link`, before the run): a message that links to a page of
+  ONE repository checked out in a project here (its own address on the channel, or a link in its text) is in that
+  project. Two checkouts: the one used last. Two repositories, or none: the agent's question. The run still
+  follows, for the group.
+* **An automation that starts an agent waits for the project** (`filing_trigger.project_for`), see
+  [message automations](../tags.md#incoming-message-classification-and-automations).
+* **What it reads** (`filing.build_context`, plain parsing): the message as the classifier sees it
+  (`message_context`) and its address on the channel, the personal Stream Inbox's conversations of the last week that began
+  earlier (the scope of `StreamInboxQuery`, newest 150, never a child), and the current projects
+  (worked in during the last 30 days, shared, or already holding one of those conversations) with
+  their members and git address.
+* **What it answers**: a `stream_inbox.filing` value (`MessageFilingSpec`) — `project`,
+  `duplicate_of`, `confidence`, `reason`.
+* **What is applied** (`filing.apply`): only a `high` confidence answer. The project is set when
+  the conversation has none; the conversation is grouped under the earlier one. The answer is kept
+  on `Conversation.filing`, and a conversation that has one is never filed again — so an Ungroup,
+  or a group a person made by hand, stays.
+* **What one session sent together needs no agent** (`sent_together.group_sent_together`): when a
+  session opens a conversation (`link_origin_session`, before its first message is saved), the
+  conversations it opened this week under the same title are grouped under the first of them. A title
+  that is only the people's names is not a subject, and one already filed or ungrouped by hand stays.
+* **One writer for the group**: `Conversation.set_stream_inbox_parent`. The agent, that rule, the row's
+  Ungroup and a drag in the Stream Inbox (action `stream-inbox-group`) all go through it. One level: a
+  drop on a child lands under its parent, and a conversation with children cannot be grouped. The
+  generic update of a conversation still refuses a change of `parent_conversation_id`.
 
 ## The rest of `flow_sdk/stream_inbox/`
 
@@ -217,8 +260,17 @@ half.
   count over the LOCAL USER's stream inbox only (owner is the user, or unowned) — an
   Agent's mail stays in the Agent's stream inbox. `touch(reason)` is the
   fire-and-forget recompute every mutation site (including this projection) calls;
-  `recompute_unread` is the awaited form. Never deltas — every recompute starts
-  from the canonical rows. A hub runtime has no such projection yet
+  `recompute_unread` is the awaited form. A change of what the rule reads that does
+  not touch leaves the count wrong until something else does: no sweep repairs it.
+  The projection's item lane (`_on_item`)
+  does not touch once per item: an ingest page arrives as a burst of concurrent
+  item events, and the burst (per event loop, `_ItemBurst`) touches once when it
+  drains, or at its 3 s TTL (`_ITEM_BURST_TTL_S`) if it is still running then, so
+  a 120-item page costs one whole-table recount instead of 120. Never deltas — every recompute starts
+  from the canonical rows, read as stored fields and not as entities (`_rows.py`): an
+  entity per conversation and message, built on the event loop, stops the server for
+  as long as it takes. A field the rule newly reads is named in that row's `fields`,
+  with whatever loading the entity changes in it. A hub runtime has no such projection yet
   (`docs/hub-rest-consolidation.md` §1 in the hub checkout), so hub rows carry no
   `is_unread` and the facet falls back to the latest message there.
 * **Scope is a query, not a walk.** A stream inbox lists

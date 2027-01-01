@@ -4,15 +4,16 @@
  * that stay on the page.
  */
 import { browserProfileManager, type ProfileChoice } from '@src/lib/browser-profiles';
-import { dataContext, fsStore, openTerminalFromComputeNode, Shell, type AgenticProcess } from '@sdk';
+import { dataContext, fsStore, openTerminalFromComputeNode, Shell, type AgenticProcess, type FileChoice } from '@sdk';
 import { t } from '@lingui/core/macro';
 import { errorMessage } from '@src/lib/error-message';
-import { commandOf, isWebUrl, lightboxMediaName } from '@src/lib/link-kind';
+import { commandOf, isWebUrl, lightboxMediaName, positionOf } from '@src/lib/link-kind';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import type { NavigationActions } from '@src/navigation/NavigationActions';
+import { SeveralFiles } from '@src/navigation/NavigationError';
 import { notify } from '@src/notifications/notify';
 import type { CommandMode, LinkActionId } from './link-actions';
-import type { LinkSource } from './link-events';
+import { resolveLink, type LinkSource } from './link-events';
 
 export interface LinkMedia {
   url: string;
@@ -31,6 +32,8 @@ export interface LinkHandlerDeps {
   source: LinkSource | null;
   host: AgenticProcess | null;
   preview: (media: LinkMedia) => void;
+  /** Which of the files a clicked name fits; null when the person picks none. */
+  pickFile: (files: FileChoice[]) => Promise<FileChoice | null> | undefined;
   /** The browser profile command links open pages in. */
   commandBrowser?: CommandBrowser;
 }
@@ -79,7 +82,7 @@ async function mediaFor(link: string, source: LinkSource | null): Promise<LinkMe
   if (isWebUrl(link)) return { url: link, name };
   if (!source) return null;
   const node = source.computeNodeTypeId ?? LOCAL_COMPUTE_NODE;
-  const path = (await source.resolveDisplayTarget(link))?.path;
+  const path = (await resolveLink(link, source))?.path;
   return path ? { url: fsStore.getState().getDownloadUrl(node, path), name } : null;
 }
 
@@ -95,8 +98,21 @@ function copyLink(link: string): void {
   );
 }
 
+/** Run `action`. A file name several files have is asked about, then the action runs on the picked one. */
 export async function runLinkAction(action: LinkAction, link: string, deps: LinkHandlerDeps): Promise<void> {
+  try {
+    await runOn(action, link, deps);
+  } catch (error) {
+    if (!(error instanceof SeveralFiles)) throw error;
+    const picked = await deps.pickFile(error.files);
+    if (picked) await runOn(action, picked.path + positionOf(link), deps);
+  }
+}
+
+async function runOn(action: LinkAction, link: string, deps: LinkHandlerDeps): Promise<void> {
   const { navigation, source, host } = deps;
+  // From inside a session's chat or terminal the tab is that session's to place (`openLink`).
+  const openAsTab = () => (host ? navigation.openLink(link, source, host.id) : navigation.openLink(link, source));
   switch (action.id) {
     case 'run-here':
     case 'run-flowpad':
@@ -107,18 +123,21 @@ export async function runLinkAction(action: LinkAction, link: string, deps: Link
     case 'preview': {
       // Media previews in place; anything the preview can't resolve opens as a tab, which
       // also reports the failure the way every other link does.
-      const media = await mediaFor(link, source).catch(() => null);
+      const media = await mediaFor(link, source).catch((error: unknown) => {
+        if (error instanceof SeveralFiles) throw error;
+        return null;
+      });
       if (media) deps.preview(media);
-      else await navigation.openLink(link, source);
+      else await openAsTab();
       return;
     }
     case 'show-in-display':
       if (host) await navigation.showLinkInDisplay(link, host);
       return;
     case 'open':
-      return navigation.openLink(link, source);
+      return openAsTab();
     case 'vibe':
-      if (host) await navigation.openLinkInVibe(link, source, host);
+      if (host) await navigation.enterVibe({ link, source, host });
       return;
     case 'browser':
       return navigation.openLinkInBrowser(link, source);

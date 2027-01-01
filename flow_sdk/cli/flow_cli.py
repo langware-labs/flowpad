@@ -36,14 +36,17 @@ LAZY_COMMANDS: dict[str, tuple[str, str, Optional[dict]]] = {
     "proc": ("flow_sdk.cli.commands.proc_cmd", "proc_app", None),
     "connect": ("flow_sdk.cli.commands.connect_cmd", "connect", {}),
     "navigate": ("flow_sdk.cli.commands.navigate_cmd", "navigate_app", None),
+    "tab": ("flow_sdk.cli.commands.tab_cmd", "tab_app", None),
     "artifact": ("flow_sdk.cli.commands.artifact_cmd", "artifact_app", None),
     "asset": ("flow_sdk.cli.commands.asset_cmd", "asset_app", None),
     "op": ("flow_sdk.cli.commands.op_cmd", "op_app", None),
     "show": ("flow_sdk.cli.commands.show_cmd", "show_app", None),
     "snippet": ("flow_sdk.cli.commands.snippet_cmd", "snippet_app", None),
     "source": ("flow_sdk.cli.commands.source_cmd", "source_app", None),
+    "channels": ("flow_sdk.cli.commands.channels_cmd", "channels_app", None),
     "terminal": ("flow_sdk.cli.commands.terminal_cmd", "terminal_app", None),
     "tag": ("flow_sdk.cli.commands.tag_cmd", "tag_app", None),
+    "cards": ("flow_sdk.cli.commands.cards_cmd", "cards_app", None),
     "icons": ("flow_sdk.cli.commands.icons_cmd", "icons_app", None),
     "app": ("flow_sdk.cli.commands.app_cmd", "app_app", None),
     "context": ("flow_sdk.cli.commands.context_cmd", "context_app", None),
@@ -52,6 +55,7 @@ LAZY_COMMANDS: dict[str, tuple[str, str, Optional[dict]]] = {
     "connections": ("flow_sdk.cli.commands.connections_cmd", "connections_app", None),
     "status": ("flow_sdk.cli.commands.status_cmd", "status_app", None),
     "credentials": ("flow_sdk.cli.commands.credentials_cmd", "credentials_app", None),
+    "mcp": ("flow_sdk.cli.commands.mcp_cmd", "mcp_app", None),
     "secrets": ("flow_sdk.cli.commands.secrets_cmd", "secrets_app", None),
     "git": ("flow_sdk.cli.commands.git_cmd", "git_app", None),
     "agent": ("flow_sdk.cli.commands.agent_cmd", "agent_app", None),
@@ -197,10 +201,10 @@ def ping(
 
     # Send ping to local server
     try:
-        from flow_sdk.cli.commands._common import local_get
+        from flow_sdk.cli.commands._common import local_post
 
-        url = f"http://127.0.0.1:{port}/ping"
-        response = local_get(url, params={"ping_str": ping_str}, timeout=5)
+        url = f"http://127.0.0.1:{port}/api/v1/ping"
+        response = local_post(url, params={"ping_str": ping_str}, timeout=5)
 
         if response.status_code == 200:
             typer.echo(f"Ping sent successfully: {ping_str}")
@@ -275,9 +279,20 @@ def upgrade(
         log.write_text(f"Upgrading flowpad {__version__} -> {latest}...\n", encoding="utf-8")
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
         subprocess.Popen(
-            [sys.executable, "-m", "flow_sdk.server.self_update", "upgrade", latest, str(log),
-             str(os.getpid()), str(os.getppid())],
-            creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [
+                sys.executable,
+                "-m",
+                "flow_sdk.server.self_update",
+                "upgrade",
+                latest,
+                str(log),
+                str(os.getpid()),
+                str(os.getppid()),
+            ],
+            creationflags=flags,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             close_fds=True,
         )
         typer.echo(f"Upgrading flowpad {__version__} -> {latest} as soon as this command exits (about a minute).")
@@ -808,6 +823,9 @@ def auth_hub_login(
     except Exception as e:
         typer.echo(f"✗ Login failed: {e}", err=True)
         raise typer.Exit(1)
+    from flow_sdk.cli.commands._common import tell_backend_of_sign_in
+
+    tell_backend_of_sign_in()
     typer.echo(f"✓ Signed in as {user_info.get('email') or user_info.get('id') or 'unknown'}")
 
 
@@ -856,6 +874,26 @@ def auth_set_compute_node(
     typer.echo(f"✓ Compute node set to {typeid}")
 
 
+@auth_app.command("set-node-key")
+def auth_set_node_key():
+    """
+    Store the key of this machine's own hub principal, for keep-alive. Hub-driven; not for interactive use.
+
+    The key is read from the FLOWPAD_NODE_KEY environment variable, never from an argument, so it does not
+    show in the process list. It is not a sign-in: the machine stays signed out.
+    """
+    import os
+
+    from flow_sdk.instance_settings.runtime import NODE_KEY_ENV, set_node_key
+
+    try:
+        set_node_key(os.environ.get(NODE_KEY_ENV, ""))
+    except ValueError as e:
+        typer.echo(f"✗ {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo("✓ Node key stored")
+
+
 @auth_app.command("configure-box")
 def auth_configure_box(
     cookie_gate: Annotated[str, typer.Option("--cookie-gate", help="The gate secret, minted by the hub")],
@@ -877,7 +915,8 @@ def auth_configure_box(
     runs only with both `--login-port` and `--api-key`, through the app's own route
     (it owns the live state a login changes), presenting the gate armed above.
 
-    The size the hub created the machine at arrives in the env (``FLOWPAD_NODE_SIZE``) and is stored too.
+    The size the hub created the machine at and its name arrive in the env (``FLOWPAD_NODE_SIZE``,
+    ``FLOWPAD_NODE_NAME``) and are stored too.
 
     Prints one JSON line: {"cookie_gate", "runtime", "compute_node", "node_size", "login_status"}.
     """
@@ -889,6 +928,7 @@ def auth_configure_box(
     from flow_sdk.instance_settings.cookie_gate import set_cookie
     from flow_sdk.instance_settings.runtime import (
         set_assigned_compute_node,
+        set_assigned_node_name,
         set_assigned_node_size,
         set_assigned_runtime,
     )
@@ -926,6 +966,8 @@ def auth_configure_box(
             report["node_size"] = "ok"
         except ValueError as e:
             report["node_size"] = f"error: {e}"
+    if name := os.environ.get("FLOWPAD_NODE_NAME"):
+        set_assigned_node_name(name)
 
     if login_port and api_key:
         query = urllib.parse.urlencode({"flowpad-api-key": api_key, "next": "/"})
@@ -1176,10 +1218,10 @@ def hooks_report(
 
         if not is_valid_entity_id(process_id):
             raise typer.BadParameter("--process-id must be a canonical UUID v4 or v5")
-        last_resp = _report_process_hook(process_id)
-        if not wait_for_response:
-            raise typer.Exit(0)
-        _apply_hook_outcome(last_resp)
+        from flow_sdk.cli.process_hook_report import apply_outcome, report
+
+        data = report(process_id)
+        raise typer.Exit(apply_outcome(data) if wait_for_response else 0)
 
     def find_hook_metadata(
         entry_id: Optional[str], hook_name: Optional[str] = None
@@ -1339,34 +1381,16 @@ def hooks_report(
 
 
 def _apply_hook_outcome(response) -> None:
-    """Apply the backend's hook-outcome envelope to THIS process, then exit.
+    """Apply the hook outcome in ``response`` to THIS process, then exit. No usable outcome: exit 0, silent."""
+    from flow_sdk.cli.process_hook_report import apply_outcome
 
-    Deliberately vendor-blind: which exit code and which stream carry meaning is
-    a per-harness fact, and it is decided by the driver in the backend. Here we
-    only obey — write what we were told and exit with the code we were given.
-
-    Anything absent or malformed degrades to an inert outcome (exit 0, no
-    output). This process is holding a worker's turn open, and on claude and
-    codex a non-zero exit BLOCKS that turn, so a garbled payload must never be
-    able to produce one.
-    """
-    import json as _json
-
-    from flow_sdk.builtin.hooks.types import HOOK_OUTCOME_KEY, HookOutcome
-
-    data = {}
+    data = None
     try:
         if response is not None and response.text:
-            data = response.json().get("data") or {}
+            data = response.json().get("data")
     except ValueError:
-        data = {}
-
-    outcome = HookOutcome.from_wire(data.get(HOOK_OUTCOME_KEY))
-    if outcome.stdout:
-        typer.echo(_json.dumps(outcome.stdout))
-    if outcome.stderr:
-        typer.echo(outcome.stderr, err=True)
-    raise typer.Exit(outcome.exit_code)
+        pass
+    raise typer.Exit(apply_outcome(data if isinstance(data, dict) else {}))
 
 
 def _post_hook_report(url: str, payload: dict):
@@ -1379,46 +1403,6 @@ def _post_hook_report(url: str, payload: dict):
     from flow_sdk.cli.commands._common import local_post
 
     return local_post(url, json=payload, timeout=5)
-
-
-def _report_process_hook(process_id: str):
-    """Forward one native hook payload to its FLOW_INSTANCE-pinned backend.
-
-    This is deliberately separate from the legacy AgentHook transport above:
-    process-local hooks never inspect global hook metadata, an override URL, or
-    the all-instance discovery list.
-    """
-    import json
-    import sys
-
-    from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData, WebhookPayload
-    from flow_sdk.discovery.flowpad_discovery import resolve_cli_port
-
-    verbose = sys.stdin.isatty()
-    try:
-        input_data = {"hook_event_name": "test_ping", "source": "manual_cli"} if verbose else json.load(sys.stdin)
-        # The CLI owns transport, not vendor normalization.  Preserve Claude's
-        # native object exactly once; the selected process driver converts it
-        # into canonical AgentHookData at the listen boundary.
-        agent_hook = AgentHookData(
-            agentic_process_id=process_id,
-            hook_data={"raw_hook_data": input_data},
-        )
-        payload = WebhookPayload(
-            webhook_type="agent_hook",
-            webhook_payload=agent_hook.model_dump(mode="json"),
-        ).model_dump(mode="json")
-        url = f"http://127.0.0.1:{resolve_cli_port()}/api/v1/webhook/listen"
-        if verbose:
-            typer.echo(f"\nTarget: POST {url}")
-            typer.echo(f"\nPayload:\n{json.dumps(payload, indent=2)}")
-        return _post_hook_report(url, payload)
-    except json.JSONDecodeError:
-        return None
-    except Exception as exc:
-        if verbose:
-            typer.echo(f"Error: {exc}")
-        return None
 
 
 @hooks_app.command("list")
@@ -1739,7 +1723,9 @@ def _logged_argv(argv: list[str]) -> list[str]:
     """``argv`` as the CLI log may keep it: a secret command's ``VAR=VALUE`` becomes ``VAR=***``."""
     if not _carries_secrets(argv):
         return argv
-    return [a if i < 3 or "=" not in a or a.startswith("-") else a.split("=", 1)[0] + "=***" for i, a in enumerate(argv)]
+    return [
+        a if i < 3 or "=" not in a or a.startswith("-") else a.split("=", 1)[0] + "=***" for i, a in enumerate(argv)
+    ]
 
 
 def cli_main():

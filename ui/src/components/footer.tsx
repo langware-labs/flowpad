@@ -6,22 +6,30 @@ import { SecretManagerChip } from '@src/components/footer/SecretManagerChip';
 import { MdSyncChip } from '@src/components/footer/MdSyncChip';
 import { FooterChip } from '@src/components/footer/FooterChip';
 import { ActivityStatusPill } from '@src/components/footer/ActivityStatusPill';
-import { usePendingCompletionSound } from '@src/components/footer/usePendingCompletionSound';
 import { PoweredBy } from '@src/components/powered-by';
 import { IndexerStatusPill } from '@src/components/search-index/IndexerStatusPill';
 import { StatusBar } from '@src/components/status-bar';
+import { ScreenAskForHelp } from '@src/components/help/ScreenAskForHelp';
 import { FundingChip } from '@src/components/funding-chip/FundingChip';
 import { VersionPopover } from '@src/components/version-popover';
 import { HubReleaseLabel } from '@src/components/version-popover/hub-release-label';
 import { AdvancedOnly } from '@src/components/view-mode';
 import { WarningsPopover } from '@src/components/warnings-popover';
-import { dataContext, SubAgent, TypeId } from '@sdk';
+import { ContextEventType, dataContext, SubAgent, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
-import { useMemo } from 'react';
+import { memo, useMemo, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router';
-import { useContext } from '@sdk/react/hooks';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useColorPalette } from '../hooks/useColorPalette';
+import { useContext } from '../hooks/useContext';
+
+const subscribeVersion = (cb: () => void) => {
+  dataContext.on(ContextEventType.CONTEXT_CHANGED, cb);
+  return () => {
+    dataContext.off(ContextEventType.CONTEXT_CHANGED, cb);
+  };
+};
+const getVersion = () => dataContext.version;
 
 interface FooterProps {
   className?: string;
@@ -31,7 +39,6 @@ interface FooterProps {
 // query), not the viewport — viewport breakpoints (md:/lg:) fail to collapse
 // when a sidebar/split-pane makes the footer narrower than the window, which is
 // how the bar used to overrun. Least-important item yields first: Powered-by.
-// (The Help desk button moved into Ask for help's first card.)
 // Essentials (version, language, git, pending) never collapse.
 // Raw @container + !important (rather than Tailwind variants) because no
 // @tailwindcss/container-queries plugin is installed; !important beats the
@@ -40,13 +47,17 @@ const FOOTER_COLLAPSE_STYLE = /* css */ `
   @container foot (max-width: 960px) { .cq-powered { display: none !important; } }
 `;
 
-export function Footer({ className = '' }: FooterProps) {
-  const { version } = useContext();
+const FooterAgentPalette = memo(function FooterAgentPalette() {
   const { agentId } = useParams();
   const agentTypeId = useMemo(() => (agentId ? new TypeId(SubAgent.type, agentId) : null), [agentId]);
   const { data: agent } = useEntity<SubAgent>(agentTypeId);
   useColorPalette(agent?.site_config);
-  usePendingCompletionSound();
+  return null;
+});
+
+export const Footer = memo(function Footer({ className = '' }: FooterProps) {
+  const version = useSyncExternalStore(subscribeVersion, getVersion, getVersion);
+  const { project } = useContext();
 
   return (
     <footer
@@ -57,6 +68,7 @@ export function Footer({ className = '' }: FooterProps) {
       style={{ containerType: 'inline-size', containerName: 'foot' }}
       className={`relative z-10 w-full overflow-hidden border-t bg-background/95 px-3 py-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 ${className}`}
     >
+      <FooterAgentPalette />
       <style>{FOOTER_COLLAPSE_STYLE}</style>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap sm:justify-between">
         {/* Warnings icon on the left. No mode selector: a mode belongs to a
@@ -77,6 +89,9 @@ export function Footer({ className = '' }: FooterProps) {
 
         {/* Version + Powered by on the right */}
         <div className="flex w-full min-w-0 items-center justify-end gap-1 overflow-hidden sm:ms-auto sm:w-auto sm:flex-none sm:gap-2">
+          <FooterChip name="ask for help">
+            <ScreenAskForHelp projectId={project?.id ?? null} origin="footer" />
+          </FooterChip>
           <FooterChip name="live sessions" when={!isHubOnly()}>
             <LiveSessionsChip />
           </FooterChip>
@@ -118,4 +133,4 @@ export function Footer({ className = '' }: FooterProps) {
       </div>
     </footer>
   );
-}
+});

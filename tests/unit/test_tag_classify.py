@@ -62,10 +62,18 @@ async def test_options_are_the_root_subtree_only():
     assert await classifier.options(root) == {f"{root}.support": "help", f"{root}.support.billing": "charges"}
 
 
-async def test_a_tag_with_no_meaning_is_not_offered(decision_double):
-    decision_double["answers"] = {"tag": "stream_inbox.support.refund"}
-    run = (await classifier.choose(CONTEXT, {**CHOICES, "stream_inbox.support.refund.new": ""})).run
-    assert set(run.request.questions["tag"].options) == {classifier.NONE, *CHOICES}
+def test_the_root_is_offered_only_once_it_has_a_meaning():
+    under = {"stream_inbox.support": ""}
+    assert classifier.offered({"stream_inbox": "", **under}, "stream_inbox") == under
+    assert classifier.offered({"stream_inbox": "Any mail", **under}, "stream_inbox") == {"stream_inbox": "Any mail", **under}
+
+
+async def test_a_tag_with_no_meaning_goes_by_its_name(decision_double):
+    decision_double["answers"] = {"tag": "stream_inbox.support.gift_card"}
+    answer = await classifier.choose(CONTEXT, {**CHOICES, "stream_inbox.support.gift_card": ""})
+    assert answer.value.tag == "stream_inbox.support.gift_card"
+    options = answer.run.request.questions["tag"].options
+    assert options == {classifier.NONE: classifier.NONE_MEANING, **CHOICES, "stream_inbox.support.gift_card": "gift card"}
 
 
 async def test_the_verdict_keeps_the_decision_as_it_happened(decision_double):

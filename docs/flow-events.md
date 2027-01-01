@@ -363,11 +363,14 @@ adapter file per the naming rule (`<family>_on_tag.py`).
   `_emit_status_report` (agentic_process.py): lean data
   `{worker_status, process_status, busy}`, target `agentic_process:<id>`;
   the full report keeps riding its legacy watcher-scoped channel.
-- Hub relay — `hub_bridge._dispatch_event` re-emits as **`hub.entity.<op>`**
-  (NOT `entity.*`): until phase-9 scope authorization, hub-origin events stay
-  in their own family so no TAG trigger / flow subscription treats them as
-  local writes by accident; `origin: "hub"`, target = colon form. Documented
-  deviation from the original table.
+- Hub relay — `hub_bridge._dispatch_event` publishes **`hub.entity.<op>`**
+  with `origin: "hub"`. This separate family keeps local write triggers from
+  firing on hub changes. For `child_created`, `child_updated` and
+  `child_deleted`, the target is the child in `from_entity`. The parent in
+  `to_entity` supplies `parent_type` and `parent_id`. A child deletion carries
+  null data. The bridge uses the envelope for its ID. A listener watching both
+  a page and its graph may receive `update` and `child_updated` for one write.
+  Match one operation or deduplicate before starting a turn.
 - `node.connected/disconnected/…` — emitted from `auth_state.
   set_connection_status` (the ONE funnel every hub-connection transition
   already flows through), target = the local ComputeNode; the wider
@@ -738,6 +741,62 @@ Forwarded to the app (`FORWARDED_TAG_PATTERNS`); the UI listener (`ts_sdk/src/se
 an expiry is not announced (it takes effect on the next bootstrap). Not stored and not replayed (laws 4 and 5): a page
 that missed it reads the right value from its next bootstrap. It replaces a `sentry_info_msg` WebSocket type that was
 never released, so no migration is needed.
+
+## `secrets.changed` — a secret vault was unlocked or locked, or the vaults here changed  ✅ (2026-12-24)
+
+| site | tag | target | data |
+|---|---|---|---|
+| `secrets/access.py` `announce_changed`: a vault's access differs from its last answer (its state, who is being asked, why it failed, who waits), or a vault was added, removed or picked | `secrets.changed` | `secret_manager:vaults` | `{}` — no name, no value |
+
+Forwarded to the app (`FORWARDED_TAG_PATTERNS`): `credentialsService.onVaultsChanged` reads the vaults again, on this
+event and after a reconnect, so the footer icon follows `flow secrets open` in a terminal. Asking and getting the same
+answer emits nothing. See [secret_share](secret_share.md#unlocked-or-locked--a-managers-access).
+
+`cloud_driver.changed` (`core/cloud_drivers.py`, target `cloud_driver:<name>`, data `{}`) says the same of a cloud's
+command line: signed in or out here, a sign-in started, failed or was cancelled, or its login linked to another browser.
+Every row that shows it asks again, in every window.
+
+## `browsers.changed` — this computer's browsers, or the selected one, changed  ✅ (2026-12-25)
+
+| site | tag | target | data |
+|---|---|---|---|
+| `core/browser_drivers.py` `changed`: a browser was made, deleted, renamed, hidden or reset; another was selected, or browser control turned on or off; a driver's setting, an error or a check result was saved; Flowpad started or stopped a window | `browsers.changed` | `browser:list` | `{}` |
+
+Forwarded to the app: `Project.onBrowsersChanged` reads `browser-status` again, on this event and after a reconnect.
+Saving what was already there emits nothing, and neither does reading. Most of these writes run in a worker thread or
+in another process (a script, a session's browser tools), whose bus has no clients: `tags/relay.py` `tell_app` hands
+the tag to the server's loop, or posts it to the app. With no app running it is not said, and nothing is lost: the
+list is read from disk. See [browser-drivers](browser-drivers.md#making-a-browser-of-flowpads-own).
+
+## `context.changed` — what an entity is linked to changed  ✅ (2026-12-26)
+
+| site | tag | target | data |
+|---|---|---|---|
+| `db/drivers/sqlite/context_mirror.py` `announce_context_changed`, after the commit of a save that added or removed a context entry: once for the entity and once for each entity linked or unlinked | `context.changed` | `<type>:<id>` | `{}` |
+
+Forwarded to the clients (`FORWARDED_TAG_PATTERNS`), but only for an entity some page watches (`WATCHED_ONLY` in
+`tags/ws_forward.py`): a mail sync links messages by the thousand. `onContextChanged(typeId, …)` in the
+TypeScript SDK has a list read `context-relations` again, on this event and after a reconnect. A save that leaves the links as they were says nothing.
+
+## `dependencies.changed` — a project's packages are done being fetched  ✅ (2026-12-28)
+
+| site | tag | target | data |
+|---|---|---|---|
+| `builtin/project_dependencies.py` `_fetch_ended`: the last fetching resolve of the project ended (opening it, adding a package, "Fetch missing") and no other is queued | `dependencies.changed` | `project:<id>` | `{}` |
+
+Forwarded to the app. A page asks for the dependencies with `now=1` and is answered at once, `resolving` true, while
+such a resolve fetches and indexes; `onProjectDependenciesChanged` in the TypeScript SDK then has it ask again, on this
+event and after a reconnect. A page that was not answered in the middle of one asks nothing.
+
+## `sealed_values.changed` — a conversation's sealed values changed
+
+| site | tag | target | data |
+|---|---|---|---|
+| `secrets/sealed_transfer.py` `sealed_changed`: a sealed message arrived, was sent or answered here or from another of this person's computers, or was withdrawn | `sealed_values.changed` | `conversation:<id>` | `{}` — no name, no value |
+
+Forwarded to the app (`FORWARDED_TAG_PATTERNS`): `credentialsService.onSealedChanged` has the conversation's card read
+again, on this event and after a reconnect. The conversation itself is not announced, so nothing else reads. See
+[secret_share](secret_share.md).
 
 ## `agent.no_token_source` — nothing can fund a process's harness  ✅ (2026-11-22)
 

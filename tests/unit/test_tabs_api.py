@@ -113,7 +113,7 @@ async def test_tab_target_remote_batches_once_per_type():
 @pytest.mark.asyncio
 async def test_tab_target_project_marks_a_guest_content_tab():
     """The content target's own project rides the response (never saved), so the
-    chip can mark a guest tab; shell/process targets never carry one."""
+    chip can mark a guest tab; a plain terminal never carries one."""
     own, other = str(uuid.uuid4()), str(uuid.uuid4())
     # REAL Project rows: a target's stamp counts only when that project exists.
     await Project(id=own, name=f"tab-own-{own[:8]}").save()
@@ -146,3 +146,27 @@ async def test_tab_target_remote_is_not_persisted():
         assert reloaded.target_remote is False
     finally:
         await tab.delete()
+
+
+@pytest.mark.asyncio
+async def test_history_lists_last_used_tabs_newest_first_closed_ones_included():
+    from flow_sdk.builtin.tab import _http_history
+
+    for left in await Tab.get_all():  # the tests share one database, and the history is every tab's
+        await left.delete()
+
+    def row(name, **fields):
+        return Tab(id=str(uuid.uuid4()), pointer=f'{{"viewType":"settings","pointer":"{name}"}}', name=name, **fields)
+
+    old = row("old", last_active_at=1000, visible=False)
+    new = row("new", last_active_at=3000)
+    mid = row("mid", last_active_at=2000)
+    never_used = row("never-used")
+    nested = row("nested", last_active_at=4000, parent_tab_id=new.id)
+    folded = row("folded", last_active_at=4500, folded_into_tab_id=new.id)
+    gone = row("gone", last_active_at=5000, target_type="shell", target_id=str(uuid.uuid4()))
+    for tab in (old, new, mid, never_used, nested, folded, gone):
+        await tab.save()
+
+    assert [t["name"] for t in (await _http_history(Tab, limit=30)).data["tabs"]] == ["new", "mid", "old"]
+    assert [t["name"] for t in (await _http_history(Tab, limit=2)).data["tabs"]] == ["new", "mid"]

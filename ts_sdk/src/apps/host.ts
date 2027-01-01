@@ -16,6 +16,7 @@
 import { dataManager, type AnyEntity } from '../APIEntity';
 import { TypeId } from '../models/TypeId';
 import { installTooltips } from '../viewers/dom';
+import { hasHost, onHostMessage, postToHost, SKIN_PLEASE_MESSAGE, THEME_MESSAGE } from './nano-protocol';
 
 /** The endpoint this page is being served by, from `location.pathname`. */
 export function appTypeId(pathname: string = location.pathname): TypeId | null {
@@ -72,8 +73,9 @@ export async function resolveAppHost(): Promise<AppHost> {
 
 /** Ask the host to open a dock (`{address: '/dock/...'}`) or an entity where its type lives
  *  (`{typeid}`). URL-first: the HOST navigates; an app never moves the window itself. The host
- *  honours it only from this app's own frame (`app-display-viewer.tsx`). */
-export function navigateHost(target: { address: string } | { typeid: string }): void {
+ *  honours it only from this app's own frame (`app-display-viewer.tsx`). `topLevel`: in a tab of its own,
+ *  also when this app is shown beside a chat, where the target would open beside it too. */
+export function navigateHost(target: ({ address: string } | { typeid: string }) & { topLevel?: boolean }): void {
   postToHost({ type: 'flowpad:navigate', ...target });
 }
 
@@ -87,26 +89,6 @@ export const OPEN_AGENT_MESSAGE = 'flowpad:open-agent';
  */
 export function openAgentChat(agent: string): void {
   postToHost({ type: OPEN_AGENT_MESSAGE, agent });
-}
-
-/** Whether a host frames this page. A page opened on its own has no one to ask. */
-export function hasHost(): boolean {
-  return window.parent != null && window.parent !== window;
-}
-
-/** Send the host a message (`{type: 'flowpad:…', …}`). Nothing happens without a host. */
-export function postToHost(message: { type: string } & Record<string, unknown>): void {
-  if (hasHost()) window.parent.postMessage(message, '*');
-}
-
-/** Hear the host's messages of one `type`. Returns the function that stops listening. */
-export function onHostMessage<T extends { type: string }>(type: string, handler: (data: T) => void): () => void {
-  const listener = (event: MessageEvent) => {
-    const data = event.data as { type?: string } | null;
-    if (data?.type === type) handler(data as T);
-  };
-  window.addEventListener('message', listener);
-  return () => window.removeEventListener('message', listener);
 }
 
 /** The message an app sends to have the host open an outside page (`openExternal`). */
@@ -211,14 +193,14 @@ export function applyHostTheme(): 'light' | 'dark' {
   // because the host addresses this frame by its src and re-addressing it would
   // reload the whole app to recolour it. Later changes arrive as a message, and
   // recolouring is a class flip.
-  onHostMessage<{ type: string; theme?: string; view?: string; primary?: string; primaryInk?: string }>('flowpad:theme', (data) =>
+  onHostMessage<{ type: string; theme?: string; view?: string; primary?: string; primaryInk?: string }>(THEME_MESSAGE, (data) =>
     applyHostSkin(data.theme === 'dark' ? 'dark' : 'light', data.view ?? null, data.primary, data.primaryInk),
   );
   // Ask the host for the current skin. The host cannot know when this document
   // finished loading, and a message sent before this listener existed is gone —
   // so the guest starts the exchange rather than hoping it was heard. With no
   // host, the URL seed and the OS preference already gave a correct first paint.
-  postToHost({ type: 'flowpad:skin-please' });
+  postToHost({ type: SKIN_PLEASE_MESSAGE });
   return theme;
 }
 

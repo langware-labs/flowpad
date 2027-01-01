@@ -17,7 +17,7 @@
       "last_session_at",
       "presence",
       "session_code",
-      "session_count"
+      "session_count", "stakeholders"
     ],
     "withheld_by_declaration": [
       "asset_occurrences",
@@ -44,6 +44,7 @@
       "tags",
       "updated_by",
       "updated_date",
+      "version_conflicts",
       "visitor_roles"
     ],
     "hub_when_set": [
@@ -52,6 +53,8 @@
       "group_id",
       "helpdesk",
       "hub_published_at",
+      "icon",
+      "icon_color",
       "key",
       "last_active_at",
       "last_edited_at",

@@ -20,6 +20,8 @@ EXPECTED = {
     # Launchable agent (identity + launch bundle) — additive member; the
     # subagent rename freed the noun, no existing value changed.
     "AGENT": "agent",
+    "BROWSER_TAB": "browser_tab",
+    "NEEDS_YOU_MARK": "needs_you_mark",
     "LOG": "log",
     "AGENTIC_PROCESS": "agentic_process",
     "ARTIFACT": "artifact",
@@ -215,6 +217,7 @@ EXPECTED = {
     "CREDENTIAL": "credential",
     "SECRET_MANAGER": "secret_manager",
     "BROWSER_DRIVER": "browser_driver",
+    "CLOUD_DRIVER": "cloud_driver",
     "DATA_DRIVER": "data_driver",
     "DATA_SCHEMA": "data_schema",
     "SOURCE_ITEM": "source_item",
@@ -237,6 +240,8 @@ EXPECTED = {
     "QA_TEST_EXECUTION": "qa_test_execution",
     # A cloud API endpoint (6cf67ba61) — additive member, no existing value changed.
     "API_ENDPOINT": "api_endpoint",
+    # A plugin a project makes and releases — additive member, no existing value changed.
+    "AGENT_PLUGIN": "agent_plugin",
 }
 
 

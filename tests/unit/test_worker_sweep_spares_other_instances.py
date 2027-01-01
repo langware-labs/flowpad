@@ -8,11 +8,13 @@ instance's ``FLOW_INSTANCE`` is a victim.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 
 from flow_sdk.api.api_types.identifier import mint_uuid
+from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.shell import Shell
 from flow_sdk.instance_settings import get_instance_settings
 
@@ -35,3 +37,34 @@ def test_sweep_matches_only_this_instances_worker():
         theirs.kill()
         ours.wait()
         theirs.wait()
+
+
+async def test_a_worker_claude_moved_to_the_background_ends_with_its_terminal(initialize_test_db):
+    """2026-12-30: the left arrow leaves the session running outside its terminal, under an argv that does
+    not name it and another session's environment. Left running, Claude refused the restart's ``--resume``."""
+    sid, new_sid, home = str(mint_uuid()), str(mint_uuid()), get_instance_settings().claude_home
+    process = AgenticProcess(id=str(mint_uuid()), session_id=sid)
+    await process.save(notify=False)
+    shell = Shell(id=str(mint_uuid()), agentic_process_id=process.id, last_launch_cmd={"session_id": str(mint_uuid())})
+    (home / "sessions").mkdir(exist_ok=True)
+
+    def moved(instance: str) -> subprocess.Popen:
+        worker = _worker(str(mint_uuid()), "whoever-started-the-supervisor")
+        job = home / "jobs" / f"job-{worker.pid}"
+        job.mkdir(parents=True)
+        flags = ["--settings", json.dumps({"env": {"FLOW_INSTANCE": instance, "FLOWPAD_WORKER_OF": process.id}})]
+        state = {"respawnFlags": flags, "sessionId": new_sid, "movedFromSessionId": sid}
+        (job / "state.json").write_text(json.dumps(state))
+        reported = {"kind": "bg", "sessionId": new_sid, "jobId": job.name}
+        (home / "sessions" / f"{worker.pid}.json").write_text(json.dumps(reported))
+        return worker
+
+    ours, theirs = moved(get_instance_settings().instance_name), moved("some-other-copy")
+    try:
+        assert [worker.pid for worker in await shell.detached_workers()] == [ours.pid]
+        await shell.terminate_worker()
+        assert (ours.poll() is not None, theirs.poll()) == (True, None)
+    finally:
+        for worker in (ours, theirs):
+            worker.kill()
+            worker.wait()

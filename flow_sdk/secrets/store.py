@@ -16,38 +16,22 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar, Iterable, Mapping, Optional, Union
 
-from pydantic import ConfigDict, Field, SecretStr
+from pydantic import SecretStr
 
+from flow_sdk.schema.data_spec.secret_store_ref_spec import SecretStoreRef  # noqa: F401 — its old home
+from flow_sdk.schema.data_spec.secret_vault_spec import VaultAccess, VaultAccessSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import MissingSecrets, NoCurrentProject, UnknownSecretStore
 
 if TYPE_CHECKING:
     from flow_sdk.connections import ConnectionRequirements
     from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec
+    from flow_sdk.schema.data_spec.project_manifest_spec import CloudLinkSpec
+    from flow_sdk.schema.data_spec.secret_manager_spec import ManagerDiscoverySpec
 
 logger = logging.getLogger(__name__)
 
 _TYPES: dict[str, type["SecretStore"]] = {}
-
-
-class SecretStoreRef(DataSpec):
-    """A store as a value — what a consumer persists to find its store again. Never a value."""
-
-    model_config = ConfigDict(frozen=True)
-    spec_kind: ClassVar[str] = "secrets.store_ref"
-
-    type: str
-    config: dict[str, Any] = Field(default_factory=dict)
-    #: The provider of the connection a store that acts as an account is bound to (``""``: none).
-    #: Not config: the account comes from the connection, and a restart re-binds it from here.
-    #: Omitted when empty, so an unbound store — every local store's ref, and every row saved
-    #: before a store could act as an account — dumps byte-identical as ``{type, config}``.
-    connection: str = Field(default="", exclude_if=lambda v: not v)
-
-    @property
-    def key(self) -> tuple[str, str]:
-        """Equal for two refs that name the same place."""
-        return (self.type, json.dumps(self.config, sort_keys=True))
 
 
 def register_store(cls: type["SecretStore"]) -> type["SecretStore"]:
@@ -156,6 +140,33 @@ class SecretStore:
         missing = [name for name in wanted if name not in held]
         if missing:
             raise MissingSecrets(missing, store=self.type_name)
+
+    # ── its access on this machine (a store a secret manager holds: ``managers.ManagedStore``) ──
+    async def access(self) -> VaultAccessSpec:
+        """Can this machine read the store now? Never prompts. A store of its own files is always open."""
+        return VaultAccessSpec(state=VaultAccess.OPEN)
+
+    async def open(self) -> VaultAccessSpec:
+        """Open it — the person may be asked, in the manager's app or browser — and answer the state after."""
+        return await self.access()
+
+    async def close(self) -> VaultAccessSpec:
+        """Seal it, when it can be, and answer the state after."""
+        return await self.access()
+
+    # ── setting itself up (a secret manager's store answers these; others keep the defaults) ──
+    @classmethod
+    async def discover(cls, *, project_name: str, cloud: Optional["CloudLinkSpec"]) -> Optional["ManagerDiscoverySpec"]:
+        """Check this machine (tool installed, signed in) and propose a vault for the Flowpad project
+        ``project_name`` ("" for this instance's global vault), using its linked ``cloud`` project when it has
+        one. None: this store cannot find out by itself, and the person fills in its config."""
+        return None
+
+    @classmethod
+    async def prepare(cls, config: Mapping[str, Any]) -> None:
+        """Make the place ``config`` names exist before a vault is saved on it (create a missing 1Password
+        vault). Default: nothing to make."""
+        return None
 
     @classmethod
     async def load_group(cls, requests: list[tuple["SecretStore", list[str]]]) -> list[dict[str, SecretStr]]:

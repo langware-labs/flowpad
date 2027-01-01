@@ -10,6 +10,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Agent, DataSource, dataContext, type SourceStatus } from '@sdk';
+import apiClient from '@sdk/client';
+import { CopyButton } from '@src/components/ui/copy-button';
 import type { TypeId } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { lucideByName } from '@src/lib/lucide-by-name';
@@ -25,18 +27,17 @@ import { Input } from '@src/components/ui/input';
 import { Label } from '@src/components/ui/label';
 import { Switch } from '@src/components/ui/switch';
 import { ScopeBar } from '@src/components/ui/scope-bar';
-import { Checkbox } from '@src/components/ui/checkbox';
 import { Textarea } from '@src/components/ui/textarea';
 import { SetupWizardPanel } from '@src/components/setup-wizard/SetupWizardDialog';
 import { SourceSetupPanel } from '@src/components/setup-wizard/SourceSetupDialog';
 import { GroupChoice } from './GroupChoice';
 import {
+  ALLOWED_SENDERS_KEY,
   accountKeyFor,
   buildConfig,
   emptyDraft,
   fieldRules,
   fieldValue,
-  offersOpenToAll,
   pickedFrom,
   pickedIn,
   specFields,
@@ -45,11 +46,14 @@ import {
   type SourceDraft,
 } from './source-form';
 import { ChoiceField } from './ChoiceField';
+import { SignInStep } from './SignInStep';
+import { OpenFolderButton } from './OpenFolderButton';
 import { DesktopTile, TILE_TIP_DELAY, TileSection } from '@src/components/quick-create/QuickCreatePanel';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 import {
   groupMembers,
+  isChannelOffer,
   offeredSpecs,
   offerOf,
   sourceChoices,
@@ -59,11 +63,6 @@ import {
   type SourceChoice,
 } from './use-source-specs';
 import { FieldType, type DataSourceChoice, type DataDriver, type DriverOffer, type SpecConfigField } from '@sdk';
-
-/** The one config-shaped field that is NOT stored in `config` — it is the
- *  entity's own `allowed_senders`. Named once here so the seed, the
- *  submit-time extraction and the pre-fill all agree on the reserved key. */
-const ALLOWED_SENDERS_KEY = 'allowed_senders';
 
 function draftFrom(source: DataSource, spec?: DataDriver): SourceDraft {
   const fields: Record<string, string> = {};
@@ -88,6 +87,7 @@ function draftFrom(source: DataSource, spec?: DataDriver): SourceDraft {
     poll_interval_seconds: source.poll_interval_seconds,
     window_days: source.window_days,
     thread_timeout_seconds: source.thread_timeout_seconds,
+    read_limit_seconds: source.read_limit_seconds ?? null,
     read_only: source.read_only ?? false,
     gitignored: source.gitignored ?? true,
     fields,
@@ -105,6 +105,7 @@ export function DataSourceDialog({
   added,
   initial,
   variant = 'source',
+  focus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -123,7 +124,9 @@ export function DataSourceDialog({
   /** Open on this choice as if its tile had been pressed: a group's ways to connect, else its form. */
   initial?: SourceChoice;
   /** Copy follows the resource being added, not whether providers are filtered. */
-  variant?: 'source' | 'channel';
+  variant?: 'source' | 'channel' | 'calendar';
+  /** Open on this setting: its Advanced box shown, the field focused ("Change" on a stopped read). */
+  focus?: 'read_limit';
 }) {
   const { t } = useLingui();
   // Whatever is INSTALLED, not a hardcoded list: a source added as an asset
@@ -138,12 +141,13 @@ export function DataSourceDialog({
   const offered = offeredSpecs(installed, !!ownerAgentId);
   const specs = only ? offered.filter(only) : offered;
   const [draft, setDraft] = useState<SourceDraft>(() => emptyDraft());
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(focus === 'read_limit');
   // A driver group being chosen ("WhatsApp"): its setup phase shows a card per way to connect.
   const [group, setGroup] = useState('');
   // Where the person is: each step REPLACES the body (``SteppedDialogContent``) — the provider grid, a group's
-  // ways to connect, the chosen provider's form — and the setup that follows is one more step after them.
-  const [step, setStep] = useState<'provider' | 'choice' | 'form'>('provider');
+  // ways to connect, a way's own sign-in, the chosen provider's form — and the setup that follows is one more step
+  // after them.
+  const [step, setStep] = useState<'provider' | 'choice' | 'signin' | 'form'>('provider');
   // Nothing is wrong with a form nobody has filled in yet. Problems are shown once the person
   // asks to add the source — before that the red box reads as a broken dialog, not as guidance.
   const [tried, setTried] = useState(false);
@@ -161,43 +165,52 @@ export function DataSourceDialog({
   seedRef.current = specFor;
   // A group's tile opens its ways to connect; any other tile, its form. A channel a driver offers on
   // its own opens the driver's form already set to it, under the channel's name.
-  const pickTile = (p: DataDriver, offer?: DriverOffer) => {
-    const grouped = !!p.group && !offer;
+  const pickTile = (p: DataDriver, offer?: DriverOffer, picked = false) => {
+    // A way to connect the driver's own channel is not told from the config: it is kept as picked.
+    const way = offer && !isChannelOffer(offer) ? offer : undefined;
+    setWay(way);
+    const grouped = !!p.group && !offer && !picked;
     const draft = grouped ? emptyDraft() : emptyDraft(p);
     setGroup(grouped ? p.group : '');
     setPlacePick(null);
-    setDraft(
-      offer
-        ? { ...draft, name: offer.title, fields: { ...draft.fields, ...offer.preset } }
-        : draft,
-    );
-    setStep(grouped ? 'choice' : 'form');
+    // Named for the channel it is; one more way to the driver's own channel keeps the driver's name.
+    const name = offer && isChannelOffer(offer) ? offer.title : draft.name;
+    setDraft(offer ? { ...draft, name, fields: { ...draft.fields, ...offer.preset } } : draft);
+    // A way with a sign-in of its own asks for it first: the form's lists are read with it.
+    setStep(grouped ? 'choice' : way?.dependencies ? 'signin' : 'form');
     // A channel that only needs a sign-in asks nothing on a form: picking it adds it, and its setup follows.
     setAutoAdd(variant === 'channel' && !p.group && !!p.sign_in_title);
   };
   const [autoAdd, setAutoAdd] = useState(false);
+  const [way, setWay] = useState<DriverOffer>();
   const initialRef = useRef(initial);
   initialRef.current = initial;
   useEffect(() => {
     if (!open) return;
-    if (!editing && initialRef.current) pickTile(initialRef.current.spec, initialRef.current.offer);
+    if (!editing && initialRef.current)
+      pickTile(initialRef.current.spec, initialRef.current.offer, initialRef.current.picked);
     else {
       setDraft(editing ? draftFrom(editing, seedRef.current(editing.provider)) : emptyDraft());
       setGroup('');
+      setWay(undefined);
       setStep(editing ? 'form' : 'provider');
     }
     setPlacePick(null);
-    setShowAdvanced(false);
+    setShowAdvanced(focus === 'read_limit');
     setTried(false);
-  }, [open, editing]);
+  }, [open, editing, focus]);
 
   const spec = specFor(draft.provider);
+  // The driver's own read limit (family default filled); a driver with none has no field to override.
+  const readLimit = spec?.applied_limits?.read_seconds ?? null;
+  const channelTitle = spec?.title || draft.provider;
   // One tile per driver group (its first member stands for it), one per ungrouped driver.
   const tiles = onlyChoice ? sourceChoices(specs).filter(onlyChoice) : sourceChoices(specs);
-  // The channel this source is one of, when its driver offers it as a choice of its own: the form then
-  // asks only for that channel's fields.
-  const offer = offerOf(spec, draft.fields);
-  const asked = ([key, field]: [string, SpecConfigField]) => !field.advanced && (!offer || !!offer.fields?.includes(key));
+  // The choice of its driver's this source is made from — a channel it is one of, or the way picked to connect:
+  // the form then asks only for that choice's fields.
+  const offer = way ?? offerOf(spec, draft.fields);
+  const asked = ([key, field]: [string, SpecConfigField]) =>
+    !field.advanced && (!offer || !!offer.fields?.includes(key));
   // The tile the form is on, by the key `sourceChoices` gave it.
   const chosenKey = offer ? `${draft.provider}:${offer.key}` : group || draft.provider;
   // The agent the cloud creates this account for — no form, nothing to validate. The
@@ -205,16 +218,35 @@ export function DataSourceDialog({
   const provisioned = !editing && spec?.provisioned ? ownerAgentId : null;
   // The wizard asks for this driver's config — the form asks only for a name, then hands over.
   const byWizard = setUpByWizard(spec, !!editing);
-  // Asked only where there is a choice to make: a new source of a person, on a machine that has project folders.
-  const asksPlace = !editing && !ownerAgentId && dataContext.caps.localFiles;
+  // Asked only where there is a choice to make: a new source of a person, on a machine that has project folders,
+  // whose driver can be saved in one (a calendar is always its person's).
+  const asksPlace = !editing && !ownerAgentId && dataContext.caps.localFiles && spec?.supports_projects !== false;
   // A message channel is the person's own; any other data source is the project's.
-  const place =
-    asksPlace && project?.typeId ? (placePick ?? (isMessageDriverSpec(spec) ? 'user' : 'project')) : 'user';
+  const place = asksPlace && project?.typeId ? (placePick ?? (isMessageDriverSpec(spec) ? 'user' : 'project')) : 'user';
+  // Where the new source will be saved, shown under "Saved for": the backend names it (scope root + folder).
+  const [savedAt, setSavedAt] = useState<{ path: string; folder: string } | null>(null);
+  const placeProjectId = asksPlace && place === 'project' ? (project?.typeId?.id ?? '') : '';
+  const placeName = draft.name || offer?.title || spec?.title || '';
+  useEffect(() => {
+    if (!asksPlace) return setSavedAt(null);
+    let live = true;
+    const query = new URLSearchParams({ name: placeName, project_id: placeProjectId });
+    // Asked once typing pauses, not on every keystroke of the name.
+    const timer = window.setTimeout(() => {
+      void apiClient
+        .get<{ path: string; folder: string }>(`/api/v1/data_source/place?${query}`)
+        .then((at) => live && setSavedAt(at))
+        .catch(() => live && setSavedAt(null));
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [asksPlace, placeName, placeProjectId]);
   const [settingUp, setSettingUp] = useState<DataSource | null>(null);
   // A source added that reads through a sign-in (its driver's `auth.connector`): the dialog goes on to its
   // setup — the sign-in asked in place, then its tree — instead of closing on "Added".
   const [settingUpSource, setSettingUpSource] = useState<DataSource | null>(null);
-  const [listening, setListening] = useState(false);
   const needsSignIn = !!spec?.sign_in_title;
   // What a channel's tile asks for is required, whatever the driver's own form requires.
   const problems = useMemo(
@@ -229,7 +261,12 @@ export function DataSourceDialog({
     setDraft((d) => ({ ...d, fields: { ...d.fields, [key]: value }, picked: { ...d.picked, [key]: [] } }));
 
   const setPicked = (key: string, choices: DataSourceChoice[]) =>
-    setDraft((d) => ({ ...d, picked: { ...d.picked, [key]: choices } }));
+    setDraft((d) => ({
+      ...d,
+      picked: { ...d.picked, [key]: choices },
+      // Nothing picked is an empty field: a saved source's old value must not come back from under it.
+      fields: choices.length ? d.fields : { ...d.fields, [key]: '' },
+    }));
 
   // The form a sign-in channel skipped: added as soon as its draft is valid; one with a question shows its form.
   useEffect(() => {
@@ -253,7 +290,7 @@ export function DataSourceDialog({
         const allocated = await allocateMailbox(owner);
         if (allocated) {
           notify.success({ title: t`${spec?.title} is ready`, message: allocated.mailbox?.address || undefined });
-          onOpenChange(false);
+          close();
         }
         return;
       }
@@ -275,7 +312,6 @@ export function DataSourceDialog({
         // decides where a resumed source lands.
         const toggled = draft.enabled !== (editing.status !== 'disabled');
         const changed =
-          (editing.open_to_all ?? false) !== draft.open_to_all ||
           editing.name !== nextName ||
           toggled ||
           editing.account_key !== account ||
@@ -283,6 +319,7 @@ export function DataSourceDialog({
           editing.poll_interval_seconds !== draft.poll_interval_seconds ||
           editing.window_days !== draft.window_days ||
           editing.thread_timeout_seconds !== draft.thread_timeout_seconds ||
+          (editing.read_limit_seconds ?? null) !== draft.read_limit_seconds ||
           (editing.read_only ?? false) !== draft.read_only ||
           (editing.gitignored ?? true) !== draft.gitignored ||
           JSON.stringify(editing.allowed_senders ?? []) !== JSON.stringify(allowedSenders);
@@ -292,10 +329,10 @@ export function DataSourceDialog({
         editing.poll_interval_seconds = draft.poll_interval_seconds;
         editing.window_days = draft.window_days;
         editing.thread_timeout_seconds = draft.thread_timeout_seconds;
+        editing.read_limit_seconds = draft.read_limit_seconds;
         editing.read_only = draft.read_only;
         editing.gitignored = draft.gitignored;
         editing.allowed_senders = allowedSenders;
-        editing.open_to_all = draft.open_to_all;
         await editing.save();
         if (toggled) await editing.setEnabled(draft.enabled);
         if (changed) editing.markEdit();
@@ -306,6 +343,7 @@ export function DataSourceDialog({
           provider: draft.provider,
           account_key: account,
           config,
+          ...(offer?.dependencies && { dependencies: offer.dependencies }),
           // 'new' on purpose: the backend resolves it to `setup` or `active`
           // depending on whether the driver has a verification step, and only
           // it knows which drivers do.
@@ -313,11 +351,11 @@ export function DataSourceDialog({
           poll_interval_seconds: draft.poll_interval_seconds,
           window_days: draft.window_days,
           thread_timeout_seconds: draft.thread_timeout_seconds,
+          read_limit_seconds: draft.read_limit_seconds,
           read_only: draft.read_only,
           gitignored: draft.gitignored,
           owner: owner ? owner.toString() : null,
           allowed_senders: allowedSenders,
-          open_to_all: draft.open_to_all,
         });
         await source.save(place === 'project' && project?.typeId ? [project.typeId] : []);
         // Sync now rather than on the next heartbeat; a source still in setup has nothing to read yet.
@@ -334,7 +372,7 @@ export function DataSourceDialog({
           return;
         }
       }
-      onOpenChange(false);
+      close();
     } catch (e) {
       setSaveError(errorMessage(e, String(e)));
     } finally {
@@ -372,11 +410,14 @@ export function DataSourceDialog({
           onChange={(e) => setField(key, e.target.value)}
         />
       );
+    const { required, pattern, default: startsAs } = fieldRules(spec, key, offer?.fields);
+    const hint = offer?.hints?.[key] || field.hint;
     return (
-      <fieldset key={key} className="space-y-1" disabled={key === ALLOWED_SENDERS_KEY && draft.open_to_all}>
+      <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
-          {fieldRules(spec, key, offer?.fields).required && <span className="ms-1 text-destructive">*</span>}
+          {/* A field that starts on its own default is never left empty: no star. An empty default is no start. */}
+          {required && !fieldValue(key, field, { [key]: startsAs }) && <span className="ms-1 text-destructive">*</span>}
         </Label>
         {/* A choosable field hands its own input over as the fallback, so the picker and
             the text box are one decision made in one place rather than two branches here
@@ -387,27 +428,34 @@ export function DataSourceDialog({
             field={field}
             provider={draft.provider}
             config={draftConfig}
+            offer={way?.key}
+            owner={owner?.toString()}
+            source={editing?.id}
             picked={pickedIn(draft, key, field)}
             onPicked={(choices) => setPicked(key, choices)}
             fallback={input}
+            value={draft.fields[key] ?? ''}
+            clearable={!required && !startsAs}
+            pattern={pattern}
           />
         ) : (
           input
         )}
-        {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
+        {hint && <p className="whitespace-pre-line text-xs text-muted-foreground">{hint}</p>}
       </fieldset>
     );
   };
 
-  const close = () => {
+  const close = () => onOpenChange(false);
+  // Once the closed dialog is off the screen: cleared while it fades out, the form would flash in its place.
+  const forgetSetup = () => {
     setSettingUp(null);
     setSettingUpSource(null);
-    setListening(false);
-    onOpenChange(false);
   };
   const toProviders = () => {
     setStep('provider');
     setGroup('');
+    setWay(undefined);
     setDraft(emptyDraft());
     setTried(false);
   };
@@ -421,7 +469,13 @@ export function DataSourceDialog({
   const beforeSetup = !settingUp && !settingUpSource;
   const crumbs: StepCrumb[] = [
     {
-      label: editing ? t`Edit data source` : variant === 'channel' ? t`Add a channel` : t`Data sources`,
+      label: editing
+        ? t`Edit data source`
+        : variant === 'channel'
+          ? t`Add a channel`
+          : variant === 'calendar'
+            ? t`Add a calendar`
+            : t`Data sources`,
       onClick: !editing && beforeSetup && step !== 'provider' ? toProviders : undefined,
     },
   ];
@@ -429,22 +483,26 @@ export function DataSourceDialog({
     crumbs.push({ label: group, onClick: beforeSetup && step === 'form' ? toChoice : undefined });
   // Never an empty crumb: the driver may not be known (yet) — the source's own name stands in.
   const formCrumb = editing ? editing.name : offer?.title || spec?.title || draft.provider || settingUp?.name || '';
-  if ((step === 'form' || settingUp || settingUpSource) && formCrumb) crumbs.push({ label: formCrumb });
+  if ((step === 'form' || step === 'signin' || settingUp || settingUpSource) && formCrumb)
+    crumbs.push({ label: formCrumb });
   if (settingUp) crumbs.push({ label: t`Connect` });
   if (settingUpSource) crumbs.push({ label: t`Setup` });
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <SteppedDialogContent
         ref={contentRef}
         crumbs={crumbs}
+        onCloseAutoFocus={forgetSetup}
         // The provider grid and the ways-to-connect cards share one fixed height so swapping between them never
         // jumps; the form is a few fields, and the same height leaves it mostly empty — it takes its own size.
-        className={step === 'form' ? 'h-auto max-h-[85vh]' : undefined}
+        className={step === 'form' || step === 'signin' ? 'h-auto max-h-[85vh]' : undefined}
         description={
           step === 'provider' && beforeSetup ? (
             variant === 'channel' ? (
               <Trans>Where people reach this agent — one number, mailbox or chat per channel.</Trans>
+            ) : variant === 'calendar' ? (
+              <Trans>Calendars that show on this page — one per account.</Trans>
             ) : (
               <Trans>
                 A source is one remote stream — one feed, channel, drive or mailbox. It syncs as soon as it is added,
@@ -463,15 +521,9 @@ export function DataSourceDialog({
         }}
         footer={
           settingUpSource ? (
-            listening ? (
-              <Button onClick={close} data-testid="ds-setup-done">
-                <Trans>Done</Trans>
-              </Button>
-            ) : (
-              <Button variant="ghost" onClick={close} data-testid="ds-setup-later">
-                <Trans>Finish later</Trans>
-              </Button>
-            )
+            <Button variant="ghost" onClick={close} data-testid="ds-setup-later">
+              <Trans>Finish later</Trans>
+            </Button>
           ) : settingUp ? (
             <Button variant="ghost" onClick={close} data-testid="ds-setup-close">
               <Trans>Close</Trans>
@@ -483,7 +535,7 @@ export function DataSourceDialog({
                   {saveError}
                 </p>
               )}
-              <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+              <Button variant="ghost" onClick={close} disabled={busy}>
                 <Trans>Cancel</Trans>
               </Button>
               {step === 'form' && (
@@ -512,7 +564,7 @@ export function DataSourceDialog({
         }
       >
         {settingUpSource ? (
-          <SourceSetupPanel source={settingUpSource} onDone={close} lead onListening={setListening} />
+          <SourceSetupPanel source={settingUpSource} onDone={close} lead />
         ) : settingUp ? (
           <SetupWizardPanel source={settingUp} autoStart />
         ) : step === 'provider' ? (
@@ -583,12 +635,19 @@ export function DataSourceDialog({
         ) : step === 'choice' ? (
           <GroupChoice
             group={group}
-            members={groupMembers(specs, group)}
+            ways={groupMembers(specs, group).map((driver) => ({ driver }))}
             selected={draft.provider}
-            onPick={(m, profile) => {
-              setDraft(emptyDraft(m, profile));
+            onPick={({ driver }, profile) => {
+              setDraft(emptyDraft(driver, profile));
               setStep('form');
             }}
+          />
+        ) : step === 'signin' && way ? (
+          <SignInStep
+            provider={draft.provider}
+            offer={way.key}
+            owner={owner?.toString() ?? null}
+            onDone={() => setStep('form')}
           />
         ) : (
           <div className="space-y-4">
@@ -634,6 +693,15 @@ export function DataSourceDialog({
                         ? t`Yours alone: kept outside every project, never shared with one.`
                         : t`Saved in this project's folder: it goes into git and to everyone who sets the project up.`}
                     </p>
+                    {savedAt && (
+                      <div className="flex items-center gap-1 text-xs" data-testid="ds-saved-at">
+                        <code className="min-w-0 flex-1 truncate rounded bg-muted px-1.5 py-0.5" title={savedAt.path}>
+                          {savedAt.path}
+                        </code>
+                        <CopyButton value={savedAt.path} title={t`Copy path`} testId="ds-saved-at-copy" />
+                        <OpenFolderButton path={savedAt.folder} testId="ds-saved-at-open" />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -646,19 +714,6 @@ export function DataSourceDialog({
                   </p>
                 ) : (
                   specFields(spec).filter(asked).map(renderField)
-                )}
-
-                {!byWizard && offersOpenToAll(spec) && (
-                  <div className="flex items-center gap-2 rounded border p-2">
-                    <Checkbox
-                      id="ds-open-to-all"
-                      checked={draft.open_to_all}
-                      onCheckedChange={(checked) => setDraft((d) => ({ ...d, open_to_all: checked === true }))}
-                    />
-                    <Label htmlFor="ds-open-to-all">
-                      <Trans>Open to all</Trans>
-                    </Label>
-                  </div>
                 )}
 
                 <div className="flex items-center justify-between rounded border p-2">
@@ -715,6 +770,34 @@ export function DataSourceDialog({
                         <Trans>Minimum 60 — the heartbeat only ticks once a minute.</Trans>
                       </p>
                     </div>
+                    {readLimit !== null && (
+                      <div className="space-y-1">
+                        <Label htmlFor="ds-read-limit">
+                          <Trans>Read time limit (seconds)</Trans>
+                        </Label>
+                        <Input
+                          id="ds-read-limit"
+                          type="number"
+                          min={1}
+                          autoFocus={focus === 'read_limit'}
+                          value={draft.read_limit_seconds ?? ''}
+                          placeholder={t`${readLimit} · ${channelTitle} default`}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              read_limit_seconds: e.target.value === '' ? null : Math.round(Number(e.target.value)),
+                            }))
+                          }
+                          data-testid="ds-read-limit"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          <Trans>
+                            Empty — {channelTitle}&apos;s own limit. A read that runs longer fails, and the channel can
+                            be pulled again.
+                          </Trans>
+                        </p>
+                      </div>
+                    )}
                     <div className="space-y-1">
                       <Label htmlFor="ds-window">
                         <Trans>Window (days)</Trans>

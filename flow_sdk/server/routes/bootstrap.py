@@ -466,10 +466,10 @@ async def get_or_create_local_user() -> User:
             logging.info(f"Desktop user {desktop_user.id} has no email, setting default: {default_email}")
             desktop_user.email = default_email
             await desktop_user.save()
-        # Refresh name from git config user.name unless the user manually overrode it
-        manually_overridden = desktop_user.name_overridden
+        # Refresh name from git config user.name, unless the user typed one or is called by their Flowpad account
+        named = desktop_user.name_overridden or bool(desktop_user.user_id)
         git_name = await asyncio.to_thread(get_name)
-        if not manually_overridden and git_name and desktop_user.name != git_name:
+        if not named and git_name and desktop_user.name != git_name:
             old_name = desktop_user.name
             desktop_user.name = git_name
             await desktop_user.save()
@@ -490,13 +490,13 @@ async def get_or_create_local_user() -> User:
         if not existing_by_uname.desktop:
             existing_by_uname.desktop = True
             await existing_by_uname.save()
-        # Update email/name: prefer git config user.name unless manually overridden
+        # Update email/name: prefer git config user.name, unless the user typed one or is called by their Flowpad account
         email = await asyncio.to_thread(get_email) or get_default_desktop_email()
         git_name = await asyncio.to_thread(get_name)
         name_from_email = email.split("@")[0].replace(".", " ").title()
-        manually_overridden = existing_by_uname.name_overridden
+        named = existing_by_uname.name_overridden or bool(existing_by_uname.user_id)
         needs_email_update = not existing_by_uname.email
-        needs_name_update = not manually_overridden and (
+        needs_name_update = not named and (
             existing_by_uname.name == "Local Desktop User" or (git_name and existing_by_uname.name != git_name)
         )
         if needs_email_update or needs_name_update:
@@ -1001,6 +1001,81 @@ async def _reap_protected_path_projects() -> None:
         invalidate_projects_cache()
 
 
+async def _tidy_project_rows() -> None:
+    """Two repairs of stored project rows, run once per boot (approved 2026-12-13).
+
+    * A project in a temp folder whose folder is gone is deleted, with its sessions and
+      the worker history kept for that folder (its ``~/.claude/projects`` folder among
+      them). A session in a temp folder needs a project, the folder is then removed by
+      whoever made it, and nothing else ever deletes the row: one eval left 2,444 of them.
+      This is the delete the cleanup screen runs for a project whose folder is gone.
+    * A mount stored in a form other than its canonical one is re-saved canonical, which
+      is what lets ``Project.find_by_cwd`` be a query and never a scan.
+
+    Never touched: a project whose folder exists, a project outside the temp folders, a
+    shipped or shared project, a folder on a drive that is not connected.
+    """
+    from flow_sdk.fs_store.operations.all_projects import invalidate_projects_cache  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.project_cleanup import HarnessIndex, classify  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import (  # noqa: PLC0415
+        canonical_posix_path,
+        is_indexable_project_folder,
+        is_valid_project_folder,
+    )
+    from flow_sdk.schema.data_spec.project_cleanup_spec import CleanupVerdict  # noqa: PLC0415
+
+    rows = await Project.get_all_rows(["fs_storage_mount_path", "system", "remote"])
+
+    def inspect() -> tuple[list[str], dict[str, str]]:
+        dead: list[str] = []
+        moved: dict[str, str] = {}
+        for row in rows:
+            mount = row.get("fs_storage_mount_path")
+            if not mount or row.get("system") or row.get("remote") or not is_valid_project_folder(mount):
+                continue
+            try:
+                canonical = canonical_posix_path(mount)
+            except (OSError, ValueError):
+                continue
+            # The cleanup screen's own verdict for "the folder is gone" (not: on a drive that is away).
+            if not is_indexable_project_folder(canonical) and classify({"cwd": canonical}) is CleanupVerdict.ORPHANED:
+                dead.append(str(row["id"]))
+            elif canonical != mount:
+                moved[str(row["id"])] = canonical
+        return dead, moved
+
+    dead, moved = await asyncio.to_thread(inspect)
+
+    for project_id, canonical in moved.items():
+        try:
+            project = await Project.get_by_id(project_id)
+            if project is None or await Project._mount_owners(canonical):
+                continue  # the canonical folder already has its project: that one is found
+            project.fs_storage_mount_path = canonical
+            await project.save()
+        except Exception as exc:  # noqa: BLE001 -- one bad row must not stop the rest
+            logging.warning("[bootstrap] could not re-save the folder of project %s: %s", project_id, exc)
+
+    if not dead:
+        return
+    index = await asyncio.to_thread(HarnessIndex.build)
+    removed: set[str] = set()
+    for project_id in dead:
+        try:
+            project = await Project.get_by_id(project_id)
+            if project is not None:
+                await project._delete_with_children(
+                    folder="keep", delete_chats=True, harness_index=index, sweep_orphans=False
+                )
+                removed.add(project_id)
+        except Exception as exc:  # noqa: BLE001 -- one bad row must not stop the rest
+            logging.warning("[bootstrap] could not remove dead temp project %s: %s", project_id, exc)
+    if removed:
+        await Project._sweep_shadow_orphans(removed, set())
+        invalidate_projects_cache()
+        logging.info("[bootstrap] removed %d projects whose temp folder is gone", len(removed))
+
+
 async def _index_system_project_markdowns(projects: list[Project]) -> None:
     """Seed Markdown entities for every .md file under each system project's
     ``docs/`` subtree.
@@ -1131,6 +1206,11 @@ async def index_system_content() -> None:
         await create_onboarding_assets(user)
     except Exception as e:
         logging.warning(f"[startup-index] Failed to seed onboarding assets (non-fatal): {e}")
+    # Last: it can have thousands of rows to remove, and nothing above waits for it.
+    try:
+        await _tidy_project_rows()
+    except Exception as e:
+        logging.warning(f"[startup-index] Failed to tidy project rows (non-fatal): {e}")
 
 
 # Bookmark.source value tagging the onboarding favorite (used to find/delete it
@@ -1766,7 +1846,7 @@ def setup_desktop_filesystem() -> None:
         "preferences.notifications.sound_key": "supershort-ping",
         PREF_SHARE_MESSAGE_STATUS: DEFAULT_SHARE_MESSAGE_STATUS,
         PREF_SMART_NAVIGATION_LOG: DEFAULT_SMART_NAVIGATION_LOG,
-        "preferences.advanced.scrollback_lines": 1000,
+        "preferences.advanced.scrollback_lines": 10000,
         "preferences.advanced.experimental_flags": {},
         # Disk I/O engine: "python" | "rust" (the vendored flowpad-diskio-scan binary;
         # falls back to python when unavailable). Read per scan — no restart needed.
@@ -1912,6 +1992,12 @@ def entity_to_dict(entity) -> dict:
     }
 
 
+def compute_node_to_dict(node) -> dict:
+    """``entity_to_dict`` plus the node's runtime: the client reads the OS of the machine a
+    session runs on from it (the terminal's right-to-left contract depends on that OS)."""
+    return {**entity_to_dict(node), "runtime": node.runtime.model_dump(mode="json")}
+
+
 def workspace_to_dict(workspace) -> dict:
     """``entity_to_dict`` plus the fields the client places and filters projects by:
     the folder (``root_path``, and ``root`` in the VFS-relative form of
@@ -2045,6 +2131,7 @@ async def _with_runtime(info: BootstrapInfo, electron: bool) -> ApiSuccessRespon
     place would write through to the cache, which is the same bug wearing a
     different hat.
     """
+    from flow_sdk.icons import icons as icon_registry  # noqa: PLC0415
     from flow_sdk.instance_settings.runtime import resolve_runtime  # noqa: PLC0415
     from flow_sdk.instance_settings.sentry_info import get_sentry_info  # noqa: PLC0415
 
@@ -2056,6 +2143,8 @@ async def _with_runtime(info: BootstrapInfo, electron: bool) -> ApiSuccessRespon
     update: dict = {
         "runtime": runtime,
         "sentry_info": get_sentry_info() if runtime.kind == RuntimeKind.SANDBOX else None,
+        # An icon saved a moment ago is drawn after a reload too.
+        "icon_packs": icon_registry.payload(),
     }
     # Two sources, in priority order, and the order is the whole point: a box the
     # hub has just set up opens on the project it was BUILT for, and every load
@@ -2179,14 +2268,13 @@ async def initialize_bootstrap() -> BootstrapInfo:
         _bootstrap_cache = BootstrapInfo(
             info_available=True,
             types=build_all_type_payloads(),
-            icon_packs=icon_registry.payload(),
             user=entity_to_dict(user),
             domain=None,
             visitor=None,
             default_project=project_to_dict(project),
             default_workspace=workspace_to_dict(workspace),
             workspaces=[workspace_to_dict(w) for w in await Workspace.all_workspaces(default=workspace)],
-            default_compute_node=entity_to_dict(compute_node),
+            default_compute_node=compute_node_to_dict(compute_node),
             env=EnvInfo(
                 env_name="desktop",
                 cloud_api_url=settings.cloud_api_url,
@@ -2308,7 +2396,7 @@ async def _build_info() -> DeferredInfo:
     )
     if sandbox is not None:
         available, node = sandbox
-        fields.update(sandbox_available=available, sandbox_compute_node=entity_to_dict(node) if node else None)
+        fields.update(sandbox_available=available, sandbox_compute_node=compute_node_to_dict(node) if node else None)
     if sniffer is not None:
         hook, installed = sniffer
         fields.update(sniffer_hook=entity_to_dict(hook) if hook else None, sniffer_installed=installed)

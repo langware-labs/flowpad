@@ -47,8 +47,9 @@ describe('api: process tab cardinality', () => {
   it('showing the same thing twice in a workspace is ONE child tab', async () => {
     const id = uuidv4();
     await new AgenticProcess({ id, name: 'show cardinality', worker_type: 'claude_code' } as any).save();
-    const shellPointer = JSON.stringify({ viewType: 'shell', pointer: `agentic_process-${id}` });
-    const anchor = await Tab.newTab(shellPointer, { targetType: AgenticProcess.type, targetId: id });
+    // Children belong to an open workspace: the session's Vibe tab.
+    const hostPointer = JSON.stringify({ viewType: 'vibe', pointer: `agentic_process-${id}` });
+    const anchor = await Tab.newTab(hostPointer, { targetType: AgenticProcess.type, targetId: id });
     const anchorId = anchor.find((t) => t.target_id === id)?.id ?? null;
 
     const markdownId = uuidv4();

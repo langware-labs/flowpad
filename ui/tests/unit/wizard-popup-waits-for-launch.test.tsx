@@ -3,7 +3,7 @@
  * person asked for is on screen: two modals stack, and the popup covered the launch dialog and
  * whatever it had to say (on a first-time desktop, that the launch had failed).
  */
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe('WizardPopupRoot', () => {
-  it('holds a popup opened during a launch, and shows it once the launch is done', () => {
+  it('holds a popup opened during a launch, and shows it once the launch is done', async () => {
     openLaunch({ target: { projectId: 'acme' } });
     openWizardPopup(WIZARD);
 
@@ -50,6 +50,6 @@ describe('WizardPopupRoot', () => {
     expect(h.hostReads).toBe(0);
 
     act(() => closeLaunch());
-    expect(h.hostReads).toBeGreaterThan(0);
+    await waitFor(() => expect(h.hostReads).toBeGreaterThan(0));
   });
 });

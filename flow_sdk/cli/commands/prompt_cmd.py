@@ -4,7 +4,7 @@ Flow prompt command handler.
 Called by Claude Code hook on UserPromptSubmit events.
 """
 
-from flow_sdk.cli.commands._common import local_get as _local_get
+from flow_sdk.cli.commands._common import local_post as _local_post
 from flow_sdk.cli.config_manager import get_config_value, set_config_value
 from flow_sdk.instance_settings import get_instance_settings
 
@@ -50,8 +50,8 @@ def handle_prompt(user_prompt):
     # Send prompt to local server for testing/tracking
     try:
         port = get_instance_settings().port
-        url = f"http://127.0.0.1:{port}/prompt"
-        _local_get(url, params={"prompt_text": user_prompt}, timeout=5)
+        url = f"http://127.0.0.1:{port}/api/v1/prompt"
+        _local_post(url, params={"prompt_text": user_prompt}, timeout=5)
     except Exception:
         # Silently fail if server is not available
         pass

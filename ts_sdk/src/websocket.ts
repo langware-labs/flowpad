@@ -2,7 +2,7 @@ import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
 import config from './config'; // Import the 'config' module
 import { TypeId } from './models/TypeId';
-import { withStateKey } from './page-state';
+import { withStateKey } from './apps/page-key';
 import {
   ConnectionSlot,
   HubConnectionStatus,
@@ -71,6 +71,7 @@ export interface OAuthMessage extends BaseMessage {
   // that screen can confirm without a follow-up read. Absent from older senders.
   provider?: string | null;
   identity?: string | null;
+  account_key?: string | null;
   code?: string | null;
 }
 
@@ -142,7 +143,7 @@ export interface UiCommandMessage extends BaseMessage {
   id?: string;
   /** For `navigate_vfs`: the absolute file path to open in the asset editor. */
   path?: string;
-  /** For `navigate_vfs`: the state key its opener minted for a page (`flow_sdk/server/page_state.py`). */
+  /** For `navigate_vfs`: the state key its opener minted for a page (`flow_sdk/core/webapp/page_key.py`). */
   state_key?: string | null;
   /** For `navigate_dock`: the dock address — a SCREEN. Already validated
    *  server-side against the dock-address table, so the UI constructs rather
@@ -672,6 +673,7 @@ export class ConnectionManager extends EventEmitter {
         error: error instanceof Error ? error.message : String(error),
       });
       this.isReconnecting = false;
+      this.emit('on_reconnect_failed');
       // Schedule next attempt without recursive await (avoids Promise chain memory leak)
       if (!this.disposed) setTimeout(() => void this.reconnect(), 0);
     }

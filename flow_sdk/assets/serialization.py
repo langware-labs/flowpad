@@ -1,4 +1,5 @@
 """Pure filesystem asset document decoding and rendering."""
+
 from __future__ import annotations
 
 import json
@@ -72,7 +73,9 @@ def entity_body_path(root: Path, field: str) -> Path:
     return root / f"{field}.md"
 
 
-def render_entity_json(obj: Any, info: Any, *, entity_id: str | None = None, name: str | None = None, version: Any = None) -> str:
+def render_entity_json(
+    obj: Any, info: Any, *, entity_id: str | None = None, name: str | None = None, version: Any = None
+) -> str:
     """THE entity document text: ``type``, ``id``, ``name``, the carried ``version``, then every header
     field the spec declares, in declaration order. Bodies are not here — they are their own files.
 
@@ -99,7 +102,6 @@ def write_entity_bodies(obj: Any, info: Any, root: Path) -> None:
 
     THE body normalisation: stripped, one trailing newline (empty stays empty), so the editor, an
     entity save and the migration all leave the same bytes and no save churns the file."""
-    from flow_sdk.assets.frontmatter import _atomic_write_text  # noqa: PLC0415
 
     if info is None or not info.is_entity_document or info.body_file is None:
         return
@@ -154,8 +156,15 @@ def _held(obj: Any, name: str, default: Any = None) -> Any:
 def _field_value(obj: Any, name: str) -> Any:
     value = _held(obj, name)
     # Hydrated rows can already hold their serialized scalar (e.g. an enum's
-    # string value). Only structured/custom values need annotation serialization.
-    return value if value is None or isinstance(value, (str, int, float, bool)) else _field_adapter(type(obj), name).dump_python(value)
+    # string value), alone or in a list. Only structured/custom values need annotation serialization.
+    plain = (str, int, float, bool)
+    if (
+        value is None
+        or isinstance(value, plain)
+        or (isinstance(value, list) and all(isinstance(v, plain) for v in value))
+    ):
+        return value
+    return _field_adapter(type(obj), name).dump_python(value)
 
 
 def _frontmatter(obj: Any, info: Any) -> dict[str, Any]:
@@ -173,13 +182,22 @@ def _frontmatter(obj: Any, info: Any) -> dict[str, Any]:
     # empty header; a counter is written only once it moved).
     # ``sectioned``: a ``SectionedHeader`` nests its section fields for the FILE only.
     from flow_sdk.fs_store.serializer.fields import DISK_ONLY, field_kinds
+
     structural = {name for name, kind in field_kinds(spec) if kind in DISK_ONLY}
-    validated = obj if isinstance(obj, spec) else spec.model_validate({
-        name: _field_value(obj, name) for name in lay.header_fields if name in type(obj).model_fields
-    })
+    validated = (
+        obj
+        if isinstance(obj, spec)
+        else spec.model_validate(
+            {name: _field_value(obj, name) for name in lay.header_fields if name in type(obj).model_fields}
+        )
+    )
     out = validated.model_dump(
-        mode="json", exclude_none=True, exclude_defaults=True, by_alias=True,
-        exclude=lay.marker_fields | structural, context={"sectioned": True},
+        mode="json",
+        exclude_none=True,
+        exclude_defaults=True,
+        by_alias=True,
+        exclude=lay.marker_fields | structural,
+        context={"sectioned": True},
     )
     if info.name_from_path and getattr(obj, "name", None):
         out = {"name": obj.name, **out}
@@ -276,7 +294,10 @@ def validate_best_effort(spec: Any, data: dict[str, Any], *, where: Any = None) 
             for key in bad:
                 logging.getLogger(__name__).warning(
                     "%s: field %r of %s does not validate and is left out of the load (the file keeps it): %r",
-                    where, key, spec.__name__, data.pop(key),
+                    where,
+                    key,
+                    spec.__name__,
+                    data.pop(key),
                 )
 
 
@@ -361,12 +382,16 @@ def read_asset_data_with_header(path: Path, info: Any, *, identity: str | None =
     if info.rows_field and info.rows_layout_field:
         from flow_sdk.schema.data_spec.dataset_spec import DEFAULT_DATASET_SPEC, DataLayoutEnum
         from flow_sdk.schema.data_spec.layout import coerce_dataset_enum, dataset_layout_for
+
         rows_layout = coerce_dataset_enum(header.get(info.rows_layout_field), DataLayoutEnum, DataLayoutEnum.CSV)
         from flow_sdk.datasets.stores import rows_root_of
 
         data[info.rows_field] = dataset_layout_for(rows_layout).read(
-            rows_root_of(layout.root, header, resolved_id or ""), DEFAULT_DATASET_SPEC.row_type(), dataset_id=resolved_id,
-            field_spec=header.get("field_spec") or {}, delimiter=header.get("delimiter") or ",",
+            rows_root_of(layout.root, header, resolved_id or ""),
+            DEFAULT_DATASET_SPEC.row_type(),
+            dataset_id=resolved_id,
+            field_spec=header.get("field_spec") or {},
+            delimiter=header.get("delimiter") or ",",
         )
     if info.derive_fields_fn is not None:
         info.derive_fields_fn(data, layout.root, header)
@@ -486,14 +511,19 @@ def _patch_entity_main(obj: Any, info: Any, main: Path) -> None:
     just-published agent read as changed. A key the file does not have reads back as the entity's
     default, so a default is not a change. Unknown keys and key order survive (``patch_entity_document``)."""
     from flow_sdk.assets.document import DocumentPatch  # noqa: PLC0415
-    from flow_sdk.assets.entity_document import IDENTITY_KEYS, patch_entity_document, read_entity_document  # noqa: PLC0415
+    from flow_sdk.assets.entity_document import (  # noqa: PLC0415
+        IDENTITY_KEYS,
+        patch_entity_document,
+        read_entity_document,
+    )
 
     # The file's key → the field it holds (a spec may name a field by alias: ``data_driver_name``).
     field_of = {(f.alias or name): name for name, f in info.asset_spec.model_fields.items()}
     wanted = {key: value for key, value in _frontmatter(obj, info).items() if key not in IDENTITY_KEYS}
     current = read_entity_document(main, info).fields
     set_fields = {
-        key: value for key, value in wanted.items()
+        key: value
+        for key, value in wanted.items()
         if (current[key] != value if key in current else not _reads_back_as(obj, info, field_of.get(key, key), value))
     }
     # A key the entity now leaves unset (``None`` = inherit) is removed, and so is one whose field went BACK to
@@ -533,7 +563,7 @@ def _write_main(obj: Any, info: Any, root: Path, main: Optional[Path]) -> None:
     from flow_sdk.assets.frontmatter import _atomic_write_text
 
     if info is not None and isinstance(info.shape, Folder):
-        root.mkdir(parents=True, exist_ok=True)       # the carrier target for a FolderCapsule
+        root.mkdir(parents=True, exist_ok=True)  # the carrier target for a FolderCapsule
     if main is None:
         return
     # Both substrates are atomic and skip a byte-identical rewrite, so a
@@ -548,7 +578,7 @@ def _write_main(obj: Any, info: Any, root: Path, main: Optional[Path]) -> None:
     if info is None or info.asset_spec is None:
         text = render_asset(obj, info)
         if text is None:
-            return                                    # nothing to render: the folder is the asset
+            return  # nothing to render: the folder is the asset
         if main.suffix.lower() in {".md", ".markdown"}:
             document = read_document_bytes(text.encode("utf-8"))
             if document.metadata_error:
@@ -613,17 +643,19 @@ def _write_fields(obj: Any, info: Any, root: Path) -> None:
             sub_cls, _ = asset_class(fields[name].rebuild_annotation())
             write_asset_tree(value, asset_info(sub_cls), _sub_target(root, name, sub_cls))
         elif kind is FieldKind.ROWS and info is not None and info.rows_layout_field:
-            from flow_sdk.schema.data_spec.layout import dataset_layout_for  # noqa: PLC0415
-
             from flow_sdk.datasets.stores import resolve, rows_root  # noqa: PLC0415
+            from flow_sdk.schema.data_spec.layout import dataset_layout_for  # noqa: PLC0415
 
             source = getattr(obj, "asset_ref", None)
             dataset_id = str(getattr(obj, "id", "") or "")
             # the same rule ``rows_root_of`` reads them back by, for the folder written to
             held = resolve(root, getattr(obj, "data_source", None), getattr(obj, "path", None))
             dataset_layout_for(getattr(obj, info.rows_layout_field)).write(
-                rows_root(root, held, dataset_id), value or [], dataset_id=str(getattr(obj, "id", "") or ""),
-                field_spec=getattr(obj, "field_spec", None) or {}, delimiter=getattr(obj, "delimiter", None) or ",",
+                rows_root(root, held, dataset_id),
+                value or [],
+                dataset_id=str(getattr(obj, "id", "") or ""),
+                field_spec=getattr(obj, "field_spec", None) or {},
+                delimiter=getattr(obj, "delimiter", None) or ",",
                 source=Path(source) if source else None,
             )
 

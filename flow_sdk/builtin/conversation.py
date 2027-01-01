@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, ClassVar, FrozenSet, List, NamedTuple, Optional
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, AsyncIterator, ClassVar, FrozenSet, List, NamedTuple, Optional
 
 from pydantic import PrivateAttr, computed_field, field_validator, model_validator
 
 from flow_sdk._compat import UTC, StrEnum  # 3.10-safe StrEnum (project pins py3.10)
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
+from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.builtin.conversation_channel import HOME_CHANNEL, channel_spec
+from flow_sdk.builtin.required_app import RequiredApp
 from flow_sdk.builtin.user import normalize_email, recipient_user_id
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL, ProjectedFields
@@ -18,6 +22,10 @@ from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
 from flow_sdk.db.drivers.query import QueryFilter
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
+from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
+from flow_sdk.schema.data_spec.contact_match_spec import SenderContactSpec
+from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
+from flow_sdk.schema.data_spec.message_filing_spec import MessageFilingSpec
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.sources.values.items import MessageMarkSpec
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
@@ -32,6 +40,11 @@ class MessageRef(NamedTuple):
 
     id: str
     landed_at: Optional[datetime]
+
+
+#: The sidecar on a conversation's private context entry that marks the web app it is shown through on this
+#: computer (``Conversation.set_app``). Mirrors the frontend's ``Conversation.appTypeId``.
+APP_ROLE = {"role": "app"}
 
 
 def _ref_sort_key(ref: "MessageRef") -> tuple:
@@ -81,6 +94,16 @@ class ConversationKind(StrEnum):
     MONITORING = "monitoring"
     #: A help-desk ticket's private team conversation: the desk's staff and its agents. Stamped by the hub.
     HELPDESK_TEAM = "helpdesk_team"
+    #: The owner of a connected machine talking to the assistant on it. Stamped by the hub.
+    REMOTE_CONTROL = "remote_control"
+
+
+class CreateInviteStatus(StrEnum):
+    """What the hub says about each invitation of a create that carried ``members``."""
+
+    OK = "ok"
+    SKIPPED = "skipped"
+    FAILED = "failed"
 
 
 class ConversationStatus(StrEnum):
@@ -92,8 +115,17 @@ class ConversationStatus(StrEnum):
 
 
 if TYPE_CHECKING:  # pragma: no cover
+    from flow_sdk.asset_exchange import AssetExchange
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.builtin.message_thread import MessageThread
+
+
+class SendRefused(ValueError):
+    """The send did not happen. ``data``: what the refusal carries for the caller (the files git excludes)."""
+
+    def __init__(self, message: str, data: Any = None) -> None:
+        super().__init__(message)
+        self.data = data
 
 
 # Kept as module-level aliases: `fs_store/operations/conversation.py` imports
@@ -102,7 +134,10 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "needs_you_message", "untrusted_count", "blocked", "sender_contact",
+     "required_app",
+     # Not derived, guarded for the same reason: a save of a copy read before the archive would undo it.
+     "archived_at"}
 )
 
 
@@ -191,6 +226,11 @@ class Conversation(ProjectedFields, Entity):
     # `None` on rows written before the field existed; `stream_inbox.projection.owner_of`
     # resolves those to the local user. PRIVATE — never travels.
     owner: Optional[TypeId] = APIField(default=None, sharing=Sharing.PRIVATE)
+    # Local Stream Inbox grouping only. This never changes containment, membership or sharing.
+    parent_conversation_id: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
+    # How it was placed: the ``message-filing`` agent's answer, a person grouping it by hand, or the session
+    # that sent it with others (``stream_inbox.filing``). Set once; a filed conversation is never filed again by the agent.
+    filing: Optional[MessageFilingSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     # The channel this conversation replies through. Every conversation has one: born
     # ``flowpad`` (Flowpad's own chat, `conversation_channel.HOME_CHANNEL`), and adopted by
     # a data source's channel (``gmail``, ``slack``, ``helpdesk``) when the stream inbox
@@ -208,7 +248,7 @@ class Conversation(ProjectedFields, Entity):
     # driver's. Stamped with ``channel_source_id``.
     channel_provider: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE)
     # Whether someone other than the person answers this channel's messages — an Agent or a deployment
-    # (``data_source.answered_by``). ``False`` for a person's own channel (their Tasks channel): an inbound
+    # (``message_channel_routes.answered_by``). ``False`` for a person's own channel (their Tasks channel): an inbound
     # message there waits for no one, so the surface shows no "picked up / handling / replied" line.
     # ``None`` = not yet known (stamped by the projection with ``channel_source_id``).
     channel_answered: Optional[bool] = APIField(default=None, sharing=Sharing.PRIVATE)
@@ -219,10 +259,17 @@ class Conversation(ProjectedFields, Entity):
     # message time: a call ends on hang-up, a chat when its source's thread timeout retires it; an
     # email topic or a Slack thread stays open. PRIVATE: third parties' addresses, facts of this machine.
     address: List[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The same people as ``address``, each with the name the channel gave: what the participants line draws.
+    participants: List[ContactProfile] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The room it is held in (a Slack channel, a WhatsApp group), named; ``None`` for email and a one-to-one chat.
+    room: Optional[ChatRoom] = APIField(default=None, sharing=Sharing.PRIVATE)
     started_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     ended_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: Chips the source puts on the whole conversation (``MessageData.conversation_marks``).
     marks: List[MessageMarkSpec] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The app it needs, by the people in it, and which one that is here. Projected by ``required_app.refresh``.
+    #: PRIVATE: what is installed here is this machine's.
+    required_app: Optional[RequiredApp] = APIField(None, sharing=Sharing.PRIVATE)
     remote_project_id: Optional[str] = APIField(None)
     remote_project_name: Optional[str] = APIField(None)
     # A conversation written here FOR the hub, not there yet — an ask for help captured before
@@ -235,6 +282,12 @@ class Conversation(ProjectedFields, Entity):
     # Files attached across the conversation's messages — the StreamInbox row's paperclip. Projected
     # with ``message_count``, so the row shows it without loading a single message.
     attachment_count: int = APIField(0, sharing=Sharing.PRIVATE)
+    # Senders with a message held for the user's approval (``stream_inbox.trust``) — the row's "N untrusted".
+    untrusted_count: int = APIField(0, sharing=Sharing.PRIVATE)
+    # Everything it received came from contacts the user blocked (``stream_inbox.trust``): not listed.
+    blocked: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    # The contact who wrote it from another channel, with the matcher's state on them (``stream_inbox.trust``).
+    sender_contact: Optional[SenderContactSpec] = APIField(None, sharing=Sharing.PRIVATE)
     # Who is in the conversation: the hub's ``members``, copied as is.
     members: List[dict] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # JSON-encoded [{"typeid": ..., "ts": ...}] — a projection of the pointer
@@ -279,9 +332,13 @@ class Conversation(ProjectedFields, Entity):
     #: ``is_archived()`` stored, so a paged stream inbox filters its views in the query. Projected beside
     #: ``is_unread`` by the same recompute (which every archive, unarchive and landing message triggers).
     archived: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    #: The message this conversation waits for the local user with, "" when it does not
+    #: (``stream_inbox.message_needing_you``): what the Messages "needs you" list holds and its counter counts.
+    #: Projected beside ``is_unread`` by the same recompute.
+    needs_you_message: str = APIField(default="", sharing=Sharing.PRIVATE)
     projected_fields: ClassVar[FrozenSet[str]] = _PROJECTED_FIELDS
     projection_writer: ClassVar[str] = (
-        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived)"
+        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived/needs_you_message) or set_archived (archived_at) or required_app.refresh (required_app)"
     )
 
     @classmethod
@@ -327,6 +384,81 @@ class Conversation(ProjectedFields, Entity):
     picked_up_by: List[str] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # Whether anyone picked it up -- all a requester learns: their ``picked_up_by`` stays empty.
     staffed: bool = APIField(default=False, sharing=Sharing.HUB_READ)
+    # Whether the desk's assistant answers on this ticket: a pickup disables it, staff switch it (``assistant``).
+    # ``None``: not a ticket, the reader is its requester, or a hub without the switch.
+    assistant_enabled: Optional[bool] = APIField(default=None, sharing=Sharing.HUB_READ)
+    # Since when the requester waits for an answer (ISO time); empty when they do not.
+    waiting_since: str = APIField(default="", sharing=Sharing.HUB_READ)
+
+    def check_stream_inbox_parent_unchanged(self, parent_id: str | None) -> None:
+        if parent_id != self.parent_conversation_id:
+            raise ValueError("parent_conversation_id can only be set at creation")
+
+    async def validate_stream_inbox_parent(self, someone_typeid: str) -> None:
+        """A new child and its parent must both belong to the caller's personal Stream Inbox."""
+        parent_id = self.parent_conversation_id
+        if parent_id is None:
+            return
+        if not is_valid_entity_id(parent_id) or parent_id == self.id:
+            raise ValueError("Invalid parent_conversation_id")
+
+        from flow_sdk.stream_inbox.projection import default_owner, owner_of
+
+        local = await default_owner()
+        parent = await Conversation.get_by_id(parent_id)
+        if (
+            not local
+            or str(local) != str(someone_typeid)
+            or not parent
+            or parent.system
+            or await owner_of(parent, local_owner=local) != local
+            or await owner_of(self, local_owner=local) != local
+        ):
+            raise ValueError("Parent conversation is unavailable in this Stream Inbox")
+        if parent.parent_conversation_id:
+            raise ValueError("A child conversation cannot have children")
+
+    async def set_stream_inbox_parent(
+        self, parent_id: str | None, someone_typeid: str, *, filing: Optional[MessageFilingSpec] = None
+    ) -> None:
+        """Group this conversation under ``parent_id``, move it there, or take it out (None): the one
+        writer of ``parent_conversation_id`` after creation. One level: a conversation dropped on a
+        child lands under that child's parent, and one that has children of its own cannot be grouped.
+        ``filing`` says who placed it; without it a person did this, and the agent leaves it alone."""
+        async with type(self).held(str(self.id)) as stored:
+            if stored is None:
+                raise ValueError("Conversation not found")
+            if parent_id is not None:
+                if parent_id == str(stored.id):
+                    raise ValueError("Invalid parent_conversation_id")
+                target = await Conversation.get_by_id(parent_id) if is_valid_entity_id(parent_id) else None
+                if target is not None and target.parent_conversation_id:
+                    parent_id = target.parent_conversation_id
+                if await Conversation.get_one({"parent_conversation_id": str(stored.id)}) is not None:
+                    raise ValueError("A conversation with children cannot be grouped")
+            previous, stored.parent_conversation_id = stored.parent_conversation_id, parent_id
+            await stored.validate_stream_inbox_parent(someone_typeid)
+            stored.filing = filing or stored.filing or MessageFilingSpec(by="person")
+            if previous != parent_id or filing is not None:
+                await stored.save(someone_typeid)
+        self.parent_conversation_id, self.filing = stored.parent_conversation_id, stored.filing
+
+    def apply_field_updates(self, fields: dict):
+        if "parent_conversation_id" in fields:
+            self.check_stream_inbox_parent_unchanged(fields["parent_conversation_id"])
+        return super().apply_field_updates(fields)
+
+    @classmethod
+    async def mirror_from_hub(
+        cls, hub_row: dict, someone_typeid: Optional[str] = None, **kwargs: Any
+    ) -> Optional["Entity"]:
+        """As every type, except the hub's copy of a Remote control conversation on a machine that is
+        remote-controlled: that machine writes its own (``core/compute/remote_control_mirror``)."""
+        from flow_sdk.core.compute.remote_control_mirror import note_hub_row  # noqa: PLC0415
+
+        if not (hub_row or {}).get("deleted_at") and await note_hub_row(hub_row or {}):
+            return None
+        return await super().mirror_from_hub(hub_row, someone_typeid, **kwargs)
 
     async def on_hub_mirror(self, hub_row: dict, *, created: bool, changed: set[str]) -> bool:
         """A conversation that lands here from the hub starts at the hub's clock and in the local
@@ -345,11 +477,13 @@ class Conversation(ProjectedFields, Entity):
     @classmethod
     async def drop_hub_deleted(cls, row_id: str) -> None:
         """The hub deleted the conversation: drop the local row with its messages."""
+        from flow_sdk import stream_inbox  # noqa: PLC0415
         from flow_sdk.app.actions.flow_message_action import _hard_delete_local_conversation  # noqa: PLC0415
 
         existing = await cls.get_one({"id": row_id})
         if existing is not None:
             await _hard_delete_local_conversation(existing)
+            stream_inbox.touch("conversation-delete")
 
     @field_validator("members", mode="before")
     @classmethod
@@ -366,7 +500,8 @@ class Conversation(ProjectedFields, Entity):
     # NOTE: task_id moved into ``shared_context_entities``. Use
     # ``conv.first_context_of_type('task', bucket='shared')`` to read it back.
     _api_visible: ClassVar[bool] = True
-    _icon: ClassVar[str | None] = "MessageSquare"
+    #: The same envelope as its messages (``FlowMessage._icon``): a session is the round bubble.
+    _icon: ClassVar[str | None] = "flowpad.message"
 
     @model_validator(mode="before")
     @classmethod
@@ -383,8 +518,27 @@ class Conversation(ProjectedFields, Entity):
         """What this conversation's channel is — the traits every surface reads."""
         return channel_spec(self.channel, self.channel_provider)
 
-    async def send(self, body: str, *, reply_to=None, in_thread=None, files=()):
+    async def send(
+        self,
+        body: str,
+        *,
+        reply_to=None,
+        in_thread=None,
+        files=(),
+        by=None,
+        on_reply=None,
+        wait=None,
+        follow=False,
+        form=None,
+        mentions=(),
+    ):
         """Continue this conversation on its channel — Flowpad's own chat or a data source's.
+
+        ``by`` (a session, or its id) says a session wrote it: the message is linked to that session, and
+        with ``on_reply`` the session is called back with that prompt when someone answers — once, within
+        ``wait`` (a ``timedelta``; three days when left out), or with ``follow`` on every answer until then.
+        ``form`` (a ``MessageForm``) is answered with one Submit; ``mentions`` are the hub user ids the
+        message tags, and the only people whose answer ends the wait. All of these: Flowpad's own chat only.
 
         ``reply_to`` (one of ``messages()``, or its id) answers that message: it quotes it where the
         channel quotes (WhatsApp, Telegram, Flowpad) and lands in its thread when it has one — on
@@ -406,7 +560,19 @@ class Conversation(ProjectedFields, Entity):
             if in_thread is not None and reply_id is None:
                 thread = await self.resolve_thread(in_thread)
                 root = thread.thread_key if thread else str(getattr(in_thread, "id", in_thread))
-            return await self._send_native(body, reply_to_id=reply_id, thread_root_id=root)
+            return await self._send_native(
+                body,
+                reply_to_id=reply_id,
+                thread_root_id=root,
+                by=by,
+                on_reply=on_reply,
+                wait=wait,
+                follow=follow,
+                form=form,
+                mentions=mentions,
+            )
+        if by is not None or on_reply or form is not None or mentions:
+            raise ValueError("by / on_reply / form / mentions are for Flowpad's own chat, not a channel send")
         thread = await self._thread_of(in_thread) if in_thread is not None and reply_id is None else None
 
         from flow_sdk.stream_inbox.outbound import (  # noqa: PLC0415
@@ -430,33 +596,96 @@ class Conversation(ProjectedFields, Entity):
             str(self.id), target, body, files=outgoing_files(target, files), quote=reply_id is not None
         )
 
+    async def close(self, text: str = "") -> str:
+        """End this conversation the way its channel does, saying ``text`` first when there is any: a call is hung up,
+        a help-desk ticket closed, a chat marked ended until somebody writes again. Flowpad's own chats and a pull
+        request refuse (``Unsupported``). Answers a ticket's own status, else ``ended``, or ``ending`` for a call,
+        which closes once nobody is talking."""
+        from flow_sdk.stream_inbox.conversation_actions import close  # noqa: PLC0415
+
+        return await close(self, text)
+
+    async def add_people(self, people) -> list:
+        """Add ``people`` (addresses, or dicts with ``address`` and ``name``) where the channel can
+        (``ChannelSpec.people``): email copies them on the next reply; any other refuses with where people
+        are added. Answers the new ones."""
+        from flow_sdk.stream_inbox.conversation_people import add_people  # noqa: PLC0415
+
+        return await add_people(self, people)
+
+    async def remove_people(self, addresses) -> None:
+        """Take ``addresses`` off an email conversation: the next reply no longer copies them."""
+        from flow_sdk.stream_inbox.conversation_people import remove_people  # noqa: PLC0415
+
+        await remove_people(self, addresses)
+
     async def _thread_of(self, ref) -> "MessageThread":
         thread = await self.resolve_thread(ref)
         if thread is None:
             raise ValueError(f"no thread {ref!r} in this conversation")
         return thread
 
-    async def _send_native(self, body: str, *, reply_to_id: Optional[str], thread_root_id: Optional[str]):
+    async def _send_native(
+        self,
+        body: str,
+        *,
+        reply_to_id: Optional[str],
+        thread_root_id: Optional[str],
+        by=None,
+        on_reply: Optional[str] = None,
+        wait=None,
+        follow=False,
+        form=None,
+        mentions=(),
+    ):
         """Flowpad's own chat: the same handler and gate the composer's send reaches
         (``add_message``) — queued as ``pending_send`` without cloud login, refused in Local mode."""
+        session_id = str(getattr(by, "id", by) or "") or None
+        if on_reply and not session_id:
+            raise ValueError("Only a session can wait for a reply: pass by=<the session>.")
+        request: dict = {"text": body}
+        if reply_to_id:
+            request["reply_to_id"] = reply_to_id
+        elif thread_root_id:
+            request["thread_root_id"] = thread_root_id
+        if form is not None:
+            from flow_sdk.schema.data_spec.message_form_spec import form_attachment  # noqa: PLC0415
+
+            request["attachment"] = [form_attachment(form)]
+        if mentions:
+            request["mentions"] = [str(who) for who in mentions]
+        sent = await self.send_request(request, session_id=session_id)
+        if on_reply:
+            from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+            await reply_callbacks.create(session_id, str(self.id), str(sent.id), on_reply, wait, follow=follow)
+        return sent
+
+    async def send_request(self, request: dict, *, session_id: Optional[str] = None) -> "FlowMessage":
+        """Send one ``add_message`` body in this Flowpad conversation, through the gate every send passes."""
         from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
         from flow_sdk.app.actions.share_action import add_message_gate  # noqa: PLC0415
         from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
         from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
-        request: dict = {"conversation_id": str(self.id), "text": body}
-        if reply_to_id:
-            request["reply_to_id"] = reply_to_id
-        elif thread_root_id:
-            request["thread_root_id"] = thread_root_id
+        request = {**request, "conversation_id": str(self.id)}
         blocked, pending_send = add_message_gate(request)
         if blocked:
             raise PermissionError(blocked)
         me = await get_or_create_local_user()
-        response = await handle_add_message(request, str(me.typeid), pending_send=pending_send)
+        response = await handle_add_message(
+            request, str(me.typeid), pending_send=pending_send, origin_process=session_id
+        )
         if getattr(response, "status", "") != "SUCCESS":
-            raise ValueError(getattr(response, "message", None) or "send refused")
+            raise SendRefused(getattr(response, "message", None) or "send refused", getattr(response, "data", None))
         return await FlowMessage.get_one({"id": response.data["flow_message_id"]})
+
+    @property
+    def assets(self) -> "AssetExchange":
+        """The assets passing between the people of this conversation: what it needs, who asks, who gives."""
+        from flow_sdk.asset_exchange import AssetExchange  # noqa: PLC0415
+
+        return AssetExchange(self)
 
     async def messages_by_edge(self) -> list:
         """This conversation's messages by its ``is_child`` edges, in EVENT order — the membership and
@@ -524,6 +753,74 @@ class Conversation(ProjectedFields, Entity):
         from flow_sdk.stream_inbox.reactions import unreact  # noqa: PLC0415
 
         return await unreact(message, emoji)
+
+    @classmethod
+    async def in_rooms(cls, naming: str = "address") -> "list[Conversation]":
+        """Every conversation held in a room; ``naming`` narrows the scan to rooms whose stored value holds it
+        (every room's does hold its ``address`` key)."""
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+        rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.LIKE, operands=["room", f"%{naming}%"])))
+        return [c for c in rows or [] if c.room is not None]
+
+    @classmethod
+    async def in_room(cls, room: ChatRoom) -> "list[Conversation]":
+        """The conversations held in ``room`` — the lookup on a room's natural key."""
+        return [c for c in await cls.in_rooms(room.address) if c.room.is_same(room.channel, room.address)]
+
+    @classmethod
+    async def start_in_room(cls, room: ChatRoom, text: str, *, project_id: Optional[str] = None) -> "Conversation":
+        """Open the conversation of a room that has none: post ``text`` there through the room's channel and
+        answer the conversation our own copy landed in (the channel's echo joins it), placed in ``project_id``."""
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        if await cls.in_room(room):
+            raise ValueError(f"{room.name or room.address} already has a conversation: write there")
+        sources = await DataSource.posting_to_rooms(room.channel)
+        if len(sources) > 1:
+            listed = await asyncio.gather(*(s.rooms() for s in sources))
+            sources = [
+                s for s, rooms in zip(sources, listed) if any(r.is_same(room.channel, room.address) for r in rooms)
+            ] or sources
+        if len(sources) != 1:
+            raise ValueError(f"no single {room.channel} source can post in {room.name or room.address}")
+        conversation = await sources[0].start(to=room.address, body=text)
+        if (
+            conversation.room is None
+            or not conversation.room.name
+            or (project_id and conversation.project_id != project_id)
+        ):
+            conversation.room = room if room.name else (conversation.room or room)
+            conversation.project_id = project_id or conversation.project_id
+            await conversation.save()
+        return conversation
+
+    @classmethod
+    async def start_with_person(
+        cls, channel: str, address: str, text: str, *, project_id: Optional[str] = None, source_id: str = "", subject: str = ""
+    ) -> "Conversation":
+        """Open a conversation with somebody on ``channel``: write ``text`` to ``address`` through the channel's
+        sending source (``DataSource.start``, the path a room's first message takes) and answer the conversation it
+        landed in, placed in ``project_id``. ``source_id`` names the account to write from; without it a channel with
+        several is refused, as ``flow channels send`` refuses it: a message must not go out from an account the
+        person did not mean. ``subject`` is an email's."""
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        rows = await DataSource.get_all({"channel": channel}) or []
+        if source_id:
+            rows = [s for s in rows if str(s.id) == source_id]
+        if not rows:
+            raise ValueError(f"no {channel} channel is set up here")
+        if len(rows) > 1:
+            raise ValueError(f"{channel} has several accounts: write from the one you mean, in its own conversation list")
+        source = rows[0]
+        if not source.usable:
+            raise ValueError(f"the {channel} channel cannot send now: fix it first")
+        conversation = await source.start(to=address, body=text, subject=subject)
+        if project_id and conversation.project_id != project_id:
+            conversation.project_id = project_id
+            await conversation.save()
+        return conversation
 
     def adopt_channel(self, channel: str, source_id: str, provider: str = "") -> bool:
         """Name the data source channel this conversation replies through. Returns whether
@@ -772,11 +1069,12 @@ class Conversation(ProjectedFields, Entity):
         ONE request (hub ``conversation_create_with_members``) — instead of create, add_message and
         one ``members`` call per person. False when the hub's answer shows it does not take them
         (an older hub drops the unknown keys and creates the row alone): the row exists either way,
-        so the caller sends the rest the old way without creating it again. A refused invitation
-        fails the whole create on the hub.
+        so the caller sends the rest the old way without creating it again. An invitation the hub refuses
+        raises ``HubError``; one refused by its permission check fails the whole create.
         """
         from flow_sdk.app.actions.notification_action import message_header_kwargs  # noqa: PLC0415
         from flow_sdk.builtin.flow_message import BodyStatus  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         owed = await self._owed_messages() if deliver_messages else []
         first = owed[0] if owed else None
@@ -798,6 +1096,11 @@ class Conversation(ProjectedFields, Entity):
         if deliver_messages:
             await self.deliver(bodies=False)  # anything owed after the first, in order
             self.kick_delivery()
+        # A refused invitation does not fail the create: the hub marks it in the answer, and it is
+        # raised here, after the conversation's own steps, like a refused ``members`` call.
+        refused = next((i for i in answer["invitations"] if i["status"] == CreateInviteStatus.FAILED), None)
+        if refused is not None:
+            raise HubError(refused.get("status_code", 0), refused["message"])
         return True
 
     async def _link_context_to_conversation(self, refs=None, someone_typeid: str | None = None) -> None:
@@ -951,18 +1254,25 @@ class Conversation(ProjectedFields, Entity):
             _upload_body_and_finalize,
         )
         from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, delivery_rank  # noqa: PLC0415
+        from flow_sdk.cli.app_config import graph_principal  # noqa: PLC0415
+
+        def same_sender(sender_id):
+            # A desk operator can reply to a graph's ticket. Bind each pending message
+            # to its writer, and the initial open to its requester.
+            graph = graph_principal()
+            if graph or (sender_id or "").startswith("context_graph-"):
+                return bool(graph and sender_id == graph["typeid"])
+            return True
 
         owed_bodies = []
         async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
-            if self.awaits_hub and self.remote:
-                # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
-                # read-modify-write) can bring the flag back; opening again would re-share with people who
-                # already joined ("User has already accepted") and hold every later message back.
-                self.awaits_hub = False
-                await self.save()
-            elif self.awaits_hub and not await self._open_on_hub(force=force):
+            if self.awaits_hub and not same_sender(self.initiated_by):
+                return
+            if not await self._stage_zero(force=force):
                 return
             for fm in await self._owed_messages(force=force):
+                if not same_sender(fm.sender_id):
+                    return
                 if delivery_rank(fm.delivery_status) < delivery_rank(DeliveryStatus.SENT):
                     # Announce a body bundle so the hub expects the upload that follows.
                     if fm.has_body() and fm.body_status not in (BodyStatus.UPLOADING, BodyStatus.FAILED):
@@ -976,7 +1286,36 @@ class Conversation(ProjectedFields, Entity):
                     owed_bodies.append(fm)
         if bodies:
             for fm in owed_bodies:
+                if not same_sender(fm.sender_id):
+                    return
                 await _upload_body_and_finalize(fm, **upload_options)
+
+    async def open_on_hub_only(self) -> None:
+        """Stage 0 alone — create the conversation on the hub without sending any message (a person
+        ask shared before its request message is ready). Under the delivery lock, so it never races
+        ``deliver()``; a failure lands on the opening message and the next delivery tries again."""
+        async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
+            await self._stage_zero(force=False)
+
+    async def _stage_zero(self, *, force: bool) -> bool:
+        """Open on the hub when still owed; False when that failed. Call under the delivery lock."""
+        if self.awaits_hub and not self.remote:
+            # A reconnect flush can load this row before the original POST
+            # finishes, then wait for its delivery lock. The opening may now
+            # be confirmed even though its attachment still needs uploading.
+            current = await Conversation.get_one({"id": self.id})
+            if current and current.remote and not current.awaits_hub:
+                self.remote = True
+                self.awaits_hub = False
+                return True
+        if self.awaits_hub and self.remote:
+            # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
+            # read-modify-write) can bring the flag back; opening again would re-share with people who
+            # already joined ("User has already accepted") and hold every later message back.
+            self.awaits_hub = False
+            await self.save()
+            return True
+        return not self.awaits_hub or await self._open_on_hub(force=force)
 
     async def _open_on_hub(self, *, force: bool) -> bool:
         """Stage 0: a conversation captured here for the hub (an ask for help) is created there
@@ -1000,16 +1339,51 @@ class Conversation(ProjectedFields, Entity):
     async def _owed_messages(self, *, force: bool = False) -> list:
         """My messages here the hub does not fully have, in conversation order — less the ones it
         refused, unless the person asked again (``force``)."""
-        from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+        from flow_sdk.builtin.flow_message import (  # noqa: PLC0415
+            BodyStatus,
+            DeliveryStatus,
+            FlowMessage,
+            delivery_rank,
+        )
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
         from flow_sdk.fs_store.operations.conversation import (  # noqa: PLC0415
             default_jsonl_path,
             from_jsonl,
             message_pointers,
         )
+
+        # One query for the rows that can still be owed, not one read per message: a lookup per
+        # pointer made every send cost a read of the whole thread (900 messages: ~2s a send).
+        unsent = [s.value for s in DeliveryStatus if delivery_rank(s.value) < delivery_rank(DeliveryStatus.SENT)]
+        candidates = await FlowMessage.get_all(
+            QueryFilter(
+                type=EntityType.FLOW_MESSAGE.value,
+                match=ExpressionNode(
+                    op=QueryOp.AND,
+                    operands=[
+                        ExpressionNode(op=QueryOp.EQ, operands=["conversation_id", self.id]),
+                        ExpressionNode(
+                            op=QueryOp.OR,
+                            operands=[
+                                ExpressionNode(op=QueryOp.IN, operands=["delivery_status", unsent]),
+                                ExpressionNode(op=QueryOp.IS_NULL, operands=["delivery_status"]),
+                                ExpressionNode(
+                                    op=QueryOp.IN,
+                                    operands=["body_status", [BodyStatus.UPLOADING.value, BodyStatus.FAILED.value]],
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+            )
+        )
+        by_id = {fm.id: fm for fm in candidates}
+        if not by_id:
+            return []
         rec = from_jsonl(default_jsonl_path(self.id), parent_id="", record_id=self.id, parent_type=RecordType.PROJECT)
         owed = []
         for ptr in message_pointers(rec):
-            fm = await FlowMessage.get_one({"id": ptr.id})
+            fm = by_id.get(ptr.id)
             if fm is None or not fm.owes_delivery:
                 continue
             refused = fm.delivery_failure is not None and not fm.delivery_failure.kind.stays_owed
@@ -1160,6 +1534,62 @@ class Conversation(ProjectedFields, Entity):
         """``message_refs`` newest-first, by the same timestamp order ``latest_message_ref`` uses."""
         return sorted(self.message_refs(), key=_ref_sort_key, reverse=True)
 
+    @classmethod
+    @asynccontextmanager
+    async def held(cls, conversation_id: str) -> "AsyncIterator[Optional[Conversation]]":
+        """The stored row, with every other save of it waiting until the block ends: change it and ``save`` it here.
+
+        A save writes the whole row, so a change made on a copy read earlier takes back what was written since:
+        two messages of one thread placed at once each added their sender, and the later save dropped the other's.
+        """
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        async with record_sync_guard(cls.get_type(), conversation_id):
+            yield await cls.get_one({"id": conversation_id})
+
+    async def set_archived(self, at: Optional[datetime], owner: Optional[TypeId | str] = None) -> None:
+        """Archive as of ``at``, or bring back (None): the one writer of ``archived_at``."""
+        async with type(self).held(str(self.id)) as stored:
+            if stored is not None:
+                stored._set_projection("archived_at", at, _PROJECTION_SENTINEL)
+                await stored.save(owner)
+        with self._projection_write():
+            self.archived_at = at
+
+    @property
+    def app(self) -> Optional[TypeId]:
+        """The web app THIS computer shows the conversation through (``set_app``), or None. Read from the private
+        side alone: an app somebody shared into the conversation is only a thing in it."""
+        data = self.private_context_entity_data or {}
+        return next(
+            (t for t in self.context_of_type("micro_app", bucket="private") if (data.get(str(t)) or {}).get("role") == APP_ROLE["role"]),
+            None,
+        )
+
+    def app_page(self, app: str) -> Path:
+        """The place of ``app`` in this conversation, as ``FlowMessage.app_page`` is a message's: what it keeps lies beside
+        it. No page is ever written there; a conversation's app is run from its own file."""
+        from flow_sdk.core.webapp.nano import APP_FILE  # noqa: PLC0415
+        from flow_sdk.fs_store.record_paths import data_dir_for  # noqa: PLC0415
+
+        return data_dir_for(self.get_type(), self.id) / "apps" / app / APP_FILE
+
+    async def set_app(self, app: "Entity | TypeId | str | None", owner: Optional[TypeId | str] = None) -> None:
+        """Show this conversation through ``app``, a web app whose page is a conversation app
+        (``ts_sdk/src/apps/conversation-app.ts``), on this computer only; None shows it plainly. A kind or a channel
+        that comes with an app of its own keeps it."""
+        chosen = None if app is None else TypeId(str(getattr(app, "typeid", app)))
+        if chosen is not None and chosen.type != "micro_app":
+            raise ValueError(f"a conversation is shown through a web app, not a {chosen.type}")
+        async with type(self).held(str(self.id)) as stored:
+            for row in filter(None, (stored, self)):
+                if row.app is not None:
+                    row.remove_private_context_entities(row.app)
+                if chosen is not None:
+                    row.add_private_context_entities(chosen, data=APP_ROLE)
+            if stored is not None:
+                await stored.save(owner)
+
     def is_archived(self) -> bool:
         """Conversation-level archive with auto-revive (see ``archived_at``):
         True while the stamp is set and no message NEWER than it has landed.
@@ -1177,6 +1607,10 @@ class Conversation(ProjectedFields, Entity):
             latest_ts = latest_ts.replace(tzinfo=None)
             archived_at = archived_at.replace(tzinfo=None)
         return latest_ts <= archived_at
+
+    def is_listed(self) -> bool:
+        """Whether the stream inbox lists it among the live rows: not archived, and not only blocked contacts'."""
+        return not self.is_archived() and not self.blocked
 
     def _first_message_landing_path(self) -> Optional[str]:
         """Return ``/flow_message/<id>`` for the earliest FM in this conv, or None."""
@@ -1209,7 +1643,7 @@ class Conversation(ProjectedFields, Entity):
         ``since`` / ``last`` narrow the REFS, so only the messages kept are
         loaded, in one query."""
         from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
 
         # The row's projection, not this object's: a send since this object was loaded re-projected it.
         current = await Conversation.get_one({"id": str(self.id)}) if self.id else None

@@ -1,8 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { Fragment } from 'react';
-import type { RowSyncData } from './use-time-gutter';
+import { useTimeGutter, type RowSyncData } from './use-time-gutter';
 import type { TraceFilters } from './InteractiveTerminal';
-import type { PtySyncSession } from '@sdk/pty-sync/PtySyncSession.js';
+import type { PtySyncSession, PtySyncSnapshot } from '@sdk/pty-sync/PtySyncSession.js';
 import type { PtyLineRange, PtySegment } from '@sdk/pty-sync/PtySegment.js';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 
@@ -220,22 +220,23 @@ function RowTooltipContent({ row, absRow, filters, ptySyncSession, ref_ }: RowTo
 }
 
 interface TimeGutterProps {
-  rows: RowSyncData[];
+  rows: number;
   cellHeight: number;
   filters: TraceFilters;
   ptySyncSession: PtySyncSession;
+  snapshot: PtySyncSnapshot;
   viewportY: number;
-  refLines?: PtyLineRange[];
 }
 
-export function TimeGutter({ rows, cellHeight, filters, ptySyncSession, viewportY, refLines = [] }: TimeGutterProps) {
+export function TimeGutter({ rows, cellHeight, filters, ptySyncSession, snapshot, viewportY }: TimeGutterProps) {
+  const rowData = useTimeGutter(snapshot.vt, viewportY, rows, snapshot.version);
   if (cellHeight <= 0) return null;
 
   const width = calcTimeGutterWidth(filters);
 
   // Build a Map for O(1) refLine lookup per row
   const refLineMap = new Map<number, PtyLineRange>();
-  for (const rl of refLines) {
+  for (const rl of snapshot.refLines) {
     refLineMap.set(rl.absRow, rl);
   }
 
@@ -248,7 +249,7 @@ export function TimeGutter({ rows, cellHeight, filters, ptySyncSession, viewport
         style={{ width, minWidth: width }}
         className="relative shrink-0 select-none border-e border-border/50 bg-muted/30"
       >
-        {rows.map((row, i) => {
+        {rowData.map((row, i) => {
           const absRow = viewportY + i;
           const ref_ = refLineMap.get(absRow);
           const isSegmentStart = segmentStarts.has(absRow);

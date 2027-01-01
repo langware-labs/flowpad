@@ -18,6 +18,7 @@ from flow_sdk.ingest.sync import sync_source
 from flow_sdk.sources.errors import SourceUnavailable
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.protocols import Verdict
+from flow_sdk.sources.testing.capabilities import no_capabilities
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -33,6 +34,7 @@ def pushed(request):
 
     class _Pushed(MessageSource):
         provider = state.name
+        capabilities = no_capabilities(reply=True, verify=True)
 
         async def verify(self) -> Verdict:
             if isinstance(state.answer, Exception):

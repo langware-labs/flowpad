@@ -25,7 +25,9 @@ name is plain (`forkit.issue`), one for the whole system, nothing to copy or app
 project uses that project's kinds (`--<ns>--.<kind>`, the data-management skill). The forkit skill is the example.
 
 A page meant to be embedded (in a message, a section) or passed along is a **nano-app**: the same one file, with a
-manifest and `header` / `block` / `page` slots, started with `sdk.nano.start()` and handed one thing — its state key, which names what it was opened on — `reference/api.md` "Nano-app".
+manifest and `header` / `block` / `panel` / `page` slots, started with `sdk.nano.start()` and handed one thing — its state key, which names what it was opened on — `reference/api.md` "Nano-app".
+One that works with a whole conversation (its own buttons, a panel beside the chat) is a **conversation app** — the same
+reference, "Conversation app".
 
 ## 1. Load it — pick by where the page runs
 
@@ -67,6 +69,7 @@ On a local Flowpad every `/api` call must present the key Flowpad minted for the
 | **Flowpad's own app shell** — `/win/…`, `/dock/…` (a process terminal, an editor, a chat) in a frame or new tab | **never inherited** (no page may take the app's reach): the URL must carry `?state=<key>` |
 | a link with `rel=noreferrer`, or a URL you hand outside the page | no Referer: carry `?state=<key>` |
 | a **nano-app file opened in a browser** (`file:///…/app.html`) | not served, so nothing is injected: its opener's URL carries `?state=<key>&api=<backend origin>` — a known key is what the backend answers it for |
+| your **dev server** on another port, opened by the person | none: the SDK asks for them. The request arrives in Flowpad: in the page's own tab, or under App access. Once they allow it, the page reloads its own address with a key. The answer is remembered, on any port, for the app (its folder has a `webapp.json`) or else for the folder the server runs from; one that runs from a very wide folder, such as the home or a whole project, is asked about again after Flowpad restarts. One you show with `flow show url` has a key already |
 
 Without it the frame shows *"This page was opened without permission to use Flowpad. Open it again from Flowpad."*
 

@@ -179,3 +179,21 @@ async def test_a_rule_names_its_rows_by_kind_not_by_this_machines_dataset_id(tmp
             stop()
     assert d.row_kind and heard[0].ctx.scope == [f"kind:{d.row_kind}"]
     assert len(mine) == 1 and not others
+
+
+async def test_the_version_is_walked_in_the_lane_not_on_the_loop(tmp_path, heard, as_server, monkeypatch):
+    """The version walks every row; taken on the loop it stalled the server 2s once a log held ~360 rows."""
+    import threading
+
+    from flow_sdk.schema.data_spec import layout
+
+    d = _dataset(tmp_path)
+    walk, walked_on = layout.rows_version, []
+
+    def rows_version(root):
+        walked_on.append(threading.current_thread())
+        return walk(root)
+
+    monkeypatch.setattr(layout, "rows_version", rows_version)
+    await d.append([{"input": {"name": "Zed"}}])
+    assert heard and walked_on and threading.current_thread() not in walked_on

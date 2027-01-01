@@ -13,6 +13,43 @@ export interface SourceItemData {
   [field: string]: unknown;
 }
 
+/** The kind a calendar source's items are stored as (`envelope_lift.CALENDAR_KIND`). */
+export const CALENDAR_ENTRY_KIND = 'content.calendar.entry';
+
+/** What one person answered to a calendar entry (`CalendarAnswer`). */
+export type CalendarAnswer = 'none' | 'accepted' | 'maybe' | 'declined';
+
+export interface CalendarAttendee {
+  name?: string;
+  address?: string;
+  answer?: CalendarAnswer;
+  /** The person whose calendar this is. */
+  me?: boolean;
+}
+
+/** One entry of a calendar (`CalendarEntryData`). An all-day entry's `start`/`end` are dates at UTC midnight,
+ *  its end the day after the last. */
+export interface CalendarEntryData extends SourceItemData {
+  title?: string | null;
+  text?: string | null;
+  url?: string | null;
+  uid?: string;
+  start: string;
+  end: string;
+  all_day?: boolean;
+  timezone?: string;
+  organizer?: CalendarAttendee | null;
+  attendees?: CalendarAttendee[];
+  my_answer?: CalendarAnswer;
+  location?: string;
+  join_url?: string;
+  status?: 'confirmed' | 'tentative' | 'cancelled';
+  /** The calendar it is on; empty is the account's main one. */
+  calendar?: string;
+  /** The repeating entry this is one occurrence of; empty when it does not repeat. */
+  series?: string;
+}
+
 export interface ISourceItem extends IEntity {
   kind?: string;
   provider?: string;

@@ -17,11 +17,27 @@ const ctx = vi.hoisted(() => ({
   localUser: null as unknown,
 }));
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ctx }));
+const shown = vi.hoisted(() => new Map<string, string>());
+const own = vi.hoisted(() => new Map<string, { icon: string }>());
+vi.mock('@src/hooks/use-nano-app', () => ({ useNanoApp: () => null }));
+vi.mock('@src/hooks/use-shown-types', () => ({
+  iconColorFieldOf: () => null,
+  useShownType:
+    () =>
+    (type: string, { id }: { id: string }) =>
+      shown.get(id) ?? type,
+  useOwnIcon:
+    () =>
+    ({ id }: { id: string }) =>
+      own.get(id) ?? null,
+}));
 import { dataManager, Tab, tabManager, TypeId } from '@sdk';
 import { canonicalWikiWord } from '@src/navigation/asset-doc-pointer-grammar';
 import * as ancestors from '@src/navigation/entity-ancestors';
 import * as subjectEditor from '@src/navigation/subject-editor';
 import { DockPointer } from '@src/navigation/DockPointer';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { lucideByName } from '@src/lib/lucide-by-name';
 import { useEntityBreadcrumbs } from '@src/components/top-nav-bar/use-entity-breadcrumbs';
 import { resetWikiResolveResultsForTests, setWikiResolveResult } from '@src/routes/loaders/wiki-resolve-store';
 
@@ -70,6 +86,18 @@ describe('useEntityBreadcrumbs', () => {
     expect(result.current.targetTypeId?.toString()).toBe(DOC.toString());
   });
 
+  it('draws a document with statements with the icon of what it is shown as', () => {
+    vi.spyOn(Tab, 'resolveDockTarget').mockReturnValue(deferred<any>().promise);
+    vi.spyOn(dataManager, 'iconForType').mockImplementation((type) => (type === 'statement_doc' ? 'Sigma' : 'File'));
+    shown.set(DOC.id, 'statement_doc');
+
+    const { result } = renderHook(() => useEntityBreadcrumbs(dock('a')));
+    shown.clear();
+
+    expect(iconForType('statement_doc')).not.toBe(iconForType('markdown'));
+    expect(result.current.crumbs.at(-1)?.Icon).toBe(iconForType('statement_doc'));
+  });
+
   it('fills the middle in once the ancestors resolve', async () => {
     vi.spyOn(Tab, 'resolveDockTarget').mockResolvedValue({
       targetTypeId: DOC,
@@ -99,8 +127,14 @@ describe('useEntityBreadcrumbs', () => {
       return { pointer: app.toString(), tabHash: 'tab-1', targetTypeId: app, viewType: 'app', options: { subject: DATASET } } as never;
     };
 
+    own.set(new TypeId(DATASET).id, { icon: 'Rocket' });
     const fromBrowser = renderHook(() => useEntityBreadcrumbs(openOn(BROWSER)));
     await waitFor(() => expect(fromBrowser.result.current.crumbs[1].pointer?.toUrl()).toContain(EDITOR.toString()));
+
+    // Its own icon, and a click on it changes the dataset's, not the app's.
+    expect(fromBrowser.result.current.crumbs[1].Icon).toBe(lucideByName('Rocket'));
+    expect(fromBrowser.result.current.crumbs[1].iconFor?.toString()).toBe(DATASET);
+    own.clear();
 
     const fromEditor = renderHook(() => useEntityBreadcrumbs(openOn(EDITOR)));
     await waitFor(() => expect(fromEditor.result.current.crumbs[1].label).toBe('SmartNavigator'));
@@ -155,6 +189,46 @@ describe('useEntityBreadcrumbs', () => {
     await waitFor(() => expect(result.current.crumbs[1].label).toBe('Neti session'));
     expect(result.current.crumbs[1].pointer?.toUrl()).toContain(`agentic_process-${PROCESS_ID}`);
     expect(result.current.crumbs[2].label).toBe('index.html');
+  });
+
+  it('a session, then a file in its display: the session is never named twice, not for one frame', async () => {
+    const SESSION = new TypeId('agentic_process', '66666666-6666-4666-8666-666666666666');
+    const resolve = vi.spyOn(Tab, 'resolveDockTarget').mockImplementation((d) =>
+      Promise.resolve({
+        targetTypeId: (d as { targetTypeId: TypeId | null }).targetTypeId,
+        target: null,
+        projectId: null,
+      } as never),
+    );
+    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(null as never);
+    vi.spyOn(ancestors, 'resolveAncestorChain').mockResolvedValue([]);
+    const session = { pointer: SESSION.toString(), tabHash: 'tab-1', targetTypeId: SESSION, viewType: 'vibe', options: {} };
+    const hosted = {
+      pointer: 'vfs/compute_node-@local/course/index.html',
+      tabHash: 'tab-1',
+      targetTypeId: null,
+      viewType: 'editor',
+      options: {},
+      hostProcessId: SESSION.toString(),
+      resourceVfsPath: { filename: 'index.html', machinePath: '/course/index.html' },
+    };
+    const frames: string[][] = [];
+    const { rerender } = renderHook(
+      ({ dock }) => {
+        const { crumbs } = useEntityBreadcrumbs(dock as never);
+        frames.push(crumbs.map((c) => c.key));
+        return crumbs;
+      },
+      { initialProps: { dock: session as unknown } },
+    );
+    // The session's own address has resolved the session as its target.
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+
+    rerender({ dock: hosted });
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(2));
+
+    for (const keys of frames) expect(new Set(keys).size, keys.join(' › ')).toBe(keys.length);
   });
 
   it('addresses a live session as conversation › live session', async () => {
@@ -233,6 +307,16 @@ describe('useEntityBreadcrumbs', () => {
     expect(result.current.crumbs).toHaveLength(2);
     expect(result.current.crumbs[1].label).toBeTruthy();
     expect(result.current.crumbs[1].pointer).toBeNull();
+  });
+
+  it('names the Tags tab by the browser on show, with its icon', () => {
+    vi.spyOn(Tab, 'resolveDockTarget').mockReturnValue(deferred<any>().promise);
+    const last = (at: DockPointer) => renderHook(() => useEntityBreadcrumbs(at)).result.current.crumbs.at(-1)!;
+    const tags = last(DockPointer.forTagBrowser('data.assets'));
+    const blocks = last(DockPointer.forBlockBrowser('data.assets'));
+    expect([tags.label, blocks.label]).toEqual(['Tags', 'Statements']);
+    expect(blocks.Icon).toBe(lucideByName('flowpad.statements'));
+    expect(tags.Icon).not.toBe(blocks.Icon);
   });
 
   it.each([

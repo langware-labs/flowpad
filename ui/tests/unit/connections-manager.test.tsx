@@ -141,6 +141,54 @@ describe('ConnectionsManager', () => {
     expect(h.notifyError).not.toHaveBeenCalled();
   });
 
+  it('lists each account of a group as its own row, and adds another from the menu', async () => {
+    h.providers = [{ name: 'google', display_name: 'Google', icon: undefined }];
+    h.grants = { google: 'held' };
+    h.statuses = { google: 'AVAILABLE' };
+    const gmail = { provider: 'google', group: 'gmail', kind: 'oauth', display_name: 'Google — Gmail', scopes: ['mail.read'] };
+    h.connections = [
+      { provider: 'google', group: 'drive', kind: 'oauth', state: 'connected', connected: true, display_name: 'Google', scopes: [] },
+      { ...gmail, state: 'connected', connected: true, identity: 'work@example.com', account_key: 'id-work' },
+      { ...gmail, state: 'disconnected', connected: false, identity: 'home@example.com', account_key: 'id-home' },
+    ];
+    render(<ConnectionsManager />);
+
+    expect(screen.getByTestId('connection-account-google:gmail').textContent).toBe('work@example.com');
+    expect(screen.getByTestId('connection-account-google:gmail:id-home').textContent).toBe('home@example.com');
+    // Connect requests this group's scopes for the selected account.
+    await userEvent.click(screen.getByTestId('connection-connect-google:gmail:id-home'));
+    expect(h.connect).toHaveBeenLastCalledWith('google:gmail:id-home', 'google', undefined, {
+      group: 'gmail',
+      account: 'id-home',
+      scopes: ['mail.read'],
+    });
+    await userEvent.click(screen.getByTestId('connection-more-google:gmail'));
+    await userEvent.click(await screen.findByTestId('connection-add-account-google:gmail'));
+    expect(h.connect).toHaveBeenLastCalledWith('google:gmail', 'google', undefined, {
+      addAccount: true,
+      group: 'gmail',
+      scopes: ['mail.read'],
+    });
+    h.connections = null;
+  });
+
+  it('lists each further scope group as its own row, signed in and removed alone', async () => {
+    h.providers = [{ name: 'google', display_name: 'Google', icon: undefined }];
+    h.grants = { google: 'held' };
+    h.statuses = { google: 'AVAILABLE' };
+    h.connections = [
+      { provider: 'google', group: 'drive', kind: 'oauth', state: 'connected', connected: true, display_name: 'Google', scopes: [] },
+      { provider: 'google', group: 'gmail', kind: 'oauth', state: 'disconnected', connected: false, display_name: 'Google — Gmail', scopes: [] },
+    ];
+    render(<ConnectionsManager />);
+
+    expect(screen.getByTestId('connection-row-google:gmail').textContent).toContain('Google — Gmail');
+    await userEvent.click(screen.getByTestId('connection-connect-google:gmail'));
+    expect(h.connect).toHaveBeenCalledWith('google:gmail', 'google', undefined, { group: 'gmail' });
+    expect(screen.queryByTestId('connection-connect-google')).toBeNull();
+    h.connections = null;
+  });
+
   it('calls a held credential Connected — the Status column is about the account, not a project', () => {
     // It used to read "Ready to connect" here, because the column showed the
     // per-project status: with no project attached, a credential you are holding
@@ -313,9 +361,9 @@ describe('ConnectionsManager — a credential that is held but dead', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    h.providers = [{ name: 'googledrive', display_name: 'Google Drive', icon: undefined }];
-    h.statuses = { googledrive: 'NEEDS_REAUTH' };
-    h.grants = { googledrive: 'needs_reauth' };
+    h.providers = [{ name: 'google', display_name: 'Google Drive', icon: undefined }];
+    h.statuses = { google: 'NEEDS_REAUTH' };
+    h.grants = { google: 'needs_reauth' };
     h.projects = [];
     h.usage = {};
     h.blocked = false;
@@ -332,7 +380,7 @@ describe('ConnectionsManager — a credential that is held but dead', () => {
   it('runs the full flow, not attach — attaching would re-share the refused token', async () => {
     render(<ConnectionsManager projectTypeId={PROJECT} />);
     await userEvent.click(screen.getByRole('button', { name: /reconnect/i }));
-    expect(h.connect).toHaveBeenCalledWith('googledrive', 'googledrive', undefined, {});
+    expect(h.connect).toHaveBeenCalledWith('google', 'google', undefined, {});
     expect(h.attach).not.toHaveBeenCalled();
   });
 });
@@ -491,45 +539,19 @@ describe('ConnectionsManager — adding a credential', () => {
     expect(screen.getByTestId('credential-save').hasAttribute('disabled')).toBe(true);
   });
 
-  it('auto setup saves edited details and preserves blank values without a selection dialog', async () => {
+  it('shows no environment variables — they are on the Environment tab', () => {
     h.status = statusWith({
       files: [
         {
           scope: 'user', project_id: null, path: '/h/.env.local', exists: true, blocked: false,
-          block_code: null, block_reason: null,
-          detected: [
-            { key: 'QA_A', line: 1 },
-            { key: 'QA_B', line: 2 },
-          ],
+          block_code: null, block_reason: null, detected: [{ key: 'QA_A', line: 1 }],
         },
       ],
     });
     render(<ConnectionsManager projectTypeId={PROJECT} />);
 
-    expect(screen.getByText('Environment variables')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Open QA_B in .env.local at line 2' }));
-    expect(h.openFile).toHaveBeenCalledWith('/h/.env.local', { line: 2 });
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    await userEvent.type(screen.getByLabelText('Value for QA_A'), 'new-value');
-    await userEvent.click(screen.getByRole('button', { name: 'Details for QA_A' }));
-    await userEvent.type(screen.getByLabelText('Label'), 'Account token');
-    await userEvent.type(screen.getByLabelText('Hint'), 'Copy from settings');
-    await userEvent.keyboard('{Escape}');
-    await userEvent.click(screen.getByRole('button', { name: 'Add variable' }));
-    await userEvent.type(screen.getByLabelText('New variable name 1'), 'NEW_KEY');
-    await userEvent.type(screen.getByLabelText('New variable value 1'), 'new-secret');
-    await userEvent.click(screen.getByRole('button', { name: 'Save details' }));
-
-    await waitFor(() => expect(h.save).toHaveBeenCalledTimes(3));
-    expect(h.save.mock.calls[0][0]).toMatchObject({
-      scope: 'user', auto_declare: true, manifest: { name: '', vars: { QA_A: { label: 'Account token', hint: 'Copy from settings' } } }, values: { QA_A: 'new-value' },
-    });
-    expect(h.save.mock.calls[1][0]).toMatchObject({
-      scope: 'user', auto_declare: true, manifest: { name: '', vars: { QA_B: {} } }, values: {},
-    });
-    expect(h.save.mock.calls[2][0]).toMatchObject({
-      auto_declare: true, manifest: { name: '', vars: { NEW_KEY: {} } }, values: { NEW_KEY: 'new-secret' },
-    });
+    expect(screen.queryByText('Environment variables')).toBeNull();
+    expect(screen.queryByText('QA_A')).toBeNull();
   });
 });
 
@@ -601,14 +623,7 @@ describe('ConnectionsManager — credential rows', () => {
   });
 });
 
-describe('ConnectionsManager — an OAuth connection is a credential', () => {
-  const GOOGLE_ROW = {
-    typeid: 'credential-6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f', name: 'google', title: 'Google', description: '',
-    icon_name: '', help_url: '', setup_wiki: '', setup: '', scope: 'project', project_id: 'p1',
-    environment: 'development', value_store: 'connection', lm_provider: '', kind: 'oauth', provider: 'google',
-    scopes: ['drive.readonly'], missing_scopes: ['drive'], state: 'partial', vars: [],
-  };
-
+describe('ConnectionsManager — a connection nobody holds', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.providers = [
@@ -617,34 +632,14 @@ describe('ConnectionsManager — an OAuth connection is a credential', () => {
     ] as unknown[];
     h.grants = { github: 'none', google: 'none' };
     h.statuses = { github: 'DISCONNECTED', google: 'DISCONNECTED' };
-    h.status = { project_id: 'p1', vault_enabled: true, credentials: [GOOGLE_ROW], files: [] };
   });
-  afterEach(() => {
-    cleanup();
-    h.status = { project_id: null, vault_enabled: true, credentials: [], files: [] };
-  });
+  afterEach(cleanup);
 
-  it('lists a connection the project declares before it is held, with Connect, as that credential', () => {
+  it('is no row, and is offered by Add connection', async () => {
     render(<ConnectionsManager projectTypeId={PROJECT} />);
-    const row = screen.getByTestId('connection-row-oauth-google');
-    expect(row.getAttribute('data-typeid')).toBe(GOOGLE_ROW.typeid);
-    expect(screen.getByTestId('connection-connect-google')).toBeTruthy();
-    expect(screen.getByTestId('connection-missing-scopes-google').textContent).toContain('drive');
-    expect(screen.getByTestId('connection-usage-google').textContent).toBe('This project');
-    // Never also an API-key row; and a provider neither held nor declared has no row at all.
-    expect(screen.queryByTestId('connection-row-project-google')).toBeNull();
-    expect(screen.queryByTestId('connection-kind-github')).toBeNull();
-  });
-
-  it('selects the credential the URL names', () => {
-    render(<ConnectionsManager projectTypeId={PROJECT} selectedTypeid={GOOGLE_ROW.typeid} />);
-    expect(screen.getByTestId('connection-row-oauth-google').getAttribute('aria-current')).toBe('true');
-  });
-
-  it('keeps Add connection the complement: a declared provider is a row, not an offer', async () => {
-    render(<ConnectionsManager projectTypeId={PROJECT} />);
+    expect(screen.queryByTestId('connection-row-google')).toBeNull();
     await userEvent.click(screen.getByTestId('add-connection-open'));
-    expect(screen.queryByTestId('add-connection-google')).toBeNull();
+    expect(screen.getByTestId('add-connection-google')).toBeTruthy();
     expect(screen.getByTestId('add-connection-github')).toBeTruthy();
   });
 });

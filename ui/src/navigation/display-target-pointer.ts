@@ -27,10 +27,7 @@ import { ViewType } from '@src/types/ViewType';
 /**
  * The dock a show target opens, or null when it addresses nothing openable.
  *
- * Null is a real answer, not a failure: an entity type with no registered
- * editor and no path has no surface to open (the `dataset` hole). Callers skip
- * silently rather than inventing a destination; the target still lands in the
- * process's display history.
+ * A live show must report an unaddressable target to its caller.
  *
  * An `app` is always addressable: `ViewType.APP` takes the typeid it was shown by
  * (its endpoint, artifact or webapp definition) and derives what serves it, which
@@ -41,6 +38,17 @@ export function dockForDisplayTarget(target: ShowTarget | null | undefined): Doc
   const dock = openableDock(target);
   // A page the opener minted a key for opens with it; one with none asks the user first.
   return dock && target?.state_key ? dock.withOption(STATE_KEY_PARAM, target.state_key) : dock;
+}
+
+/** The show target a screen has: what `flow show view` would leave for it. */
+export function showTargetForDock(dock: DockPointer): ShowTarget {
+  return {
+    kind: 'dock',
+    view_type: dock.viewType,
+    page: dock.page,
+    ...(dock.pointer ? { pointer: dock.pointer } : {}),
+    ...(dock.options && Object.keys(dock.options).length ? { options: dock.options } : {}),
+  };
 }
 
 function openableDock(target: ShowTarget | null | undefined): DockPointer | null {
@@ -82,6 +90,10 @@ function openableDock(target: ShowTarget | null | undefined): DockPointer | null
     if (typeof target.route === 'string' && target.typeid?.startsWith('service_endpoint-')) options.route = target.route;
     const carried = Object.keys(options).length ? options : undefined;
     return target.typeid ? new DockPointer(ViewType.APP, target.typeid, carried) : null;
+  }
+
+  if (target.editor_typeid && target.typeid) {
+    return DockPointer.forAppEntity(new TypeId(target.editor_typeid), { subject: target.typeid });
   }
 
   // Entity first, path second: an indexed asset opens in its bespoke editor,

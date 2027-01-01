@@ -57,7 +57,7 @@ async def test_load_refuses_an_asset_owned_by_a_different_project(tmp_path):
     assert load_state(str(provider.id)) is None
 
 
-async def test_relative_provider_home_is_resolved_in_add_and_list_payloads(tmp_path):
+async def test_relative_provider_home_is_resolved_in_add_and_list_payloads(tmp_path, monkeypatch):
     import json
 
     from flow_sdk.assets.project_manifest import set_home_page
@@ -65,6 +65,9 @@ async def test_relative_provider_home_is_resolved_in_add_and_list_payloads(tmp_p
     from flow_sdk.fs_store.reindex import reindex_paths
     from flow_sdk.fs_store.type_id import TypeId
 
+    # A @local compute node left by an earlier test makes the add index the provider; by default
+    # that scan starts a new Python process, which alone can outlast this file's cap.
+    monkeypatch.setenv("FLOWPAD_INDEX_SCAN_MODE", "thread")
     consumer = await seed_project(tmp_path / "consumer")
     root = tmp_path / "portable-provider"
     provider = await seed_project(root)
@@ -109,6 +112,48 @@ async def test_the_add_action_answers_before_the_slow_index_and_load(tmp_path, m
     assert not project_dependencies.is_resolving(str(consumer.id))
 
 
+@pytest.mark.parametrize("requested", [False, True])
+async def test_a_page_is_answered_while_a_resolve_runs_and_told_when_it_ended(tmp_path, monkeypatch, requested):
+    """Opening a project resolves in the background, a minute when a package has to be indexed again, and "Fetch
+    missing" does in a request. A page asks with ``now`` and is not held for it; a script still gets the last word."""
+    import asyncio
+
+    from flow_sdk.tags import event_bus
+
+    gate = asyncio.Event()
+    consumer = await seed_project(tmp_path / "consumer")
+    provider = await seed_project(tmp_path / "provider")
+    await consumer.add_dependency_action(source=provider.fs_storage_mount_path, name="service")
+    await project_dependencies.settled(str(consumer.id))
+    resolve = project_dependencies._resolve
+
+    async def slow(*args, **kwargs):
+        if kwargs["fetch"]:
+            await gate.wait()
+        return await resolve(*args, **kwargs)
+
+    monkeypatch.setattr(project_dependencies, "_resolve", slow)
+    told: list[str] = []
+    off = event_bus.on(project_dependencies.CHANGED_TAG, lambda event: told.append(event.target))
+    try:
+        if requested:
+            fetching = asyncio.create_task(consumer.dependencies(fetch=True))
+        else:
+            project_dependencies.schedule_resolve(consumer)
+            fetching = project_dependencies._TASKS[str(consumer.id)]
+        await asyncio.sleep(0.05)
+        script = asyncio.create_task(consumer.dependencies_action())
+        page = (await asyncio.wait_for(consumer.dependencies_action(now="1"), 1)).data
+        assert page["resolving"] is True and not script.done() and told == []
+        gate.set()
+        last = (await script).data
+        await fetching
+        assert page["dependencies"] == last["dependencies"] and page["dependencies"][0]["state"] == "ready"
+        assert told == [f"project:{consumer.id}"]
+    finally:
+        off()
+
+
 async def test_load_accepts_a_display_session_from_another_project(tmp_path):
     """Any session may show any app: a mock lives in its own project, its session in the real one."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -127,3 +172,23 @@ async def test_load_names_a_display_session_that_does_not_exist(tmp_path):
     response = await provider.load_action(display=missing)
     assert response.status_code == 400
     assert missing in response.message
+
+
+async def test_reading_unchanged_dependencies_does_not_save_the_project(tmp_path, monkeypatch):
+    """A GET of the dependencies is a read: an unchanged link is not re-written, the project not saved."""
+    from flow_sdk.builtin.project import Project
+    from tests.unit._project_deps import link_context_dirs
+
+    consumer = await seed_project(tmp_path / "consumer")
+    (tmp_path / "lib").mkdir()
+    await link_context_dirs(consumer, [tmp_path / "lib"])
+    saves: list[str] = []
+    real = Project.save
+
+    async def counting(self, *args, **kwargs):
+        saves.append(str(self.id))
+        return await real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Project, "save", counting)
+    await (await Project.get_by_id(consumer.id)).dependencies()
+    assert saves == []

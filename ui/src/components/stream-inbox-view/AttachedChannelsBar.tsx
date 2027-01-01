@@ -8,8 +8,7 @@
  * glyph draws): several sources of one kind share a mark that carries their
  * count, and hovering it lists just those sources with their switches.
  * Clicking a mark shows only that kind (again: everything); ⌘/Ctrl-click adds or
- * removes it. While a filter is on, a "Showing: … ×" chip names what is shown and
- * its × shows everything again.
+ * removes it.
  *
  * At rest the line carries two controls — plus a call control for each channel that takes calls
  * (`CallControls`, from the driver's `calls`): + adds a source owned by this owner,
@@ -28,12 +27,11 @@
  * that channel. It is the absence of a source, not a state of one, so it never filters.
  */
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Agent, DataSource, type DataDriver, TypeId, User } from '@sdk';
+import { Agent, DataSource, type DataDriver, type QueryRequest, TypeId } from '@sdk';
 import { NavBadge } from '@src/components/ui/nav-badge';
-import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
-import { useContext } from '@src/hooks/useContext';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useSourceVerify } from '@src/components/data-sources/use-source-verify';
 import { ViewType } from '@src/types/ViewType';
@@ -44,26 +42,29 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/u
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Switch } from '@src/components/ui/switch';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
-import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import {
   type ChannelOffer,
   channelOffers,
   isListedChannel,
-  isMessageDriverSpec,
   messageChannelChoices,
   choiceKey,
-  sourcesQuery,
+  offerOf,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
+import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
+import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
+import { SourceSettingsButton } from '@src/components/data-sources/SourceSetupButton';
+import { useOwnedSources } from '@src/components/data-sources/use-owned-sources';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { useSourceToggle } from '@src/components/data-sources/use-source-toggle';
 import { CallControls } from '@src/components/voice/CallControls';
 import {
   ATTENTION,
   attentionReason,
-  isListening,
+  type ChannelMark as MarkState,
   markOf,
   needsPerson,
   attentionHeadline,
@@ -72,17 +73,16 @@ import {
 import { openSourceSetup } from '@src/components/setup-wizard/source-setup-store';
 import { useSourcePull } from '@src/components/data-sources/source-parts';
 import {
+  APP_ACCESS_CHANNEL,
   AUTOMATIONS_CHANNEL,
+  BUILT_IN_CHANNELS,
   channelKeyOf,
-  sourceHasConversationRequest,
   DIAGNOSIS_CHANNEL,
   FLOWPAD_CHANNEL,
-  ownerOf,
 } from './channel-owner';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
-import { MARK, MARK_BADGE, MARK_SELECTED, MARK_TOOL } from './marks';
+import { MARK, MARK_BADGE, MARK_GREYED, MARK_SELECTED, MARK_TOOL, ROW_CONTROL } from './marks';
 
-const EMPTY: DataSource[] = [];
 const NO_OFFERS: ChannelOffer[] = [];
 
 /** The owner's message sources, in a stable order — plus the spec lookup the
@@ -91,22 +91,8 @@ const NO_OFFERS: ChannelOffer[] = [];
  *  hands the rows to the line; an agent view calls it to ask "does this owner
  *  have any channel at all". */
 export function useAttachedChannels(owner: TypeId | null | undefined) {
-  const { specs, specFor, loading: specsLoading } = useSourceSpecs();
-  // `localUser.id`, not `userTypeId`: that alias is the `@local` pointer, and rows
-  // carry the user's real id.
-  const { localUser } = useContext();
-  const { data: sources = EMPTY, isLoading: sourcesLoading } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const { specs, specFor, sources: rows, loading } = useOwnedSources(owner ?? null, isListedChannel);
   const ownerKey = owner?.toString() ?? '';
-  const localKey = localUser?.id ? new TypeId(User.type, localUser.id).toString() : '';
-  const rows = useMemo(
-    () =>
-      ownerKey
-        ? sources
-            .filter((s) => (ownerOf(s) ?? localKey) === ownerKey && isListedChannel(s, specFor(s.provider)))
-            .sort((a, b) => (a.name || a.provider).localeCompare(b.name || b.provider))
-        : EMPTY,
-    [sources, specFor, ownerKey, localKey],
-  );
   const forAgent = owner?.type === Agent.type;
   const offers = useMemo(
     // Offered by default to an agent only (its own mailbox); a person's Stream Inbox offers channels in its empty list.
@@ -117,9 +103,8 @@ export function useAttachedChannels(owner: TypeId | null | undefined) {
     () => (ownerKey ? messageChannelChoices(specs, forAgent) : NO_OFFERS),
     [specs, ownerKey, forAgent],
   );
-  const builtInOffered = useBuiltInEmailOffered(forAgent && offers.some((o) => o.spec.provisioned) ? owner : null);
-  // Until both lists land, `rows` is empty for want of data, not for want of channels.
-  return { rows, specFor, offers, choices, builtInOffered, loading: specsLoading || sourcesLoading };
+  const builtInOffered = useBuiltInEmailOffered(forAgent && choices.some((c) => c.spec.provisioned) ? owner : null);
+  return { rows, specFor, offers, choices, builtInOffered, loading };
 }
 
 /** Whether the hub can give this agent a provisioned channel (its built-in email): asked once, when one is on offer.
@@ -143,14 +128,15 @@ function useBuiltInEmailOffered(agent: TypeId | null | undefined): boolean {
 
 type SpecFor = (provider: string) => DataDriver | undefined;
 
-/** Sources of one channel kind, sharing a mark: lit when any of them listens, dashed when all are
- *  paused. A source a person must act on is never among them — it is in the warnings chip. */
+/** Sources of one channel kind, sharing a mark: lit when any of them listens, badged with a warning
+ *  when none listens and one needs a person, dashed when all are paused. A source a person must act
+ *  on is also counted in the warnings chip. */
 interface ChannelGroup {
   key: string;
   provider: string;
   channel: string;
   sources: DataSource[];
-  state: 'on' | 'off';
+  state: MarkState;
 }
 export function groupChannels(rows: DataSource[]): ChannelGroup[] {
   const groups = new Map<string, DataSource[]>();
@@ -161,7 +147,8 @@ export function groupChannels(rows: DataSource[]): ChannelGroup[] {
   }
   return [...groups.entries()]
     .map(([key, sources]) => {
-      const state = sources.some(isListening) ? ('on' as const) : ('off' as const);
+      const marks = sources.map((s) => markOf(attentionReason(s)));
+      const state: MarkState = marks.includes('on') ? 'on' : marks.includes('parked') ? 'parked' : 'off';
       return { key, provider: sources[0].provider, channel: sources[0].channel, sources, state };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -174,6 +161,9 @@ interface Props {
   /** The owner's message sources and their spec lookup — from ONE
    *  `useAttachedChannels` in the mount, which also filters its list by them. */
   rows: DataSource[];
+  /** Every channel the owner added, for the details list — one that has not delivered yet is not a mark,
+   *  but its row (and the browser it reads through) is still there to see and change. Absent: `rows`. */
+  listed?: DataSource[];
   specFor: SpecFor;
   /** Channels still to connect, drawn after the attached ones (`useAttachedChannels().offers`). */
   offers?: ChannelOffer[];
@@ -182,13 +172,21 @@ interface Props {
   added?: ReadonlyMap<string, string>;
   /** Whether the hub can give an agent its built-in email (`useAttachedChannels().builtInOffered`). */
   builtInOffered?: boolean;
+  /** The built-in channels (Flowpad, Diagnosis, Automations) to draw for a person; all when omitted. The stream
+   *  inbox passes only those with a live conversation, so a new user's line starts empty. */
+  builtIns?: readonly string[];
   /** Channel keys (`channelKeyOf`) the list is narrowed to; empty = everything. Absent with
    *  `onSelectedChange` where there is no list to narrow (the agent page). */
   selected?: ReadonlySet<string>;
+  /** Ids of the sources that hold a conversation. A source a person must act on keeps its mark when it
+   *  is one of them, or while the list is narrowed to it — so its filter can always be turned off. */
+  delivered?: ReadonlySet<string>;
   onSelectedChange?: (next: Set<string>) => void;
   /** Where there is no list to narrow, a mark press goes here with the channel's key instead of
    *  toggling the filter — the caller opens the owner's stream inbox on that channel. */
   onMarkPress?: (key: string) => void;
+  /** Only what is connected: no channel on offer, no "+", no details (the agent page adds them in its Settings). */
+  marksOnly?: boolean;
   className?: string;
 }
 
@@ -197,13 +195,17 @@ const NO_SELECTION: ReadonlySet<string> = new Set();
 export function AttachedChannelsBar({
   owner,
   rows,
+  listed,
   specFor,
   offers = NO_OFFERS,
   builtInOffered = true,
+  builtIns = BUILT_IN_CHANNELS,
   added,
   selected = NO_SELECTION,
+  delivered,
   onSelectedChange,
   onMarkPress,
+  marksOnly = false,
   className,
   leading,
 }: Props) {
@@ -213,11 +215,13 @@ export function AttachedChannelsBar({
   const [adding, setAdding] = useState<{ initial?: ChannelOffer } | null>(null);
   const { deleting, setDeleting, remove, confirm } = useSourceDelete();
   const filtering = selected.size > 0;
-  // A source a person must act on is counted in the chip; the marks are the rest.
+  // A source a person must act on is counted in the chip. It keeps its mark once it holds a
+  // conversation, and while the list is narrowed to it.
   const { flagged, groups } = useMemo(() => {
     const flagged = rows.filter(needsPerson);
-    return { flagged, groups: groupChannels(rows.filter((s) => !flagged.includes(s))) };
-  }, [rows]);
+    const marked = rows.filter((s) => !needsPerson(s) || delivered?.has(s.id ?? '') || selected.has(channelKeyOf(s)));
+    return { flagged, groups: groupChannels(marked) };
+  }, [rows, delivered, selected]);
   const { t: tr } = useLingui();
   const addedTips = useMemo(
     () => added ?? addedChannels(rows, specFor, () => tr`This channel is already added`),
@@ -227,10 +231,17 @@ export function AttachedChannelsBar({
   // Every mark is lit (shown) by default. A click shows only that channel, or all again when it is
   // already the only one; ⌘/Ctrl-click adds or removes it. `selected` holds the lit ones while
   // filtering — empty means all lit, so removing the last one shows all again.
+  const shows = (channel: string) => owner.type !== Agent.type && builtIns.includes(channel);
+  // The channels Flowpad itself writes come after the ones a source delivers.
+  const own = [
+    { channel: DIAGNOSIS_CHANNEL, icon: 'Stethoscope', label: t`Diagnosis — diagnoses and the help desk` },
+    { channel: AUTOMATIONS_CHANNEL, icon: 'Zap', label: t`Automations — what your automations report` },
+    { channel: APP_ACCESS_CHANNEL, icon: 'AppWindow', label: t`App access — pages that asked to use Flowpad` },
+  ].filter(({ channel }) => shows(channel));
   const allKeys = [
-    ...(owner.type !== Agent.type ? [FLOWPAD_CHANNEL] : []),
+    ...(shows(FLOWPAD_CHANNEL) ? [FLOWPAD_CHANNEL] : []),
     ...groups.map((g) => g.key),
-    ...(owner.type !== Agent.type ? [DIAGNOSIS_CHANNEL, AUTOMATIONS_CHANNEL] : []),
+    ...own.map(({ channel }) => channel),
   ];
   const lit = (key: string) => !filtering || selected.has(key);
   const pick = (key: string, e: MouseEvent) => {
@@ -244,16 +255,6 @@ export function AttachedChannelsBar({
       next = selected.size === 1 && selected.has(key) ? new Set() : new Set([key]);
     }
     onSelectedChange?.(allKeys.every((k) => next.has(k)) ? new Set() : next);
-  };
-  const builtInNames: Record<string, string> = {
-    [FLOWPAD_CHANNEL]: 'Flowpad',
-    [DIAGNOSIS_CHANNEL]: t`Diagnosis`,
-    [AUTOMATIONS_CHANNEL]: t`Automations`,
-  };
-  const nameOf = (key: string) => {
-    if (builtInNames[key]) return builtInNames[key];
-    const group = groups.find((g) => g.key === key);
-    return group ? channelTitle(specFor(group.provider), group.provider) : key;
   };
   // With `onMarkPress` a click opens the channel, so the filter hint would mislead.
   const markHint = onMarkPress ? undefined : t`Click: show only this · ⌘/Ctrl-click: add or remove`;
@@ -282,7 +283,7 @@ export function AttachedChannelsBar({
         <ChannelWarningsChip sources={flagged} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
       )}
       {leading}
-      {owner.type !== Agent.type && (
+      {shows(FLOWPAD_CHANNEL) && (
         <BuiltInMark
           channel={FLOWPAD_CHANNEL}
           label={t`Flowpad — standard messages`}
@@ -306,88 +307,66 @@ export function AttachedChannelsBar({
         />
       ))}
       {/* A person's own StreamInbox also narrows to Diagnosis: Diagnose & fix and the help desk it may go to. */}
-      {owner.type !== Agent.type && (
+      {own.map(({ channel, label, icon }) => (
         <BuiltInMark
-          channel={DIAGNOSIS_CHANNEL}
-          label={t`Diagnosis — diagnoses and the help desk`}
-          glyph={<DiagnosisGlyph />}
-          pressed={lit(DIAGNOSIS_CHANNEL)}
-          selected={filtering && selected.has(DIAGNOSIS_CHANNEL)}
-          onClick={(e) => pick(DIAGNOSIS_CHANNEL, e)}
+          key={channel}
+          channel={channel}
+          label={label}
+          glyph={<BuiltInGlyph icon={icon} />}
+          pressed={lit(channel)}
+          selected={filtering && selected.has(channel)}
+          onClick={(e) => pick(channel, e)}
           hint={markHint}
-        />
-      )}
-      {owner.type !== Agent.type && (
-        <BuiltInMark
-          channel={AUTOMATIONS_CHANNEL}
-          label={t`Automations — what your automations report`}
-          glyph={<AutomationsGlyph />}
-          pressed={lit(AUTOMATIONS_CHANNEL)}
-          selected={filtering && selected.has(AUTOMATIONS_CHANNEL)}
-          onClick={(e) => pick(AUTOMATIONS_CHANNEL, e)}
-          hint={markHint}
-        />
-      )}
-      {offers.map((offer) => (
-        <ChannelOfferMark
-          key={offer.key}
-          offer={offer}
-          unavailable={!!offer.spec.provisioned && !builtInOffered}
-          onConnect={() => setAdding({ initial: offer })}
         />
       ))}
-      <CallControls rows={rows} specFor={specFor} />
-      <Button
-        variant="ghost"
-        size="icon"
-        className={CONTROL}
-        onClick={() => setAdding({})}
-        aria-label={t`Add a source`}
-        data-testid="attached-channels-add"
-      >
-        <Plus />
-      </Button>
-      {filtering && (
-        // The whole chip clears the filter — one target, not a 20px × inside it.
-        <button
-          type="button"
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-border bg-muted pe-1 ps-2.5 text-xs text-foreground hover:bg-background"
-          onClick={() => onSelectedChange?.(new Set())}
-          aria-label={t`Show all channels`}
-          title={t`Show all channels`}
-          data-testid="attached-channels-showing"
-        >
-          {t`Showing: ${allKeys
-            .filter((k) => selected.has(k))
-            .map(nameOf)
-            .join(', ')}`}
-          <span
-            className="grid size-5 place-items-center rounded-full text-muted-foreground"
-            data-testid="attached-channels-clear"
-          >
-            <X className="size-3" />
-          </span>
-        </button>
-      )}
-      <Popover>
-        <PopoverTrigger asChild>
+      {!marksOnly && (
+        <>
+          {offers.map((offer) => (
+            <ChannelOfferMark
+              key={offer.key}
+              offer={offer}
+              unavailable={!!offer.spec.provisioned && !builtInOffered}
+              onConnect={() => setAdding({ initial: offer })}
+            />
+          ))}
+          <CallControls rows={rows} specFor={specFor} />
           <Button
             variant="ghost"
             size="icon"
-            className={CONTROL}
-            aria-label={t`Channel details`}
-            data-testid="attached-channels-details"
+            className={ROW_CONTROL}
+            onClick={() => setAdding({})}
+            aria-label={t`Add a source`}
+            data-testid="attached-channels-add"
           >
-            <SlidersHorizontal />
+            <Plus />
           </Button>
-        </PopoverTrigger>
-        {/* `onFocusOutside` is refused: flipping a switch disables it while it
-              saves, focus falls to the body, and Radix would read that as
-              "clicked elsewhere" and close the list mid-action. */}
-        <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
-          <ChannelList title={t`Channels`} sources={rows} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
-        </PopoverContent>
-      </Popover>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={ROW_CONTROL}
+                aria-label={t`Channel details`}
+                data-testid="attached-channels-details"
+              >
+                <SlidersHorizontal />
+              </Button>
+            </PopoverTrigger>
+            {/* `onFocusOutside` is refused: flipping a switch disables it while it
+                  saves, focus falls to the body, and Radix would read that as
+                  "clicked elsewhere" and close the list mid-action. */}
+            <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
+              <ChannelList
+                title={t`Channels`}
+                sources={listed ?? rows}
+                specFor={specFor}
+                onDelete={setDeleting}
+                footer={seeAll}
+              />
+            </PopoverContent>
+          </Popover>
+        </>
+      )}
       {adding && (
         <AddChannelDialog owner={owner} initial={adding.initial} added={addedTips} onClose={() => setAdding(null)} />
       )}
@@ -402,25 +381,27 @@ export function AttachedChannelsBar({
   );
 }
 
-const CONTROL = 'size-7 shrink-0 rounded-full text-muted-foreground';
-const MARK_GREYED = '[&>:first-child]:opacity-45 [&>:first-child]:grayscale';
 const MARK_HOVER = { openDelay: 150, closeDelay: 120 };
 
 /** Every source a person must act on, as ONE chip with their count; opening it lists them with the
  *  same rows the details popover shows (the reason is the control that recovers it). */
-function ChannelWarningsChip({
+export function ChannelWarningsChip({
   sources,
   specFor,
   onDelete,
   footer,
+  label,
 }: {
   sources: DataSource[];
   specFor: SpecFor;
   onDelete: (source: DataSource) => void;
   footer: ReactNode;
+  /** What the chip says of them, when they are not channels (calendars). */
+  label?: string;
 }) {
   const { t } = useLingui();
   const count = sources.length;
+  const said = label ?? t`${count} channels need attention`;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -431,8 +412,8 @@ function ChannelWarningsChip({
             MARK_TOOL,
             'border-yellow-500/60 bg-background text-yellow-600 hover:border-yellow-500 dark:text-yellow-400',
           )}
-          aria-label={t`${count} channels need attention`}
-          title={t`${count} channels need attention`}
+          aria-label={said}
+          title={said}
           data-testid="channel-warnings-chip"
         >
           <TriangleAlert className="size-3.5" />
@@ -501,19 +482,15 @@ function AddChannelDialog({
   );
 }
 
-function DiagnosisGlyph() {
-  const { Base } = sourceGlyphs({ icon_name: 'Stethoscope' }, DIAGNOSIS_CHANNEL);
-  return <Base className="size-[17px]" />;
-}
-
-function AutomationsGlyph() {
-  const { Base } = sourceGlyphs({ icon_name: 'Zap' }, AUTOMATIONS_CHANNEL);
-  return <Base className="size-[17px]" />;
+/** The glyph of a mark for a channel of Flowpad's own. */
+export function BuiltInGlyph({ icon }: { icon: string }) {
+  const Glyph = lucideByName(icon);
+  return <Glyph className="size-[17px]" />;
 }
 
 /** A mark for a channel no data source delivers (Flowpad, Diagnosis): no listening state — it only
  *  narrows the list to the conversations that carry that channel. */
-function BuiltInMark({
+export function BuiltInMark({
   channel,
   label,
   glyph,
@@ -576,13 +553,13 @@ function ChannelMark({
 }) {
   const { t } = useLingui();
   // The channel's mark, badged with whose way it is (Flow's), as on the data source rows.
-  const { Base, Badge } = sourceGlyphs(spec, group.channel);
+  const { Base, Badge } = useSourceGlyphs()(spec, group.channel, group.sources.length === 1 ? group.sources[0].id : null);
   const { state } = group;
   const count = group.sources.length;
   const title = channelTitle(spec, group.provider);
   // Inline, not a helper taking `t`: the lingui macro only compiles a `t` it can
   // see come from `useLingui()`.
-  const stateLabel = state === 'on' ? t`listening` : t`paused`;
+  const stateLabel = state === 'on' ? t`listening` : state === 'parked' ? t`needs attention` : t`paused`;
   return (
     <HoverCard {...MARK_HOVER}>
       <HoverCardTrigger asChild>
@@ -612,6 +589,14 @@ function ChannelMark({
               data-testid="attached-channel-on"
             >
               <Check className="size-2" strokeWidth={4} />
+            </span>
+          )}
+          {state === 'parked' && (
+            <span
+              className={cn(MARK_BADGE, 'grid size-3.5 place-items-center bg-yellow-500 text-white')}
+              data-testid="attached-channel-warning"
+            >
+              <TriangleAlert className="size-2" strokeWidth={3} />
             </span>
           )}
           {count > 1 && (
@@ -754,20 +739,22 @@ export function ConnectChannelPrompt({
   );
 }
 
-/** Reports whether one source has any conversation; draws nothing. One per source, as a hook cannot loop. */
+/** Reports whether `request` (a limit-1 query) finds a conversation, under `id`; draws nothing. One per channel,
+ *  as a hook cannot loop. */
 export function ConversationProbe({
-  sourceId,
+  id,
+  request,
   onResult,
 }: {
-  sourceId: string;
-  onResult: (sourceId: string, has: boolean) => void;
+  id: string;
+  request: QueryRequest;
+  onResult: (id: string, has: boolean) => void;
 }) {
-  const request = useMemo(() => sourceHasConversationRequest(sourceId), [sourceId]);
   const { data = [], isSuccess } = useEntitiesQuery(request);
   const has = data.length > 0;
   useEffect(() => {
-    if (isSuccess) onResult(sourceId, has);
-  }, [isSuccess, has, sourceId, onResult]);
+    if (isSuccess) onResult(id, has);
+  }, [isSuccess, has, id, onResult]);
   return null;
 }
 
@@ -827,12 +814,15 @@ function ChannelRow({
   const { toggle, busy } = useSourceToggle(source);
   const { verify, busy: verifying } = useSourceVerify(source);
   const { pull, pulling } = useSourcePull(source);
-  const { Base, Badge } = sourceGlyphs(spec, source.channel);
+  const { Base, Badge } = useSourceGlyphs()(spec, source.channel, source.id);
   const attention = attentionReason(source);
   const state = markOf(attention);
   // The words stay the foreground colour (coloured text on a dark theme does not read); the strip
   // above the list says the same thing at full width. A paused row needs no line: its switch says it.
   const flagged = attention && state === 'parked' ? attention : null;
+  // A channel read through a browser shows that browser on a line under its row: name, status, one button.
+  const offer = offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>);
+  const readsThroughBrowser = !!offer?.fields?.includes('browser');
   const recover = {
     setup: { label: t`Setup`, run: () => openSourceSetup(source), busy: false },
     verify: { label: t`Verify`, run: verify, busy: verifying },
@@ -840,77 +830,88 @@ function ChannelRow({
     pull: { label: t`Pull`, run: pull, busy: pulling },
   }[flagged ? ATTENTION[flagged.kind].verb : 'verify'];
   return (
-    <div
-      className="flex items-center gap-2.5 px-3 py-2 text-[13px]"
-      data-testid="attached-channel-row"
-      data-provider={source.provider}
-    >
-      <IconWithBadge Base={Base} Badge={Badge} className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{source.name || source.provider}</span>
-        {/* Which account it is — the connected phone, the mailbox address. */}
-        {source.account_key && (
-          <span className="block truncate text-[11px] text-muted-foreground" data-testid="attached-channel-account">
-            {source.account_key}
-          </span>
-        )}
-        {flagged && (
-          <button
-            type="button"
-            onClick={() => void recover.run()}
-            disabled={recover.busy}
-            title={`${recover.label}: ${attentionText(flagged)}`}
-            className="block w-full truncate text-left text-[11px] underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60"
-            data-testid="attached-channel-verify"
-          >
-            {attentionHeadline(flagged)}
-          </button>
-        )}
-      </span>
-      <Switch
-        checked={state !== 'off'}
-        aria-busy={busy || undefined}
-        onClick={(e) => e.stopPropagation()}
-        onCheckedChange={() => void toggle()}
-        aria-label={t`Listen on ${source.name || source.provider}`}
-        data-testid="attached-channel-switch"
-      />
-      {/* Refresh: a source past setup pulls now; one in setup re-checks its status (Verify), since nothing polls it. */}
-      {state !== 'off' &&
-        (source.needsSetup ? (
-          <button
-            type="button"
-            onClick={() => void verify()}
-            disabled={verifying}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
-            aria-label={t`Check ${source.name || source.provider} again`}
-            title={t`Check again`}
-            data-testid="attached-channel-recheck"
-          >
-            <RefreshCw className={cn('size-3.5', verifying && 'animate-spin')} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void pull()}
-            disabled={pulling}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
-            aria-label={t`Pull changes now from ${source.name || source.provider}`}
-            title={t`Pull changes now`}
-            data-testid="attached-channel-pull"
-          >
-            <RefreshCw className={cn('size-3.5', pulling && 'animate-spin')} />
-          </button>
-        ))}
-      <button
-        type="button"
-        onClick={onDelete}
-        className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive"
-        aria-label={t`Remove ${source.name || source.provider}`}
-        data-testid="attached-channel-delete"
+    <>
+      <div
+        className="flex items-center gap-2.5 px-3 py-2 text-[13px]"
+        data-testid="attached-channel-row"
+        data-provider={source.provider}
       >
-        <Trash2 className="size-3.5" />
-      </button>
-    </div>
+        <IconWithBadge Base={Base} Badge={Badge} className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{source.name || source.provider}</span>
+          {/* Which account it is — the connected phone, the mailbox address. */}
+          {source.account_key && (
+            <span className="block truncate text-[11px] text-muted-foreground" data-testid="attached-channel-account">
+              {source.account_key}
+            </span>
+          )}
+          {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
+            <button
+              type="button"
+              onClick={() => void recover.run()}
+              disabled={recover.busy}
+              title={`${recover.label}: ${attentionText(flagged)}`}
+              className="block w-full truncate text-left text-[11px] underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60"
+              data-testid="attached-channel-verify"
+            >
+              {attentionHeadline(flagged)}
+            </button>
+          )}
+        </span>
+        <Switch
+          checked={state !== 'off'}
+          aria-busy={busy || undefined}
+          onClick={(e) => e.stopPropagation()}
+          onCheckedChange={() => void toggle()}
+          aria-label={t`Listen on ${source.name || source.provider}`}
+          data-testid="attached-channel-switch"
+        />
+        {/* Refresh: a source past setup pulls now; one in setup re-checks its status (Verify), since nothing polls it. */}
+        {state !== 'off' &&
+          (source.needsSetup ? (
+            <button
+              type="button"
+              onClick={() => void verify()}
+              disabled={verifying}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
+              aria-label={t`Check ${source.name || source.provider} again`}
+              title={t`Check again`}
+              data-testid="attached-channel-recheck"
+            >
+              <RefreshCw className={cn('size-3.5', verifying && 'animate-spin')} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void pull()}
+              disabled={pulling}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
+              aria-label={t`Pull changes now from ${source.name || source.provider}`}
+              title={t`Pull changes now`}
+              data-testid="attached-channel-pull"
+            >
+              <RefreshCw className={cn('size-3.5', pulling && 'animate-spin')} />
+            </button>
+          ))}
+        <SourceSettingsButton source={source} testId="attached-channel-settings" />
+        <button
+          type="button"
+          onClick={onDelete}
+          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive"
+          aria-label={t`Remove ${source.name || source.provider}`}
+          data-testid="attached-channel-delete"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      </div>
+      {readsThroughBrowser && (
+        <ChannelBrowserLine
+          source={source}
+          channel={offer?.title || source.name || source.provider}
+          signInUrl={offer?.sign_in_url ?? ''}
+          onChanged={() => void pull()}
+        />
+      )}
+    </>
   );
 }

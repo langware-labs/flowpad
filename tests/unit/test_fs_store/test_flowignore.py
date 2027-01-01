@@ -11,11 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from flow_sdk.config import flowpad_assistant_project_root, system_projects_root
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.gitignore import FlowIgnore
 from flow_sdk.fs_store.indexer import IndexerOptions, build_default_indexer
 from flow_sdk.fs_store.indexer.index_function import _source_gone_orphans
 from flow_sdk.fs_store.indexer.reconcile import reconcile
+from flow_sdk.fs_store.indexer.roots import flowpad_assistant_scoped_roots
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.resolve import NotAnAsset, resolve_asset
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
@@ -72,3 +74,43 @@ def test_no_id_is_written_into_a_flowignored_file(project: Path) -> None:
 def test_a_row_whose_file_a_flowignore_now_excludes_is_an_orphan(project: Path) -> None:
     rows = {"gone": (str(project / "docs" / "secret.md"),), "live": (str(project / "docs" / "a.md"),)}
     assert _source_gone_orphans("markdown", set(rows), rows) == {"gone"}
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.system_projects_flowignore.rules: FAILING? Read this tag's rules
+#       before editing FlowIgnore or system_projects_root traversal
+# flowpad:endcapsule tag
+async def test_running_system_projects_ignores_ancestor_flowignore(tmp_path: Path) -> None:
+    """An outer .flowignore above the running SDK install never hides shipped system assets,
+    while another checkout's system_projects directory still obeys ancestor .flowignore rules."""
+    # Real startup-index entry path on this running install:
+    assert not FlowIgnore().excludes(system_projects_root())
+    assert not FlowIgnore().excludes(flowpad_assistant_project_root())
+    refs = await build_default_indexer().scan(
+        IndexerOptions(verbose=False, roots=flowpad_assistant_scoped_roots())
+    )
+    wizards = [r for r in refs if r.record_type is RecordType.WIZARD]
+    assert len(wizards) > 0, "shipped wizards dropped by ancestor .flowignore"
+
+    # Also prove under a real outer .flowignore on machines with none above the checkout:
+    touch(tmp_path / ".flowignore", "*\n")
+    link = tmp_path / "system_projects"
+    link.symlink_to(system_projects_root(), target_is_directory=True)
+    assert not FlowIgnore().excludes(link)
+    assert not FlowIgnore().excludes(link / "flowpad_assistant")
+    link_refs = await build_default_indexer().scan(
+        IndexerOptions(
+            verbose=False,
+            roots=(FSRef(link / "flowpad_assistant", record_type=RecordType.SYSTEM_ROOT, scope="system"),),
+        )
+    )
+    assert any(r.record_type is RecordType.WIZARD for r in link_refs)
+
+    # Another checkout's system_projects (not this running install) is still excluded:
+    other = tmp_path / "other" / "flow_sdk" / "system_projects" / "flowpad_assistant"
+    touch(other / "README.md", "# other checkout\n")
+    assert FlowIgnore().excludes(other)
+

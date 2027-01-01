@@ -46,13 +46,19 @@ async def test_a_real_harness_reviews_a_cv_into_the_declared_shape(initialize_te
     if vendor is None or not worker_is_installed(vendor.key):
         pytest.skip(f"the selected harness {worker!r} is not installed")
 
+    ns = {"CV_TEXT": _CV}
     try:
-        ns = await asyncio.wait_for(
-            run_fence(fence_under(doc("processes.md"), "4."), {"CV_TEXT": _CV}, filename="processes.md §4"),
+        await asyncio.wait_for(
+            run_fence(fence_under(doc("processes.md"), "4."), ns, filename="processes.md §4"),
             timeout=_TURN_GUARD_SECONDS,
         )
     except asyncio.TimeoutError:
         pytest.skip(f"the turn took longer than {_TURN_GUARD_SECONDS}s on {worker}")
+    except AttributeError:
+        # The fence reads ``value.body`` as a reader whose run succeeded would; without a value
+        # the checks below say why there is none.
+        if "cv_reviewed" not in ns or ns["cv_reviewed"].value is not None:
+            raise
 
     answer = ns["cv_reviewed"]
     if not answer.ran:

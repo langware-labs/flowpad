@@ -10,6 +10,7 @@ process, a conversation that is its caller's own, and a request nobody answers y
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import time
 
@@ -18,6 +19,7 @@ import pytest
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_serve import AgentServer, answered_sources, ensure_chat_channel, serve, stop_serving
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.service_endpoint import ServiceEndpoint
 from flow_sdk.builtin.source_item import SourceItem
@@ -207,6 +209,77 @@ async def test_asking_about_a_message_whose_turn_failed_says_so_at_once(worker, 
         await agent.delete()
 
 
+SHORT_DEADLINE_SECONDS = 0.3
+OTHER_SESSIONS = 30
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       find the turn's session in SQL
+# flowpad:endcapsule tag
+@pytest.mark.parametrize(
+    "message_id",
+    ["wamid.BROKEN-READS", "הודעה-1", 'say "hi"', "back\\slash"],
+    ids=["plain", "non-ascii", "quote", "backslash"],
+)
+async def test_the_failed_turn_check_builds_only_the_sessions_holding_the_turn(
+    worker, user, bootstrapped_client, monkeypatch, message_id
+):
+    """While a caller waits, the failed-turn check runs on every look (once a second). SQL finds the sessions
+    whose turn records name the asked message's turn -- not every session the deployment ever had: on the
+    Q box that was 787 sessions built per look, 94 s of loop stalls (FLOWPAD-2438).
+    Counted, not timed: the sessions built do not grow with the deployment's other sessions.
+    The turn is found whatever characters the caller's message id holds: the row stores it JSON-escaped."""
+    import flow_sdk.server.routes.service_channel as route
+    from flow_sdk.builtin.agent_serve import DONE, FAILED, TURNS, turn_key
+    from flow_sdk.db import get_db_driver
+
+    monkeypatch.setattr(route, "REPLY_DEADLINE_SECONDS", SHORT_DEADLINE_SECONDS)
+    agent = Agent(name=f"failed-turn-reads-{time.monotonic_ns()}", worker_type="claude")
+    await agent.save()
+    try:
+        deployment = await agent.run_locally()
+        chat = await ServiceEndpoint.find_existing(str(deployment.typeid), "chat")
+        ask = {"text": "do the thing", "message_id": message_id}
+        first = await bootstrapped_client.post(f"/api/v1/graph/agent/{agent.id}/ask", json=ask)
+        assert first.status_code == 504, first.text
+        (item,) = await SourceItem.get_all({"data_source_id": chat.backend.data_source_id})
+        await AgenticProcess(
+            name="session",
+            deployment_id=deployment.id,
+            context_data={TURNS: {turn_key(item): {"status": FAILED, "text": ""}}},
+        ).save()
+        for i in range(OTHER_SESSIONS):
+            await AgenticProcess(
+                name=f"other-{i}",
+                deployment_id=deployment.id,
+                context_data={TURNS: {f"another-turn-{i}": {"status": DONE, "text": "answered"}}},
+            ).save()
+
+        driver = get_db_driver()
+        original = driver._schema_to_entity
+        built = collections.Counter()
+
+        def counting(schema, *args, **kwargs):
+            built[schema.type] += 1
+            return original(schema, *args, **kwargs)
+
+        monkeypatch.setattr(driver, "_schema_to_entity", counting)
+        again = await bootstrapped_client.post(
+            f"/api/v1/graph/agent/{agent.id}/ask",
+            json={**ask, "conversation_id": first.json()["data"]["conversation_id"]},
+        )
+
+        assert again.status_code == 422, again.text
+        assert again.json()["data"]["type"] == "turn_failed"
+        assert built[AgenticProcess.get_type()] < OTHER_SESSIONS
+    finally:
+        await agent.delete()
+
+
 async def test_the_supervisor_makes_the_chat_of_a_running_deployment(worker, user):
     """In the test tier the supervisor starts no process, but a running deployment still gets its chat."""
     agent = Agent(name=f"served-agent-{time.monotonic_ns()}", worker_type="claude")
@@ -381,8 +454,8 @@ async def test_a_streamed_completion_answers_before_the_reply_is_recorded(worker
 
 
 async def test_a_finished_chat_turn_leaves_its_run_stopped_not_running(deployed, bootstrapped_client, worker):
-    """A headless turn's worker is gone once it answers: the run ends ``stopped`` (headless-idle), and the
-    next message still continues the same process. It used to stay ``running`` forever on the deployment."""
+    """A headless turn's run rests once it answers (``ready.done``), and the next message still continues
+    the same process. It used to stay working forever on the deployment."""
     _agent, deployment, chat = deployed
     first = (await bootstrapped_client.post(_url(chat, "v1/chat/completions"), json=_ask("one"))).json()
     conversation = first["flowpad"]["conversation_id"]
@@ -390,15 +463,15 @@ async def test_a_finished_chat_turn_leaves_its_run_stopped_not_running(deployed,
     async def settled() -> list[str]:
         for _ in range(100):
             statuses = [p.status for p in await deployment.runs()]
-            if statuses and "running" not in statuses:
+            if statuses and not {ss.STARTING, ss.WORKING} & set(statuses):
                 return statuses
             await asyncio.sleep(0.05)
         return statuses
 
-    assert await settled() == ["stopped"]
+    assert await settled() == [ss.READY_DONE]
     second = await bootstrapped_client.post(
         _url(chat, "v1/chat/completions"), json=_ask("two", metadata={"conversation_id": conversation})
     )
     assert second.status_code == 200 and second.json()["choices"][0]["message"]["content"].startswith("Mock reply")
     assert worker.received_messages == ["one", "two"]
-    assert await settled() == ["stopped"], "one process, settled again after its second turn"
+    assert await settled() == [ss.READY_DONE], "one process, settled again after its second turn"

@@ -52,9 +52,10 @@ unchanged: the bus never consults an entity to route.
 - **Identity is the name.** `id = mint_uuid("tag:<canonical name>")` (uuid5), so
   blessing the same name on any instance — or long after it was first emitted
   anonymously — converges on the same entity, and hub sync dedupes for free.
-- **Resolution is wiki-link-shaped**: `resolve_tag(name) → Tag | None`. `None` is a
-  supported state, and resolution **never mints** — an event storm must not become an
-  entity storm. Blessing is deliberate (a seeder, an author, the gardening UI).
+- **Resolution is wiki-link-shaped**: `definitions().of(full name)` answers a definition or
+  `None` (`flow_sdk/tags/definitions.py`). `None` is a supported state, and looking a name up
+  **never mints**: an event storm must not become an entity storm. A definition is made by a
+  seeder, by a person, or by attaching the tag to something ([below](#the-tag-interface)).
 - **The hierarchy is derived, never stored.** `grammar.tag_tree` reconstructs
   parent/child from the dot-path, including implied intermediate names. There is no
   tag-edge table.
@@ -80,8 +81,9 @@ moved file or renamed doc can't leave a dangling edge.
 | Carrier | Where | Binds |
 |---------|-------|-------|
 | an entity's `tags` field | EVERY entity type | the entity to what it is about |
+| a statements block's `tag` | a doc's text ([lw.md](lw.md)) | the doc to what the block states |
 | `tag` capsule (line-comment block) | a source file | code to the subjects it implements |
-| `[[dot.tag.name]]` | any wiki body | a mention (blessed tags resolve by canonical name) |
+| `[[dot.tag.name]]` | any wiki body | a mention, drawn as the tag in the markdown editor ([below](#a-tag-in-the-text-of-a-doc)); it does not tag the doc |
 
 ### An entity's `tags` — the one classification field
 
@@ -96,15 +98,17 @@ no second field: `labels` is gone, and the two things it held have their own
   is the lenient door for a name a person typed; `normalize_tag` stays the strict
   gate for a kind and for a `Tag` entity's name.
 - **One write door:** `Entity.set_tags` (`add_tag` / `remove_tag`), reached as
-  `POST|DELETE /graph/<type>/<id>/tags/<name>` and `flow tag add|remove <name> <type-id>`.
+  `POST|DELETE /graph/<type>/<id>/tags/<name>` (`<name>,<name>` adds several in one write) and `flow tag add|remove <name> <type-id>`.
   The action is `tags`, not `tag`: `tag` is an entity type.
 - **Where the tag is kept follows the type.** A type whose file header declares
   `tags` (a doc, a task, a skill) keeps them in that file, so they travel with it.
   Every other type keeps them in the row and its record shadow (`Persist.TRUE`):
   private to this machine, never written into the asset's file, and back after a
   full index rebuild. Tags are not sent to the hub.
-- **Attaching never blesses.** A tag under a system root (`agent.review`) can be
-  attached to anything; only creating the `Tag` entity for it is reserved.
+- **Attaching defines.** A name that has no definition gets one the first time a thing is
+  tagged with it. A tag under a system root (`agent.review`) can be attached to anything and
+  stays undefined: Flowpad's own names are not defined here. Attaching a name that was renamed
+  attaches the new one.
 - **Reading:** `Entity.has_tag("crm")` and the search `tags` filter match a tag or
   anything under it (`crm` finds `crm.lead`). `GET /api/v1/tags/names` lists the
   blessed names and the ones in use, for the input that suggests them.
@@ -119,8 +123,8 @@ code sites, and wiki mentions. The three modes are LLMIndex's summary tiers (`fl
 resolved without an LLM call. The `tag-context` skill teaches agents the trigger (a
 capsule or `tags:` in a file you are about to change) and the line → block → full
 escalation. Asking for a tag includes its descendants (`tag_is_within`).
-`flow tag create <name>` blesses a name from the CLI (generic `POST /graph/tag`;
-idempotent by uuid5-of-name), and the `tagit` skill is the writer that produces
+`flow tag create <name>` defines a name from the CLI (an existing definition is
+left as it is), and the `tagit` skill is the writer that produces
 both carriers at once — a rules doc plus a `breadcrumb.test.*` capsule on the
 failing test it explains. Statement blocks ([lw.md](lw.md)) name
 each other by tag too: a block's `tag` and `depends_on` follow this grammar.
@@ -130,6 +134,147 @@ The same derivation renders as a graph: the `tag` subgraph projection
 (association, with a `via` property naming the carrier), with anonymous tags and code
 files as ghost nodes. It is served through the generic entity-subgraph route
 (`/api/v1/subgraph/{projection}`) and viewed at `/dock/tag/graph[/<name>]`.
+
+**Tags** opens the browser at `/dock/tag/browse`. A tag card’s crosshair opens
+`/dock/tag/browse/<name>` with the full tag path selected. The solid line points
+to its parent. Dashed lines show other paths ending in the same name. Select
+one to switch paths, or open the graph to see the selection in Atlas.
+
+**Map** opens the full hierarchy at `/dock/tag/browse?view=map`. It shares the
+tag browser’s data, search, filters and sort order. Zoom in to read crowded
+branches, or search for a full path. Click a tag to open it in **Tags**.
+Back and Forward restore the previous position and zoom. Clicking **Map**
+from **Tags** centres the selected tag.
+
+### The tag interface
+
+Everything that changes tags goes through one interface, the same three times: `Tag` in Python
+(`flow_sdk/builtin/tag.py`), `/api/v1/graph/tag/<call>` over HTTP, and `Tag` in the TS SDK. All three are held to
+`tests/fixtures/tag_ops_contract.json`.
+
+| Call | Does |
+|---|---|
+| `Tag.tree(project=)` | every tag of the ontology, defined or in use, with how many things carry it |
+| `Tag.usage(name, project=)` | where the tag and those under it are kept: what a rename would change |
+| `Tag.define(name, project=, …)` | makes the definition when there is none; never overwrites one |
+| `tag.edit(…)` | title, description, color, icon, status |
+| `Tag.rename(name, new, project=)` | the tag and those under it, everywhere in its ontology |
+| `Tag.remove(name, project=, detach=)` | the definition; `detach` also takes it off messages and turns its automations off |
+| `item.replace_tag(old, new)` | one tag in another's place, in one write |
+
+- **A tag belongs to an ontology, and an ontology is a namespace.** Written bare on a thing in a project it is that
+  project's (`--flow_drops--.orders`); on a thing in no project, a message above all, it is the person's own. So two
+  projects can use one name for two tags, and a rename in one never touches the other. `--acme--.x` is acme's from
+  anywhere, and follows acme's rename. `project` says where the name is written.
+- **Definitions are kept at the full name.** One made before projects had their own has no namespace: it stays as it
+  is, and is what a project reads until it has its own.
+- **A rename checks everything first, then writes the rows in one transaction, then the files one by one.** Only the
+  names in a file change (`tags/doc_text.py`), and nothing is committed to git. A file that could not be changed is in
+  `failed`; the same call again finishes it. The old name stays as a pointer to the new one (`alias_of`), and renaming
+  back works. It never merges two tags and never moves one under itself. Message provenance, the queue and removed
+  tags follow without an automation running again.
+- **Status** says who stands behind a tag, like a statement's basis: a person makes it `stated`, an agent `proposed`,
+  and an agent cannot mark one `stated`. `agreed` is across people: it is read-only here and refuses a rename. A tag
+  from before has none.
+- **The layers**, each importing only the ones below it (`tests/unit/test_layer_imports.py`): `tags/grammar.py` →
+  `ontology.py`, `doc_text.py` (pure) → `definitions.py` (what the database says) → `carriers.py` and
+  `stream_inbox/tag_carriers.py` (each place a name is kept: find it, rewrite it; `usage` and `rename` walk the same
+  list) → `builtin/tag.py` → `app/actions/tag_action.py`. A new place that keeps tag names needs a carrier.
+
+### The quick edit
+
+One small menu changes a tag wherever it is shown: `ui/src/components/tags/quick/`. A pencil inside the tag opens it
+(on hover, on keyboard focus, always on a touch screen), and a **+** opens it to add one.
+
+- **Pick** another tag: the ones around this one are listed (above it, beside each of those, right under it), this tag's
+  own branch first at every level, and any other is found by typing.
+- **Make** a new one: **+ New tag under** this tag and **+ New tag beside** it and each tag above it are rows of the list
+  that are written in: click one, type the name, and Enter makes it there. Or type in the field on top: the name is
+  offered at each of these places, and Enter takes the first row.
+- **Edit** the tag itself: **Edit** on its row opens the form of the tag browser with the name in it. A changed name says
+  "Renames it in N places" and Save renames it everywhere.
+- **The parts:** `TagPill` (a tag with its pencil), `TagField` (a thing's tags with × and **+**), `QuickTagAt` (at an
+  element that is not React's, like a card in a document). They take `project` (where the names are written), `root`
+  (the branch to pick from; a message's is the classifier's) and `onPick`. They know nothing about what the tag is on.
+- **Where it is:** a block's tag, a message's tags, a Stream Inbox row, an item's details, an automation's tags. The tag
+  browser and the map edit a tag with the same form, but not its name: they show all projects at once.
+- **The layers**, each using only the ones below it (`ui/tests/unit/tag-layers.test.ts`): `Tag` in the TS SDK →
+  `useTags(project)` → `tags/quick/` → the places above.
+
+### The tag map
+
+`/langit map <subject>` reads a subject's documents and shows the tags that cover them on a screen beside the chat. The
+skill (`langit/scripts/tag_map_ctl.py`) writes one file, a `tags.map` value (`TagMapSpec`: the subject, and per tag its
+name, title, description and documents); the Tag map screen (`ui/src/components/tags/map/`) lays it over the project's
+tags. The tree, the card, the form and the Delete question are the ones the Stream Inbox tags and the tag browser use.
+
+- **A tag the project has** is shown as it is now, with its status and the things it is on. Edit and Delete are the
+  tag interface above, so they change it everywhere. What carries a deleted tag keeps the name.
+- **A new tag** is only in the file: dashed, and marked `new`. The project does not know it. **+**, Edit and Delete
+  change the file at once, so nothing is lost when the agent is asked for a change; it works in the same file.
+- **Approve** saves the tag as `stated`, with the new tags above it, and puts them on their documents. It is the
+  person's click: an agent's own tag calls can write only `proposed`.
+  Approving a group does not approve the tags under it: that is **Approve all** on its card, and on the whole map.
+- **The tag's icon is a toggle**: dashed, a click approves the tag; full, a click takes only that tag back: off its
+  documents, out of the project, and `new` again. A tag the project already had, or one that anything else carries
+  since, has a plain icon.
+- **Delete** a new group, and what is under it stays: its place is then only a name, which no approval saves.
+- **Drag a tag onto another** to move it there with everything under it (the Stream Inbox tags too: one tree,
+  `TagTree.tsx`). A new tag moves in the file. A tag the project has is renamed everywhere, so that asks first.
+- **The file holds what is not saved yet.** A document a tag was put on moves from its `items` to `approved`, which only
+  the undo reads. What is left on a saved tag is what an approval did not reach: the card says so, and Approve again
+  finishes it.
+
+Desktop only, like the tag browser.
+
+### A tag in the text of a doc
+
+`[[crm.lead]]` or `[[crm.lead|the new customer]]` in a title, a heading or plain text is an ordinary wiki link in
+the file, and stays one in the editor's document. The markdown editor only DRAWS it as the tag (its last part, the
+whole name on hover) when its name is a tag; a click opens the tag browser on it.
+
+- **A page wins.** A name that is both a page of the project and a tag is a page: `GET /api/v1/tags/names?project=<id>`
+  leaves it out, and that list decides both what is drawn as a tag and what is offered.
+- **Writing one**: `#` and a letter offers the tags (Enter or a click picks), or the toolbar's "Add tag". `# ` is still
+  a heading; nothing is offered in code, inside a link or for `#123`.
+- **It is one piece**: the caret steps over it, and removing a part removes it all.
+- **It is a mention.** The doc is not tagged by it, and the tag browser does not list the doc for it.
+
+Code: `ui/src/components/milkdown-editor/plugins/tag-mentions.ts`, `TagMentionList.tsx`, `tags/use-tag-names.ts`.
+Desktop only, like the tag browser.
+
+### Statements: a document shown as its own type
+
+A document with at least one statements block is shown as **Statements** (`statement_doc`) in the side list, its
+tab, the address bar, Files and the tag browser. It stays a `markdown` row, with the same id: `TypeInfo.view_of`
+names the stored type and the field that makes the difference (`Docs.statement_doc`, filled when the file is
+indexed, never shared). `SchemaRegistry.shown_type` answers for a row, `GET /api/v1/assets/shown-types` lists the
+documents, `useShownType` reads that in the UI. A search for `markdown` still finds every document; `shown=true`
+leaves these out. The hub still shows them as Documents.
+
+A block's tag opens the browser there, filtered to Statements; the pencil in it (Editor only) opens [the quick
+edit](#the-quick-edit).
+A row opens its document with `?at=<tag>`: at the first block with that tag or one under it. The editor drops `at`
+once there, so Back returns to the reading place.
+
+### What statements depend on and what uses them
+
+A block names the tags it builds on (`depends_on`, [lw.md](lw.md)). What uses it is never written: it is read from
+the other blocks. `GET /api/v1/tags/blocks?project=<id>` answers with every block of one project with its document,
+and the links that lead nowhere (`missing`); the index says which files hold blocks, the files say what is in them. A
+link to another project (`--<package>--.<tag>`) is never called missing. `useBlocks` reads it once per project and
+again when a document with blocks is saved. `ui/src/components/tags/block-index.ts` derives the links and totals.
+
+- **On the block:** "Depends on" and "Used by". In Editor, **+** adds a block, **×** takes one off, and a click on a
+  link marked "not found" picks another in its place. A block that uses this one, directly or through others, cannot
+  be added: that would be a loop.
+- **Statements** at `/dock/tag/blocks[/<tag>]` shows a tag’s statements between **Depends on** and **Used by**.
+  A parent tag with no statements of its own shows the individual statement count across its descendants.
+  **Base statements** lists the tags that depend on none of the others shown.
+- **Whose blocks**: the document's project, whatever project it is open in. Both browsers keep it in their address,
+  `?project=<id>` (absent: the open project), and the window stays in the project it is in.
+- **Tags**, **Statements** and **Map** keep the same tag in one tab. Statements belong to one project.
+  Tags and Map cover all projects. On the hub a block shows its dependencies as plain labels.
 
 ## Incoming message classification and automations
 
@@ -158,11 +303,26 @@ whatever the switch says, and again after a failure.
 **Dry runs.** `POST flow_message/<id>/classify` answers where a message would land and writes
 nothing; its answer carries `run`, the decision as it happened (a `decision.run`: every tag's
 probability, what was asked, the wire), which the `decision.run` viewer draws. The classification
-table (ticked Stream Inbox rows, the tag editor's message picker, or a message's tag menu → Classify) is
+table (ticked Stream Inbox rows, the tag editor's message picker, or a message's tag menu → Advanced → Classify) is
 one such call per message. `POST flow_message/<id>/apply-classification` with `{"tag": <name>}`
 makes an answer real on a person's request: the tag the classifier gave before goes, the new one
 takes its place, tags a person added stay — and no automation is queued for it (a queued one whose
 tag went is cancelled, as on any removal).
+
+**The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
+automation** and the wand, and lists the automations its tags start under **Automations** (this message's
+own, not the other messages' of its conversation; each says the last thing it does, and a run that started a
+session shows that session's **Open** button, with **Run again** once it ended). A message with no tags has a small run button: a dry run whose answer is applied at once (`classify`,
+then `apply-classification`),
+for held and sent messages too. The tags are changed right there, or in the row without opening the menu, with [the
+quick edit](#the-quick-edit). Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
+the URL: `message_tags=<message id>:picker[:advanced]`. An automation page opened from a list
+carries that list as `back`, so Save returns to it with the menu open.
+
+**Automate messages like this.** The Vibe wand in that menu, beside a received message's tags, and in its ⋮
+menu, is a Vibe button: it opens a new automation's page, with the message's tag, beside a chat that asks what should
+happen with such messages. The chat uses the `auto-stream-inbox` skill, which settles the tag, chooses a design and
+fills in the form (`docs/automations.md`, "Built from a message").
 
 Only new incoming messages enter classification. Historical imports and reads do
 not backfill work, and outgoing/own-automation messages are excluded. A failed
@@ -178,13 +338,25 @@ not `Trigger.fire_once`, which limits the lifetime of a rule. Removing the last
 qualifying tag cancels queued work, not running work. A disabled/deleted rule is
 checked again before execution. A failed automation is recorded and the queue
 continues without automatic retries. Uncertain work after interruption is not
-silently replayed. A person can run a failed or interrupted entry again
+silently replayed. A person can run an entry that ended (done, failed, interrupted or skipped) again
 (`POST flow_message/<id>/rerun-automation` with `{"entry": <id>}`): the same entry goes
 back to queued with a new run id. Nothing else ever re-runs one.
 
+**An automation that starts an agent** (`automations/then.py::starts_agent`) has two more conditions; a quick one (mark
+as read, archive, a script) has neither, and goes first in the message's queue:
+
+- **It waits for the message's project**, because its session belongs to that project: the conversation's own, that of
+  the conversation it is grouped under, the one the message links to, or the one
+  [filing](data-management/stream-inbox-projection.md#filing--a-new-message-gets-its-project-and-its-group) gives it. A
+  rule that has a project of its own does not wait. No project found: the entry is `skipped` and says so; set the
+  project and run it again. The wait holds up only that message, and survives a restart.
+- **The classifier must be sure of the tag** (`message_tags.SURE`, 0.70). An unsure tag still goes on, and the entry is
+  `skipped` with how sure it was. A person's own Classify or tag always runs.
+
 A message rule's `then` is one agent, one script, or a sequence (`steps` + `ops`). The
-rule page writes four step kinds: mark as read (the shipped block `mark-message-read`),
-run a script, run an agent with a prompt, and a bare prompt (run on the shipped
+rule page writes six step kinds: find the pull request (`find-pull-requests`), mark as read (the shipped block `mark-message-read`), archive (the shipped
+block `archive-conversation`: the message's conversation leaves the Stream Inbox, in Flowpad, not at the mail provider; a new
+message brings it back), run a script, run an agent with a prompt, and a bare prompt (run on the shipped
 `prompt-runner` agent). An inline agent step is handed the message and stamped with the
 run, exactly as the one-agent form is.
 
@@ -202,21 +374,15 @@ Read or update instance settings through
 through `POST /api/v1/graph/flow_message/<id>/classify` (the tag editor's Try panel). Replace a message's tags atomically through
 `POST /api/v1/graph/flow_message/<id>/set-tags` with `{"tags": [...]}`.
 
-Stream Inbox tag management uses the existing successor/alias convention when renaming:
-the old definition resolves to the successor, and message assignments, provenance,
-suppression and automation references follow it without firing again. Its explicit
-delete action removes message attachments, retains messages and disables affected
-automations. Generic Tag deletion retains its existing anonymous-tag semantics.
-A rename never moves a tag under itself (`calendar` to `calendar.x` is refused): that is adding a
-sub tag, which changes nothing else — the parent keeps its meaning, messages and automations.
-A tag with no description is in the tree but is not offered to the classifier until it has one.
-The management actions are `POST tag/<id>/rename-message-tag` and `POST tag/<id>/delete-message-tag` under
-`/api/v1/graph/`.
+The tags are changed through [the tag interface](#the-tag-interface); deleting one in the Stream Inbox is
+`remove` with `detach`. A tag with no description is offered to the classifier by its name alone, and the tag
+editor warns about it on the name. The root is offered only when it has a description.
 
 The browser acceptance inventory is versioned in
 `ui/tests/manual_regression/automations/message-tags-manifest.json`; its coverage
 ledger fails when an approved screen or action has not been exercised.
-Run `bash scripts/test_message_tags_browser.sh` with a local test hub running.
+Run `bash scripts/test_message_tags_browser.sh` with a local test hub running
+(`MESSAGE_TAGS_SPECS=tag_to_automation` for the walk from a tag to an automation alone).
 It creates a fresh isolated instance, replaces only external model/executor
 boundaries, retains browser evidence and stops its own test processes.
 

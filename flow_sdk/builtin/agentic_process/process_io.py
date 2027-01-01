@@ -195,13 +195,13 @@ async def register_outputs(process: "AgenticProcess", files: list[str]) -> None:
 async def take_turn(process: "AgenticProcess", prompt: str, output_spec: Optional[type], *, wait: bool = True) -> "PromptResult":
     """One headless turn: send it; with ``wait``, settle and read the output back. Without ``wait`` the
     answer is the admission (``send_turn``) — the turn has not finished."""
-    from flow_sdk.builtin.agentic_process.agentic_process import _build_run_result  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.agentic_process import build_run_result  # noqa: PLC0415
 
     taken = await process.send_turn(prompt)
     if not taken.ok or not wait:
         return taken
     await process.wait()
-    return await finish_io(process, _build_run_result(process), output_spec)
+    return await finish_io(process, await build_run_result(process), output_spec)
 
 
 async def finish_io(process: "AgenticProcess", answer: "PromptResult", output_spec: Optional[type]) -> "PromptResult":

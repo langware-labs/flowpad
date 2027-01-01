@@ -32,8 +32,9 @@ module.exports.__t = {
   setupElectronAutoUpdater, readRecoveryState,
   primeLaunchCheck: () => { launchDesktopCheckRan = true; launchDesktopCheck = updateRecovery.boundedCheck(() => getDesktopUpdateVersion(), { log }); },
   setLaunchDesktopCheck: (p) => { launchDesktopCheckRan = true; launchDesktopCheck = p; },
-  setMainWindow: (w) => { mainWindow = w; },
+  setMainWindow: (w) => { mainWindow = w; }, mainWindow: () => mainWindow, createWindow, pageVisibility,
   setQuitting: (v) => { isQuitting = v; },
+  relaunchApp, onRendererHung, rendererWatchdog,
   setUvManager: (u) => { uvManager = u; },
   instanceDir: INSTANCE_DIR,
 };`;
@@ -78,7 +79,7 @@ function load(opts = {}) {
   const saveDialogs = [];
   const electron = {
     app: {
-      requestSingleInstanceLock: () => true, setAsDefaultProtocolClient() {}, getPath: (k) => (k === 'desktop' ? HOME : userData), whenReady: () => new Promise(() => {}),
+      requestSingleInstanceLock: () => !opts.lockLost, setAsDefaultProtocolClient() {}, getPath: (k) => (k === 'desktop' ? HOME : userData), whenReady: () => (opts.lockLost ? Promise.resolve() : new Promise(() => {})),
       on() {}, isPackaged: true, getVersion: () => opts.appVersion || '0.2.47', quit() { electron.quits = (electron.quits || 0) + 1; }, exit() {}, commandLine: { appendSwitch() {} }, setName() {}, setAppUserModelId() {},
     },
     BrowserWindow: BW,
@@ -124,6 +125,7 @@ function load(opts = {}) {
     lastLaunch() { return null; }
     hasLaunchedBackend() { return uv.starts > 0; }
     repairedRuntimePython() { return null; }
+    preparedEngine() { return null; }
   }
 
   const origLoad = Module._load;
@@ -166,6 +168,114 @@ function load(opts = {}) {
 }
 
 (async () => {
+  // ── a second launch that lost the single-instance lock leaves no trace: its start in the journal read as a crash ──
+  {
+    const env = load({ lockLost: true });
+    await settle(10);
+    eq(env.electron.quits, 1, 'it quits');
+    ok(!fs.existsSync(path.join(env.userData, 'startup-journal.json')), 'and writes no startup journal');
+  }
+
+  // ── reopened while quitting: with an update downloaded, Windows reopens through the installer, never beside it ──
+  {
+    const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const reopen = async (platform, { version, gone, install = 'starts' } = {}) => {
+      const env = load();
+      env.t.setupElectronAutoUpdater();
+      let relaunches = 0;
+      env.electron.app.relaunch = () => { relaunches++; };
+      env.electron.autoUpdater = new EventEmitter();
+      env.autoUpdater.quitAndInstall = (...a) => {
+        env.autoUpdater.quits.push(a);
+        if (install === 'throws') throw new Error('spawn EPERM');
+        if (install === 'ignored') return; // electron-updater only logs a second call
+        if (install === 'fails') process.nextTick(() => env.autoUpdater.emit('error', new Error('spawn EPERM')));
+        setImmediate(() => env.electron.autoUpdater.emit('before-quit-for-update'));
+      };
+      const file = path.join(env.HOME, 'Flowpad-Setup.exe');
+      if (!gone) fs.writeFileSync(file, '');
+      if (version) env.autoUpdater.emit('update-downloaded', { version, downloadedFile: file });
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      try { await env.t.relaunchApp(); } finally { Object.defineProperty(process, 'platform', realPlatform); }
+      return [relaunches, env.autoUpdater.quits.length, env.autoUpdater.autoInstallOnAppQuit];
+    };
+    const version = '0.2.48';
+    eq(await reopen('win32', { version }), [0, 1, true], 'Windows, update downloaded: install, then the installer reopens the app');
+    eq(await reopen('win32'), [1, 0, false], 'Windows, nothing downloaded: a plain relaunch');
+    eq(await reopen('win32', { version: '0.2.47' }), [1, 0, false], 'Windows, the download is not newer: a plain relaunch');
+    eq(await reopen('win32', { version, gone: true }), [1, 0, false], 'the installer file is gone: reopened without it');
+    for (const install of ['throws', 'fails', 'ignored']) {
+      eq(await reopen('win32', { version, install }), [1, 1, false], `the install ${install}: reopened, and the exit does not install beside it`);
+    }
+    eq(await reopen('darwin', { version }), [1, 0, true], 'macOS: unchanged');
+  }
+
+  // ── a page slow to come back after sleep is asked about, not closed; any other hang restarts by itself ──
+  {
+    const hang = async ({ beats, answer, asleepMs = 0, beatWhileAsking = false }) => {
+      const env = load();
+      const killed = [];
+      Object.assign(env.win, { isVisible: () => true, isFocused: () => true });
+      Object.assign(env.win.webContents, { getURL: () => 'http://localhost:9007/dock/x', forcefullyCrashRenderer: () => killed.push(1) });
+      const asked = [];
+      env.electron.dialog.showMessageBox = (_w, o) => {
+        asked.push(o.message);
+        if (!beatWhileAsking) return Promise.resolve({ response: answer });
+        return new Promise((r) => { o.signal.addEventListener('abort', () => r({ response: o.cancelId })); env.ipcMain.emit('renderer-heartbeat'); });
+      };
+      const realNow = Date.now;
+      let clock = realNow();
+      Date.now = () => clock;
+      try {
+        for (const gap of beats) { clock += gap; env.ipcMain.emit('renderer-heartbeat'); }
+        clock += asleepMs;
+        await env.t.onRendererHung({ silentMs: 18000, source: 'heartbeat', probes: [] });
+      } finally { Date.now = realNow; }
+      const dir = path.join(env.HOME, '.flow', 'logs', 'main_desktop', 'renderer-failures');
+      return [asked, killed.length, fs.existsSync(dir) ? fs.readdirSync(dir).length : 0];
+    };
+    const QUESTION = ['Flowpad is not responding yet.'];
+    eq(await hang({ beats: [0, 1000, 470000], answer: 0 }), [QUESTION, 0, 0], 'after sleep, Wait keeps the window');
+    eq(await hang({ beats: [0, 1000, 470000], answer: 1 }), [QUESTION, 1, 1], 'after sleep, Restart window restarts it');
+    eq(await hang({ beats: [0, 1000], asleepMs: 470000, answer: 0 }), [QUESTION, 0, 0], 'no beat at all since the sleep: asked too');
+    eq(await hang({ beats: [0, 470000], beatWhileAsking: true }), [QUESTION, 0, 0], 'the page answers: the question closes by itself');
+    eq(await hang({ beats: [0, 470000, 1000], answer: 0 }), [[], 1, 1], 'it ran normally since: a real hang, restarted without asking');
+    eq(await hang({ beats: [0, 470000, ...Array(13).fill(10000)], answer: 0 }), [[], 1, 1], 'slow beats for over two minutes since: a real hang too');
+  }
+
+  // ── a page that answers nothing is a hang only in the window the person is using ──
+  {
+    const caught = async (focused) => {
+      const env = load();
+      Object.assign(env.win, { isVisible: () => true, isFocused: () => focused });
+      Object.assign(env.win.webContents, { getURL: () => 'http://localhost:9007/', executeJavaScript: () => Promise.reject(new Error('no answer')), forcefullyCrashRenderer() {} });
+      env.t.rendererWatchdog.arm();
+      env.t.rendererWatchdog.suspect('unresponsive');
+      for (let i = 0; i < 3; i++) await env.t.rendererWatchdog._tick();
+      return env.logLines.some((l) => /renderer hung/.test(l));
+    };
+    eq(await caught(false), false, 'behind another window Windows may not run the page at all: not a hang');
+    eq(await caught(true), true, 'the window in use: a hang');
+  }
+
+  // ── entering and leaving the window is logged, and does not lose whether its page can be seen ──
+  {
+    const env = load();
+    const { BrowserWindow } = env.electron;
+    Object.setPrototypeOf(BrowserWindow.prototype, EventEmitter.prototype);
+    const webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {}, session: { webRequest: { onHeadersReceived() {} } } });
+    Object.assign(BrowserWindow.prototype, { webContents, isDestroyed: () => false, flashFrame() {}, loadFile: async () => {}, loadURL: async () => {} });
+    env.t.createWindow();
+    const seenAfterEntering = (state) => {
+      env.ipcMain.emit('renderer-visibility', { sender: webContents }, state);
+      env.t.mainWindow().emit('blur');
+      env.t.mainWindow().emit('focus');
+      return env.t.pageVisibility.state;
+    };
+    eq([seenAfterEntering('visible'), seenAfterEntering('hidden')], ['visible', null], 'a page stuck since it was hidden cannot say it is visible again');
+    eq(env.logLines.filter((l) => l.startsWith('[window]')).slice(0, 2), ['[window] left', '[window] entered'], 'both are in the log');
+  }
+
   // ── 1: a fatal record for the unchanged runtime → no start at all ────────
   {
     const env = load({ binReady: false });

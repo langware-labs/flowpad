@@ -17,6 +17,48 @@ from flow_sdk.fs_store import RecordType
 from flow_sdk.fs_store.operations.conversation import default_data_dir, default_jsonl_path
 from flow_sdk.fs_store.record_paths import get_default_records_data_root
 
+
+@pytest.mark.asyncio
+async def test_local_child_conversation(bootstrapped_client):
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.fs_store.fs_record import FSRecord
+
+    client = bootstrapped_client
+    path = "/api/v1/graph/conversation"
+    projects = (await client.get("/api/v1/graph/project")).json()["data"]
+    project_id = next(p["id"] for p in projects if p.get("uname") == "local")
+    parent = (await client.post(path, json={"members": [{"email": "parent@example.com"}]})).json()["data"]
+    link = {"parent_conversation_id": parent["id"]}
+    body = {**link, "project_id": project_id, "members": [{"email": "child@example.com"}]}
+    response = await client.post(f"{path}-create", json=body)
+    assert response.status_code == 200, response.text
+    child_id = response.json()["data"]["conversation_id"]
+    child = await Conversation.get_by_id(child_id)
+    assert child.parent_conversation_id == parent["id"]
+    assert child.members == body["members"]
+    assert "parent_conversation_id" not in child._hub_body()
+    assert child.parent_type_id != f"conversation-{parent['id']}"
+    assert FSRecord.load(RecordType.CONVERSATION, child_id).data["parent_conversation_id"] == parent["id"]
+
+    # Generic create, scoped create and updates all respect the same ownership and depth rules.
+    for bad_id in ("bad-id", Conversation.allocate_id({}), child_id):
+        invalid = await client.post(path, json={"parent_conversation_id": bad_id})
+        assert invalid.status_code == 400, invalid.text
+    foreign = await client.post(path, json={**link, "owner": f"agent-{Conversation.allocate_id({})}"})
+    assert foreign.status_code == 400, foreign.text
+    rejected = await client.post(f"{path}-create", json={**body, "parent_conversation_id": child_id})
+    assert rejected.status_code == 400, rejected.text
+    changed = await client.patch(f"{path}/{child_id}", json={"parent_conversation_id": None})
+    assert changed.status_code == 400, changed.text
+    upsert = await client.post(path, json={"id": child_id, "parent_conversation_id": None})
+    assert upsert.status_code == 400, upsert.text
+    assert (await Conversation.get_by_id(child_id)).parent_conversation_id == parent["id"]
+    removed = await client.delete(f"{path}/{parent['id']}")
+    assert removed.status_code == 200, removed.text
+    invalid = await client.post(path, json=link)
+    assert invalid.status_code == 400, invalid.text
+    assert await Conversation.get_by_id(child_id)
+
 # ---------------------------------------------------------------------------
 # Existing happy paths — updated to the new on-disk contract.
 # ---------------------------------------------------------------------------

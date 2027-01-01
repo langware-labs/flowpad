@@ -29,15 +29,42 @@ import type { AppDisplayViewerProps } from '@src/pages/flow-page/app-display-vie
  * A second slot on screen at the same time (rare: an editor's terminal strip
  * while another slot is up) adopts its own panel's container, as before; it goes
  * back to the stack when that slot lets go.
+ *
+ * A pane that shows ONE panel and is not a terminal body — a workspace's session
+ * pane — is an ADOPT slot (`adopt`): it takes that panel's container and never
+ * the stack, so the other panels are not laid out at a pane's width and the
+ * stack does not follow the pane from one layout to the next.
  */
 
 type Listener = () => void;
+
+/**
+ * A pooled panel is ACTIVE — drawn, sized, running its reconciles — while a slot
+ * shows it AND the address accounts for it: the URL names it, or it is the host
+ * session of the workspace on screen (`hostedKey`, '' for none), whose pane stays
+ * up on every tab of that workspace. Both halves: on a switch the slot of the tab
+ * being left still shows it for a commit after the URL has moved on.
+ */
+export function isPanelActive(key: string, shown: ReadonlySet<string>, urlKey: string, hostedKey: string): boolean {
+  return shown.has(key) && (key === urlKey || key === hostedKey);
+}
+
+/**
+ * Two panels can be active at once (a workspace's session beside a terminal tab
+ * of its display). The one the URL names takes the automatic focus; a hosted
+ * panel takes it only when the URL names no panel at all (a document tab).
+ */
+export function panelTakesFocus(key: string, urlKey: string, urlIsPanel: boolean): boolean {
+  return key === urlKey || !urlIsPanel;
+}
 
 export interface RuntimePoolSnapshot<P = undefined> {
   /** Keys the pool holds a runtime for: shown at least once and not given back since. */
   readonly mounted: ReadonlySet<string>;
   /** Keys a slot is showing right now. */
   readonly shown: ReadonlySet<string>;
+  /** …the ones an ADOPT slot shows: a pane holding that one panel (`adopt`). */
+  readonly adopted: ReadonlySet<string>;
   /** The props each mounted key was last shown with (`show`'s last argument). */
   readonly props: ReadonlyMap<string, P>;
 }
@@ -57,9 +84,15 @@ export interface RuntimePoolOptions {
   hideUnshown?: boolean;
 }
 
+function emptySnapshot<P>(): RuntimePoolSnapshot<P> {
+  return { mounted: new Set(), shown: new Set(), adopted: new Set(), props: new Map() };
+}
+
 interface SlotEntry {
   key: string;
   host: HTMLElement;
+  /** Takes only its own panel's container; the stack never follows this slot. */
+  adopt: boolean;
 }
 
 /**
@@ -80,7 +113,7 @@ export class RuntimePoolStore<P = undefined> {
   private stackEl: HTMLDivElement | null = null;
   private scrolled = new Map<Element, { top: number; left: number }>();
   private settlePending = false;
-  private snapshot: RuntimePoolSnapshot<P> = { mounted: new Set(), shown: new Set(), props: new Map() };
+  private snapshot: RuntimePoolSnapshot<P> = emptySnapshot<P>();
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
@@ -101,7 +134,6 @@ export class RuntimePoolStore<P = undefined> {
       el.dataset.testid = this.options.stackTestId;
       el.style.position = 'absolute';
       el.style.inset = '0';
-      el.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
       this.stackEl = el;
       this.parking?.appendChild(el);
     }
@@ -116,6 +148,8 @@ export class RuntimePoolStore<P = undefined> {
       el.dataset[this.options.keyAttr] = key;
       el.style.position = 'absolute';
       el.style.inset = '0';
+      // On the container, not the stack: an adopted container is outside the stack.
+      el.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
       this.containers.set(key, el);
       this.stack().appendChild(el);
     }
@@ -124,9 +158,21 @@ export class RuntimePoolStore<P = undefined> {
 
   /** A slot shows `key` inside `host`: the key becomes (and stays) mounted. */
   show(slot: symbol, key: string, host: HTMLElement, ...rest: P extends undefined ? [props?: P] : [props: P]): void {
-    this.slots.set(slot, { key, host });
+    this.slots.set(slot, { key, host, adopt: false });
     if (rest.length) this.props.set(key, rest[0] as P);
     this.recency = [...this.recency.filter((s) => s !== slot), slot];
+    this.container(key);
+    this.place();
+    this.publish();
+  }
+
+  /**
+   * A slot that shows `key` by taking ONLY its container into `host`. The stack
+   * stays where it is (its own slot, or the parking), so no other panel is laid
+   * out at this host's size and nothing but this one container moves.
+   */
+  adopt(slot: symbol, key: string, host: HTMLElement): void {
+    this.slots.set(slot, { key, host, adopt: true });
     this.container(key);
     this.place();
     this.publish();
@@ -180,30 +226,42 @@ export class RuntimePoolStore<P = undefined> {
     this.recency = [];
     this.scrolled.clear();
     this.parking = null;
-    this.snapshot = { mounted: new Set(), shown: new Set(), props: new Map() };
+    this.snapshot = emptySnapshot<P>();
     this.emit();
   }
 
   /**
    * Put the stack in the newest slot's host (or the parking), and every
-   * container where it belongs: in the stack, unless a second slot shows it.
+   * container where it belongs: in the stack, unless an adopt slot or a second
+   * slot shows it. `recency` holds only the slots the stack may follow.
    */
   private place(): void {
     const stack = this.stack();
     const owner = this.recency.length ? this.slots.get(this.recency[this.recency.length - 1]) : undefined;
     const home = owner?.host ?? this.parking;
+    // Once per placement, before the first offset is put back.
+    let swept = false;
+    const restoreScroll = (moved: Element): void => {
+      if (!swept) this.forgetDetachedScroll();
+      swept = true;
+      this.restoreScroll(moved);
+    };
     if (home && stack.parentElement !== home) {
       home.appendChild(stack);
-      if (owner) this.restoreScroll();
+      if (owner) restoreScroll(stack);
     }
     const elsewhere = new Map<string, HTMLElement>();
     for (const entry of this.slots.values()) {
-      if (entry.host !== stack.parentElement && entry.key !== owner?.key) elsewhere.set(entry.key, entry.host);
+      if (entry.key === owner?.key) continue;
+      if (entry.adopt || entry.host !== stack.parentElement) elsewhere.set(entry.key, entry.host);
     }
     const shown = this.options.hideUnshown ? new Set([...this.slots.values()].map((s) => s.key)) : null;
     for (const [key, el] of this.containers) {
       const target = elsewhere.get(key) ?? stack;
-      if (el.parentElement !== target) target.appendChild(el);
+      if (el.parentElement !== target) {
+        target.appendChild(el);
+        restoreScroll(el);
+      }
       if (shown) el.style.display = shown.has(key) ? '' : 'none';
     }
   }
@@ -224,38 +282,43 @@ export class RuntimePoolStore<P = undefined> {
     if (el instanceof Element) this.scrolled.set(el, { top: el.scrollTop, left: el.scrollLeft });
   };
 
-  /** A moved node comes back scrolled to 0: put every recorded offset back. */
-  private restoreScroll(): void {
-    const stack = this.stackEl;
-    if (!stack) return;
-    this.forgetDetachedScroll();
+  /** A moved node comes back scrolled to 0: put back every offset recorded inside `moved`. */
+  private restoreScroll(moved: Element): void {
     for (const [el, at] of this.scrolled) {
-      if (!stack.contains(el)) continue;
+      if (!moved.contains(el)) continue;
       if (el.scrollTop !== at.top) el.scrollTop = at.top;
       if (el.scrollLeft !== at.left) el.scrollLeft = at.left;
     }
   }
 
   /**
-   * A scroller that left the stack and the document is never restored: forget its offset, or the
-   * element — and the whole removed panel it belongs to — stays reachable from this map. "Left the
-   * stack" is part of the test because an unparked stack is itself outside the document.
+   * A scroller no longer inside a pooled container is never restored: forget its offset, or the
+   * element — and the whole removed panel it belongs to — stays reachable from this map. Tested
+   * against the containers, not the document: a container can be out of the document (an unparked
+   * stack, a pane's host mid-unmount) and still hold its panel.
    */
   private forgetDetachedScroll(): void {
-    const stack = this.stackEl;
+    const containers = [...this.containers.values()];
     for (const el of this.scrolled.keys()) {
-      if (!stack?.contains(el) && !el.isConnected) this.scrolled.delete(el);
+      if (!containers.some((container) => container.contains(el))) this.scrolled.delete(el);
     }
   }
 
   /** `mounted` is exactly the keys the pool holds a container for. */
   private publish(): void {
     const mounted = new Set(this.containers.keys());
-    const shown = new Set([...this.slots.values()].map((s) => s.key));
+    const slots = [...this.slots.values()];
+    const shown = new Set(slots.map((s) => s.key));
+    const adopted = new Set(slots.filter((s) => s.adopt).map((s) => s.key));
     const props = this.snapshot.props;
     const propsSame = props.size === this.props.size && [...this.props].every(([k, v]) => props.get(k) === v);
-    if (sameSet(mounted, this.snapshot.mounted) && sameSet(shown, this.snapshot.shown) && propsSame) return;
-    this.snapshot = { mounted, shown, props: propsSame ? props : new Map(this.props) };
+    const same =
+      sameSet(mounted, this.snapshot.mounted) &&
+      sameSet(shown, this.snapshot.shown) &&
+      sameSet(adopted, this.snapshot.adopted) &&
+      propsSame;
+    if (same) return;
+    this.snapshot = { mounted, shown, adopted, props: propsSame ? props : new Map(this.props) };
     this.emit();
   }
 

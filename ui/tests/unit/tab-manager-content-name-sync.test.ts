@@ -59,8 +59,8 @@ function setup(rows: TabRow[]) {
   managers.push(manager);
   manager.adoptGlobal(rows);
   manager.attachContentEntitySync();
-  const emit = (name: string) =>
-    handlers.forEach((h) => h(`markdown-${DOC}`, 'update', { type: 'markdown', id: DOC, name }));
+  const emit = (name: string, more: object = {}) =>
+    handlers.forEach((h) => h(`markdown-${DOC}`, 'update', { type: 'markdown', id: DOC, name, ...more }));
   return { setNameById, emit };
 }
 
@@ -82,5 +82,12 @@ describe('TabManager content-entity name sync', () => {
     emit('index');
     await vi.waitFor(() => expect(setNameById).toHaveBeenCalledWith(editorRow.id, 'index', { pingCaller: false }));
     expect(setNameById).toHaveBeenCalledTimes(1);
+  });
+
+  it('names a conversation by its title, as when its tab opened, never by its stored name', async () => {
+    const pointer = JSON.stringify({ viewType: 'conversation', pointer: DOC });
+    const { setNameById, emit } = setup([{ ...row(editorRow.id, pointer, 'Old title'), target_type: 'conversation' }]);
+    emit(`conversation-${DOC.slice(0, 8)}`, { type: 'conversation', title: 'Checkout redesign' });
+    await vi.waitFor(() => expect(setNameById).toHaveBeenCalledWith(editorRow.id, 'Checkout redesign', { pingCaller: false }));
   });
 });

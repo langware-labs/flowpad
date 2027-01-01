@@ -1,4 +1,5 @@
 import { AgenticProcess, DockPointerData, ViewType } from '@sdk';
+import { ViewMode } from '@src/contexts/view-mode-context';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +22,7 @@ describe('NavigationActions.openShellProcess', () => {
       terminalDockPointer,
     };
     vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(process as AgenticProcess);
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openDockSpy = vi.spyOn(navigation, 'openDock').mockImplementation(() => undefined);
     return { process, terminalDockPointer, navigation, openDockSpy };
   }
@@ -62,5 +63,33 @@ describe('NavigationActions.openShellProcess', () => {
     const [dock, extraOptions] = openDockSpy.mock.calls[0];
     expect(dock).toBe(terminalDockPointer);
     expect(extraOptions).toEqual({ viewMode: 'vibe' });
+  });
+});
+
+// Entering or leaving Vibe rearranges the whole screen, so that switch (and only
+// that one) asks the router for a view transition.
+describe('NavigationActions.switchSessionSurface', () => {
+  afterEach(() => {
+    NavigationActions.resetPendingNavigationForTests();
+    Reflect.deleteProperty(document, 'startViewTransition');
+  });
+
+  function switchFrom(from: string, to: ViewMode) {
+    Object.assign(document, { startViewTransition: vi.fn() });
+    window.history.pushState({}, '', `/dock/shell/agentic_process-p1?viewMode=${from}`);
+    const navigate = vi.fn();
+    new NavigationActions(navigate).switchSessionSurface('p1', to);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    return navigate.mock.calls[0][1];
+  }
+
+  it('animates a switch into Vibe and out of it', () => {
+    expect(switchFrom('advanced', ViewMode.Vibe)).toMatchObject({ viewTransition: true });
+    NavigationActions.resetPendingNavigationForTests();
+    expect(switchFrom('vibe', ViewMode.Standard)).toMatchObject({ viewTransition: true });
+  });
+
+  it('keeps Chat ⇄ Terminal instant', () => {
+    expect(switchFrom('advanced', ViewMode.Standard)).not.toHaveProperty('viewTransition');
   });
 });

@@ -15,6 +15,14 @@ export function projectRecencyMs(item: {
   return toMs(item.last_active_at) ?? toMs(item.modified_at);
 }
 
+/** The same recency for a `Project` entity, whose fallback timescale is `updated_date`. */
+export function projectEntityRecencyMs(project: {
+  last_active_at?: number | string | null;
+  updated_date?: string | Date | null;
+}): number | null {
+  return projectRecencyMs({ last_active_at: project.last_active_at, modified_at: project.updated_date });
+}
+
 /** Epoch-ms number passes through; ISO string or `Date` parses; invalid/absent → null. */
 function toMs(value: number | string | Date | null | undefined): number | null {
   if (typeof value === 'number') return Number.isNaN(value) ? null : value;

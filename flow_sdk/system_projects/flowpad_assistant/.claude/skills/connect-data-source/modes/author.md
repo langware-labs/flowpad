@@ -26,7 +26,7 @@ over the same backend actions.
 
 ```
 <project>/agentic-assets/data_driver/<name>/
-    data_driver.json          the manifest (DataDriver): presentation, kind, auth, the config form
+    data_driver.json          the manifest (DataDriver): presentation, kind, dependencies, the config form
     source.py                 exactly ONE concrete flow_sdk.sources.Source subclass — the registered source
     transport.py …            optional helper modules, imported relatively (`from .transport import …`)
     tests/test_<name>_source.py   the conformance kit + wire cases against a loopback double
@@ -49,7 +49,10 @@ shipped `agent` transport, configured per `references/mapping.md`. Read
   "description": "Pages from the team wiki.",
   "kind": "datasource.api.wiki",
   "icon_name": "BookOpen",
-  "auth": {"secrets": {"api_token": "ingest_api.wiki"}},
+  "dependencies": {
+    "wiki-key": {"credential": {"name": "wiki-key", "schema": 2, "vars": {"WIKI_API_TOKEN": {"label": "API token"}}},
+                 "vars": {"api_token": "WIKI_API_TOKEN"}}
+  },
   "config": {
     "base_url": {"type": "text", "label": "Wiki URL", "placeholder": "https://wiki.example.com"}
   }
@@ -59,11 +62,12 @@ shipped `agent` transport, configured per `references/mapping.md`. Read
 - `name` is the folder name and the registry key. It must not collide with a
   shipped source — the shipped one wins and your folder reports a `load_error`.
 - `icon_name`, never `icon`.
-- `auth` is exactly ONE of `{connector, scopes}` (an OAuth connection),
-  `{env: [NAMES]}` (the operator's environment), `{secrets: {value_key: machine
-  secret name}}` (a store or machine secret) or `{credential: pack, vars: {value_key: VAR}}`
-  (a Credential). Never a credential value, and never a config field: a config lands in
-  `data_source.json`. The source reads what it declares from `self.credentials`.
+- `dependencies` says what the driver needs, and its FIRST entry is the one its sources sign in
+  with: `{"connection": {"provider", "group", "scopes"}}` (an OAuth connection),
+  `{"credential": "<name>", "vars": {value_key: VAR}}` (a Credential by name) or an inline
+  `{"credential": {name, schema: 2, vars}, "vars": {value_key: VAR}}`. Never a credential value,
+  and never a config field: a config lands in `data_source.json`. The source reads what it
+  declares from `self.credentials`. `auth` is no longer written — a manifest with it is refused.
 - No `traits`, no `fetch.py`, no `FETCH.md` — all refused at load. Traits are
   ClassVars on the class.
 - `config` holds FORM HINTS only — `type` (the widget: `text` `lines` `csv` `number` `path`),
@@ -137,7 +141,8 @@ class WikiSource(RecordSource, CollectionSource):   # the family first
     # `gdrive` drivers are the templates.
 
     # A system that POSTS changes: take them, and a change outside lands at once instead of at the next poll
-    # (docs/data-management/data-sources.md, Webhooks): webhook_challenge / webhook_account / events_from_webhook (+ webhook_authentic).
+    # (docs/data-management/data-sources.md, Webhooks): webhook_challenge / webhook_account / events_from_webhook
+    # (+ webhook_authentic(headers, body, credentials, url); url is the address called, for a provider that signs it).
 ```
 
 **Pick the family first — it is what the items ARE, and the loader refuses a class that extends
@@ -149,9 +154,39 @@ class WikiSource(RecordSource, CollectionSource):   # the family first
 | `RecordSource` | records (`RecordData`, e.g. `FeedItemData`) — a feed, issues, rows | `SourceItem` rows, updated in place | omit it (`["record"]`) |
 | `MessageSource` | messages (`MessageData`) in conversations — mail, chat | `SourceItem`s threaded into the stream inbox | omit it (`["record"]`) |
 
-A `MessageSource` must also send (`send`/`reply` + `message_for`). One provider with two kinds of
-stream is two drivers (the shipped `jira` reads issues as records; their comments, as messages,
-would be a separate driver).
+A message channel (`MessageChannel`; `MessageSource` is its old name) must send (`send`/`reply` +
+`message_for`) and state what it can do in ONE value, every field filled — there are no defaults, and
+the loader refuses a channel whose value and code disagree (`docs/message_channels.md`):
+
+```python
+from flow_sdk.sources import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, ReadState, Seen, Threads
+from flow_sdk.sources.files import FileSupport
+
+class WikiChatSource(MessageChannel):
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),   # POLL needs `fetch`; PUSH needs `events_from_webhook`
+        history=History.FORWARD, threads=Threads.NATIVE, thread_read=False,
+        send_new=True, reply=True, send_into_thread=True, recipients_max=1,
+        people=People.NONE,                               # RECIPIENTS is email's Cc
+        files_in=False, files_out=FileSupport(),          # files_in needs `open`
+        reactions_in=False, reactions_out=False, reactions_per_actor=0,   # out needs `react`/`unreact`
+        read_marking=False, read_state=ReadState.ARRIVAL, keeps_unread=True,
+        edits=Seen.NEVER, deletes=Seen.NEVER, echoes_sends=True,
+        permalink=Link.ITEM, verify=True, picker=False, calls=Calls.NONE, account_key="channel",
+    )
+```
+
+`send_new=True` only when a person with no conversation yet can be written to by address: it puts the channel in New
+conversation. A send that needs a ticket, a channel or a thread that already exists is `False`.
+**A pull never changes what the owner has read there.** Read without marking: a call that does not mark, a mailbox
+opened read-only, no "mark as read" of your own. Where reading marks a message whatever you do, mark it unread again
+in the same pass. Only where that is impossible too, `keeps_unread=False`. `read_state` says whether the provider tells
+you what the owner has read: put it on each message (`MessageData.read`) for `ARRIVAL`, and hand out later changes as
+`ReadItem`s for `FOLLOWED`.
+Say `False` / `NONE` for what the provider lacks; never set `replies`, `quotes`, `files`,
+`reactions_per_actor`, `pages_backward` or `identity_config_key` yourself — the value sets them.
+One provider with two kinds of stream is two drivers (the shipped `jira` reads issues as records;
+their comments, as messages, would be a separate driver).
 
 One source reads one stream: a config names ONE feed, channel, drive or prefix,
 and a person watching three adds three sources. Implement only the protocols the
@@ -171,27 +206,53 @@ class's own method (`build`, `configure`, `query`, `origin_id_for`,
   health). Import the class with
   `WikiSource = asset_module("wiki").WikiSource` (`flow_sdk.ingest.driver_registry`).
   Name the file `test_<name>_source.py` — test module names are global.
+- A message channel's `Double` implements `ChannelDouble` (`flow_sdk/sources/testing/double.py`), plus
+  `fail_next(status)` when the channel polls, and `read` / `unread` when it also says what the owner has read. The shared suite then runs it — the behavior and stress
+  cases its capabilities select (a 500-message burst, late replies on old threads, a failed read):
+  `uv run pytest tests/unit/test_message_channel_suite.py --long -k <name>`. A channel is done when
+  those are green; do not write your own copies of those cases. A channel people call implements
+  `CallDouble` (same file) instead: the call cases (order, a stranger refused, 8 calls at once) then run.
 - `tests/matrix.py`: a `Double` — the provider over a loopback socket, with `config`
-  (including any base-URL seam the driver reads), `secrets` keyed as the manifest's `auth`
+  (including any base-URL seam the driver reads), `secrets` keyed as the sign-in dependency's `vars`
   names them, `deliver(text, sender=…)` and `sent()` — and `case(monkeypatch, tmp_path)`, a
   context manager over it yielding `{"config": …, "fields": …, "min_items": …, "send": …,
   "double": …}`. A message driver's `Double` is also what the stream inbox channel matrix
   and the browser doubles process (`tests/e2e/channel_doubles.py`) read through.
 
-## Shipping an editor with the source
+## What the person sees
 
-A definition's editor is a **webapp asset nested inside the definition** —
-nothing more. Put it at `<spec folder>/agentic-assets/webapp/editor/`:
+A source draws nothing by itself: its items show as plain rows and messages. Each place it can draw in is a **webapp
+nested in the source's folder**, `<source folder>/agentic-assets/webapp/<name>/` = `webapp.json` + `index.html`. The
+`kind` says where it shows. Add one only when the plain screen hides something the person needs.
 
+| `kind` | where it shows | use it when |
+|---|---|---|
+| `application.web.editor` | "Open editor" in the source's menu | its settings or items need more than the generated form |
+| `application.web.conversation` | with every conversation of the channel: a panel beside it, a full page, buttons, folded messages | the messages add up to something: a table, a status, a to-do list |
+| `application.web.viewer` | a value of a kind, wherever it is shown | one item is more than its text: a card, a chart |
+
+```json
+{"name": "editor", "kind": "application.web.editor", "build": "."}
 ```
-<spec folder>/agentic-assets/webapp/editor/webapp.json   {"name":"editor","kind":"application.web.editor","build":"."}
-<spec folder>/agentic-assets/webapp/editor/index.html
-<spec folder>/agentic-assets/webapp/editor/app.js        import { mountSourceEditor } from '/sdk/flowpad-sdk.js'; mountSourceEditor();
-```
 
-`kind: application.web.editor` is what makes the Data Sources menu offer "Open
-editor". `mountSourceEditor()` is the shipped editor (config form + items +
-dataset pane). A definition with no such folder simply has no editor.
+- **Editor**: `import { mountSourceEditor } from '/sdk/flowpad-sdk.js'; mountSourceEditor();` is the shipped one (form,
+  items, dataset).
+- **Conversation app**: nothing to wire. The channel takes the one conversation app in its folder, and it travels with
+  the source. A channel that only declares `actions` gets their buttons with no app at all.
+- **Viewer**: its `webapp.json` also names what it shows, `"views": [{"kind": "<kind>", "shows": ["single"]}]`.
+- **Buttons** for what a person can do to a conversation (approve, close) are the channel's `actions`, not an app's.
+- How to write each one, and the slots one file can fill (`header`, `block`, `panel`, `page`): the `flow-js` skill;
+  for a conversation app also `docs/snippets/conversation-apps.md` (repo).
+
+What a conversation app of a source can and cannot do:
+
+- It runs locked: no Flowpad API, no request, no image or font from outside. It reads the messages it is given, and
+  `message.value` for the value one carries. Other actions by name are for apps that come with Flowpad.
+- It hears a change only of what it is given: a message edited in place arrives again when its text, files or mark
+  changed, not when only the value inside its file did.
+- `app.slot` is `panel` only when the file has a `<template data-slot="panel">`. Without one the same page is drawn in
+  both places and always says `page`: tell them apart by width.
+- Write what people wrote with `h(...)`, never as HTML.
 
 ## After writing
 

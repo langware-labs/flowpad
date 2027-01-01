@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from flow_sdk.cloud_client.auth_status import LogoutReason
 from flow_sdk.server.routes import auth as auth_route
 
-pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
+pytestmark = [pytest.mark.usefixtures("unarmed_box"), pytest.mark.timeout(30)]  # do not increase timeout without approval
 
 
 @pytest.fixture
@@ -32,21 +32,6 @@ def client():
 def _secrets_enabled():
     with patch.object(auth_route, "is_secrets_enabled", return_value=True):
         yield
-
-
-@pytest.fixture(autouse=True)
-def _unarmed_box():
-    """These cases are an UNARMED box (an armed one refuses a switch without the gate secret).
-    Another test may have left this instance's local gate token; set it aside and put it back."""
-    from flow_sdk.instance_settings import cookie_gate
-
-    path = cookie_gate._token_path()
-    saved = path.read_bytes() if path.exists() else None
-    cookie_gate.clear_cookie_gate()
-    yield
-    if saved is not None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(saved)
 
 
 @pytest.fixture

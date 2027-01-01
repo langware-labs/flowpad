@@ -18,7 +18,7 @@ describe('NavigationActions.openDiscover', () => {
 
   it('with a project → /discover carrying that project as the scope', () => {
     const navigate = vi.fn();
-    new NavigationActions(navigate, null).openDiscover(PROJECT_ID);
+    new NavigationActions(navigate).openDiscover(PROJECT_ID);
 
     expect(navigate).toHaveBeenCalledTimes(1);
     const url = String(navigate.mock.calls[0][0]);
@@ -28,7 +28,7 @@ describe('NavigationActions.openDiscover', () => {
 
   it('without a project → bare /discover (the active project stays)', () => {
     const navigate = vi.fn();
-    new NavigationActions(navigate, null).openDiscover(null);
+    new NavigationActions(navigate).openDiscover(null);
     expect(navigate).toHaveBeenCalledWith('/discover');
   });
 });
@@ -36,7 +36,7 @@ describe('NavigationActions.openDiscover', () => {
 describe('NavigationActions.openDiscoverAsset', () => {
   it('routes to /discover/<typeid> with the project as the scope', () => {
     const navigate = vi.fn();
-    new NavigationActions(navigate, null).openDiscoverAsset('skill-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', PROJECT_ID);
+    new NavigationActions(navigate).openDiscoverAsset('skill-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', PROJECT_ID);
     const url = String(navigate.mock.calls[0][0]);
     expect(url.startsWith('/discover/skill-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb?')).toBe(true);
     expect(DockPointer.root().withOptionsFromUrl(url).scopeProjectId).toBe(PROJECT_ID);

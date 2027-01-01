@@ -6,8 +6,9 @@ the hub alone adds to the queue, after checking that the caller holds ``admin`` 
 agent, and writes the steer message into the ticket's team conversation. :func:`steer` runs one ``TurnAuthor.ADMIN``
 turn in the ticket's session (the process is started when none exists) through the same gate and settling as a
 message's turn (``agent_serve.before_turn`` / ``after_turn``), and sends the turn's text to the ticket only when the
-agent's reply mode says so (:func:`flow_sdk.builtin.agent_serve.may_speak`). The outcome carries a status; the text is
-never returned.
+agent's reply mode says so (:func:`flow_sdk.builtin.agent_serve.may_speak`); otherwise the text goes to the team as a
+draft and the status is ``held``. On a ticket whose assistant is disabled no turn runs at all, and the status is ``held``
+too. The outcome carries a status; the text is never returned.
 """
 
 from __future__ import annotations
@@ -48,6 +49,9 @@ async def steer(run: SteerRun, agent, deployment, source) -> SteerOutcome:
     session = str(TypeId(type=EntityType.CONVERSATION.value, id=run.conversation_id))
 
     attended = await serve.attendance_of(source, run.conversation_id)
+    if attended and await serve.silenced_on(source, run.conversation_id):
+        await serve.note_attendance(await engine.find_process(session), attended)
+        return SteerOutcome(status=SteerStatus.HELD, detail="the assistant is disabled on this ticket")
     if not await serve.before_turn(engine, await engine.find_process(session), attended):
         return SteerOutcome(status=SteerStatus.CAPPED, detail=serve.CAP_REACHED)
     began = time.time()
@@ -71,13 +75,22 @@ async def steer(run: SteerRun, agent, deployment, source) -> SteerOutcome:
     # Decided after the turn, right before the send: a person may have picked the ticket up while it ran.
     if serve.agent_said_since(run.conversation_id, began):
         return SteerOutcome(status=SteerStatus.RAN)
-    if outcome.text and await serve.may_speak(agent, source, run.conversation_id):
+    if not outcome.text:
+        return SteerOutcome(status=SteerStatus.RAN)
+    driver = DataDriver.loaded(str(source.provider))
+    if not await serve.may_speak(agent, source, run.conversation_id):
+        # A person handles the ticket: the reply goes to the team as a draft, never to the customer.
         try:
-            driver = DataDriver.loaded(str(source.provider))
-            await driver.send(source, thread_key=run.conversation_id, to=run.conversation_id, text=outcome.text)
-        except Exception as e:  # noqa: BLE001 — a refused send is a status, not a crash
-            logger.warning("steer: the turn ran but its reply was not sent: %s", e)
+            await driver.hand_to_team(source, run.conversation_id, outcome.text)
+        except Exception as e:  # noqa: BLE001 — a refused hand-over is a status, not a crash
+            logger.warning("steer: the turn ran but its reply did not reach the team: %s", e)
             return SteerOutcome(
-                status=SteerStatus.FAILED, detail=f"the turn ran; sending its reply failed: {_short(e)}"
+                status=SteerStatus.FAILED, detail=f"the turn ran; its reply did not reach the team: {_short(e)}"
             )
+        return SteerOutcome(status=SteerStatus.HELD, detail="a person handles this ticket; the reply went to the team")
+    try:
+        await driver.send(source, thread_key=run.conversation_id, to=run.conversation_id, text=outcome.text)
+    except Exception as e:  # noqa: BLE001 — a refused send is a status, not a crash
+        logger.warning("steer: the turn ran but its reply was not sent: %s", e)
+        return SteerOutcome(status=SteerStatus.FAILED, detail=f"the turn ran; sending its reply failed: {_short(e)}")
     return SteerOutcome(status=SteerStatus.RAN)

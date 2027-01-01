@@ -1,9 +1,12 @@
 """Tests for SQLite driver hardening: count/delete_entities_by_type, fts_clear, get_all filtering."""
 
+import asyncio
+
 import pytest
 import pytest_asyncio
 from pydantic import ValidationError
 
+from flow_sdk.db.drivers.sqlite import sqlite_driver
 from flow_sdk.db.drivers.sqlite.sqlite_driver import SQLiteDBDriver
 from flow_sdk.db.drivers.db_driver import DBConfig
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter
@@ -361,3 +364,31 @@ class TestProjectScopeMatchesProjectId:
             source_entity=TypeId(type="group", id=shared_id),
         )
         assert rows == []
+
+
+async def test_a_long_list_lets_the_loop_serve_others_but_not_inside_a_write_transaction(driver, monkeypatch):
+    """Thousands of rows built in one go froze every other request. Inside a write transaction a turn of the
+    loop would lengthen the lock it holds."""
+    for i in range(6):
+        await _insert_entity(driver, f"n{i}", "note")
+    monkeypatch.setattr(sqlite_driver, "TURN_S", -1.0, raising=False)  # a turn after every row
+    turn, built_in = [0], []
+    build = driver._schema_to_entity
+    monkeypatch.setattr(driver, "_schema_to_entity", lambda schema: built_in.append(turn[0]) or build(schema))
+
+    async def everybody_else():
+        while True:
+            turn[0] += 1
+            await asyncio.sleep(0)
+
+    others = asyncio.create_task(everybody_else())
+    try:
+        assert len(await driver.get_all(QueryFilter(type="note"))) == 6
+        assert len(set(built_in)) == 6
+
+        built_in.clear()
+        async with driver._session_ctx():
+            assert len(await driver.get_all(QueryFilter(type="note"))) == 6
+        assert len(set(built_in)) == 1
+    finally:
+        others.cancel()

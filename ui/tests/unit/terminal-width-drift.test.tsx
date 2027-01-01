@@ -16,7 +16,9 @@
  * enter through the attach hook's `write`, and the PTY is the list of sizes the view sent it.
  */
 import { act, cleanup, render } from '@testing-library/react';
-import { ProcessStatus, type AgenticProcess } from '@sdk';
+import { SessionStatus, type AgenticProcess } from '@sdk';
+import type { PtySyncSnapshot } from '@sdk/pty-sync/PtySyncSession.js';
+import type { OutputChunk } from '@sdk/pty-sync/types.js';
 import React from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +27,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 // xterm — a stand-in whose grid follows the box through fit().
 // ---------------------------------------------------------------------------
 const xtermSpies = vi.hoisted(() => ({ lastTerm: null as { cols: number; rows: number } | null }));
+// What the xterm holds: its lines, and the first one on screen.
+const buffer = vi.hoisted(() => ({ lines: [] as string[], top: 0, scrolledBy: [] as number[] }));
 // The xterm container's box, in cells: what fit() lands on.
 const box = vi.hoisted(() => ({ cols: 122, rows: 40 }));
 
@@ -48,7 +52,32 @@ vi.mock('@xterm/xterm', () => {
     onData() {
       return { dispose() {} };
     }
-    write() {}
+    onScroll() {
+      return { dispose() {} };
+    }
+    buffer = {
+      active: {
+        get baseY() {
+          return buffer.top;
+        },
+        get viewportY() {
+          return buffer.top;
+        },
+        get length() {
+          return buffer.lines.length;
+        },
+        cursorX: 0,
+        cursorY: 0,
+        getLine: (i: number) => buffer.lines[i] !== undefined && { translateToString: () => buffer.lines[i] },
+      },
+    };
+    element = document.createElement('div');
+    write(_data: string, parsed?: () => void) {
+      parsed?.();
+    }
+    scrollLines(n: number) {
+      buffer.scrolledBy.push(n);
+    }
     reset() {}
     refresh() {}
     scrollToBottom() {}
@@ -82,21 +111,11 @@ vi.mock('@xterm/addon-fit', () => ({
 }));
 vi.mock('@xterm/addon-search', () => ({ SearchAddon: class {} }));
 
-// ---------------------------------------------------------------------------
-// pty-sync — inert session so the real lifecycle effect can call initialize/
-// dispose without a live adapter.
-// ---------------------------------------------------------------------------
-vi.mock('@sdk/pty-sync/PtySyncSession.js', async () => (await import('../utils/terminal-chrome-mocks')).ptySyncSession);
-vi.mock('@sdk/pty-sync/ui/useScrollSync.js', () => ({ useScrollSync: () => null }));
 vi.mock('@sdk/pty-sync/ui/XTermHarness.js', () => ({
   XTermHarness: class {
     setHoverHighlight() {}
   },
 }));
-vi.mock(
-  '@src/components/terminal/interactive-terminal/PtySyncContext',
-  async () => (await import('../utils/terminal-chrome-mocks')).ptySyncContext,
-);
 
 // ---------------------------------------------------------------------------
 // Peripheral chrome — not the unit under test; keep the mount tree light.
@@ -119,8 +138,14 @@ vi.mock('@src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanne
   TerminalRuntimeErrorBanner: () => null,
 }));
 vi.mock('@src/components/terminal/interactive-terminal/TraceGutter', () => ({ TraceGutter: () => null }));
-vi.mock('@src/components/terminal/interactive-terminal/TimeGutter', () => ({
-  TimeGutter: () => null,
+// The time column, by what it was drawn with each time.
+const timeGutter = vi.hoisted(() => ({ draws: [] as { viewportY: number; snapshot: PtySyncSnapshot }[] }));
+vi.mock('@src/components/terminal/interactive-terminal/TimeGutter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@src/components/terminal/interactive-terminal/TimeGutter')>()),
+  TimeGutter: (props: { viewportY: number; snapshot: PtySyncSnapshot }) => {
+    timeGutter.draws.push(props);
+    return null;
+  },
   calcTimeGutterWidth: () => 0,
 }));
 vi.mock('@src/components/terminal/interactive-terminal/AnnotationGutter', () => ({ AnnotationGutter: () => null }));
@@ -148,15 +173,32 @@ vi.mock('@src/components/terminal/interactive-terminal/side-windows', async () =
 });
 
 // Gutter data hooks — inert.
-vi.mock(
-  '@src/components/terminal/interactive-terminal/use-trace-gutter',
-  async () => (await import('../utils/terminal-chrome-mocks')).traceGutter,
-);
-vi.mock(
-  '@src/components/terminal/interactive-terminal/use-annotation-gutter',
-  async () => (await import('../utils/terminal-chrome-mocks')).annotationGutter,
-);
-vi.mock('@src/components/terminal/interactive-terminal/use-time-gutter', () => ({ useTimeGutter: () => [] }));
+vi.mock('@src/components/terminal/interactive-terminal/use-trace-gutter', () => {
+  const trace = {
+    entries: [],
+    totalTraceEvents: 0,
+    historicalCount: 0,
+    liveCount: 0,
+    sessionStartTime: null,
+    allEvents: [],
+  };
+  return { useTraceGutter: () => trace }; // the same events until one arrives, like the real hook
+});
+const annotations = vi.hoisted(() => ({
+  promptMarks: [] as { text: string; time: string }[],
+  pendingScrollLine: null as number | null,
+}));
+vi.mock('@src/components/terminal/interactive-terminal/use-annotation-gutter', () => ({
+  getAnchors: (marks: unknown) => marks,
+  useAnnotationGutter: () => ({
+    elements: [],
+    createBookmark: () => {},
+    createComment: () => {},
+    deleteBookmark: () => {},
+    pendingScrollLine: annotations.pendingScrollLine,
+    sessionAnnotations: annotations.promptMarks,
+  }),
+}));
 vi.mock('@src/components/terminal/interactive-terminal/pty-replay', () => ({
   fetchPtyStream: () => Promise.resolve(null),
   replayPtyStream: () => Promise.resolve(null),
@@ -186,18 +228,32 @@ const fakeShell = vi.hoisted(() => ({
   on: () => () => {},
   getPtyChunks: () => [],
 }));
-vi.mock('@src/hooks/useShell', () => ({ useShell: () => ({ shell: fakeShell }) }));
+// Asked for once per render of the view.
+const view = vi.hoisted(() => ({ renders: 0 }));
+vi.mock('@src/hooks/useShell', () => ({
+  useShell: () => {
+    view.renders++;
+    return { shell: fakeShell };
+  },
+}));
 // Live PTY output reaches the view through the attach hook's `write` — captured so the test can
 // stream bytes in, as the WS does, while the view is on or off screen.
-const attach = vi.hoisted(() => ({ write: null as ((d: string) => void) | null }));
+const attach = vi.hoisted(() => ({
+  write: null as ((d: string) => void) | null,
+  onChunk: null as ((c: OutputChunk) => void) | null,
+  onAttached: null as ((a: object) => void) | null,
+}));
 vi.mock('@src/components/terminal/useXtermShellAttach', () => ({
-  useXtermShellAttach: (_s: unknown, _t: unknown, opts: { write?: (d: string) => void }) => {
-    attach.write = opts.write ?? null;
+  useXtermShellAttach: (_s: unknown, _t: unknown, opts: Partial<typeof attach>) => {
+    Object.assign(attach, opts);
   },
 }));
 vi.mock('@src/hooks/use-instance-preferences', () => ({ useInstancePreferences: () => ({ preferences: {} }) }));
 vi.mock('@src/hooks/use-preference', () => {
-  const tuples = new Map<string, [Record<string, never>, () => void]>();
+  const tuples = new Map<string, [Record<string, boolean>, () => void]>([
+    ['preferences.terminal.trace_filters', [{ events: true, time: true }, () => {}]],
+    ['preferences.terminal.column_visibility', [{ trace: true, time: true }, () => {}]],
+  ]);
   return {
     // Resolved: the surface reconcile only acts once the mode is known.
     usePreferenceResolved: () => true,
@@ -258,7 +314,7 @@ afterEach(() => {
 const mockProcess = {
   id: '0b54c9f6-8f6e-4f0a-9a4e-2f0d64f7c111',
   typeId: null,
-  status: ProcessStatus.RUNNING,
+  status: SessionStatus.READY,
   busy: false,
   session_id: 'shell-sess-1',
   worker_type: 'claude',
@@ -310,6 +366,8 @@ beforeEach(() => {
   pty.resizes.length = 0;
   pty.fail = false;
   attach.write = null;
+  Object.assign(buffer, { lines: [], top: 0, scrolledBy: [] });
+  Object.assign(annotations, { promptMarks: [], pendingScrollLine: null });
   observed = null;
   vi.stubGlobal(
     'ResizeObserver',
@@ -396,5 +454,67 @@ describe('InteractiveTerminal — the xterm never keeps output drawn for a grid 
     } finally {
       vis.mockRestore();
     }
+  });
+});
+
+describe('InteractiveTerminal — output is drawn by what shows it, not by the whole view', () => {
+  /** One output frame, the way the attach hook delivers it: the chunk, then its bytes. */
+  let seq = 0;
+  const output = (...lines: string[]) => {
+    buffer.lines.push(...lines);
+    act(() => {
+      attach.onChunk?.({ seq: ++seq, timestamp: seq, data: new TextEncoder().encode(lines.join('\r\n')) } as OutputChunk);
+      attach.write?.(lines.join('\r\n'));
+    });
+    flush(20); // the session notifies once per frame
+  };
+  const open = () => {
+    const shown = render(ui(true, 'a'));
+    flush();
+    act(() => attach.onAttached?.({ source: 'mount', wrote: true, ms: 0, historyKb: 0 }));
+    output('first');
+    return shown;
+  };
+
+  it('on screen only the gutter is drawn again; hidden nothing is, and the first draw when shown is current', () => {
+    const { rerender } = open();
+    const before = { view: view.renders, gutter: timeGutter.draws.length };
+    for (let i = 0; i < 5; i++) output(`line ${i}`);
+    expect(view.renders).toBe(before.view);
+    expect(timeGutter.draws.length).toBe(before.gutter + 5);
+
+    rerender(ui(false, 'b'));
+    flush();
+    const hidden = { view: view.renders, gutter: timeGutter.draws.length };
+    for (let i = 0; i < 5; i++) output(`hidden line ${i}`);
+    buffer.top = 7;
+    expect({ view: view.renders, gutter: timeGutter.draws.length }).toEqual(hidden);
+
+    rerender(ui(true, 'c'));
+    const first = timeGutter.draws[hidden.gutter];
+    expect(first.viewportY).toBe(7);
+    expect(first.snapshot).toBe(timeGutter.draws.at(-1)?.snapshot); // nothing newer came after it
+    expect(first.snapshot.vt?.getRowDataRange(0, 1)[0].timestamp).not.toBeNull();
+  });
+
+  it('a prompt mark and a line to scroll to that arrive before their text find it when it comes', () => {
+    const { rerender } = open();
+    annotations.promptMarks = [{ text: 'fix the build', time: '2026-12-28T10:00:00.000Z' }];
+    annotations.pendingScrollLine = 60;
+    rerender(ui(true, 'b'));
+    flush();
+    expect(buffer.scrolledBy).toEqual([]);
+
+    // The marked text comes while the terminal is hidden: found when it is shown, not before.
+    rerender(ui(false, 'c'));
+    const hidden = view.renders;
+    output('❯ fix the build');
+    expect(view.renders).toBe(hidden);
+    rerender(ui(true, 'd'));
+    flush();
+    expect(timeGutter.draws.at(-1)?.snapshot.refLines[0].absRow).toBe(1); // the row under `first`
+    output(...Array.from({ length: 60 }, (_, i) => `more ${i}`));
+    output('after it');
+    expect(buffer.scrolledBy).toHaveLength(1); // once: later output leaves the user where they are
   });
 });

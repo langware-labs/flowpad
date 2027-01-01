@@ -18,8 +18,9 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from flow_sdk.actions import action
+from flow_sdk.assets.git_publish import AssetPublishError
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.builtin.project import Project, ProjectInviteRoleError
+from flow_sdk.builtin.project import Project, ProjectInviteRoleError, share_team_ref
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.flowpad_types.enums.auth_enums import INVITE_ROLES
@@ -48,6 +49,13 @@ def _local_mode_share_blocked() -> bool:
     from flow_sdk.instance_settings.privacy_mode import is_local_mode  # noqa: PLC0415
 
     return is_local_mode()
+
+
+def _publish_refused(exc: AssetPublishError) -> ApiFailResponse:
+    """A publish that was refused, as itself: its code and data are what the UI offers the way out from."""
+    return ApiFailResponse(
+        status_code=exc.status_code, message=exc.actionable, data={"code": str(exc.code), **exc.data}
+    )
 
 
 # The roles a share invite may grant — one global list, served by ``share-roles``.
@@ -99,8 +107,10 @@ async def share_entity() -> ApiResponse:
     teams = list(share_request.teams)
     note = share_request.note
     via = share_request.via
-    if (teams or note or via is not ShareVia.GIT) and not issubclass(entity_model, Project):
-        raise HTTPException(status_code=400, detail="share: 'teams', 'note' and 'via' apply to a project share only")
+    if teams and not issubclass(entity_model, (Project, Conversation)):
+        raise HTTPException(status_code=400, detail="share: 'teams' apply to a project or a conversation share only")
+    if (note or via is not ShareVia.GIT) and not issubclass(entity_model, Project):
+        raise HTTPException(status_code=400, detail="share: 'note' and 'via' apply to a project share only")
 
     # By-email and by-id invitees split back into the two addressing forms
     # ``Conversation.share`` takes; ``Project.share`` takes ``invitees`` as-is
@@ -170,17 +180,12 @@ async def share_entity() -> ApiResponse:
             )
         if not request_info.someone_typeid:
             raise HTTPException(status_code=401, detail="share: authenticated user required")
-        from flow_sdk.assets.git_publish import AssetPublishError
         from flow_sdk.builtin.asset_publishing import publish_git_asset
 
         try:
-            result = await publish_git_asset(entity, request_info.someone_typeid)
+            result = await publish_git_asset(entity, request_info.someone_typeid, on_conflict=share_request.keep)
         except AssetPublishError as exc:
-            return ApiFailResponse(
-                status_code=exc.status_code,
-                message=exc.actionable,
-                data={"code": str(exc.code), **exc.data},
-            )
+            return _publish_refused(exc)
         return ApiSuccessResponse(data=result.model_dump(mode="json"))
 
     # Conversation and Project both fan out one MembershipRequest per recipient,
@@ -191,6 +196,9 @@ async def share_entity() -> ApiResponse:
     # ``share()`` below.
     try:
         if isinstance(entity, Conversation):
+            # A team joins as ONE principal: its people follow it, it is never expanded here.
+            if teams:
+                await entity.share(principals=[ref for t in teams if (ref := share_team_ref(t))])
             if any(inv.roles is not None for inv in invitees):
                 for inv in invitees:
                     await entity.share(
@@ -198,7 +206,7 @@ async def share_entity() -> ApiResponse:
                         recipient_user_ids=[inv.user_id] if inv.user_id else None,
                         invitation={"roles": inv.roles} if inv.roles is not None else None,
                     )
-            else:
+            elif recipients or recipient_user_ids or not teams:
                 await entity.share(recipients=recipients, recipient_user_ids=recipient_user_ids)
         elif project_invite_only:
             await entity.invite(invitees=invitees or None, teams=teams or None, note=note)
@@ -212,6 +220,8 @@ async def share_entity() -> ApiResponse:
             message=str(exc),
             data={"code": "invalid_role"},
         )
+    except AssetPublishError as exc:  # ``via=hub_repo`` pushes the project's files: a version to choose, a refusal
+        return _publish_refused(exc)
     except HubError as exc:  # the hub's own answer (409 id_taken, 403, offline) reaches the caller as itself
         logger.warning("[share] %s %s failed: %s", entity.get_type(), entity.id, exc)
         prefix = "Could not invite" if project_invite_only else "Could not share"
@@ -365,12 +375,14 @@ async def conversation_add_message() -> ApiResponse:
     # `--on-reply`: the session waits for the reply to this message (builtin/reply_callbacks.py).
     on_reply = str(body.pop("on_reply", "") or "").strip()
     wait_seconds = body.pop("wait_seconds", None)
+    follow = bool(body.pop("follow", False))
     if on_reply and not origin_process:
         return ApiFailResponse(
             message="Only a session can wait for a reply (--on-reply runs inside one).", status_code=422
         )
     from flow_sdk.builtin.agent_serve import (  # noqa: PLC0415
         REPLY_MODE_REFUSAL,
+        channel_send_refusal,
         deployed_agent_of,
         may_speak_in,
         note_agent_said,
@@ -380,6 +392,12 @@ async def conversation_add_message() -> ApiResponse:
     agent = await deployed_agent_of(origin_process)
     if agent is not None and not await may_speak_in(agent, body["conversation_id"]):
         return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
+    # Any session's `send` (it names its process), not only an agent's: on a channel conversation it reaches nobody.
+    # The app's own send box names no process and is not refused.
+    if origin_process and not (body.get("is_draft") or body.get("private")):
+        wrong_command = await channel_send_refusal(body["conversation_id"])
+        if wrong_command:
+            return ApiFailResponse(message=wrong_command, status_code=409)
     response = await handle_add_message(
         body,
         request_info.someone_typeid,
@@ -402,6 +420,7 @@ async def conversation_add_message() -> ApiResponse:
                 str(message_id),
                 on_reply,
                 timedelta(seconds=float(wait_seconds)) if wait_seconds else None,
+                follow=follow,
             )
         except ValueError as exc:
             response.data["waiting"] = {"error": str(exc)}
@@ -478,7 +497,7 @@ async def conversation_send_external() -> ApiResponse:
 
     Returns as soon as the send is DISPATCHED, not when it lands: an agent turn
     is tens of seconds and the conversation must stay usable. The reply appears
-    by the ordinary ingest route once the worker records it, sorted into place
+    by the ordinary ingest route once the send records it, sorted into place
     by its own timestamp — there is no outbound rendering path.
     """
     from flow_sdk.stream_inbox.outbound import dispatch_channel_reply  # noqa: PLC0415
@@ -566,6 +585,108 @@ async def flow_message_react() -> ApiResponse:
     except (SourceError, ValueError, LookupError) as exc:
         return channel_refusal(exc)
     return ApiSuccessResponse(data={"reactions": [r.model_dump(mode="json") for r in reactions]})
+
+
+@action.post(action_name="answer_invite", types=["flow_message"])
+async def flow_message_answer_invite() -> ApiResponse:
+    """``POST /graph/flow_message/<id>/answer_invite`` ``{answer}`` — answer the calendar invite a channel
+    message carries: ``accepted``, ``declined`` or ``tentative``. Synchronous, so the channel's refusal
+    reaches the person who clicked. Answers ``{rsvp}``."""
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+    from flow_sdk.stream_inbox.invites import answer_invite  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="answer_invite: target message typeid required")
+    body = await request_info.get_post_data() or {}
+    try:
+        await answer_invite(request_info.target_entity_typeid.id, str(body.get("answer") or "").strip().lower())
+    except (SourceError, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    return ApiSuccessResponse(data={})
+
+
+@action.post(action_name="people", types=["conversation"])
+async def conversation_people() -> ApiResponse:
+    """``POST /graph/conversation/<id>/people`` ``{add?: [{address, name?}], remove?: [address]}`` — change who
+    the conversation is with, the way its channel does (``ChannelSpec.people``). Answers its people after."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="people: target conversation typeid required")
+    body = await request_info.get_post_data() or {}
+    conversation = await Conversation.get_one({"id": request_info.target_entity_typeid.id})
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    try:
+        if body.get("remove"):
+            await conversation.remove_people([str(a) for a in body["remove"]])
+        if body.get("add"):
+            await conversation.add_people(list(body["add"]))
+    except (SourceError, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    return ApiSuccessResponse(data={"participants": [p.model_dump() for p in conversation.participants]})
+
+
+@action.post(action_name="reply_people", types=["conversation"])
+async def conversation_reply_people() -> ApiResponse:
+    """``POST /graph/conversation/<id>/reply_people`` ``{reply_to?}`` — who a reply sent now goes to:
+    ``{to, cc}``; ``reply_to`` is the id of the message being answered. Reads only, sends nothing."""
+    from flow_sdk.stream_inbox.conversation_people import reply_people  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="reply_people: target conversation typeid required")
+    body = await request_info.get_post_data() or {}
+    conversation = await request_info.get_target_entity()
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    return ApiSuccessResponse(data=await reply_people(conversation, body.get("reply_to")))
+
+
+@action.post(action_name="close", types=["conversation"])
+async def conversation_close() -> ApiResponse:
+    """``POST /graph/conversation/<id>/close`` ``{text?}`` — end the conversation the way its channel does
+    (``Conversation.close``), saying ``text`` first, and answer ``{status}``. An agent ends only its own, and only
+    where it may speak."""
+    from flow_sdk.builtin.agent_serve import (  # noqa: PLC0415
+        REPLY_MODE_REFUSAL,
+        deployed_agent_of,
+        may_speak_in,
+        note_agent_said,
+    )
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.request_context.calling_process import calling_process  # noqa: PLC0415
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+    from flow_sdk.stream_inbox.outbound import ChannelSendUnavailable  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    conversation = await request_info.get_target_entity() if request_info else None
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    text = str((await request_info.get_post_data() or {}).get("text") or "").strip()
+    agent = await deployed_agent_of(calling_process())
+    # Whose ticket it is, the hub decides.
+    ticket = conversation.kind == ConversationKind.HELPDESK
+    if agent is not None and not ticket:
+        if await owner_of(conversation) != agent.typeid:
+            return ApiFailResponse(message="an agent ends only its own conversations", status_code=403)
+        if not await may_speak_in(agent, conversation.id):
+            return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
+    try:
+        status = await conversation.close(text)
+    except HubError as exc:
+        return exc.fail_response("Could not close the ticket")
+    except (SourceError, ChannelSendUnavailable, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    # What the agent's turn still says is not sent after its last words. A desk's agent says them as its turn's text.
+    if agent is not None and (text or not ticket):
+        note_agent_said(conversation.id)
+    return ApiSuccessResponse(data={"status": status})
 
 
 @action.post(action_name="act", types=["conversation"])

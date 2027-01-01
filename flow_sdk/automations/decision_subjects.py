@@ -54,6 +54,12 @@ class DecisionSubject(Protocol):
     def launch_context(self, state: DataSpec) -> LaunchContext:
         """How an agent's session is keyed and chipped for this state."""
 
+    async def project_id(self, state: DataSpec) -> str:
+        """The project an agent works in for this state (a message's conversation's), or ""."""
+
+    def brief(self, state: DataSpec) -> str:
+        """What an agent is told before the rule's own words: what this state is and how to read it."""
+
     async def recent(self, trigger: Any, limit: int) -> list[DataSpec]:
         """Recent states a rule like ``trigger`` would be asked about, newest first."""
 

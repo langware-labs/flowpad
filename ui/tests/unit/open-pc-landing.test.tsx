@@ -31,7 +31,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+  Object.defineProperty(window, 'location', { configurable: true, writable: true, value: originalLocation });
 });
 
 const renderPage = () =>
@@ -102,6 +102,7 @@ describe('OpenPcLanding', () => {
       'not_ready',
       "This agent isn't ready to open yet: the project repository is missing on the hub; publish the project again",
     ],
+    [409, 'agent movie is not open to visitors', 'closed', "This agent isn't shared anymore."],
     [429, 'too many tries -- try again later', undefined, 'Too many tries. Try again later.'],
   ])('says what a %s means, and keeps the code box', async (status, message, reason, shown) => {
     codeMode(() => Promise.reject(hubError(status, message, reason)));

@@ -153,8 +153,19 @@ export class AtlasGraphRenderer implements GraphRenderer {
     this.draw();
   }
 
+  /** Zoom around the centre of the view (the zoom buttons have no cursor). */
   zoomBy(factor: number): void {
-    this.scale = Math.max(0.001, Math.min(3, this.scale * factor));
+    if (!this.host) return;
+    this.zoomAt(factor, this.host.clientWidth / 2, this.host.clientHeight / 2);
+  }
+
+  /** Zoom keeping the graph point under the host-relative (x, y) where it is. */
+  private zoomAt(factor: number, x: number, y: number): void {
+    const next = Math.max(0.001, Math.min(3, this.scale * factor));
+    const ratio = next / this.scale;
+    this.scale = next;
+    this.tx = x - (x - this.tx) * ratio;
+    this.ty = y - (y - this.ty) * ratio;
     this.draw();
   }
 
@@ -336,7 +347,7 @@ export class AtlasGraphRenderer implements GraphRenderer {
   private zoom(event: WheelEvent): void {
     if ((event.target as HTMLElement).closest('.atlas-controls')) return;
     event.preventDefault();
-    this.scale = Math.max(0.001, Math.min(3, this.scale * (1 - event.deltaY * 0.0015)));
-    this.draw();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.zoomAt(1 - event.deltaY * 0.0015, event.clientX - rect.left, event.clientY - rect.top);
   }
 }

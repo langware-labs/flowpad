@@ -82,3 +82,14 @@ def test_xlsx_indexer_compatible_all_fields(tmp_path: Path) -> None:
     assert loaded.sheet_names == ["Sheet1"]
     assert is_valid_entity_id(loaded.id)
     assert Path(loaded.asset_ref).resolve() == (tmp_path / "book.xlsx").resolve()
+
+
+def test_xlsx_saved_by_the_workbook_editor_still_indexes(tmp_path: Path) -> None:
+    """The UI's workbook editor rewrites an .xlsx with ExcelJS; the stdlib reader must still see its sheets."""
+    saved = Path(__file__).resolve().parents[3] / "ui" / "tests" / "fixtures" / "xlsx" / "saved-by-editor.xlsx"
+    target = tmp_path / "invoice.xlsx"
+    target.write_bytes(saved.read_bytes())
+    loaded = Spreadsheet.from_fs_ref(_ref(target))
+    assert loaded is not None
+    assert loaded.format == "xlsx"
+    assert loaded.sheet_names == ["Invoice"]

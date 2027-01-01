@@ -184,3 +184,18 @@ def test_the_connect_wizard_ends_at_connected_and_ships_no_local_agent():
     assert [s["id"] for s in wizard["steps"]] == ["connect", "ask-connected"]
     assert not (root / "agent").exists()
     assert sorted(p.name for p in (root / "compute_op").iterdir()) == ["flow-whatsapp-ask-connected", "flow-whatsapp-connect"]
+
+
+async def test_a_send_the_vendor_refuses_is_a_refusal_in_the_hubs_words(monkeypatch):
+    """The hub passes the vendor's refusal on as a 422: a source error naming it, never a bare hub error."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+    from flow_sdk.sources.errors import SourceError
+    from flow_sdk.sources.flow_channel import AppHub
+
+    async def refuse(*a, **kw):
+        raise HubError(422, "WhatsApp refused: recipient not found")
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(refuse))
+    with pytest.raises(SourceError, match="recipient not found"):
+        await AppHub().reply("C1", "hello", "E1")

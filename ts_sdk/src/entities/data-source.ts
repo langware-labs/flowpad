@@ -11,8 +11,10 @@
 import { ActionInfo } from '../models/ActionInfo';
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
-import type { SetupStageState } from './data-driver';
+import type { AskChoice } from './compute-op';
+import type { DriverDependency, SetupStageState } from './data-driver';
 import type { ProjectSetupRun } from './project';
+import type { CalendarAnswer } from './source-item';
 import type { ChannelRouteClaim } from './inbound-webhook';
 import type { ReturnedValue } from '../models/ReturnedValue';
 
@@ -55,8 +57,9 @@ export interface IDataSource extends IEntity {
   account_identities?: string[];
   allowed_senders?: string[];
   open_to_all?: boolean;
-  required_capabilities?: string[];
   config?: Record<string, unknown>;
+  /** What it needs in place of its driver's entry of the same name: its own sign-in (`DriverOffer.dependencies`). */
+  dependencies?: Record<string, DriverDependency>;
   status?: SourceStatus;
   setup_detail?: string;
   setup_needs?: SetupNeed[];
@@ -64,6 +67,7 @@ export interface IDataSource extends IEntity {
   poll_interval_seconds?: number;
   window_days?: number;
   thread_timeout_seconds?: number | null;
+  read_limit_seconds?: number | null;
   /** Where a file source's payload lands locally: `record` | `none` | `copy` | `symlink`. */
   reflect?: string;
   /** The folder a `copy`/`symlink` source places into. */
@@ -144,10 +148,22 @@ export interface DataSourceChoice {
   detail?: string;
 }
 
+/** What a person gives for the sign-in of a source being made, before its form (`SignInQuestionSpec`). */
+export interface SignInQuestion {
+  /** The ways to answer; none: it is signed in. */
+  ways: AskChoice[];
+  /** How a person gets what is typed (markdown); empty for a sign-in. */
+  guide: string;
+  /** Why it is asked again: the provider refused what is held, in its own words. */
+  refused: string;
+}
+
 /** One field's offer: what can be picked, or why nothing can. Mirrors `ChoiceSet`. */
 export interface DataSourceChoiceSet {
   items: DataSourceChoice[];
   detail: string;
+  /** What gets the list, when one thing does: a refused sign-in names its connection and what it lacks. */
+  need?: SetupNeed | null;
 }
 
 /** What a write to the outside system answered (`createItem`, `updateItem`, `deleteItem`): `item_id` is the record kept here. */
@@ -185,7 +201,6 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  every channel-bound agent, not only an allocated mailbox. */
   allowed_senders: string[] = [];
   open_to_all = false;
-  required_capabilities: string[] = [];
   config: Record<string, unknown> = {};
   status: SourceStatus = 'new';
   /** What is still missing, in the user's words — "Invite the Flowpad bot to
@@ -200,6 +215,8 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
   window_days: number = 7;
   /** A thread quiet this long is over: the next message starts a new thread. Null = never. */
   thread_timeout_seconds: number | null = null;
+  /** Seconds one read may take before it is stopped; null = the channel's own limit (`driver.limits`). */
+  read_limit_seconds: number | null = null;
   /** The provider's opaque resume token — one per source, since a source is ONE
    *  stream. Null until the first pass completes, and after `reset`. */
   cursor: string | null = null;
@@ -228,7 +245,6 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.account_identities = entity.account_identities ?? this.account_identities;
     this.allowed_senders = entity.allowed_senders ?? this.allowed_senders;
     this.open_to_all = entity.open_to_all ?? this.open_to_all;
-    this.required_capabilities = entity.required_capabilities ?? this.required_capabilities;
     this.config = entity.config ?? this.config;
     this.status = entity.status ?? this.status;
     this.setup_detail = entity.setup_detail ?? this.setup_detail;
@@ -237,6 +253,7 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.poll_interval_seconds = entity.poll_interval_seconds ?? this.poll_interval_seconds;
     this.window_days = entity.window_days ?? this.window_days;
     this.thread_timeout_seconds = entity.thread_timeout_seconds ?? this.thread_timeout_seconds;
+    this.read_limit_seconds = entity.read_limit_seconds ?? this.read_limit_seconds;
     this.cursor = entity.cursor ?? this.cursor;
     this.manifest = entity.manifest ?? this.manifest;
     this.high_water = entity.high_water ?? this.high_water;
@@ -271,6 +288,11 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.isActive && this.health === 'config_error';
   }
 
+  /** Set up and not broken: a message can go out through it now. Mirrors `DataSource.usable`. */
+  get usable(): boolean {
+    return this.health !== 'config_error' && !this.needsSetup && !this.isPaused;
+  }
+
   /** Running, but a file changed both locally and remotely, so write-back wrote neither and waits for a person
    *  to make them agree (`error_detail` names the files). Not broken: the source keeps polling. */
   get isHeld(): boolean {
@@ -299,8 +321,8 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    * What this credential can offer for one choosable config field — buckets, shared
    * drives, channels.
    *
-   * Class-level, with no entity id, because the picker's whole job is to fill the form
-   * for a source that does not exist yet. POST though it reads nothing: the in-progress
+   * Class-level, with no entity id, because the picker mostly fills the form for a
+   * source that does not exist yet. POST though it reads nothing: the in-progress
    * config travels with it, and a draft config is where a secret lives on some providers.
    *
    * A refusal comes back as an empty `items` and a sentence in `detail` — never a thrown
@@ -311,10 +333,24 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     provider: string,
     field: string,
     config: Record<string, unknown> = {},
+    /** The driver's choice the source is being made from (`DriverOffer.key`): listed with its own sign-in. */
+    offer = '',
+    /** Whose the source will be: an agent's is listed with what its project holds. */
+    owner: string | null = null,
+    /** The source being edited: listed with its own sign-in, whatever `offer` and `owner` say. */
+    source: string | null = null,
   ): Promise<DataSourceChoiceSet> {
     const info = new ActionInfo('choices', DataSource.type, null, 'POST');
-    info.bodyParameters = { provider, field, config };
+    info.bodyParameters = { provider, field, config, offer, owner, source };
     return dataManager.callAction<unknown, DataSourceChoiceSet>(info);
+  }
+
+  /** What is still to give for the sign-in of a source being made from `provider`'s choice `offer`, storing `answer`
+   *  (what the picked way was answered with) first. POST: the answer holds a secret. */
+  static async signIn(provider: string, offer: string, owner: string | null, answer = ''): Promise<SignInQuestion> {
+    const info = new ActionInfo('sign_in', DataSource.type, null, 'POST');
+    info.bodyParameters = { provider, offer, owner, answer };
+    return dataManager.callAction<unknown, SignInQuestion>(info);
   }
 
   /**
@@ -448,6 +484,16 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.post('update_item', { item_id: itemId, changes });
   }
 
+  /** Answer an invitation on this calendar, at its provider (as `updateItem`). `wholeSeries`: the answer is for
+   *  every occurrence of the repeating meeting the entry is one of. 422 the provider refused it. */
+  async answerItem(
+    itemId: string,
+    answer: Exclude<CalendarAnswer, 'none'>,
+    wholeSeries = false,
+  ): Promise<DataSourceWriteBack> {
+    return this.post('answer_item', { item_id: itemId, answer, whole_series: wholeSeries });
+  }
+
   /** Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as `updateItem`). */
   async deleteItem(itemId: string): Promise<DataSourceWriteBack> {
     return this.post('delete_item', { item_id: itemId });
@@ -462,6 +508,28 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  setup step or paused is not fetched: `ran` is false and `detail` says why. */
   async syncNow(): Promise<SyncReport> {
     return this.post('sync');
+  }
+
+  /** Start a read NOW and answer at once. The answer is admission only: how the read goes and ends arrives as
+   *  `ingest.<provider>.sync.progress` events (and `readStatus`). Not admitted: in setup or paused (`detail`). */
+  async startRead(): Promise<ReadAdmission> {
+    return this.post('start_read');
+  }
+
+  /** This source's running read, or how its last one ended; null when it has not been read since the app started. */
+  async readStatus(): Promise<ReadProgress | null> {
+    return (await this.get<ReadProgress | null>('read_status')) ?? null;
+  }
+
+  /** Stop the running read, as its time limit would: nothing it read is saved; the next check reads again. */
+  async stopRead(): Promise<{ stopped: boolean }> {
+    return this.post('stop');
+  }
+
+  /** Tie the source to one of the person's signed-in accounts, by its address (`''`: the first). Kept on this
+   *  computer only. */
+  async setConnectionAccount(account: string): Promise<void> {
+    await this.post('set_connection_account', { account });
   }
 
   /** Stop polling, or resume it. A resumed source returns to where it stood and its driver re-checks
@@ -489,6 +557,38 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
 }
 
 /** What one Pull answered (`POST data_source/<id>/sync`): the cycle's counts, or why it did not run. */
+export interface ReadAdmission {
+  admitted: boolean;
+  requested_at?: string;
+  detail: string;
+  status?: SourceStatus;
+}
+
+/** Where a read is (`ReadStage` in `read_progress_spec.py`). */
+export type ReadStage = 'queued' | 'connecting' | 'fetching' | 'saving' | 'done' | 'failed' | 'stopped';
+
+/** One read of one source (`ingest.read_progress`): as it runs, and how it ended. */
+export interface ReadProgress {
+  source_id: string;
+  provider: string;
+  run_id: string;
+  trigger: string;
+  stage: ReadStage;
+  started_at: string | null;
+  ended_at: string | null;
+  limit_s: number | null;
+  page: number;
+  checked: number;
+  in_use: number;
+  worker_id: string | null;
+  result: { created: number; updated: number; unchanged: number; removed: number } | null;
+  reason: 'timeout' | 'user' | null;
+  stopped_in: ReadStage | null;
+  error_code: string | null;
+  error_detail: string | null;
+  seconds: number | null;
+}
+
 export interface SyncReport {
   /** False when the source was not runnable (in setup, or paused); `detail` says why. */
   ran?: boolean;
@@ -515,6 +615,11 @@ export interface SetupNeed {
   detail?: string;
   /** What the sign-in lets the source do, in the driver's own words. */
   why?: string;
+  /** A connection's scope group (`gmail`) and, after a refusal, the scopes its grant lacks. */
+  group?: string;
+  scopes?: string[];
+  /** `state: 'choose_account'`: the accounts signed in where the source reads (addresses) — it is tied to none. */
+  accounts?: string[];
 }
 
 /** What `DataSource.verify` answers — the same shape the stream inbox's attention bar shows in place. */

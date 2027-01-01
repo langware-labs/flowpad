@@ -1,50 +1,33 @@
-import { isReadyForInput, ProcessStatus } from '@sdk';
+import { acceptsPrompt, SessionStatus } from '@sdk';
 import { describe, expect, it } from 'vitest';
 
 // The chat⇄terminal switch may only be used while the agent is awaiting the
-// user's input — a mid-turn switchMode is 409'd by the backend. The gate is the
-// single readiness predicate: the transport segments are enabled ⇔ not busy AND
-// (the process is RUNNING, fresh-headless, OR headless-idle — a CLI-transport
-// session STOPPED between per-turn workers with a live session_id). "ready" and
-// "busy" are disjoint by construction (!busy gates first), so enabling on ready
-// can never hit the backend's busy 409. These tests pin the predicate and the
-// header control's wiring.
+// user's input — a mid-turn switchMode is 409'd by the backend. The gate is
+// `acceptsPrompt`: ready / waiting / a failed turn, or a headless-idle chat
+// session (closed between per-turn workers with a live session_id). `working`
+// never accepts, so enabling on it can never hit the backend's busy 409.
 
-describe('isReadyForInput — the "your turn" transport gate', () => {
-  it('is true for a RUNNING, non-busy process', () => {
-    expect(isReadyForInput({ status: ProcessStatus.RUNNING, busy: false })).toBe(true);
-    expect(isReadyForInput({ status: ProcessStatus.RUNNING })).toBe(true); // busy defaults falsy
-  });
-
-  it('is true for a headless-idle session (CLI transport, STOPPED, live session_id)', () => {
-    // RCA #12a: switching terminal→chat kills the per-turn PTY and lands the
-    // process at STOPPED with its session_id preserved. The switch must stay
-    // enabled so the user can switch back without first sending a message.
-    expect(
-      isReadyForInput({ status: ProcessStatus.STOPPED, busy: false, pty_mode: false, session_id: 'sess-abc' }),
-    ).toBe(true);
-  });
-
-  it('is false when busy (turn in flight) and for non-live states with no live headless session', () => {
-    // A RUNNING process with a turn in flight is busy, not ready.
-    expect(isReadyForInput({ status: ProcessStatus.RUNNING, busy: true })).toBe(false);
-    // A headless-idle session mid-turn is busy → not ready (no 409 hole).
-    expect(
-      isReadyForInput({ status: ProcessStatus.STOPPED, busy: true, pty_mode: false, session_id: 'sess-abc' }),
-    ).toBe(false);
-    // A stopped PTY (interactive transport) is not headless-idle → not ready.
-    expect(
-      isReadyForInput({ status: ProcessStatus.STOPPED, busy: false, pty_mode: true, session_id: 'sess-abc' }),
-    ).toBe(false);
-    for (const s of [
-      ProcessStatus.STARTING,
-      ProcessStatus.STOPPING,
-      ProcessStatus.STOPPED, // no session_id → not headless-idle
-      ProcessStatus.FAILED,
-    ]) {
-      expect(isReadyForInput({ status: s })).toBe(false);
+describe('acceptsPrompt — the "your turn" transport gate', () => {
+  it('is true for a ready, waiting or turn-failed session', () => {
+    for (const status of ['ready', 'ready.done', 'waiting.question', 'error.turn.limit']) {
+      expect(acceptsPrompt({ status })).toBe(true);
     }
-    expect(isReadyForInput({ status: ProcessStatus.NEW, pty_mode: true })).toBe(false);
-    expect(isReadyForInput({})).toBe(false);
+  });
+
+  it('is true for a headless-idle session (chat transport, closed, live session_id)', () => {
+    // RCA #12a: switching terminal→chat kills the per-turn PTY and lands the
+    // process closed with its session_id preserved. The switch must stay
+    // enabled so the user can switch back without first sending a message.
+    expect(acceptsPrompt({ status: SessionStatus.CLOSED, pty_mode: false, session_id: 'sess-abc' })).toBe(true);
+  });
+
+  it('is false while working and for states with no live session', () => {
+    expect(acceptsPrompt({ status: SessionStatus.WORKING, session_id: 'sess-abc' })).toBe(false);
+    // A closed PTY (interactive transport) is not headless-idle.
+    expect(acceptsPrompt({ status: SessionStatus.CLOSED, pty_mode: true, session_id: 'sess-abc' })).toBe(false);
+    for (const status of [SessionStatus.STARTING, SessionStatus.CLOSING, SessionStatus.CLOSED, SessionStatus.ERROR_CRASHED]) {
+      expect(acceptsPrompt({ status })).toBe(false);
+    }
+    expect(acceptsPrompt({})).toBe(false);
   });
 });

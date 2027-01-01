@@ -21,7 +21,9 @@ import configparser
 import json
 import logging
 import os
+import plistlib
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -254,6 +256,16 @@ def probe_chromium_profiles(root: Path) -> list[BrowserProfile]:
     return [_chromium_profile(root, folder) for folder in folders if (root / folder).is_dir()]
 
 
+def last_used_profile(root: Path) -> str:
+    """``<root>/Local State`` → ``profile.last_used``, the folder of the profile the browser used last;
+    ``Default`` when it names none (a folder not started yet)."""
+    try:
+        state = json.loads((root / "Local State").read_text(encoding="utf-8"))
+        return str(state["profile"]["last_used"] or "Default")
+    except (OSError, ValueError, KeyError, TypeError):
+        return "Default"
+
+
 def read_chromium_profiles(root: Path) -> list[BrowserProfile]:
     """``<root>/Local State`` → ``profile.info_cache``; ``[]`` when absent or unreadable."""
     try:
@@ -389,6 +401,49 @@ def find_executable(browser: BrowserDef, os_name: OsName) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 
+def default_browser_name() -> str:
+    """What the browser this computer opens links in is called; "" when it cannot be told. Starts nothing."""
+    try:
+        return {"mac": _mac_default_browser, "windows": _windows_default_browser, "linux": _linux_default_browser}[current_os()]()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        logger.debug("the default browser could not be told: %s", type(e).__name__)
+        return ""
+
+
+def _mac_default_browser() -> str:
+    """The app that handles ``https`` for this person; Safari until they choose another."""
+    kept = Path.home() / "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist"
+    handlers = plistlib.loads(kept.read_bytes()).get("LSHandlers", []) if kept.is_file() else []
+    wanted = next((str(h.get("LSHandlerRoleAll") or "") for h in handlers if h.get("LSHandlerURLScheme") == "https"), "")
+    if wanted.lower() in ("", "com.apple.safari"):
+        return "Safari"
+    for info in (p for apps in (MAC_APPLICATIONS, Path.home() / "Applications") for p in apps.glob("*.app/Contents/Info.plist")):
+        try:
+            if str(plistlib.loads(info.read_bytes()).get("CFBundleIdentifier", "")).lower() == wanted.lower():
+                return info.parents[1].stem
+        except (OSError, ValueError, plistlib.InvalidFileException):
+            continue
+    return ""
+
+
+def _windows_default_browser() -> str:  # pragma: no cover — the registry is Windows' own
+    import winreg  # noqa: PLC0415
+
+    choice = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, choice) as key:
+        program = winreg.QueryValueEx(key, "ProgId")[0]
+    with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{program}\Application") as key:
+        return str(winreg.QueryValueEx(key, "ApplicationName")[0])
+
+
+def _linux_default_browser() -> str:
+    if shutil.which("xdg-settings") is None:
+        return ""
+    ran = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, check=True)
+    program = ran.stdout.strip().removesuffix(".desktop")
+    return next((b.name for b in CATALOG if program in b.linux_bins), "")
+
+
 def list_browser_profiles() -> BrowserProfiles:
     os_name = current_os()
     browsers = []
@@ -450,6 +505,13 @@ def launch_argv(kind: BrowserKind, target: str, profile_id: str, url: str, os_na
         args = ["-P", profile_id, *(("-new-tab", url) if url else ())]
     else:
         args = [f"--profile-directory={profile_id}", *((url,) if url else ())]
+    return os_argv(target, args, os_name)
+
+
+def os_argv(target: str, args: list[str], os_name: OsName) -> list[str]:
+    """Start the browser at ``target`` with ``args``, as each OS does it. A browser already running
+    on the same profile folder takes the launch over and opens a window; on macOS that does not
+    always bring it to the front (``agent_browser._bring_to_front`` raises it by pid)."""
     if os_name == "mac":
         # -n: without it `open` hands the args to nothing when the app is
         # already running; with it the browser forwards them to its live window.
@@ -491,11 +553,13 @@ def open_in_profile(req: OpenInProfileRequest) -> None:
     start_detached_process(launch_argv(browser.kind, target, req.profile, req.url, os_name))
 
 
-def open_profile(browser_id: str, profile_id: str) -> None:
-    """Bring up that browser profile's own window. The profile's folder must exist: a browser
-    asked for a profile it does not have creates one."""
+def open_profile(browser_id: str, profile_id: str, url: str = "") -> None:
+    """Bring up that browser profile's own window, on ``url`` when given. The profile's folder
+    must exist: a browser asked for a profile it does not have creates one."""
     from flow_sdk.server.launch import start_detached_process  # noqa: PLC0415 — keeps core free of server at import
 
+    if url:
+        _check_url(url)
     browser, os_name, target = _installed(browser_id)
     # The folder is asked for, not the browser's profile list: that list is unreadable where the
     # OS keeps another app's data private, a named folder is still answered.
@@ -503,4 +567,4 @@ def open_profile(browser_id: str, profile_id: str) -> None:
     if not plain or not any((root / profile_id).is_dir() for root in _profile_roots(browser, os_name)):
         raise BrowserProfileError("UNKNOWN_PROFILE", f"{browser.name} has no profile {profile_id!r}")
     logger.info("browser_profiles: open %s profile=%s", browser.id, profile_id)
-    start_detached_process(launch_argv(browser.kind, target, profile_id, "", os_name))
+    start_detached_process(launch_argv(browser.kind, target, profile_id, url, os_name))

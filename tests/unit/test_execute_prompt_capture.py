@@ -24,16 +24,17 @@ finalized snapshot) must count once, last-written winning.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
 from flow_sdk.app.actions.execute_prompt import (
     _api_retry_notice,
-    _what_the_turn_wrote,
     _last_turn_assistant_text,
     _last_turn_ended_in_error,
     _last_turn_error_text,
+    _what_the_turn_wrote,
 )
 from flow_sdk.transcript_analyzer import AgentTranscriptFile, TranscriptFormat
 from flow_sdk.transcript_analyzer.entries import AssistantMessageEntry, SystemEntry, UserMessageEntry
@@ -126,6 +127,43 @@ def test_last_only_returns_just_the_final_message():
 
     assert _last_turn_assistant_text(entries, last_only=True) == "final answer"
     assert _last_turn_assistant_text(entries) == "I am checking the schema\n\nfinal answer"
+
+
+def test_a_reply_past_the_output_limit_is_one_message(tmp_path):
+    """Claude Code cuts a long answer at the output limit and has the model go on in a new message. The reply is
+    all of its parts: only the last one used to reach the conversation."""
+
+    def said(eid: str, text: str, stop: str) -> dict:
+        content = [{"type": "text", "text": text}]
+        return {
+            "type": "assistant",
+            "uuid": eid,
+            "message": {"id": f"m_{eid}", "stop_reason": stop, "content": content},
+        }
+
+    def user(eid: str, content, **more) -> dict:
+        return {"type": "user", "uuid": eid, "message": {"role": "user", "content": content}, **more}
+
+    tool = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}
+    go_on = "Output token limit hit. Resume directly."
+    lines = [
+        user("u1", "review both"),
+        said("a1", "I am reading the code", "tool_use"),
+        {"type": "assistant", "uuid": "a2", "message": {"id": "m_a1", "stop_reason": "tool_use", "content": [tool]}},
+        user("u2", [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+        said("a3", "# Report 1", "max_tokens"),
+        {"type": "last-prompt"},
+        user("u3", go_on, isMeta=True),
+        said("a4", "# Report 2", "max_tokens"),
+        user("u4", go_on, isMeta=True),
+        said("a5", "# Report 3", "end_turn"),
+    ]
+    path = tmp_path / "s1.jsonl"
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+    entries = AgentTranscriptFile("claude", path).entries
+
+    assert _last_turn_assistant_text(entries, last_only=True) == "# Report 1\n# Report 2\n# Report 3"
 
 
 def test_a_repeated_id_counts_once_with_the_last_write_winning():

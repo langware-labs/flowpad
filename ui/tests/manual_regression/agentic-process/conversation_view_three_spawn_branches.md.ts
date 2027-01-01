@@ -49,10 +49,19 @@ async function createConversation(rq: APIRequestContext, projectId: string): Pro
   return conv.id;
 }
 
-/** Current set of agentic_process ids. */
+/**
+ * Current set of agentic_process ids, without the backend's own hidden one-shot runs (`process_type: 'execution'`,
+ * e.g. the "Session recap" written when a session changes status): they are not sessions anybody opened. A duplicate
+ * conversation session, visible or not, still counts.
+ */
 async function processIds(rq: APIRequestContext): Promise<string[]> {
   const d = (await (await rq.get('/api/v1/graph/agentic_process')).json()).data ?? [];
-  return (Array.isArray(d) ? d : []).map((p: { id: string }) => p.id).filter(Boolean);
+  return (Array.isArray(d) ? d : [])
+    .filter(
+      (p: { process_type?: string; visible?: boolean }) => !(p.process_type === 'execution' && p.visible === false),
+    )
+    .map((p: { id: string }) => p.id)
+    .filter(Boolean);
 }
 
 /** Visible tab-strip rows that point at this process (`Tab` is the strip's membership). */
@@ -159,29 +168,18 @@ test.beforeEach(async ({ page }) => {
   await dismissSetupModal(page);
 });
 
-// Serial: test 2 asserts the reuse of the SAME session test 1 launched (the .md's
-// "with test 1's state" — one process per conversation, no dup on second open).
-// Chaining is faithful to the contract AND avoids a second real Claude spawn.
-// repeat-each re-runs the pair in order, so test 1 always re-seeds fresh state
-// for test 2; test 1 failing skips test 2 (serial semantics).
-test.describe.serial('conversation session lifecycle', () => {
-  let launched: { convId: string; projectId: string; workdir: string; pid: string } | null = null;
-
+// Each test seeds its own Conversation and launches its own session, so either one runs alone.
+test.describe('conversation session lifecycle', () => {
   test('launch spawns a visible conversation-process, links it, opens its dock', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
     const rq = await apiContext();
+    let pid: string | undefined;
     try {
-      // Defensive: free a leftover session if a prior pair's test 2 didn't run
-      // (e.g. test 1 failed under serial), so this launch starts with PTYs free.
-      if (launched) {
-        await stopSession(rq, launched.pid);
-        launched = null;
-      }
       const { id: projectId, workdir } = await defaultProject(rq);
       const convId = await createConversation(rq, projectId);
       const baseline = new Set(await processIds(rq));
 
-      const pid = await launchSession(page, rq, convId);
+      pid = await launchSession(page, rq, convId);
 
       // Exactly ONE new agentic_process vs the baseline, and it is the launched one.
       const created = (await processIds(rq)).filter((id) => !baseline.has(id));
@@ -199,19 +197,22 @@ test.describe.serial('conversation session lifecycle', () => {
 
       // The conversation now links exactly this conversation-process.
       expect(await convProcessIds(rq, convId)).toEqual([pid]);
-
-      launched = { convId, projectId, workdir, pid };
     } finally {
+      // Free the PTY before the next launch.
+      if (pid) await stopSession(rq, pid);
       await rq.dispose();
     }
   });
 
   test('opening again reuses the existing session — no duplicate', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    expect(launched, 'test 1 must have launched a session first').not.toBeNull();
-    const { convId, pid } = launched!;
     const rq = await apiContext();
+    let pid: string | undefined;
     try {
+      const { id: projectId } = await defaultProject(rq);
+      const convId = await createConversation(rq, projectId);
+      pid = await launchSession(page, rq, convId);
+
       // Back on the conversation, the header collapses to the single Open button.
       await page.goto(`/dock/conversation/${convId}`);
       const openBtn = page.locator('[data-testid="conversation-open-session"]');
@@ -227,9 +228,7 @@ test.describe.serial('conversation session lifecycle', () => {
       expect(countAfter, 'no second process created on reuse').toBe(countBefore);
       expect(await convProcessIds(rq, convId), 'still exactly the one conversation-session').toEqual([pid]);
     } finally {
-      // Free this pair's PTY before the next --repeat-each pair launches.
-      await stopSession(rq, pid);
-      launched = null;
+      if (pid) await stopSession(rq, pid);
       await rq.dispose();
     }
   });

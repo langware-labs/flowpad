@@ -77,6 +77,10 @@ const FALLBACK: ChatPlanModeValue = {
 
 const Ctx = createContext<ChatPlanModeValue | null>(null);
 
+
+/** The prompt that approves a presented plan — the composer and the "Needs you" menu send the same one. */
+export const APPROVE_PLAN_PROMPT = 'Implement the approved plan.';
+
 export function ChatPlanModeProvider({
   process,
   children,
@@ -124,7 +128,7 @@ export function ChatPlanModeProvider({
   const execute = useCallback(async () => {
     // Approve: run in the process's normal configured mode (no override) and
     // leave plan mode so the next manual send is a normal turn too.
-    await send('Implement the approved plan.');
+    await send(APPROVE_PLAN_PROMPT);
     setPlanPending(false);
   }, [send]);
 

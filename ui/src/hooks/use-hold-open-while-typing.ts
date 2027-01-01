@@ -4,7 +4,8 @@ const stopPropagation = (event: MouseEvent) => event.stopPropagation();
 
 /**
  * A hover card closes when the pointer leaves it. One that holds a text field
- * must not while that field has focus, or what was being typed is lost. A click
+ * must not while that field has focus, or what was being typed is lost, nor
+ * while a menu opened from it is open, which the pointer leaves it for. A click
  * outside and Escape still close it.
  *
  * Spread `contentProps` on the card's content, and ignore a close request while
@@ -20,7 +21,12 @@ export function useHoldOpenWhileTyping() {
     const wasDismissed = dismissed.current;
     dismissed.current = false;
     const focused = document.activeElement;
-    return !wasDismissed && focused instanceof HTMLInputElement && !!contentRef.current?.contains(focused);
+    if (wasDismissed) return false;
+    const typing = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement;
+    return (
+      (typing && !!contentRef.current?.contains(focused)) ||
+      !!contentRef.current?.querySelector('[aria-haspopup="dialog"][data-state="open"]')
+    );
   }, []);
   return {
     holdsOpen,

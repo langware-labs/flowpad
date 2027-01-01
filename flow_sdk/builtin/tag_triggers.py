@@ -75,7 +75,7 @@ def register_tag_trigger(trigger: "Trigger") -> None:
     from flow_sdk.builtin.trigger_arming import trigger_runs_here
     from flow_sdk.tags import event_bus
 
-    unregister_tag_trigger(trigger.id)
+    _unsubscribe(trigger.id)  # the minute's fire count stays: an edit is not a fresh budget
     if trigger.message_tags or trigger.is_message_classifier:
         # Message tag admission is durable and message-ordered, not bus fan-out. The classifier is
         # the first entry of that same queue.
@@ -109,10 +109,14 @@ def recent_matches(trigger_id: str) -> list[dict[str, Any]]:
     return [_retainable(e) for e in reversed(_recent_matches.get(trigger_id, ()))]
 
 
-def unregister_tag_trigger(trigger_id: Optional[str]) -> None:
+def _unsubscribe(trigger_id: Optional[str]) -> None:
     unsub = _subscriptions.pop(trigger_id or "", None)
     if unsub:
         unsub()
+
+
+def unregister_tag_trigger(trigger_id: Optional[str]) -> None:
+    _unsubscribe(trigger_id)
     _storm_guard.clear(trigger_id or "")
     _locks.pop(trigger_id or "", None)
 

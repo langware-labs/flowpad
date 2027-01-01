@@ -589,8 +589,8 @@ def helpdesk_project_dir(helpdesk_project_id: str) -> Path:
     return helpdesk_root() / f"project-{helpdesk_project_id}"
 
 
-def is_helpdesk_portal_path(cwd: str | Path) -> bool:
-    """True when ``cwd`` is a helpdesk portal checkout.
+def is_helpdesk_portal_path(cwd: str | Path, *, canonical: str | None = None) -> bool:
+    """True when ``cwd`` is a helpdesk portal checkout. ``canonical``: its canonical path, when the caller has it.
 
     A LOCATION test, matching ``is_system_project_path`` / ``is_agent_mount_root``:
     the portal is app-managed infrastructure rather than one of the user's
@@ -607,7 +607,7 @@ def is_helpdesk_portal_path(cwd: str | Path) -> bool:
         # `helpdesk_root()` reaches instance settings, so re-resolving it per
         # project made an almost-always-false check the expensive arm of the chain.
         roots = _canonical_mount_roots(str(helpdesk_root()))
-        return any(is_path_under(canonical_posix_path(cwd), root) for root in roots)
+        return any(is_path_under(canonical or canonical_posix_path(cwd), root) for root in roots)
     except (OSError, ValueError):
         return False
 
@@ -631,8 +631,9 @@ def _canonical_mount_roots(*raw_roots: str) -> frozenset[str]:
     return frozenset(out)
 
 
-def is_agent_mount_root(path: str | Path) -> bool:
-    """True when ``path`` is the agent mount ROOT itself — never a project.
+def is_agent_mount_root(path: str | Path, *, canonical: str | None = None) -> bool:
+    """True when ``path`` is the agent mount ROOT itself — never a project. ``canonical``: its canonical path,
+    when the caller has it.
 
     The mount root is the container where agentic processes do their work; it is
     infrastructure, not a user project. Without this gate, agentic-process init
@@ -643,7 +644,7 @@ def is_agent_mount_root(path: str | Path) -> bool:
     from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
 
     try:
-        target = canonical_posix_path(path)
+        target = canonical or canonical_posix_path(path)
     except (OSError, ValueError):
         return False
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
@@ -655,7 +656,7 @@ def is_agent_mount_root(path: str | Path) -> bool:
     return target in _canonical_mount_roots(*roots)
 
 
-def is_hidden_project(cwd: str | Path, system_flag: bool = False) -> bool:
+def is_hidden_project(cwd: str | Path, system_flag: bool = False, *, canonical: str | None = None) -> bool:
     """True when a project should be hidden from the default project lists.
 
     A project is hidden when it is an SDK-shipped system project, the agent
@@ -664,8 +665,19 @@ def is_hidden_project(cwd: str | Path, system_flag: bool = False) -> bool:
     / ``is_agent_mount_root`` / ``is_helpdesk_portal_path``) — never a
     hardcoded literal. Hidden projects are still revealable via the "Show
     system projects" preference, which flips the ``system`` filter off.
+
+    ``canonical`` is the canonical path of ``cwd``, when the caller has it; without it the disk is asked.
     """
-    return system_flag or is_system_project_path(cwd) or is_agent_mount_root(cwd) or is_helpdesk_portal_path(cwd)
+    if not str(cwd or "").strip():
+        # No folder (a shared project not set up here yet): there is no place to judge it by. An empty
+        # path resolves to the process's working directory, which on the desktop IS the agent mount root.
+        return system_flag
+    return (
+        system_flag
+        or is_system_project_path(cwd)
+        or is_agent_mount_root(cwd, canonical=canonical)
+        or is_helpdesk_portal_path(cwd, canonical=canonical)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -840,7 +852,7 @@ class ServiceConfig(BaseSettings):
     google_search_url: str | None = None
     google_search_key: str | None = None
     google_search_context: str | None = None
-    search_model: str = "openai/gpt-4o-mini"
+    search_model: str = "openai/gpt-6-luna"
     search_compression_model: str = "google/gemini-2.5-flash-lite"
     redact_tool_results_after_tokens: int = 200_000
     redact_tool_results_after_result_length: int = 1_000

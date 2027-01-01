@@ -1,5 +1,6 @@
 import { DockPointer } from './DockPointer';
 import { isContentAssetDock } from './content-asset-dock';
+import { AssetMode } from './asset-doc-types';
 import { ViewType, viewHostsTabs } from '@src/types/ViewType';
 
 /**
@@ -21,6 +22,14 @@ export function isPlainShellDock(dock: DockPointer): boolean {
   return !DockPointer.isAgenticProcessPointer(pointer);
 }
 
+/** A project's Deployments page: addressed under the project, but a page of it, not the project anchor. */
+function isProjectDeploymentsDock(dock: DockPointer): boolean {
+  return (
+    dock.viewType === ViewType.PROJECT &&
+    DockPointer.splitProjectPointer(dock.pointer).assetSubPointer === (AssetMode.PROJECT_DEPLOYMENTS as string)
+  );
+}
+
 /**
  * May this dock join a mounted workspace as a CHILD (`Tab.parent_tab_id`)?
  *
@@ -38,6 +47,8 @@ export function isPlainShellDock(dock: DockPointer): boolean {
  */
 export function isAdoptableChildDock(dock: DockPointer, opts: { shown?: boolean } = {}): boolean {
   if (isContentAssetDock(dock) || isPlainShellDock(dock)) return true;
+  // Where the agent built here runs: opening one of its deployments keeps the chat beside it.
+  if (isProjectDeploymentsDock(dock)) return true;
   // A running app or a web page is workspace CONTENT, like a file or a terminal —
   // the deliverable, not a navigation away from one. Listed explicitly rather than
   // left to the `shown` widening below so a user who promotes a shown app to its

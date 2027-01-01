@@ -11,6 +11,7 @@ Local only: ``FlowMessage.sender`` is PRIVATE — a hub-native message's author 
 """
 from __future__ import annotations
 
+import re
 from typing import ClassVar, Collection, Optional
 
 from pydantic import ConfigDict
@@ -33,6 +34,13 @@ class SenderKind(StrEnum):
 _AGENT_PREFIX = "agent"
 #: The address an EXTERNAL sender carries on the wire when the provider named nobody.
 _UNKNOWN = "unknown"
+#: The mailbox names nobody writes from: ``no-reply@``, ``acme-notifications@``. Not a shared one (``info@``,
+#: ``support@``): somebody may answer from it.
+_AUTOMATIC = re.compile(
+    r"(?:no|do[-_.]?not)[-_.]?reply"
+    r"|(?:^|[-_.+])(?:notifications?|notify|alerts?|newsletters?|news|updates?|digest|mailer|postmaster|bounces?)(?:$|[-_.+\d])",
+    re.IGNORECASE,
+)
 
 
 class MessageSender(DataSpec):
@@ -77,6 +85,20 @@ class MessageSender(DataSpec):
         if self.kind is SenderKind.EXTERNAL:
             return f"{self.channel}:{self.address or _UNKNOWN}"
         return self.id
+
+    @property
+    def names_someone(self) -> bool:
+        """Whether this is somebody the user can keep as a contact: a person, or an address on a channel.
+        False for an agent, and for a notice a channel writes itself (no address)."""
+        if self.kind is SenderKind.EXTERNAL:
+            return bool(self.address)
+        return self.kind is SenderKind.USER and bool(self.id)
+
+    @property
+    def is_automatic(self) -> bool:
+        """Whether a program writes from this mail address, by its name: a contact like any other, and nobody who
+        waits for an answer."""
+        return _AUTOMATIC.search(self.address.rpartition("@")[0]) is not None
 
     def authored_by(self, self_ids: Collection[str]) -> bool:
         """Whether this machine wrote the message: one of our user ids, or an Agent we host.

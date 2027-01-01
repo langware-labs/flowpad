@@ -76,8 +76,13 @@ type Painted = { buffer: string; leftToRight: string; spansInRow: number };
  * value of `navigator.platform` it reads, and `vendor` as the PTY app in the
  * terminal — so the spec asserts the decision the product would actually make
  * on that host for that app, from a mac, a linux box or a Windows CI runner.
+ * `host` is the machine the PTY runs on when it is not the viewer's own (a
+ * cloud session): the gate's third argument.
  */
-type Contract = 'browser-bidi' | 'buffer-order' | { gate: { source: string; platform: string; vendor: string } };
+type Contract =
+  | 'browser-bidi'
+  | 'buffer-order'
+  | { gate: { source: string; platform: string; vendor: string; host?: string } };
 
 async function paintRow(
   page: import('@playwright/test').Page,
@@ -118,7 +123,7 @@ async function paintRow(
           value: contract.gate.platform,
           configurable: true,
         });
-        (0, eval)(`(${contract.gate.source})`)(container, contract.gate.vendor);
+        (0, eval)(`(${contract.gate.source})`)(container, contract.gate.vendor, contract.gate.host);
       }
 
       await new Promise<void>((done) => term.write(ptyRow, done));
@@ -201,6 +206,19 @@ test.describe('xterm row rendering — RTL', () => {
   test('a Claude Code terminal on Windows still reads right-to-left', async ({ page }) => {
     const painted = await paintRow(page, VISUAL_ROW, {
       gate: { source: applyRtlGridContract.toString(), platform: 'Win32', vendor: 'claude' },
+    });
+    expectReadsRightToLeft(painted);
+  });
+
+  /**
+   * A cloud session runs on a Linux box while its viewer sits on Windows. There
+   * Claude Code emits logical order (it pre-reverses by its OWN terminal's
+   * environment, not by who is watching), so the viewer's platform must not
+   * select buffer-order.
+   */
+  test('a Claude Code terminal running on Linux, viewed from Windows, reads right-to-left', async ({ page }) => {
+    const painted = await paintRow(page, LOGICAL_ROW, {
+      gate: { source: applyRtlGridContract.toString(), platform: 'Win32', vendor: 'claude', host: 'Linux' },
     });
     expectReadsRightToLeft(painted);
   });

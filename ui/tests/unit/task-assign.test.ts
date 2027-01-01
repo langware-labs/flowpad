@@ -12,7 +12,7 @@
  * wouldn't intercept it (same reason as journey-entity-methods.test.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dataManager, Task } from '@sdk';
+import { dataManager, isTaskAssignee, Task } from '@sdk';
 
 // The notification send is its own module (a hub round-trip); what the task does with its
 // answer is what is under test here.
@@ -95,7 +95,6 @@ describe('Task.assign', () => {
     const out = await t.assign('bob@x.com', { message: 'please look' });
 
     expect(out).toEqual({ conversationId: 'conv-1', self: false });
-    expect(t.origin_conversation).toBe('conv-1');
     // A local action, never a field save: a save of a shared task round-trips through the hub,
     // which does not model the link and would drop it.
     const link = call.mock.calls[1][0] as any;
@@ -103,8 +102,17 @@ describe('Task.assign', () => {
     expect(link.bodyParameters).toEqual({ conversation_id: 'conv-1' });
   });
 
-  it('requires a recipient email', async () => {
-    await expect(task().assign({ name: 'No Email' })).rejects.toThrow(/recipient email/i);
+  it('requires a person: a hub user id or an email', async () => {
+    await expect(task().assign({ name: 'Nobody' })).rejects.toThrow(/recipient is required/i);
     expect(callAction).not.toHaveBeenCalled();
+  });
+
+  it('assigns by hub user id alone — a conversation member often has no email', async () => {
+    const t = task();
+    await t.assign({ user_id: 'u-bob', name: 'Bob' }, { notify: false });
+    expect((callAction.mock.calls[0][0] as any).bodyParameters).toEqual({ user_id: 'u-bob', name: 'Bob' });
+    expect(t.assignee_id).toBe('u-bob');
+    expect(isTaskAssignee(t, { user_id: 'u-bob' })).toBe(true);
+    expect(isTaskAssignee(t, 'bob@x.com')).toBe(false);
   });
 });

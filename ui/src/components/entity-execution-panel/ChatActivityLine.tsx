@@ -1,11 +1,12 @@
-import { AgenticProcess, WorkerStatus } from '@sdk';
+import { AgenticProcess, SessionStatus, sessionStatusLabel, WORKER_STATUS_LABEL, WorkerStatus } from '@sdk';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DotPulse } from '@src/components/dot-pulse';
-import { getStatusLabel } from '@src/components/agentic-progress/shared/status-indicator';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { useHarnessLoginOnAuthError } from '@src/components/harness-login/use-harness-login-on-auth-error';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
-import { describeCurrentActivity } from './current-activity';
+import { describeCurrentActivity, type CurrentActivity } from './current-activity';
+import { cn } from '@src/lib/utils';
 import { useStickyActivity } from './hooks/useStickyActivity';
 import { useTurnActivity } from './hooks/useTurnActivity';
 
@@ -72,8 +73,9 @@ interface ChatActivityLineProps {
 function useLiveActivity(process: AgenticProcess) {
   const turn = useTurnActivity(process);
   const items = useAgenticProcessStream(process);
+  // The main line speaks for the main agent; each subagent has its own in the composer's list.
   const current = useMemo(
-    () => describeCurrentActivity(items, turn.startedAt, turn.status),
+    () => describeCurrentActivity(items.filter((item) => !ownerOf(item)), turn.startedAt, turn.status),
     [items, turn.startedAt, turn.status],
   );
   return { ...turn, activity: useStickyActivity(current, turn.startedAt) };
@@ -112,15 +114,36 @@ export function ChatActivityLine({ process, trailing }: ChatActivityLineProps) {
   // cannot be describing THIS turn — the previous turn's terminal one ("Complete" under a live
   // pulse), or none at all (a turn another process runs, e.g. a local deployment's loop, reports
   // nothing here, and the lifecycle fallback read the process at rest: "Idle") — reads Working
-  // (`getDisplayStatus`) until the worker says something that can be true right now.
-  const label = getStatusLabel({
-    status: process.status,
-    busy: true,
-    workerStatus,
-    session_id: process.session_id,
-  });
+  // until the worker says something that can be true right now.
+  const label =
+    workerStatus && !isTerminalStatus(workerStatus as WorkerStatus)
+      ? WORKER_STATUS_LABEL[workerStatus as WorkerStatus]
+      : sessionStatusLabel(SessionStatus.WORKING);
   const elapsed = startedAt != null ? formatClock(now - startedAt) : null;
+
+  return <ActivityLineView activity={activity} label={label} elapsed={elapsed} trailing={trailing} />;
+}
+
+/** The line itself, for anything that knows what an agent is doing: the chat's, and a subagent's. */
+export function ActivityLineView({
+  activity,
+  label,
+  elapsed,
+  trailing,
+  clockFollows = false,
+  className,
+}: {
+  activity: CurrentActivity | null;
+  /** Shown when no concrete operation is in flight. */
+  label: string;
+  elapsed: string | null;
+  trailing?: ReactNode;
+  /** The clock right after the words, not at the end of the line. */
+  clockFollows?: boolean;
+  className?: string;
+}) {
   const ActivityIcon = activity?.icon;
+  const words = cn('min-w-0 truncate', !clockFollows && 'flex-1');
 
   // Flex discipline, and the reason the detail is readable at all: every fixed
   // part is `shrink-0` and the detail is the ONE flexible item (`flex-1
@@ -131,7 +154,7 @@ export function ChatActivityLine({ process, trailing }: ChatActivityLineProps) {
   // that, it only clips earlier on wide panes.
   return (
     <div
-      className="mt-1 flex w-full min-w-0 items-center gap-1.5 overflow-hidden py-2 text-xs text-muted-foreground"
+      className={cn('mt-1 flex w-full min-w-0 items-center gap-1.5 overflow-hidden py-2 text-xs text-muted-foreground', className)}
       data-testid="chat-activity-line"
       aria-live="polite"
     >
@@ -146,14 +169,14 @@ export function ChatActivityLine({ process, trailing }: ChatActivityLineProps) {
             <span
               data-testid="chat-activity-detail"
               title={activity.title}
-              className="min-w-0 flex-1 truncate font-mono text-[11px] opacity-80"
+              className={cn(words, 'font-mono text-[11px] opacity-80')}
             >
               {activity.detail}
             </span>
           )}
         </>
       ) : (
-        <span data-testid="chat-activity-label" className="min-w-0 flex-1 truncate">
+        <span data-testid="chat-activity-label" className={words}>
           {label}
         </span>
       )}

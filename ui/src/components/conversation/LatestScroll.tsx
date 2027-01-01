@@ -4,7 +4,7 @@ import { cn } from '@src/lib/utils';
 /**
  * A chat's scroll box, latest-first. `flex-col-reverse` anchors the scroll at the BOTTOM, so the
  * browser itself opens it on the latest message, follows new or late-growing content (arrivals,
- * images, chips, the composer) while you are at the bottom, keeps your place while you read back,
+ * images, chips) while you are at the bottom, keeps your place while you read back,
  * and holds the bottom through a resize — no follow logic to keep in step with every way content
  * changes size. `mb-auto` keeps short content at the top.
  *

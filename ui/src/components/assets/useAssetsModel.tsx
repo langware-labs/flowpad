@@ -17,6 +17,7 @@ import { getDescriptor } from '@src/components/quick-create';
 import { useAssetStats } from '@src/hooks/use-asset-stats';
 import { useAssetTypes } from '@src/hooks/use-asset-types';
 import { useAssetTreeRefresh } from '@src/hooks/useAssetTreeRefresh';
+import { useShownTypes } from '@src/hooks/use-shown-types';
 import { useAddDependency } from '@src/hooks/use-add-dependency';
 import { useProjectAssetMenu } from '@src/hooks/use-project-asset-menu';
 import { useProjectDependencies } from '@src/hooks/use-project-dependencies';
@@ -54,6 +55,7 @@ import {
   type FsDragItem,
 } from '@src/components/browseable-tree/adapters/fsFolderRoot';
 import { useExplorerComputeNode } from '@src/components/explorer-view/useExplorerComputeNode';
+import { useFilesAnchor } from '@src/components/assets/useFilesAnchor';
 import {
   markdownFolderRoot,
 } from '@src/components/browseable-tree/adapters/markdownFolderRoot';
@@ -91,7 +93,7 @@ export function useAssetsModel() {
     isLoading: typesLoading,
     error: typesError,
     reload: reloadTypes,
-  } = useAssetTypes({ allUserTypes: true });
+  } = useAssetTypes({ allUserTypes: true, views: true });
   const { indexType } = useSystemTools();
   const [newTypeTarget, setNewTypeTarget] = useState<string | null>(null);
   const [newTypeDialogOpen, setNewTypeDialogOpen] = useState(false);
@@ -138,10 +140,7 @@ export function useAssetsModel() {
   const { typeId: fsTypeId, locatorTypeId: fsLocatorTypeId } = useExplorerComputeNode();
   // The SCOPED project's mount (not the ambient active project's) — the Files
   // root anchors at the project the tree is showing.
-  const filesAnchor = useMemo(() => {
-    if (!scopeProject) return '';
-    return normalizeRel(scopeProject.fs_storage_mount_path || scopeProject.name || '');
-  }, [scopeProject]);
+  const filesAnchor = useFilesAnchor(scopeProject);
 
   const [assetFilter] = useState<AssetFilter>(() => ({ ...DEFAULT_ASSET_FILTER }));
 
@@ -231,7 +230,7 @@ export function useAssetsModel() {
   // never to a type row whose list cannot show them.
   const typeCounts = useMemo(() => {
     const counts = new Map(Object.entries(assetStats.per_type));
-    // A section counts what it lists: Documents = markdown + its .docx / .txt files.
+    // A section counts what it lists: Documents = markdown + `document_file`.
     for (const [type, n] of Array.from(counts)) {
       const extra = sectionRecordTypes(type).slice(1).reduce((sum, other) => sum + (counts.get(other) ?? 0), 0);
       if (extra) counts.set(type, n + extra);
@@ -314,6 +313,11 @@ export function useAssetsModel() {
   useEffect(() => {
     refreshNode('asset-type:markdown');
   }, [markdownVaultsKey, dependencyRootsKey]);
+  // A document that gained its first statement, or lost its last, moves between Documents and Statements.
+  const { byPath: shownElsewhere } = useShownTypes();
+  useEffect(() => {
+    refreshNode('asset-type:markdown', true);
+  }, [shownElsewhere]);
   const creatableTypes = useMemo(
     () => new Set(allTypes.filter((t) => t.creatable).map((t) => t.type_name)),
     [allTypes],
@@ -673,6 +677,7 @@ export function useAssetsModel() {
           fileOps: fileOpsHost,
           filter: effectiveFilter,
           dependencyRoots,
+          shownElsewhere,
           onOpenKnowledgeBrowser: (absPath) => navigation.openDock(DockPointer.forKnowledgeBrowser(absPath, 'vfs')),
         });
       }
@@ -756,6 +761,7 @@ export function useAssetsModel() {
     handleExternalDropIntoContextDir,
     menuNodesByPath,
     dependencyRoots,
+    shownElsewhere,
     visibleTypeNameSet,
   ]);
   return {

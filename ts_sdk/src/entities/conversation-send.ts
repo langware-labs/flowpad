@@ -7,11 +7,11 @@ import {
   ConversationParticipant,
   createProjectConversation,
   deleteConversation,
-  agentTypeIdOf,
-  AGENT_MEMBER_ROLES,
-  isAgentParticipant,
+  deploymentTypeIdOf,
+  DEPLOYMENT_MEMBER_ROLES,
 } from './conversation';
 import type { TypeId } from '../models/TypeId';
+import { teamTypeIdOf } from './contact-ref';
 import { FlowpadDiagnosis } from './flowpad-diagnosis';
 
 /**
@@ -182,17 +182,29 @@ export interface CreateAndSendResult {
 /**
  * Cross-user routing predicate: a conversation is delivered through the hub
  * bundle path (vs. project-local) when *any* participant carries a user_id
- * or an @-email — i.e. could be a different machine — or is an agent, which lives on the hub.
+ * or an @-email — i.e. could be a different machine — or is a deployment, which the hub adds.
  */
 export const hasRemoteParticipant = (ps: ConversationParticipant[]): boolean =>
-  ps.some((p) => !!p.user_id || (!!p.email && p.email.includes('@')) || isAgentParticipant(p));
+  ps.some((p) => !!p.user_id || (!!p.email && p.email.includes('@')) || principalOf(p) !== null);
+
+/** What a team gets in a conversation when no role was picked: what a person invited to it gets. */
+const TEAM_CONVERSATION_ROLES = ['reader', 'runner'];
+
+/** A picked team or deployment as the principal the hub grants, with its roles; null for a person. */
+function principalOf(p: ConversationParticipant): { typeid: TypeId; roles: string[] } | null {
+  const deployment = deploymentTypeIdOf(p);
+  if (deployment) return { typeid: deployment, roles: DEPLOYMENT_MEMBER_ROLES };
+  const team = teamTypeIdOf(p);
+  return team ? { typeid: team, roles: p.roles?.length ? p.roles : TEAM_CONVERSATION_ROLES } : null;
+}
 
 /**
  * Create-or-resume a conversation WITHOUT sending anything into it — the
  * create+share half of ``createAndSendConversation``, exposed for commits
  * that put their content in by another means (e.g. ``forwardMessage``).
  * ``draftRef`` (when provided) preserves the same Conversation id across
- * retries so a transient invite failure doesn't orphan a hub conversation.
+ * retries, so a retry after some invitations went out reuses the conversation.
+ * A new conversation whose first invitation fails holds nothing and is removed.
  */
 export async function createConversationForShare(
   params: CreateAndSendParams,
@@ -216,12 +228,12 @@ export async function createConversationForShare(
     // participant has both: it is the path that also works for someone without
     // an account yet.
     const invitees: string[] = [];
-    // An agent is no invitee: the hub adds it as a principal, with nothing to accept.
-    const agents: TypeId[] = [];
+    // A deployment or a team is no invitee: the hub adds it as ONE principal, with nothing to accept.
+    const principals: { typeid: TypeId; roles: string[] }[] = [];
     for (const p of params.members) {
-      const agent = agentTypeIdOf(p);
-      if (agent) {
-        agents.push(agent);
+      const principal = principalOf(p);
+      if (principal) {
+        principals.push(principal);
         continue;
       }
       const email = normalizeEmail(p.email) || '';
@@ -232,10 +244,11 @@ export async function createConversationForShare(
       const userId = (p.user_id || '').trim();
       if (userId) invitees.push(userId);
     }
-    if (invitees.length === 0 && agents.length === 0) {
+    if (invitees.length === 0 && principals.length === 0) {
       throw new Error('At least one recipient email or hub contact is required');
     }
 
+    const resumed = !!opts?.draftRef?.current;
     const conv =
       opts?.draftRef?.current ??
       new Conversation({
@@ -260,10 +273,19 @@ export async function createConversationForShare(
     // the conversation with the first one, so the rest go out together after it.
     const admissions = [
       ...invitees.map((invitee) => () => conv.inviteMember(invitee)),
-      ...agents.map((agent) => () => conv.addGroupMember(agent, AGENT_MEMBER_ROLES)),
+      ...principals.map(({ typeid, roles }) => () => conv.addGroupMember(typeid, roles)),
     ];
     const [first, ...rest] = admissions;
-    await first();
+    try {
+      await first();
+    } catch (e) {
+      // This machine's copy only: whatever the hub holds is the hub's to keep or undo.
+      if (!resumed) {
+        await deleteConversation({ conversation_id: conv.id, mode: 'local' }).catch(() => undefined);
+        if (opts?.draftRef) opts.draftRef.current = null;
+      }
+      throw e;
+    }
     await Promise.all(rest.map((admit) => admit()));
     conversationId = conv.id;
   } else {

@@ -46,6 +46,7 @@ A wiki link is any of the reference forms the parser recognizes in a record's bo
 | `[[name#heading]]` | wikilink with a heading anchor |
 | `[[name^block]]` | wikilink with a block anchor |
 | `![[name]]` | embed / transclusion |
+| `[[--acme--.name]]` | a page in the project whose namespace is `acme` ([below](#another-projects-page)) |
 | `[text](./path.md)` | internal markdown link — relative, ends in `.md` (optionally with a `#fragment`); `http(s)://` targets are excluded |
 | `[text](/dock/assets/wiki/<name>)` | legacy local wiki dock-route link |
 | `[text](/dock/assets/wiki/<wiki-ref>/<name>)` | canonical local wiki dock-route link |
@@ -92,6 +93,10 @@ Every project-owned asset is available through this default Wiki without creatin
 `bind` and `unbind` are idempotent. A `WikiEntry` id is a deterministic UUID v5 of `(wiki id, canonical word)`, and its `target_typeid` points at the asset without turning that relationship into record metadata.
 
 Hub applies the caller's read ACL to both explicit targets and implicit Project children. An unreadable or deleted explicit target resolves as `missing` without falling through or disclosing the target; binding an unreadable target returns not-found.
+
+### Another project's page
+
+`[[--acme--.name]]` (an alias works too: `[[--acme--.name|Orders]]`) is resolved in the default Wiki of the project whose manifest `ns` is `acme`, by the same steps, from a page of any project. The project must be open in Flowpad on this computer; when it is not, or has no such page, the word is `missing` and the page view offers no Create. The link is a normal edge, so the other page lists it under its backlinks. An edge written while that project was not known stays unresolved until its source page is indexed again; opening the link works at once. The hub does not resolve these links.
 
 ### Occurrence resolution
 

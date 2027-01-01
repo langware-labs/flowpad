@@ -4,7 +4,7 @@ import type { OpenerDescriptor } from '@src/components/terminal/openers/tab_open
 import { cn } from '@src/lib/utils';
 import { useIsDev } from '@src/components/view-mode';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { workerLabel } from '@src/components/lens-viewer/shared/transcript-features/transcript-utils';
+import { workerIcon, workerLabel } from '@src/components/lens-viewer/shared/transcript-features/transcript-utils';
 import { LAUNCHABLE_WORKERS, type WorkerType } from '@src/components/workers/worker-types';
 import { useLastWorkerType, usePrimaryWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
 import { providerMetaFor } from '@src/tabs/provider-meta';
@@ -12,16 +12,12 @@ import { providerMetaFor } from '@src/tabs/provider-meta';
 export type ContextWorkerToolbarMode = 'lastOpened' | 'all';
 export type ContextWorkerToolbarVariant = 'icon-row' | 'menu-list';
 
-/**
- * Canonical compact icon-button style for worker-launch surfaces. Shared so
- * sibling affordances (e.g. the markdown editor's Run button) sit inline with
- * the worker icons at the same size. Icons inside use `h-3.5 w-3.5`.
- */
-export const WORKER_ICON_BUTTON_CLASS =
+/** Compact icon-button style of the worker buttons below. Icons inside use `h-3.5 w-3.5`. */
+const WORKER_ICON_BUTTON_CLASS =
   'inline-flex h-7 w-7 items-center justify-center rounded border border-border text-foreground transition-colors hover:bg-muted disabled:opacity-50 aria-disabled:opacity-50';
 
 /** A message header's hover-revealed icon button (needs a `group` ancestor). */
-export const MESSAGE_ROW_ICON_BUTTON_CLASS =
+const MESSAGE_ROW_ICON_BUTTON_CLASS =
   'rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100';
 
 /** Row style for the `menu-list` variant — shared by the vendor rows, the
@@ -275,6 +271,32 @@ export function OpenSessionButton({
   );
 }
 
+/** "<worker icon> Resume" — continue a session that already ran, with the worker that ran it. */
+export function ResumeSessionButton({
+  workerType,
+  onResume,
+  testId,
+}: {
+  workerType: string;
+  onResume: () => void;
+  testId: string;
+}) {
+  const { t } = useLingui();
+  const Icon = workerIcon(workerType);
+  return (
+    <button
+      type="button"
+      onClick={onResume}
+      className={cn(WORKER_ICON_BUTTON_CLASS, 'w-auto shrink-0 gap-1.5 px-2 text-xs font-medium')}
+      title={t`Resume this session with ${workerLabel(workerType)}`}
+      data-testid={testId}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      <Trans>Resume</Trans>
+    </button>
+  );
+}
+
 /**
  * One-click "chat with the latest worker" — the same last-used vendor the
  * toolbar leads with (falling back to the default). Small and hover-revealed,
@@ -284,22 +306,31 @@ export function QuickWorkerButton({
   onLaunch,
   testId,
   className,
-  labeled = false,
+  variant = 'icon',
+  about = 'message',
+  disabled = false,
 }: {
   onLaunch: (worker: WorkerType) => void;
   testId?: string;
   className?: string;
-  /** "Forward to worker": the worker icon with a forward badge, and the words. */
-  labeled?: boolean;
+  /** What the chat is about, as the tooltip names it. */
+  about?: 'message' | 'recording';
+  disabled?: boolean;
+  /** `forward`: the worker icon with a forward badge and "Forward to worker". `name`: its icon and its name. */
+  variant?: 'icon' | 'forward' | 'name';
 }) {
   const { t } = useLingui();
   const { rememberWorker } = useLastWorkerType();
   const worker = usePrimaryWorkerType();
   const { Icon, iconClassName } = providerMetaFor(worker);
-  const label = t`Chat about this message with ${workerLabel(worker)}`;
+  const label =
+    about === 'recording'
+      ? t`Chat about this recording with ${workerLabel(worker)}`
+      : t`Chat about this message with ${workerLabel(worker)}`;
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={(e) => {
         e.stopPropagation();
         rememberWorker(worker);
@@ -308,14 +339,20 @@ export function QuickWorkerButton({
       title={label}
       aria-label={label}
       data-testid={testId}
-      className={cn(labeled ? null : MESSAGE_ROW_ICON_BUTTON_CLASS, className)}
+      className={cn(variant === 'icon' && MESSAGE_ROW_ICON_BUTTON_CLASS, className)}
     >
-      {labeled ? (
+      {variant === 'name' ? (
+        <>
+          <Icon className={cn('size-3.5', iconClassName)} />
+          {workerLabel(worker)}
+        </>
+      ) : variant === 'forward' ? (
         <>
           <span className="relative inline-flex">
             <Icon className={cn('size-3.5', iconClassName)} />
             <span className="absolute -bottom-1 -end-1.5 flex rounded-full bg-foreground p-px text-background ring-1 ring-background">
-              <Forward className="size-2 rtl:-scale-x-100" strokeWidth={3.5} />
+              {/* `!`: a host `Button` style sizes every svg inside it, this badge included. */}
+              <Forward className="!size-2 rtl:-scale-x-100" strokeWidth={3.5} />
             </span>
           </span>
           {/* A phone row has room for one word; the title and aria-label keep the full name. */}

@@ -113,3 +113,11 @@ def test_the_bytes_layer_patches_without_a_filesystem(note):
     assert main.read_bytes() == raw  # nothing touched the disk
     with pytest.raises(DocumentConflict):
         patch_entity_document_bytes(raw, body, patch, expected_revision="sha256:old", info=INFO)
+
+
+def test_a_file_with_a_typo_is_never_written_over(note):
+    main, _ = note
+    main.write_text('{"title": "Hi",, "mine": "typed by hand"}')
+    with pytest.raises(ValueError, match="has a mistake in it"):
+        patch_entity_document(main, DocumentPatch(set_fields={"title": "New"}), info=INFO)
+    assert "typed by hand" in main.read_text()

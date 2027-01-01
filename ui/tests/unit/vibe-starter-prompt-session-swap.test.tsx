@@ -20,10 +20,11 @@ import type { VibeWorkspaceSession } from '@src/pages/flow-page/use-vibe-workspa
  * because the chip's click handler dropped the promise on the floor.
  *
  * This drives the REAL surfaces through the REAL entry points: the real
- * `VibeWorkspace`, the real `VibeChatPane` behind the real `New` pill, and the
+ * `VibeWorkspace`, the real `New` of its session bar (`useNewBuild`; only the
+ * bar's chrome is stubbed), the real `VibeChatPane` it blanks, and the
  * real `createVibeProcessForProject` — so the create-then-navigate ORDER that
  * opens the window is the product's own. The backend round trip is a deferred
- * the test holds open (that IS the in-flight window) and `openShellProcess`
+ * the test holds open (that IS the in-flight window) and `enterVibe`
  * rebinds the harness session, which is what the router does with the URL.
  */
 
@@ -35,7 +36,7 @@ const { OLD_ID, NEW_ID, PROJECT_ID } = vi.hoisted(() => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-  openShellProcess: vi.fn(),
+  enterVibe: vi.fn(),
   openDock: vi.fn(),
   openShell: vi.fn(),
   startNewSession: vi.fn(),
@@ -58,7 +59,7 @@ vi.mock('@src/navigation/useDockNavigation', () => {
     useDockNavigation: () => ({
       currentDock: dock,
       navigation: {
-        openShellProcess: mocks.openShellProcess,
+        enterVibe: mocks.enterVibe,
         openDock: mocks.openDock,
         openShell: mocks.openShell,
       },
@@ -75,6 +76,7 @@ vi.mock('@src/pages/flow-page/use-vibe-workspace-session', async (orig) => ({
 }));
 vi.mock('@src/components/terminal/interactive-terminal/use-process-surface', () => ({
   useProcessSurface: ({ process }: { process: AgenticProcess | null }) => process,
+  useTransportSwitching: () => null,
 }));
 vi.mock('@src/hooks/use-agentic-process-stream', () => ({ useAgenticProcessStream: () => [] }));
 vi.mock('@src/hooks/flow-hooks', () => ({
@@ -82,8 +84,17 @@ vi.mock('@src/hooks/flow-hooks', () => ({
   useAppDisplay: () => ({ runtime: null, available: [], src: '', endpoint: null, setRuntime: vi.fn() }),
 }));
 
-// The transcript UI is a collaborator, not where the bug lives. Render the
-// host's leadingSlot (the real "+ New" pill) and expose the composer gate.
+// The session bar's chrome has its own suite (process-toolbar-cli-options): here it is
+// just its New, wired to the workspace's real `useNewBuild`.
+vi.mock('@src/components/terminal/interactive-terminal/ProcessToolbar', () => ({
+  ProcessToolbar: ({ workspace }: { workspace?: { onNew: () => void; newPending: boolean } | null }) => (
+    <button data-testid="entity-execution-new" disabled={workspace?.newPending} onClick={workspace?.onNew} />
+  ),
+}));
+
+// The transcript UI is a collaborator, not where the bug lives. Call the
+// host's leadingSlot (it takes the panel's reset, for New to blank the chat
+// with) and expose the composer gate.
 vi.mock('@src/components/entity-execution-panel', () => ({
   EntityExecutionPanel: (props: Record<string, unknown>) => {
     const leadingSlot = props.leadingSlot as
@@ -126,7 +137,7 @@ vi.mock('@src/components/ui/resizable', () => ({
 
 import { VibeWorkspace } from '@src/pages/flow-page/vibe-workspace';
 
-/** The router leg: `openShellProcess` moves the URL, the workspace re-binds. */
+/** The router leg: `enterVibe` moves the URL, the workspace re-binds. */
 function Harness() {
   const [processId, setProcessId] = useState(OLD_ID);
   useEffect(() => {
@@ -147,6 +158,7 @@ function Harness() {
 function makeProcess(id: string, overrides: Record<string, unknown> = {}): AgenticProcess {
   const proc = new AgenticProcess({
     id,
+    pty_mode: false,
     project_id: PROJECT_ID,
     target_typeid_str: `project-${PROJECT_ID}`,
     ...overrides,
@@ -184,7 +196,7 @@ beforeEach(() => {
   mocks.hosted.set(NEW_ID, newProcess);
   created = deferred<AgenticProcess>();
   mocks.createProcess.mockImplementation(() => created.promise);
-  mocks.openShellProcess.mockImplementation((id: string) => mocks.rebind?.(id));
+  mocks.enterVibe.mockImplementation(({ processId }: { processId: string }) => mocks.rebind?.(processId));
   vi.spyOn(ComputeNode, 'getById').mockResolvedValue({ createProcess: mocks.createProcess } as never);
   // The persona embed is I/O around the create, not part of the race.
   vi.spyOn(apiClient, 'get').mockResolvedValue([] as never);
@@ -194,7 +206,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  mocks.openShellProcess.mockReset();
+  mocks.enterVibe.mockReset();
   mocks.openDock.mockReset();
   mocks.startNewSession.mockReset();
   mocks.createProcess.mockReset();
@@ -219,7 +231,7 @@ describe('FLOWPAD-2045 — starter prompts during a New-session swap', () => {
 
     // The window: creation is in flight, the URL still names the OLD process.
     expect(mocks.startNewSession).toHaveBeenCalled();
-    expect(mocks.openShellProcess).not.toHaveBeenCalled();
+    expect(mocks.enterVibe).not.toHaveBeenCalled();
     expect(chips()[0].disabled).toBe(true);
     expect(composerDisabled()).toBe('true');
 
@@ -230,7 +242,7 @@ describe('FLOWPAD-2045 — starter prompts during a New-session swap', () => {
 
     await landNewProcess();
     await waitFor(() =>
-      expect(mocks.openShellProcess).toHaveBeenCalledWith(NEW_ID, expect.anything()),
+      expect(mocks.enterVibe).toHaveBeenCalledWith({ processId: NEW_ID }),
     );
     await waitFor(() => expect(chips()[0].disabled).toBe(false));
     expect(composerDisabled()).toBe('false');
@@ -288,7 +300,7 @@ describe('FLOWPAD-2045 — starter prompts during a New-session swap', () => {
     // it was never called is the "no optimistic push" half of the regression:
     // an echo with nothing to persist it would otherwise be stuck on screen
     // forever (FLOWPAD-2045).
-    oldProcess = makeProcess(OLD_ID, { busy: true });
+    oldProcess = makeProcess(OLD_ID, { status: 'working', busy: true });
     mocks.hosted.set(OLD_ID, oldProcess);
 
     render(<Harness />);

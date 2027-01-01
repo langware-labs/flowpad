@@ -13,8 +13,9 @@
  * resting URL. Best-effort: a miss/parse-failure is non-fatal (the view renders
  * its own missing/error state); never throws into the parent dock loader.
  */
-import { ContextEntitiesEnum, EventBus, Project, TypeId, VFSPath, dataContext, dataManager } from '@sdk';
+import { ContextEntitiesEnum, EventBus, Project, TypeId, VFSPath, WebApp, dataContext, dataManager } from '@sdk';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
+import { DockPointer, STATE_KEY_PARAM } from '@src/navigation/DockPointer';
 import { AssetMode, AssetRoutingMethod, isBrowseListPointer, isFileOnlyEditor } from '@src/navigation/asset-doc-types';
 import { resolveWikiWord } from '@src/components/wiki/resolve-wiki';
 import type { WikiAuthority } from '@src/components/wiki/resolve-wiki';
@@ -88,6 +89,50 @@ EventBus.on('app.entity.created', (event) => {
  *  need not match the entity's `asset_ref` (a symlinked dir: `/var/…` in the URL, `/private/var/…` stored). */
 const pathHits = new Map<string, TypeId>();
 
+/**
+ * The entity at a machine path, cache-first (dock-loading I4): a revisit must not
+ * wait on a lookup it already made. A remembered miss (a file nothing indexed)
+ * stays a miss until an asset entity is created, so the negative memo heals
+ * itself; the view resolves a miss on its own either way.
+ */
+async function entityAtPath(machine: string): Promise<ContextEntity | null> {
+  const known = pathHits.get(machine);
+  const cached =
+    (known ? (dataManager.getByTypeIdFromCache(known) as unknown as ContextEntity | null) : null) ??
+    (dataManager.findInCache((e) => (e as ContextEntity).asset_ref === machine) as ContextEntity | null);
+  if (cached || pathMisses.has(machine)) return cached;
+  const e = (await dataManager.getEntityByPath(machine).catch(() => null)) as ContextEntity | null;
+  if (e) pathHits.set(machine, e.typeId);
+  else pathMisses.add(machine);
+  return e;
+}
+
+/**
+ * A document URL written with a PATH, as the URL of the record that file already
+ * has — or null when it has none yet (or is not such a URL). One document keeps
+ * one tab, and a tab is its address: without this a file shown before it had a
+ * record and again after it sat in two tabs.
+ */
+export async function assetDocumentById(dock: DockPointer): Promise<DockPointer | null> {
+  // A tab nested in a workspace is addressed by that workspace; it keeps the address it was given.
+  const machine = dock.isPathDocument && !dock.hostProcessId ? dock.resourceVfsPath?.machinePath : null;
+  if (!machine) return null;
+  const entity = await entityAtPath(machine);
+  // `/assets/entity` also answers the folder asset a file sits in — that is another document.
+  return entity?.asset_ref === machine ? dock.documentById(entity.typeId) : null;
+}
+
+/** A nano-app is its page: an address that names one by its id, as an app or as an asset, is that file's. */
+export async function nanoAppPage(dock: DockPointer): Promise<DockPointer | null> {
+  const id = dock.targetTypeId;
+  if (id?.type !== WebApp.type) return null;
+  const app = (await dataManager.getByTypeId(id).catch(() => null)) as WebApp | null;
+  if (!app?.page) return null;
+  const page = DockPointer.forAssetEditor('file', app.page);
+  const key = dock.options?.[STATE_KEY_PARAM];
+  return key ? page.withOption(STATE_KEY_PARAM, key) : page;
+}
+
 /** Warm the cache by typeid, then push the resolved entity into context. */
 async function ensureInContext(typeId: TypeId, keepProject = false): Promise<void> {
   const entity = await dataManager.getByTypeId(typeId).catch(() => null);
@@ -158,24 +203,7 @@ export async function loadAssetRoute(
     // `AssetEditorRouter` → `EntityResolutionGate` → `useEntityByPath` (lazy
     // discover).
     const machine = VFSPath.parse(ptr.value).machinePath;
-    if (machine) {
-      // Cache-first (dock-loading I4): a revisit must not wait on a lookup it
-      // already made. A remembered miss (a file nothing indexed) stays a miss
-      // until an asset entity is created, so the negative memo
-      // heals itself; the view resolves a miss on its own either way.
-      const known = pathHits.get(machine);
-      const cached =
-        (known ? (dataManager.getByTypeIdFromCache(known) as unknown as ContextEntity | null) : null) ??
-        (dataManager.findInCache((e) => (e as ContextEntity).asset_ref === machine) as ContextEntity | null);
-      if (cached) {
-        await setEntityContext(cached, options.keepProject);
-      } else if (!pathMisses.has(machine)) {
-        const e = (await dataManager.getEntityByPath(machine).catch(() => null)) as ContextEntity | null;
-        if (e) pathHits.set(machine, e.typeId);
-        else pathMisses.add(machine);
-        await setEntityContext(e, options.keepProject);
-      }
-    }
+    if (machine) await setEntityContext(await entityAtPath(machine), options.keepProject);
   } catch (e) {
     console.warn('[load-asset] resolve failed (view will handle):', pointer, e);
   }

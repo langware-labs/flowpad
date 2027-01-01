@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import json
-import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +15,7 @@ from flow_sdk.cloud_client import auth_state
 from flow_sdk.core.compute import it_session
 from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
 from flow_sdk.server.routes import it_session as route
+from tests.utils.mock_worker import result_path_in
 
 SECRET = "gate-secret-for-the-hub"
 _STUDENT = {"id": "1", "type": "user", "typeid": "user-1", "email": "student@example.com"}
@@ -31,17 +31,15 @@ SHAPE = {
 @pytest.fixture
 def box(tmp_path, monkeypatch):
     """An instance folder of its own (never the real one), signed out, IT Sessions at its default."""
-    settings = SimpleNamespace(instance_dir=tmp_path / "instance", records_root=tmp_path / "records")
+    settings = SimpleNamespace(
+        instance_dir=tmp_path / "instance", records_root=tmp_path / "records", flow_home=tmp_path / "flow_home"
+    )
     settings.instance_dir.mkdir()
     monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: settings)
     login = {"block": NOBODY}
     monkeypatch.setattr(auth_state, "login_block", lambda: login["block"])
     monkeypatch.setattr(it_session, "SIGN_IN_POLL_SECONDS", 0.01)
     return SimpleNamespace(settings=settings, login=login, project=tmp_path / "project")
-
-
-def _receipt_path(prompt: str) -> Path:
-    return Path(re.search(r"exactly this path:\s+(\S+)", prompt).group(1))
 
 
 def _launch(box, receipt, launched, *, hold: asyncio.Event | None = None):
@@ -58,7 +56,7 @@ def _launch(box, receipt, launched, *, hold: asyncio.Event | None = None):
         if hold is not None:
             await hold.wait()
         if receipt is not None:
-            _receipt_path(kwargs["prompt"]).write_text(json.dumps(receipt))
+            result_path_in(kwargs["prompt"]).write_text(json.dumps(receipt))
         return PromptResult.satisfied("ran", text="the agent's reply", executor=executor)
 
     return launch
@@ -88,6 +86,18 @@ def test_setting_writes_the_preference_file(box):
     prefs = json.loads((box.settings.instance_dir / "preferences.json").read_text())
     assert prefs[it_session.PREF_IT_SESSIONS] is True
     assert it_session.refusal() is None
+
+
+def test_a_remote_control_node_refuses_it_whatever_the_preference(box):
+    """A machine set up from Remote control is its owner's own, behind a passkey: IT never runs on it."""
+    from flow_sdk.core.compute import access_keys
+
+    it_session.set_it_sessions(True)
+    assert it_session.refusal() is None
+    access_keys.set_node("compute_node-1", "@box", locked=True, path=access_keys.store_path())
+    assert it_session.refusal() == it_session.LOCKED
+    box.login["block"] = PERSON
+    assert it_session.refusal() == it_session.LOCKED
 
 
 def test_signed_in_person_refuses(box):
@@ -295,10 +305,18 @@ def test_the_owners_request_keeps_its_send_ids_not_its_body():
     assert answer.it_reply["send_id"] == "s-1" and answer.it_request is None
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.project_save_invalidates_projects_cache.rules: FAILING? read this tag's rules
+#       first; Project.save() must invalidate _PROJECTS_CACHE so project_workdir resolves newly saved projects
+# flowpad:endcapsule tag
 async def test_runs_in_the_project_the_hub_names_not_the_first_project(tmp_path):
     """A public box holds a starter project and the course; it has no opening project. The hub names the agent's
     project (by id, else by folder name) and the IT session runs there -- never in the starter project."""
     from flow_sdk.builtin.project import Project
+    from flow_sdk.fs_store.operations.all_projects import get_cached_projects
     from tests.unit._project_names import unique_project_name
 
     starter_dir, course_dir = tmp_path / "my_first_project", tmp_path / "ai-course-lesson-3"
@@ -306,6 +324,9 @@ async def test_runs_in_the_project_the_hub_names_not_the_first_project(tmp_path)
     course_dir.mkdir()
     starter = Project(name=unique_project_name("starter"), fs_storage_mount_path=str(starter_dir))
     await starter.save(notify=False)
+    # Warm the process-wide projects cache before creating the course project:
+    # a newly saved project must still be resolved by folder name.
+    await get_cached_projects(force=True)
     course = Project(name=unique_project_name("course"), fs_storage_mount_path=str(course_dir))
     await course.save(notify=False)
 

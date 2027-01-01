@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
-import { Conversation, type ConversationParticipant, ExpressionNode } from '@sdk';
+import { Conversation, type ConversationParticipant, ExpressionNode, participantKey } from '@sdk';
 import { recentConversationsRequest } from '@src/components/stream-inbox-view/channel-owner';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { compareConversationsByRecency } from '@src/components/conversation/conversation-category';
 // Single canonical keying, shared with ContactPicker / AddressBookButton so the
 // picker's dedup and this subset-match agree on participant identity.
-import { participantKey } from '@src/components/contact-picker/use-contacts';
 
 /** Of the project, or of none (a conversation without a project is offered in every project). */
 function projectOrUnset(projectId: string): ExpressionNode {

@@ -1,5 +1,7 @@
 import React from 'react';
 import { getFilters, FilterState } from './filters/filterRegistry';
+// Side-effect filter registrations
+import '@src/components/assets/filters/taskFilters';
 
 interface Props {
   recordType: string;

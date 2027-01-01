@@ -20,6 +20,7 @@ import { sendReply, sendToChannel } from '@sdk/entities/notifications';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import { cn } from '@src/lib/utils';
+import { errorMessage } from '@src/lib/error-message';
 import { AssetManagerPopover } from '@src/components/asset-manager/AssetManagerPopover';
 import {
   DropdownMenu,
@@ -34,6 +35,7 @@ import { SecureSendDialog } from './SecureSendDialog';
 import { MAX_FILE_SIZE_LABEL } from './constants';
 import { AssetRefChips, useAssetRefSelection } from './AttachMenu';
 import { mergePickedFiles, useImagePreview } from './FileAttachmentPicker';
+import { useFileDrop } from './file-drop';
 import { EmojiPicker } from './EmojiPicker';
 import { buildSessionStartExtras, type SessionHost } from './session-start';
 import { useLocalUser } from './useLocalUser';
@@ -46,6 +48,7 @@ import { formatBytes } from '@src/utils/format-bytes';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { isMobile, submitOnEnter } from '@src/hooks/use-mobile';
+import { useTextDirection } from '@src/hooks/use-text-direction';
 import type { ConversationParticipant } from '@sdk/entities/conversation';
 import { insertMention, mentionOptions, mentionQueryAt, mentionedIn, type MentionPick } from './mentions';
 
@@ -190,6 +193,12 @@ function PendingFileChip({ file, disabled, onRemove }: { file: File; disabled?: 
  * editable draft bubble. This is the one place the conversation attaches assets, so a
  * feature added here (e.g. Attach Repo) reaches every send surface.
  */
+/** The message a send answers: the one the person picked, else the open thread's; null: the newest. */
+export const answeredMessageId = (
+  replyTo: { id?: string | null } | null,
+  threadTarget: { answerId?: string | null } | null,
+): string | null => replyTo?.id || threadTarget?.answerId || null;
+
 export function MessageComposer({
   conversationId,
   disabled,
@@ -238,11 +247,12 @@ export function MessageComposer({
   // Prompt call on send: a second box takes a one-shot prompt the receiver approves and runs once.
   const [promptCallOn, setPromptCallOn] = useState(false);
   const [promptText, setPromptText] = useState('');
+  const textDir = useTextDirection(text);
+  const promptDir = useTextDirection(promptText);
   const promptRef = useRef<HTMLTextAreaElement | null>(null);
   const [sending, setSending] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // `@name`: the people picked from the list (what the send carries, while their `@Name` stays in the text), the
@@ -451,7 +461,7 @@ export function MessageComposer({
       extras.assetReferences = assetSelection.selectedTypeIds;
     }
     // The message this send answers: the one the user picked, else the thread this view writes into.
-    const answering = replyTo?.id || threadTarget?.answerId || null;
+    const answering = answeredMessageId(replyTo, threadTarget);
     setSending(true);
     setError(null);
 
@@ -546,7 +556,7 @@ export function MessageComposer({
       if (!channel) onSent?.();
     } catch (err: unknown) {
       console.error('[MessageComposer] send failed', err);
-      setError(err instanceof Error ? err.message : t`Failed to send reply.`);
+      setError(errorMessage(err, t`Failed to send reply.`)); // the server's reason, not axios' status line
       if (isDraftMode) notify.error({ title: t`Failed to send draft` });
     } finally {
       setSending(false);
@@ -634,17 +644,20 @@ export function MessageComposer({
 
   // Attachments travel as a message body only the desktop packs; the hub page sends text.
   const canAttach = !isHubOnly();
+  // A channel that takes no files (Tasks, Telegram…) says so the moment a file is dropped or pasted,
+  // instead of sending and failing.
+  const refusesFiles = !!channel && !channelAcceptsFiles;
+  const refuseFiles = () => setError(t`This channel doesn't take files — it was not added. Send text instead.`);
 
-  const onDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    if (!isDisabled && canAttach) setDragging(true);
-  };
-  const onDragLeave = () => setDragging(false);
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragging(false);
-    if (!isDisabled && canAttach) void addFiles(e.dataTransfer.files);
-  };
+  // A file dropped anywhere on the conversation is attached here. A draft is a second box in the
+  // same conversation, so it takes only what is dropped on itself.
+  const { dragging, dropProps } = useFileDrop(
+    (dropped) => {
+      if (refusesFiles) refuseFiles();
+      else void addFiles(dropped);
+    },
+    { enabled: !isDisabled && canAttach, ownBox: isDraftMode },
+  );
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (isDisabled || !canAttach) return;
@@ -652,6 +665,10 @@ export function MessageComposer({
     if (pastedImages.length === 0) return;
 
     e.preventDefault();
+    if (refusesFiles) {
+      refuseFiles(); // the text that came with it is left for the person to paste as text
+      return;
+    }
 
     // Capture everything off the (pooled) event synchronously — the annotator
     // popup is awaited below and `e` is unusable after the first await. Text
@@ -877,9 +894,7 @@ export function MessageComposer({
           </div>
 
           <div
-            onDragOver={onDragOver}
-            onDragLeave={onDragLeave}
-            onDrop={onDrop}
+            {...dropProps}
             className={cn(
               'flex flex-col gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 transition-colors focus-within:border-primary/50',
               dragging && 'border-primary bg-primary/5',
@@ -887,6 +902,7 @@ export function MessageComposer({
           >
             <textarea
               ref={textareaRef}
+              dir={textDir}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -988,9 +1004,7 @@ export function MessageComposer({
         </ul>
       )}
       <div
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
+        {...dropProps}
         data-variant={variant}
         className={cn(
           'mb-[var(--sab)] flex flex-col gap-1.5 rounded-md border px-2 py-1.5 transition-colors',
@@ -1049,6 +1063,7 @@ export function MessageComposer({
           )}
           <textarea
             ref={textareaRef}
+            dir={textDir}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -1094,6 +1109,7 @@ export function MessageComposer({
               </span>
               <textarea
                 ref={promptRef}
+                dir={promptDir}
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}
                 onKeyDown={handleKeyDown}

@@ -1,7 +1,7 @@
 import { ThemeToggle } from '@src/components/theme-toggle/theme-toggle';
 import { requestUiAction } from '@src/navigation/ui-actions';
 import { FlowpadAssistantButton } from '@src/components/floating-chat';
-import { useIsDev, useIsVibe, ViewMode } from '@src/components/view-mode';
+import { useIsDev } from '@src/components/view-mode';
 import { buildHubRailItems, type HubItem, type RailIcon } from './hub-rail';
 import { OrgTeamsButton } from './OrgTeamsButton';
 import { RAIL_ITEMS, type RailItemId } from './rail-visibility';
@@ -10,7 +10,6 @@ import { UserDropdown } from '@src/pages/flow-page/content-panel/user-dropdown/u
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
-import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
 import {
   Sidebar,
   SidebarContent,
@@ -22,17 +21,18 @@ import {
 import { AgenticProcess, PageId } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TAB_LINE_HEIGHT_CLASS } from '@src/components/tabs/TabStrip';
-import { NavBadge } from '@src/components/ui/nav-badge';
 import { useLingui } from '@lingui/react/macro';
-import { tagAttrs } from '@src/tags/tag-attrs';
 
 /**
  * The collapsed icon rail's fixed width (Tailwind class). Single source of truth so
  * the Vibe-mode spacer that reserves this footprint (flow-page.tsx) can't drift.
  */
 export const RAIL_WIDTH_CLASS = 'w-[50px]';
-import { Bug, Mail, Plug, Zap } from 'lucide-react';
+import { Bug, CalendarDays, Mail } from 'lucide-react';
 import React, { useMemo } from 'react';
+import type { NeedsYouKind } from '@src/components/needs-you/item';
+import { NeedsYouRailItem } from '@src/components/needs-you/NeedsYouRailItem';
+import { useNeedsYou } from '@src/components/needs-you/use-needs-you';
 
 // Membership AND order both come from RAIL_ITEMS (rail-visibility.ts). This file
 // supplies each id's title/icon/target and renders the list in the order
@@ -59,7 +59,10 @@ type NavItem = {
   icon: RailIcon;
   viewType: ViewType;
   open: () => void;
-  badge?: number;
+  /** Its "needs you" list, shown beside it; its badge is how many are on it. */
+  needsYou: NeedsYouKind;
+  /** Something of it is going on right now (a meeting): the badge is red. */
+  urgent?: boolean;
 };
 
 /** One rail destination, desk or hub, ready to draw: the rail draws it as an icon, the phone menu as a row. */
@@ -71,6 +74,8 @@ export type RailEntry = {
   active: boolean;
   open: () => void;
   badge?: number;
+  urgent?: boolean;
+  needsYou?: NeedsYouKind;
   /** Desk slots are tagged; the hub rail is not. */
   tag?: string;
 };
@@ -78,24 +83,20 @@ export type RailEntry = {
 /** The rail's destinations in render order — the ONE list behind the icon rail and the phone menu. */
 function useRailItems(): RailEntry[] {
   const { navigation, currentDock } = useDockNavigation();
-  const { unread: unreadCount } = useStreamInboxManager();
-  const isVibe = useIsVibe();
+  const needsYou = useNeedsYou();
+  // Hub page has its own minimal rail — Home + the browse entries. It bypasses
+  // the desk RAIL_ITEMS entirely (those views don't exist on hub).
+  const hubMode = currentDock?.page === PageId.HUB;
   const { t } = useLingui();
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
   const navMeta: Record<RailItemId, NavItem> = {
-    // Glyph from the type registry: the rail slot and an AgenticProcess entity
-    // are one thing to a user, so one TypeInfo. Chats always opens the tabs
-    // view. From Vibe it states Advanced: a bare shell URL would resolve to the
-    // last chat in its remembered Vibe mode and redirect back to its display.
     chats: {
       title: t`Chats`,
       icon: iconForType(AgenticProcess.type),
       viewType: ViewType.SHELL,
-      open: () =>
-        isVibe
-          ? navigation.openDock(DockPointer.forTab(ViewType.SHELL).withViewMode(ViewMode.Advanced))
-          : navigation.openTab(ViewType.SHELL),
+      open: () => navigation.openTab(ViewType.SHELL),
+      needsYou: 'chats',
     },
     stream_inbox: {
       title: t`Stream Inbox`,
@@ -106,30 +107,18 @@ function useRailItems(): RailEntry[] {
         requestUiAction('stream-inbox.reset');
         navigation.openTab(ViewType.STREAM_INBOX);
       },
-      badge: unreadCount,
+      needsYou: 'messages',
     },
-    automations: {
-      title: t`Automations`,
-      icon: Zap,
-      viewType: ViewType.AUTOMATIONS,
-      open: () => navigation.openDock(DockPointer.forAutomations()),
-    },
-    // `Plug`, not the screen's own `KeyRound` (VIEWER_REGISTRY): a connection is
-    // more than a key, and the rail reads better with a glyph per job. A literal is right here —
-    // the CLAUDE.md registry rule governs per-ENTITY-TYPE icons, and this slot is
-    // a screen, like `stream_inbox` beside it.
-    // Not `openTab`: `openCredentials` puts the active project in the URL.
-    credentials: {
-      title: t`Connections`,
-      icon: Plug,
-      viewType: ViewType.CREDENTIALS,
-      open: () => navigation.openCredentials(),
+    calendar: {
+      title: t`Calendar`,
+      icon: CalendarDays,
+      viewType: ViewType.CALENDAR,
+      open: () => navigation.openDock(DockPointer.forCalendar()),
+      needsYou: 'events',
+      urgent: needsYou.running.length > 0,
     },
   };
 
-  // Hub page has its own minimal rail — Home + the browse entries. It bypasses
-  // the desk RAIL_ITEMS entirely (those views don't exist on hub).
-  const hubMode = currentDock?.page === PageId.HUB;
   // Built only in hub mode (desk is the common case — don't allocate/translate 7
   // unused entries every desk render).
   const hubItems = useMemo(() => (hubMode ? buildHubRailItems(t) : NO_HUB_ITEMS), [hubMode, t]);
@@ -160,17 +149,55 @@ function useRailItems(): RailEntry[] {
         icon: navMeta[id].icon,
         active: currentView === navMeta[id].viewType,
         open: navMeta[id].open,
-        badge: navMeta[id].badge,
+        badge: needsYou[navMeta[id].needsYou].length,
+        urgent: navMeta[id].urgent,
+        needsYou: navMeta[id].needsYou,
         tag: railTag(id),
       }));
 }
 
 const RailEntriesContext = React.createContext<RailEntry[] | null>(null);
+const RailHubModeContext = React.createContext<boolean>(false);
+
+function railEntriesEqual(a: RailEntry[] | null, b: RailEntry[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.key !== y.key ||
+      x.id !== y.id ||
+      x.title !== y.title ||
+      x.icon !== y.icon ||
+      x.active !== y.active ||
+      x.badge !== y.badge ||
+      x.urgent !== y.urgent ||
+      x.tag !== y.tag
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** Computes the rail's entries ONCE for the shell: the icon rail and the phone menu read the same list,
- *  so there is one stream-inbox subscription and one unread count. */
+ *  with the counts of the "needs you" lists. */
 export function RailEntriesProvider({ children }: { children: React.ReactNode }) {
-  return <RailEntriesContext.Provider value={useRailItems()}>{children}</RailEntriesContext.Provider>;
+  const { currentDock } = useDockNavigation();
+  const hubMode = currentDock?.page === PageId.HUB;
+  const fresh = useRailItems();
+  const stableRef = React.useRef<RailEntry[] | null>(null);
+  if (!railEntriesEqual(stableRef.current, fresh)) {
+    stableRef.current = fresh;
+  } else if (stableRef.current) {
+    // Keep click handlers fresh without invalidating context identity for visual consumers.
+    for (let i = 0; i < fresh.length; i++) stableRef.current[i].open = fresh[i].open;
+  }
+  return (
+    <RailHubModeContext.Provider value={hubMode}>
+      <RailEntriesContext.Provider value={stableRef.current}>{children}</RailEntriesContext.Provider>
+    </RailHubModeContext.Provider>
+  );
 }
 
 export function useRailEntries(): RailEntry[] {
@@ -179,30 +206,29 @@ export function useRailEntries(): RailEntry[] {
   return entries;
 }
 
-export function CollapsedSidebar() {
+export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
   const devMode = useIsDev();
   const { t } = useLingui();
-  const { currentDock } = useDockNavigation();
-  const hubMode = currentDock?.page === PageId.HUB;
+  const hubMode = React.useContext(RailHubModeContext);
   const items = useRailEntries();
 
   /** One rail entry, wrapped in its menu item. The entry at index 0 sits
    *  on the tab strip's line, so it carries the strip's own height — rail and
    *  tabs start AND end together under the nav bar. */
   const renderItem = (item: RailEntry, index: number) => {
+    if (item.needsYou) return <NeedsYouRailItem key={item.key} item={item} kind={item.needsYou} index={index} />;
     const Icon = item.icon;
     return (
       <SidebarMenuItem key={item.key}>
         <SidebarMenuButton
           tooltip={item.title}
           data-rail-item={item.id}
-          {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
           isActive={item.active}
-          onClick={item.open}
+          // Called through the entry: its `open` is replaced on every navigation without redrawing the rail.
+          onClick={() => item.open()}
           className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
         >
           <Icon className="h-5 w-5" />
-          <NavBadge count={item.badge ?? 0} />
         </SidebarMenuButton>
       </SidebarMenuItem>
     );
@@ -210,11 +236,9 @@ export function CollapsedSidebar() {
 
   return (
     <>
-      {/* z-50 keeps the rail above the content column. It used to also be the
-          number that let the bookmarks flyout (z-40) emerge from behind it;
-          that menu now hangs off the top bar's star and out-ranks the rail
-          deliberately (z-[60]), since it opens on the far side of the window. */}
-      <Sidebar collapsible="none" className={`relative z-50 flex ${RAIL_WIDTH_CLASS} flex-col border-e`}>
+      {/* z-40 keeps the rail above the content column, yet under a full-screen display:
+          that is z-40 too and later in the DOM, below the menus and tooltips (z-50). */}
+      <Sidebar collapsible="none" className={`relative z-40 flex ${RAIL_WIDTH_CLASS} flex-col border-e`}>
         <SidebarContent className="flex-1">
           <SidebarGroup className="px-0 pb-2 pt-0">
             <SidebarMenu>{items.map(renderItem)}</SidebarMenu>
@@ -243,4 +267,4 @@ export function CollapsedSidebar() {
       </Sidebar>
     </>
   );
-}
+});

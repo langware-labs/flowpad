@@ -15,7 +15,7 @@ test 1: Top-left Restart button respawns the PTY
 test 2: debug menu CLI options — toggling a flag persists immediately and lights up the Restart glow
 - same starting state as test 1 (banner visible)
 - note current pty_pid; verify Restart button has data-restart-required="false" and is NOT glowing
-- open the debug menu (bug icon, left of the process toolbar) and, under CLI Options, toggle "Chrome browser" ON
+- open the debug menu (the Debug row of the session actions menu ☰, terminal only) and, under CLI Options, toggle "Chrome browser" ON
 - validate the dropdown checkbox stays checked after closing/reopening (the change persisted to the entity, no separate Apply step)
 - validate the Restart button now has data-restart-required="true" and is visibly glowing (amber + animate-pulse + ring)
 - pty_pid is UNCHANGED at this point — toggling does not auto-restart

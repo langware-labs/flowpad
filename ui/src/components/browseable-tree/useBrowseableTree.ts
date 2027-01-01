@@ -206,7 +206,7 @@ export function useBrowseableTree(roots: BrowseableRoot[], options: BrowseableTr
    * `node.listChildren` directly.
    */
   const invalidate = useCallback(
-    async (nodeId: string): Promise<void> => {
+    async (nodeId: string, fromCache = false): Promise<void> => {
       const findNode = (n: Browseable): Browseable | null => {
         if (n.id === nodeId) return n;
         const cached = state.loadStates.get(n.id);
@@ -232,7 +232,7 @@ export function useBrowseableTree(roots: BrowseableRoot[], options: BrowseableTr
           const drop = (n: Browseable) => {
             const cached = loadStatesRef.current.get(n.id);
             if (cached?.status === 'ready') cached.children.forEach(drop);
-            stale.current.add(n.id);
+            if (!fromCache) stale.current.add(n.id);
             setLoadState(n.id, { status: 'idle' });
           };
           drop(target);
@@ -255,7 +255,7 @@ export function useBrowseableTree(roots: BrowseableRoot[], options: BrowseableTr
           // markdown folder adapters' fsStore browseCache) bypass it — an
           // invalidate's whole purpose is to reflect fresh on-disk state (e.g.
           // after a delete). Adapters that always fetch (asset /search) ignore it.
-          children = await target.listChildren({ refresh: true });
+          children = await target.listChildren({ refresh: !fromCache });
           // A newer invalidate started while this fetch was in flight — its
           // result is the fresh one; drop ours rather than clobber it.
           if (refreshSeq.current.get(id) !== seq) return;

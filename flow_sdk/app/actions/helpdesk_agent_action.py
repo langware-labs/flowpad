@@ -10,7 +10,7 @@ POST /api/v1/graph/helpdesk-agent   {HelpdeskAgent fields}       — set one up:
 from __future__ import annotations
 
 from flow_sdk.actions.action_registry import action
-from flow_sdk.builtin.desk_agents import NAMES, DeskAgentExists, desk_agents, set_up_desk_agent
+from flow_sdk.builtin.desk_agents import NAMES, DeskAgentExists, DeskEmailNotSet, desk_agents, set_up_desk_agent
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
@@ -41,7 +41,7 @@ async def helpdesk_agent() -> ApiResponse:
     someone = request_info.someone_typeid if request_info else None
     try:
         made = await set_up_desk_agent(spec, str(body.get("desk_name") or ""), someone)
-    except DeskAgentExists as e:
+    except (DeskAgentExists, DeskEmailNotSet) as e:
         return ApiFailResponse(message=str(e), status_code=409)
     except (LookupError, ValueError) as e:
         return ApiFailResponse(message=str(e), status_code=400)

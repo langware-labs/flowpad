@@ -15,9 +15,14 @@ describe('runtime capabilities', () => {
     expect(runtimeCaps(RuntimeKind.HUB)).toMatchObject({ localFiles: false, osDialogs: false, terminals: false });
   });
 
-  it('cloud boxes have a disk but no OS windows, and the hub owns their sign-in', () => {
+  it('cloud boxes have a disk but no OS windows, the hub owns their sign-in, and their key runs no machine ops', () => {
     for (const kind of [RuntimeKind.SANDBOX, RuntimeKind.AGENT])
-      expect(runtimeCaps(kind)).toMatchObject({ localFiles: true, osDialogs: false, hubOwnsAccount: true });
+      expect(runtimeCaps(kind)).toMatchObject({
+        localFiles: true,
+        osDialogs: false,
+        hubOwnsAccount: true,
+        machineOps: false,
+      });
   });
 
   it('nobody sits at an agent box', () => {
@@ -33,6 +38,7 @@ describe('runtime capabilities', () => {
         attended: true,
         terminals: true,
         hubOwnsAccount: false,
+        machineOps: true,
       });
   });
 });

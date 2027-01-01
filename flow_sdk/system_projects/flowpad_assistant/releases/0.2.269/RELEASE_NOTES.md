@@ -27,3 +27,4 @@ source_hash: f26aa085a127bc34
 - Opening an agent reopens its chat; a chat no longer closes while its turn saves.
 - A session's own message no longer wakes its wait for a reply.
 - Pressing **Send** again in Ask for help never starts a second diagnosis.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

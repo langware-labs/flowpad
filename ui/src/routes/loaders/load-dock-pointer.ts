@@ -10,6 +10,7 @@ import {
   Project,
   RemoteWorkerSession,
   systemTools,
+  tabManager,
   TypeId,
   VFSPath,
 } from '@sdk';
@@ -33,22 +34,32 @@ import { loadAgentStreamInboxRoute } from './load-agent-stream-inbox';
 
 export interface DockLoaderContext {
   requestPath: string;
+  /** This navigation created the dock's tab. False for a closed tab it reopened. */
+  newTab?: boolean;
+}
+
+/** The project the URL puts on screen: its session's when it is a sub tab of one, whatever
+ *  project owns the content, else the one its scope names. */
+export function dockProject(dock: DockPointer): string | null {
+  return tabManager.hostProject(dock) ?? dock.scopeProjectId;
 }
 
 /**
- * Adopt the project pinned in a dock's scope filter into context: the URL-first
+ * Adopt the project a dock's URL names (`dockProject`) into context: the URL-first
  * project write for any dock whose loader has no entity to derive a project
  * from (browse views, micro apps, lenses). `main-loader` runs it for every
  * scope-pinned dock before the tab is materialized; the per-view calls below
  * cover the unscoped restore. Without it, entering a project whose landing tab
  * is one of these views leaves `CurrentProjectTypeId` pointing at the PREVIOUS
  * project (the stuck-footer switch bug). Entity-backed docks keep their own
- * derivation only when the URL names no project (`loadAssetRoute`'s
- * `keepProject`): a project named here is final.
+ * derivation only when the URL names no project (`keepProject` in `loadAssetRoute`
+ * and `loadConversationRoute`): a project named here is final.
  * Best-effort — a missing project must not fail a browse landing.
  */
-export async function adoptScopeProject(dock: DockPointer): Promise<void> {
-  const projectId = dock.scopeProjectId;
+export async function adoptScopeProject(
+  dock: DockPointer,
+  projectId: string | null | undefined = dockProject(dock),
+): Promise<void> {
   if (!projectId) {
     // Only an unscoped, context-neutral route restores browser memory. Explicit
     // global scopes and entity-owned routes must never inherit a default here.
@@ -65,6 +76,18 @@ export async function adoptScopeProject(dock: DockPointer): Promise<void> {
   }
   if (dataContext.project?.id === projectId) return;
   await loadProject(new TypeId(Project.type, projectId)).catch(() => {});
+}
+
+/**
+ * Enter the project an app's tab is filed under, so the strip on screen holds the tab being
+ * shown: the open tab's own project (a `flow show` files it in the showing session's, which the
+ * URL cannot say), else where a new one would go (`Tab.resolveDockTarget`, the app's own).
+ * A project the URL's scope names is final, and an app with no project keeps the unscoped restore.
+ */
+async function adoptAppProject(dock: DockPointer): Promise<void> {
+  if (dockProject(dock)) return adoptScopeProject(dock);
+  const open = tabManager.findByDockKey(dock.tabHash);
+  return adoptScopeProject(dock, open ? open.project_id : (await tabManager.resolveDockTarget(dock)).projectId);
 }
 
 async function loadPlanRoute(pointer: string | undefined): Promise<void> {
@@ -237,18 +260,17 @@ export async function loadGraphIdentityRoute(dock: DockPointer, surface: 'graph'
   }
 }
 
-/** `/dock/tag/graph[/<name>]` — shape check only (loaders stay near-empty). */
+/** The browsers and the graph accept a name with no backing Tag row. */
 function loadTagRoute(dock: DockPointer): void {
   const parsed = DockPointer.parseTagPointer(dock.pointer);
-  const tagName = parsed?.tag;
-  if (!parsed || (tagName !== null && !isValidTag(tagName))) {
+  if (!parsed || (parsed.tag !== null && !isValidTag(parsed.tag))) {
     throw new DockLoadError(
       'malformed_tag_pointer',
       'hard',
       {
         action: 'render_error',
         title: t`Tag view not found`,
-        message: t`Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>.`,
+        message: t`Use /dock/tag/browse, /dock/tag/blocks or /dock/tag/graph, optionally followed by a dot-separated tag name.`,
       },
       'tag',
     );
@@ -284,18 +306,24 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
   }
 
   const label = `loadDockPointer:${dock.viewType ?? 'unknown'}`;
+  const inSession = !!tabManager.hostProject(dock);
+  const keepProject = !!dockProject(dock);
   try {
     switch (dock.viewType) {
       case ViewType.SHELL:
       case ViewType.VIBE:
         // Step 3 ran in the dispatcher, before the tab was minted.
-        await loadShellRoute(dock.pointer, context.requestPath, processRouteCarry(dock, { resolved: true }));
+        await loadShellRoute(
+          dock.pointer,
+          context.requestPath,
+          processRouteCarry(dock, { resolved: true, newTab: context.newTab }),
+        );
         break;
       case ViewType.PROJECT:
         await loadProjectRoute(dock.pointer, { viewMode: dock.viewMode });
         break;
       case ViewType.CONVERSATION:
-        await loadConversationRoute(dock.pointer);
+        await loadConversationRoute(dock.pointer, { keepProject });
         break;
       case ViewType.AGENT:
         await loadAgentStreamInboxRoute(dock.pointer);
@@ -312,7 +340,7 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         await loadAssetRoute(dock.pointer, {
           allowLocalWikiAlias: dock.page !== PageId.HUB,
           wikiAuthority: wikiAuthorityForPage(dock.page),
-          keepProject: !!dock.scopeProjectId,
+          keepProject,
         });
         break;
       case ViewType.TASKS:
@@ -342,8 +370,8 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         // Only a claude transcript owns a project (its session's). Every other
         // lens is context-neutral: the project its URL pins was already adopted
         // by the dispatcher (`main-loader`), and a claude transcript's own
-        // project wins here.
-        await loadLensRoute(dock.pointer);
+        // project wins here, except inside a session.
+        if (!inSession) await loadLensRoute(dock.pointer);
         break;
       case ViewType.GRAPH:
         await loadGraphIdentityRoute(dock, 'graph');
@@ -352,8 +380,6 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         await loadGraphIdentityRoute(dock, 'worldview');
         break;
       case ViewType.TAG:
-        // URL-first + near-empty: validate shape only. NO entity resolution —
-        // anonymous (ghost) tags are first-class in the tag graph.
         loadTagRoute(dock);
         break;
       case ViewType.SUBGRAPH:
@@ -362,12 +388,17 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
       case ViewType.WEB_APP:
         // Context only, and `main-loader` already adopted it ahead of the mint.
         break;
+      case ViewType.APP:
+        await adoptAppProject(dock);
+        break;
       default:
         // Explorer, desktop, and other loader-less views: an unscoped one
         // restores the remembered project (a scoped one was adopted up front).
         await adoptScopeProject(dock);
         break;
     }
+    // A screen shown in a session (a terminal, a help desk) may have entered a project of its own.
+    if (inSession) await adoptScopeProject(dock);
     clearDockLoadError(dock);
     return label;
   } catch (error) {

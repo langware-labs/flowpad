@@ -5,8 +5,24 @@
   "icon_name": "Archive",
   "description": "Objects in an S3 bucket (or an S3-compatible store), listed and read; a dataset's rows can live under a prefix (location s3:<bucket>/<prefix>). Reads the AWS keys from this machine's credentials.",
   "kind": "datasource.fs.s3",
-  "auth": {
-    "env": ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"]
+  "dependencies": {
+    "s3-env": {
+      "credential": {
+        "name": "s3-env",
+        "title": "s3-env",
+        "schema": 2,
+        "vars": {
+          "AWS_ACCESS_KEY_ID": {},
+          "AWS_SECRET_ACCESS_KEY": {},
+          "AWS_SESSION_TOKEN": {}
+        }
+      },
+      "vars": {
+        "AWS_ACCESS_KEY_ID": "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN": "AWS_SESSION_TOKEN"
+      }
+    }
   },
   "reflect": [
     "none",

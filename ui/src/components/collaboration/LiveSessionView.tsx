@@ -25,6 +25,7 @@ import { authoredBy, senderOf } from '@sdk/models/MessageSender';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { useMarkLatestRead } from '@src/components/conversation/useMarkLatestRead';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { LatestScroll } from '@src/components/conversation/LatestScroll';
 import { MarkdownView } from '@src/components/markdown-view';
 import { TurnKindTicks, useTurnKindLabels } from './TurnKinds';
@@ -192,7 +193,10 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
     );
   }
 
-  const isHost = sessionRole(session, cloudUser?.id) === 'host';
+  const role = sessionRole(session, cloudUser?.id);
+  const isHost = role === 'host';
+  // Someone else in the conversation (a ticket's teammate): reads the session, acts on nothing in it.
+  const observing = role === 'observer';
   const status = session.status as RemoteWorkerSessionStatus | undefined;
   // What the guest asked to run and what the host leaves ticked; then what was approved.
   const asked = session.askableTurnKinds;
@@ -200,6 +204,8 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
   const approvedKinds = session.effectiveTurnKinds;
   const approvedKindsLine = approvedKinds.length > 1 ? kindsLine(approvedKinds) : '';
   const terminal = isSessionTerminal(status);
+  // "idle" reads as nothing going on; the session is waiting for the next prompt.
+  const statusLabel = status === RemoteWorkerSessionStatus.IDLE ? t`waiting for input` : status;
   const running =
     status === RemoteWorkerSessionStatus.RUNNING || (status === RemoteWorkerSessionStatus.IDLE && !!pendingPrompt);
   // Either side ends the session from here; the guest's header is the smaller row.
@@ -207,6 +213,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
   const awaitingApproval = !isHost && status === RemoteWorkerSessionStatus.PENDING;
   const disconnectButton = (small: boolean) =>
     !terminal &&
+    !observing &&
     (awaitingApproval ? (
       <Button
         size="sm"
@@ -274,7 +281,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
   );
 
   return (
-    <div className="flex h-full flex-col" data-testid="live-session-view">
+    <FileDropZone className="flex h-full flex-col" data-testid="live-session-view">
       {approvePicker}
       <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-1.5">
         {conversationId && (
@@ -296,9 +303,9 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
         <span className="min-w-0 flex-1 truncate text-sm font-medium" data-testid="live-session-title" title={title}>
           {title}
         </span>
-        <SessionRoleBadge role={isHost ? 'host' : 'guest'} />
+        <SessionRoleBadge role={role} />
         {isHost && session.host_process_id && <OpenSessionChatButton processId={session.host_process_id} />}
-        {replyPolicyControl}
+        {!observing && replyPolicyControl}
       </div>
       {/* ── pinned header ─────────────────────────────────────────────── */}
       {isHost ? (
@@ -325,7 +332,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
                 <Trans>Live session with {guestName} on your machine · waiting for instructions</Trans>
               ) : (
                 <Trans>
-                  Live session with {guestName} on your machine · {status}
+                  Live session with {guestName} on your machine · {statusLabel}
                 </Trans>
               )}
             </span>
@@ -378,49 +385,53 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
         className="bg-zinc-950/[.03] px-4 py-3 font-mono text-[12.5px] leading-relaxed dark:bg-zinc-50/[.03]"
         after={
           /* ── composer (guest drives; host may also type) ── */
-          <div className="flex-shrink-0 border-t px-3 py-2">
-            {terminal ? (
-              <p className="text-center text-[11px] italic text-muted-foreground/70">
-                {status === RemoteWorkerSessionStatus.DECLINED ? (
-                  <Trans>This live session was declined.</Trans>
-                ) : (
-                  <Trans>This live session has ended.</Trans>
-                )}
-              </p>
-            ) : conversationId ? (
-              <div className="flex flex-col gap-1">
-                <p className="text-[11px] text-muted-foreground" data-testid="live-session-input-caption">
-                  {isHost ? (
-                    <Trans>Runs on your machine, in your Claude Code · Enter to send</Trans>
+          observing && !terminal ? null : (
+            <div className="flex-shrink-0 border-t px-3 py-2">
+              {terminal ? (
+                <p className="text-center text-[11px] italic text-muted-foreground/70">
+                  {status === RemoteWorkerSessionStatus.DECLINED ? (
+                    <Trans>This live session was declined.</Trans>
                   ) : (
-                    <Trans>Runs on {hostName}'s machine, in their Claude Code · Enter to send</Trans>
+                    <Trans>This live session has ended.</Trans>
                   )}
                 </p>
-                <MessageComposer
-                  key={sessionId}
-                  conversationId={conversationId}
-                  liveSessionId={sessionId}
-                  onSent={onSent}
-                  variant="terminal"
-                  turnKinds={approvedKinds}
-                  autoFocus
-                  placeholder={
-                    isHost ? t`Prompt for your Claude Code…` : t`Prompt for Claude Code on ${hostName}'s machine…`
-                  }
-                />
-              </div>
-            ) : (
-              <p className="text-center text-[11px] italic text-muted-foreground/70">
-                <Trans>This session has no bound conversation.</Trans>
-              </p>
-            )}
-          </div>
+              ) : conversationId ? (
+                <div className="flex flex-col gap-1">
+                  <p className="text-[11px] text-muted-foreground" data-testid="live-session-input-caption">
+                    {isHost ? (
+                      <Trans>Runs on your machine, in your Claude Code · Enter to send</Trans>
+                    ) : (
+                      <Trans>Runs on {hostName}'s machine, in their Claude Code · Enter to send</Trans>
+                    )}
+                  </p>
+                  <MessageComposer
+                    key={sessionId}
+                    conversationId={conversationId}
+                    liveSessionId={sessionId}
+                    onSent={onSent}
+                    variant="terminal"
+                    turnKinds={approvedKinds}
+                    autoFocus
+                    placeholder={
+                      isHost ? t`Prompt for your Claude Code…` : t`Prompt for Claude Code on ${hostName}'s machine…`
+                    }
+                  />
+                </div>
+              ) : (
+                <p className="text-center text-[11px] italic text-muted-foreground/70">
+                  <Trans>This session has no bound conversation.</Trans>
+                </p>
+              )}
+            </div>
+          )
         }
       >
         {messages.length === 0 ? (
           <p className="text-muted-foreground/70" data-testid="live-session-empty">
             {isHost ? (
               <Trans>No prompts yet — {guestName}'s prompts will run here, in your Claude Code.</Trans>
+            ) : observing ? (
+              <Trans>No prompts yet.</Trans>
             ) : (
               <Trans>No prompts yet — type one below; it runs in Claude Code on {hostName}'s machine.</Trans>
             )}
@@ -430,7 +441,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
             {messages.map((fm) => {
               if (fm.kind === FlowMessageKind.SESSION_EVENT) {
                 const retry =
-                  !isHost && failed && conversationId && fm === failed.line
+                  role === 'guest' && failed && conversationId && fm === failed.line
                     ? () => void runAction('retry', () => retryFailedPrompt(conversationId, sessionId, failed.text))
                     : undefined;
                 return (
@@ -461,11 +472,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
                     className="flex flex-col gap-0.5 border-s-2 border-sky-500/60 ps-3"
                   >
                     <span className="select-none font-sans text-[10.5px] font-medium uppercase tracking-wide text-sky-700 dark:text-sky-300">
-                      {turn.kind === 'command'
-                        ? machineName
-                        : turn.kind === 'control'
-                          ? flowpadName
-                          : replyAuthor}
+                      {turn.kind === 'command' ? machineName : turn.kind === 'control' ? flowpadName : replyAuthor}
                       <span className="ms-1.5 normal-case tracking-normal text-muted-foreground">
                         {turn.kind === 'command' ? (
                           <Trans>· command · exit {turn.exitCode ?? '?'}</Trans>
@@ -514,6 +521,6 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
         )}
         {isHost && <LiveSessionActivity session={session} />}
       </LatestScroll>
-    </div>
+    </FileDropZone>
   );
 }

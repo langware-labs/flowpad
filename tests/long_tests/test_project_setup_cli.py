@@ -21,11 +21,19 @@ from pathlib import Path
 import pytest
 from dotenv import dotenv_values
 
+from flow_sdk.builtin.credential_service import shipped_templates
 from flow_sdk.builtin.project import Project
 from flow_sdk.ingest.testing import make_data_source
-from tests.long_tests._deployments import run
+from tests.long_tests._deployments import run, until
+from tests.unit.test_credential_asset._shipped import shipped_credential_folders
 
-pytestmark = [pytest.mark.timeout(90)]  # do not increase timeout without approval
+# The 90s covers the test body (the setup commands) only: booting the backend and waiting for its startup
+# index are fixtures, each with a limit of its own (``_await_backend_health``, ``INDEX_WAIT_SECONDS``).
+pytestmark = [pytest.mark.timeout(90, func_only=True)]  # do not increase timeout without approval
+
+#: The startup index on an empty database: the credentials alone took about 8s, and the system projects and
+#: their markdown are indexed before them. The same ceiling as the backend's own boot.
+INDEX_WAIT_SECONDS = 60  # do not increase timeout without approval
 
 TOKEN = "987654:typed-at-the-terminal"
 
@@ -39,8 +47,21 @@ def _flow(project_dir: Path, *argv: str, stdin: str = "") -> subprocess.Complete
                           input=stdin, capture_output=True, text=True, timeout=60)
 
 
-@pytest.mark.long  # ~12s: a real backend boot, and three CLI runs that each shell out to the CLI
-def test_flow_project_setup_asks_stores_and_resumes(live_backend, tmp_path):
+@pytest.fixture
+def indexed_backend(live_backend) -> int:
+    """``live_backend`` once its startup index has added every shipped credential template. That index runs
+    detached, so a healthy backend on a fresh database may not know the ``telegram`` template yet."""
+    shipped = shipped_credential_folders().keys()
+    until(
+        "setup phase, before `flow project setup`: the backend's startup index adds every shipped credential template",
+        lambda: shipped <= {str(template.name) for template in run(shipped_templates())},
+        within=INDEX_WAIT_SECONDS,
+    )
+    return live_backend
+
+
+@pytest.mark.long  # ~12s plus the startup index: a real backend boot, and three CLI runs that each shell out to the CLI
+def test_flow_project_setup_asks_stores_and_resumes(indexed_backend, tmp_path):
     project_dir = tmp_path / "shop"
     project_dir.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=project_dir, check=True)

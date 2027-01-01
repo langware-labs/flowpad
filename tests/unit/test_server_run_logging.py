@@ -22,3 +22,9 @@ def test_run_py_never_logs_through_the_root_helpers():
     source = RUN_PY.read_text(encoding="utf-8")
     assert not ROOT_HELPER.findall(source), "run.py must use its named logger, not logging.<level>(...)"
     assert "log = logging.getLogger(__name__)" in source
+
+
+def test_run_py_queues_stdio_before_anything_takes_hold_of_it():
+    source = RUN_PY.read_text(encoding="utf-8")
+    installed = source.find("log_writer.install()")
+    assert 0 < installed < source.index("boot_progress.start(sys.stderr)"), "a handler made earlier writes on the loop"

@@ -587,6 +587,17 @@ describe('/launch?agent= and ?project=', () => {
     expect(screen.queryByTestId('launch-unpublished')).toBeNull();
   });
 
+  it('a public agent whose project is not shared opens a box of the signed-in person their own', async () => {
+    mocks.launchInfo = { [`agent/${AGENT_ID}`]: { ...standardInfo, project_shared: false } };
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ workspace_url: 'https://box.test/gate' });
+
+    renderLanding(`?agent=${AGENT_ID}`);
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://box.test/gate'));
+    expect(post).toHaveBeenCalledWith(`/api/v1/graph/agent/${AGENT_ID}/visitor-sandbox`, {});
+    expect(screen.queryByTestId('launch-not-shared')).toBeNull();
+  });
+
   it('a controller says what is missing under its picker', async () => {
     mocks.launchInfo = { [`agent/${AGENT_ID}`]: controllerInfo };
 

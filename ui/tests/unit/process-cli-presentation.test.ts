@@ -64,12 +64,18 @@ describe('worker CLI presentation', () => {
 });
 
 describe('session resume command', () => {
+  it.each(['na', 'sm', 'md', 'lg'])('never sends the Flowpad policy %s to a native CLI', (model) => {
+    expect(buildSessionResumeCommand({ workerType: 'codex', sessionId: 'sid', pendingModel: model })).toBe(
+      'codex resume sid',
+    );
+  });
+
   it('uses the Codex positional resume form and Codex full-trust flag', () => {
     const command = buildSessionResumeCommand({
       workerType: 'codex',
       sessionId: '019abcde-1234-7000-8000-abcdefabcdef',
       permissionMode: 'bypassPermissions',
-      model: 'gpt-5.4',
+      pendingModel: 'gpt-5.4',
       chrome: true,
       debug: true,
       worktree: true,
@@ -91,7 +97,7 @@ describe('session resume command', () => {
         workerType: 'codex',
         sessionId: 'named session',
         permissionMode: 'askUser',
-        model: 'model preview',
+        pendingModel: 'model preview',
       }),
     ).toBe("codex -m 'model preview' resume 'named session'");
   });
@@ -105,7 +111,7 @@ describe('session resume command', () => {
         chrome: true,
         debug: true,
         worktree: true,
-        model: 'sonnet',
+        pinnedModel: 'sonnet',
       }),
     ).toBe('claude --dangerously-skip-permissions --chrome --debug --worktree --resume claude-session --model sonnet');
   });

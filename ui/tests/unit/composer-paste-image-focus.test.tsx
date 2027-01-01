@@ -25,6 +25,7 @@ vi.mock('@src/components/image-annotator/annotate-files', () => ({
   },
 }));
 
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { MessageComposer } from '@src/components/conversation/MessageComposer';
 
 /** After pasting an image (and attaching it from the annotator) the next keystroke is the reply. */
@@ -45,5 +46,43 @@ describe('MessageComposer — paste an image, keep typing', () => {
     });
     await waitFor(() => expect(screen.getByText('shot.png')).toBeTruthy());
     await waitFor(() => expect(document.activeElement).toBe(box));
+  });
+});
+
+describe('MessageComposer — drop a file on the conversation', () => {
+  afterEach(() => cleanup());
+  const pdf = new File(['pdf'], 'brief.pdf', { type: 'application/pdf' });
+  const drag = { dataTransfer: { types: ['Files'], files: [pdf] } };
+
+  const conversation = (disabled = false) =>
+    render(
+      <FileDropZone>
+        <p>an earlier message</p>
+        <div data-testid="own-drop-area" onDragOver={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()} />
+        <MessageComposer conversationId="c0c0c0c0-0000-4000-8000-000000000006" disabled={disabled} />
+      </FileDropZone>,
+    );
+
+  it('dropped on the messages, it is attached to the reply', async () => {
+    conversation();
+    const message = screen.getByText('an earlier message');
+    fireEvent.dragOver(message, drag);
+    expect(screen.getByPlaceholderText('Drop files here')).toBeTruthy();
+    fireEvent.drop(message, drag);
+    expect(await screen.findByText('brief.pdf')).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Drop files here')).toBeNull();
+  });
+
+  it('dropped on something that takes files itself, it is not attached here too', () => {
+    conversation();
+    fireEvent.drop(screen.getByTestId('own-drop-area'), drag);
+    expect(screen.queryByText('brief.pdf')).toBeNull();
+  });
+
+  it('while the reply box is disabled the drop is refused, never left to the browser', () => {
+    conversation(true);
+    // fireEvent answers false when the event's default was prevented.
+    expect(fireEvent.drop(screen.getByText('an earlier message'), drag)).toBe(false);
+    expect(screen.queryByText('brief.pdf')).toBeNull();
   });
 });

@@ -50,7 +50,12 @@ test('Alice installs the webapp Bob shared and Open shows it', async ({ browser,
   await alice.getByTestId('stream-inbox-row-subject-line').filter({ hasText: name }).click();
   await alice.getByTestId(`entity-chip-micro_app-${appId}`).click();
   await alice.getByTestId('asset-install-project').click();
-  await alice.getByTestId('asset-open-entity').click();
+  // An unmapped shared conversation clears the active project, so Install in project opens the picker.
+  const pickProject = alice.locator('[data-testid^="switch-project-row-"]').first();
+  const openBtn = alice.getByTestId('asset-open-entity');
+  await expect(pickProject.or(openBtn)).toBeVisible();
+  if (await pickProject.isVisible()) await pickProject.click();
+  await openBtn.click();
 
   // The app's own page (its Definition tab) — the dead end shows "Missing asset" instead.
   const page = alice.getByText('Definition', { exact: true }).first();

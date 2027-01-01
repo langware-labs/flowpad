@@ -30,28 +30,39 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.capsules.atomic import atomic_write
-from flow_sdk.ingest.acting_agent import acting_agent_for
+from flow_sdk.ingest.acting_agent import acting_agent_for, speaks_as_agent_later
 from flow_sdk.ingest.envelope_lift import envelope_of
-from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.base import Family, Source, account_check, report_progress
 from flow_sdk.sources.binding import Persona, SourceBinding
+from flow_sdk.sources.capabilities import People, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
-from flow_sdk.sources.errors import Rejected, SourceError, Unsupported
-from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.errors import AccountChanged, OutcomeUnknown, Rejected, SourceError, Unsupported
+from flow_sdk.sources.families import MessageChannel, MessageSource
 from flow_sdk.sources.files import LOCAL_KIND, extension_of, plan_parts, resolve_files, safe_name
 from flow_sdk.sources.protocols import (
     Choosing,
     Identified,
+    InviteAnswering,
     Listable,
     Openable,
     Reacting,
     ReadMarking,
+    ReplyFinding,
     StableHandle,
     Verdict,
     Verifiable,
     actions_of,
 )
-from flow_sdk.sources.values.items import FileItem, MessageData, MessageFileData, ReactionData, ReadData, UserProfile
+from flow_sdk.sources.values.items import (
+    ArchiveData,
+    FileItem,
+    MessageData,
+    MessageFileData,
+    ReactionData,
+    ReadData,
+    UserProfile,
+)
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import ChangePage
 from flow_sdk.sources.values.query import MessageQuery
@@ -151,21 +162,24 @@ class Pass:
     reactions: list = field(default_factory=list)
     #: Read-state reports the pass found — applied to the messages they name, like ``reactions``.
     reads: list = field(default_factory=list)
+    #: Archive reports the pass found — applied to the conversations of the messages they name.
+    archives: list = field(default_factory=list)
+    #: Messages the source says were deleted in the outside system since the cursor (``ChangePage.removed``).
+    removed: list = field(default_factory=list)
 
 
 #: Inbound files copied at once per message — enough to beat a provider's short-lived link.
 STAGE_CONCURRENCY = 4
 
 
-def split_reports(items: list) -> tuple[list, list, list]:
-    """``(messages, reactions, reads)``: a reaction or read-state report is applied to the message it
-    names, never stored as a record."""
-    messages, reactions, reads = [], [], []
+def split_reports(items: list) -> tuple[list, list, list, list]:
+    """``(messages, reactions, reads, archives)``: a reaction, read-state or archive report is applied
+    to the message it names, never stored as a record."""
+    messages, reactions, reads, archives = [], [], [], []
+    by_report = {ReactionData: reactions, ReadData: reads, ArchiveData: archives}
     for item in items:
-        (
-            reactions if isinstance(item.data, ReactionData) else reads if isinstance(item.data, ReadData) else messages
-        ).append(item)
-    return messages, reactions, reads
+        by_report.get(type(item.data), messages).append(item)
+    return messages, reactions, reads, archives
 
 
 async def _write_stream(home: Path, opening: Any) -> None:
@@ -212,10 +226,13 @@ def identity_stamped(row: Any) -> bool:
 
 async def stamp_identity(row: Any, *, account_key: str, identities: list[str]) -> None:
     """Record the account a source reads and posts as: without it the stream inbox attributes our own
-    posts to a stranger and a listening loop answers itself."""
+    posts to a stranger and a listening loop answers itself. A person's account joins their own profile."""
+    from flow_sdk.contacts.own import learn_account  # noqa: PLC0415
+
     row.account_key = account_key
     row.account_identities = [v for v in identities if v]
     await row.save_runtime()
+    await learn_account(row)
 
 
 def message_files_root(source_id: Any) -> Path:
@@ -336,6 +353,7 @@ def binding_of(
         source_id=str(getattr(row, "id", "") or ""),
         name=str(getattr(row, "provider", "") or ""),
         account_key=str(getattr(row, "account_key", "") or ""),
+        account_identities=[str(v) for v in getattr(row, "account_identities", None) or [] if v],
         config=config,
         credentials=credentials,
         persona=persona or Persona(),
@@ -427,12 +445,12 @@ class DriverRuntime:
 
     @property
     def offers_choices(self) -> bool:
-        return callable(getattr(self.cls, "choices_for", None)) or issubclass(self.cls, Choosing)
+        return self.cls.choices_for is not None or issubclass(self.cls, Choosing)
 
     @property
     def finds_replies(self) -> bool:
         """A transport that can look one response up by what it answers (Gmail's In-Reply-To scan)."""
-        return hasattr(self.cls, "find_reply")
+        return issubclass(self.cls, ReplyFinding)
 
     @property
     def open_inbound(self) -> bool:
@@ -467,7 +485,7 @@ class DriverRuntime:
 
     def outbound_spec(self, row: Any) -> type["MessageSpec"]:
         """The spec class that knows WHO a reply on this channel is addressed to."""
-        declared = self.cls.outbound_spec() if self.can_send else None
+        declared = self.cls.outbound_spec_for(getattr(row, "config", None) or {}) if self.can_send else None
         if declared is not None:
             return declared
         from flow_sdk.builtin.source_item import EmailMessageSpec  # noqa: PLC0415
@@ -495,10 +513,10 @@ class DriverRuntime:
 
     # ── binding ─────────────────────────────────────────────────────────────
     async def credentials_for(self, row: Any) -> ResolvedSecrets:
-        """What the row reads with, resolved from the manifest's ``auth``."""
+        """What the row reads with, resolved from the manifest's sign-in dependency."""
         from flow_sdk.ingest.credentials import resolve_credentials  # noqa: PLC0415
 
-        return await resolve_credentials(self.manifest.auth if self.manifest is not None else None, row)
+        return await resolve_credentials(self.manifest, row)
 
     async def open(self, row: Any, *, persona: bool = False, credentials: Optional[ResolvedSecrets] = None) -> Source:
         """The configured source (not yet in a session). A configuration the class refuses is a
@@ -587,10 +605,13 @@ class DriverRuntime:
             if cursor is None and floor is not None and isinstance(query, MessageQuery) and query.since is None:
                 narrow = {"since": floor}
             items, removed, moved, resume, pages = [], [], [], None, 0
+            # The session is open: the read is now asking the outside system, page by page.
+            report_progress(stage="fetching", page=0, checked=0)
             while True:
                 page = await source.fetch(cursor, narrow=narrow)
                 pages += 1
                 items.extend(page.items)
+                report_progress(page=pages, checked=len(items))
                 if isinstance(page, ChangePage):
                     removed.extend(page.removed)
                     moved.extend(page.moved)
@@ -612,7 +633,9 @@ class DriverRuntime:
             # (`cursor is None`), unnarrowed, by a source that lists everything. Every LISTED record
             # counts -- one older than the window is still there.
             whole = cls.lists_everything and complete and cursor is None and narrow is None
-            return self._records(row, kept, carried, moved_on=carried != started_at, listed=items if whole else None)
+            return self._records(
+                row, kept, carried, moved_on=carried != started_at, listed=items if whole else None, removed=removed
+            )
 
     async def read_before(self, row: Any, before: datetime, page_size: int) -> Pass:
         """One page of what the source held BEFORE ``before``, newest first: a list paged past its oldest held
@@ -625,9 +648,9 @@ class DriverRuntime:
             return self._records(row, kept, None, moved_on=False)
 
     def _records(
-        self, row: Any, items, cursor: Optional[str], *, moved_on: bool, listed: Optional[list] = None
+        self, row: Any, items, cursor: Optional[str], *, moved_on: bool, listed: Optional[list] = None, removed=()
     ) -> Pass:
-        messages, reactions, reads = split_reports(items)
+        messages, reactions, reads, archives = split_reports(items)
         kept = sorted(messages, key=lambda item: _when(item) or _EPOCH)
         envelopes = [envelope_of(item, data_source_id=str(row.id), provider=self.provider) for item in kept]
         stamps = [when for when in map(_when, kept) if when is not None]
@@ -645,9 +668,11 @@ class DriverRuntime:
             # Nothing arrived and the position did not move: the free no-op a 304 or an empty page is.
             # ... unless the source lists everything: its listing must still be compared with what is
             # stored (the last record may have just been removed outside).
-            unchanged=not items and not moved_on and every is None,
+            unchanged=not items and not moved_on and every is None and not removed,
             reactions=reactions,
             reads=reads,
+            archives=archives,
+            removed=list(removed),
         )
 
     # ── files on messages ───────────────────────────────────────────────────
@@ -830,12 +855,15 @@ class DriverRuntime:
         whose reply only threads (email, Slack) keeps ``in_reply_to`` — dropping it would break the thread."""
         if not self.can_send:
             raise NotImplementedError(f"{self.provider} cannot send")
+        if cc and self.cls.capabilities.people is not People.RECIPIENTS:
+            raise ValueError(f"{self.provider} sends no Cc")
         files = resolve_files(files, self.cls.files, title=self.display_title) if files else ()
-        answering = in_reply_to if (quote or not getattr(self.cls, "quotes", False)) else ""
+        answering = in_reply_to if (quote or self.cls.capabilities.threads is not Threads.QUOTE) else ""
         parts = plan_parts(self.cls.files, text, files, quote=bool(answering))
         source = await self.open(row, persona=True)
         sents = []
-        try:
+
+        async def send_parts() -> None:
             async with source:
                 for i, part in enumerate(parts):
                     data, answered = source.message_for(  # type: ignore[attr-defined]
@@ -849,10 +877,21 @@ class DriverRuntime:
                     if part.files or part.text is None:
                         data = data.model_copy(update={"text": part.text, "attachments": part.files})
                     if cc or html:
-                        if "html" not in type(data).model_fields:
-                            raise ValueError(f"{self.provider} sends no Cc or HTML")
-                        data = data.model_copy(update={"cc": source.people(cc) if cc else (), "html": html or None})
+                        if html and "html" not in type(data).model_fields:
+                            raise ValueError(f"{self.provider} sends no HTML")
+                        data = data.model_copy(update={"cc": source.copies(cc, to=to, own=self_addresses(row)) if cc else (), "html": html or None})
                     sents.append(await (source.reply(answered, data) if answered is not None else source.send(data)))  # type: ignore[attr-defined]
+
+        from flow_sdk.ingest.read_run import limited_send  # noqa: PLC0415 — the engine's send limit and slots
+        from flow_sdk.stream_inbox.projection import self_addresses  # noqa: PLC0415
+
+        try:
+            await limited_send(self, row, send_parts)
+        except OutcomeUnknown as exc:
+            # Past the send limit: the outcome is unknown, never "refused" -- the person must check first.
+            if not sents:
+                raise ValueError(f"{self.provider} {exc}") from exc
+            logger.warning("[ingest] %s: part %d of %d unknown: %s", self.provider, len(sents) + 1, len(parts), exc)
         except SourceError as exc:
             if not sents:
                 raise ValueError(f"{self.provider} refused the message: {exc}") from exc
@@ -913,28 +952,29 @@ class DriverRuntime:
         return str(outcome.entity_id) if outcome.entity_id else None
 
     async def ingest_pushed(
-        self, row: Any, payload: Any, *, headers: Any = None, raw: bytes = b"", verified_by_hub: bool = False
+        self, row: Any, payload: Any, *, headers: Any = None, raw: bytes = b"", url: str = "", verified_by_hub: bool = False
     ) -> dict:
         """A provider's push delivery (a webhook body), as the records it carries, through the one
         ingestion chokepoint. Total: a payload carrying nothing we render ingests nothing.
 
         A class that can prove a delivery came from its provider (``webhook_authentic``) must: the
-        delivery is refused with ``Rejected`` before anything is read, whoever calls this."""
+        delivery is refused with ``Rejected`` before anything is read, whoever calls this. ``url``: the
+        address the provider called, which some sign."""
         # Whoever calls this: the route hands over case-insensitive headers, an in-process caller a plain
         # dict — a class that checks a signature reads them lowercased either way.
         headers = {str(k).lower(): v for k, v in dict(headers or {}).items()}
         credentials = await self.credentials_for(row)
         # ``verified_by_hub``: the hub checked the vendor's signature at its edge and split the batch, so the
         # vendor's signature no longer covers these bytes (``/<source id>/webhook``, reached only from the hub).
-        authentic = None if verified_by_hub else getattr(self.cls, "webhook_authentic", None)
-        if authentic is not None and not authentic(headers or {}, raw, credentials):
+        authentic = None if verified_by_hub else self.cls.webhook_authentic
+        if authentic is not None and not authentic(headers or {}, raw, credentials, url):
             raise Rejected("the delivery's signature did not verify")
         source = await self.open(row, credentials=credentials)
         async with source:
             events = list(source.events_from_webhook(payload))  # type: ignore[attr-defined]
             events = await self._stage_events(row, source, events)
             # A source people talk to live rings its calls here too; the caller hands them to whoever answers.
-            calls = list(source.calls_from_webhook(payload)) if hasattr(source, "calls_from_webhook") else []
+            calls = list(source.calls_from_webhook(payload)) if isinstance(source, MessageChannel) else []
         result = await self.ingest_events(row, events)
         if calls:
             result["calls"] = calls
@@ -953,15 +993,18 @@ class DriverRuntime:
         reaction report is applied to the message it names, after the messages it came with."""
         from flow_sdk.ingest.ingestor import ingest_items  # noqa: PLC0415
         from flow_sdk.stream_inbox.reactions import apply_reactions  # noqa: PLC0415
+        from flow_sdk.stream_inbox.archives import apply_archives  # noqa: PLC0415
         from flow_sdk.stream_inbox.reads import apply_reads  # noqa: PLC0415
 
-        messages, reactions, reads = split_reports([event.item for event in events if event.item is not None])
+        messages, reactions, reads, archives = split_reports([event.item for event in events if event.item is not None])
         items = [envelope_of(item, data_source_id=str(row.id), provider=self.provider) for item in messages]
         report = await ingest_items(items) if items else None
         if reactions:
             await apply_reactions(row, reactions)
         if reads:
             await apply_reads(row, reads)
+        if archives:
+            await apply_archives(row, archives)
         if not items:
             return {"ingested": 0, "reactions": len(reactions)}
         return {
@@ -983,6 +1026,11 @@ class DriverRuntime:
             else:
                 await source.react(target, emoji)  # type: ignore[attr-defined]
 
+    async def show_work(self, row: Any, origin: CloudOrigin, doing: Optional[str], detail: str = "") -> None:
+        source = await self.open(row)
+        async with source:
+            await source.show_work(origin, doing, detail)  # type: ignore[attr-defined]
+
     async def queued_steers(self, row: Any) -> list[dict]:
         """The steers waiting for the row's agent on a channel whose host cannot push them here (live read)."""
         source = await self.open(row)
@@ -994,6 +1042,11 @@ class DriverRuntime:
         async with source:
             await source.report_steer(message_id, status)  # type: ignore[attr-defined]
 
+    async def hand_to_team(self, row: Any, conversation: str, text: str) -> None:
+        source = await self.open(row)
+        async with source:
+            await source.hand_to_team(conversation, text)  # type: ignore[attr-defined]
+
     async def attended(self, row: Any, conversation: str) -> bool:
         """Whether a person is handling ``conversation`` (the thread key the channel gave it) now (live read)."""
         if not issubclass(self.cls, MessageSource):
@@ -1001,6 +1054,14 @@ class DriverRuntime:
         source = await self.open(row)
         async with source:
             return bool(await source.attended(conversation))  # type: ignore[attr-defined]
+
+    async def silenced(self, row: Any, conversation: str) -> bool:
+        """Whether the channel says its agent is switched off on ``conversation`` now (live read)."""
+        if not issubclass(self.cls, MessageSource):
+            return False
+        source = await self.open(row)
+        async with source:
+            return bool(await source.silenced(conversation))  # type: ignore[attr-defined]
 
     async def mark_read(self, row: Any, target: CloudOrigin, read: bool) -> bool:
         """Set the owner's read state of ``target`` at the provider. Answers whether it was written:
@@ -1014,6 +1075,18 @@ class DriverRuntime:
         async with source:
             await source.mark_read(target, read)  # type: ignore[attr-defined]
         return True
+
+    async def answer_invite(
+        self, row: Any, target: CloudOrigin, ics: str, subject: str, organizer: str
+    ) -> Optional[str]:
+        """Send the invite reply ``ics`` for the message ``target`` and record it as ours, like a sent
+        message; answers that record's ``SourceItem`` id. A channel that cannot raises ``Unsupported``."""
+        if not issubclass(self.cls, InviteAnswering):
+            raise Unsupported("this channel cannot answer calendar invites")
+        source = await self.open(row, persona=True)
+        async with source:
+            written = await source.answer_invite(target, ics, subject, organizer)  # type: ignore[attr-defined]
+        return await self._record_ours(row, source, written)
 
     async def act(
         self, row: Any, conversation: CloudOrigin, action: str, text: str = "", *, ended: bool = False
@@ -1064,24 +1137,57 @@ class DriverRuntime:
         return verdict
 
     async def identify(self, row: Any) -> None:
-        """Record who the source reads as, if it does not know yet — before its first sync lands a
-        record, so a row only ever synced (never verified, never sent from) still tells our own
-        posts from a stranger's. Asked once per row per process: a source that cannot say is not
-        re-asked on every poll (``send`` and ``verify`` still stamp it)."""
-        key = str(getattr(row, "id", "") or "")
-        if identity_stamped(row) or not issubclass(self.cls, Identified) or key in _IDENTIFY_ASKED:
+        """Who the source reads as -- checked at the start of EVERY read, so two accounts never mix in
+        one channel. A row that does not know yet is stamped from the first answer (``whoami``, or what
+        the read reports through ``reads_as``); a row that knows is held to it: a source signed in as
+        another account raises ``AccountChanged`` before anything is read. A source that cannot say who
+        it is (no ``whoami``) is checked by its read's own ``reads_as``, if it reports one."""
+        if await speaks_as_agent_later(row, self.cls):
+            account_check.set(None)  # read as the person only until the desk names the agent: not its account
             return
-        _IDENTIFY_ASKED.add(key)
+        account_check.set(lambda found: self._confirm(row, found))
+        if not issubclass(self.cls, Identified):
+            return
+        key = str(getattr(row, "id", "") or "")
+        if not identity_stamped(row):
+            if key in _IDENTIFY_ASKED:  # a source that could not say is not re-asked on every poll
+                return
+            _IDENTIFY_ASKED.add(key)
         try:
             source = await self.open(row)
         except Rejected:
             return  # the sync that follows reports the refusal
         async with source:
-            await self._stamp(row, source)
+            try:
+                profiles = await source.whoami()  # type: ignore[attr-defined]
+            except SourceError:
+                raise  # the outside system's own answer: classified like any read failure
+            except Exception:  # noqa: BLE001 -- a driver bug never parks a channel as "another account"
+                logger.debug("[ingest] %s whoami failed", self.provider, exc_info=True)
+                return
+            found = [p.origin.key for p in profiles or ()] + [p.name for p in profiles or () if p.name]
+            await self._confirm(row, found)
+
+    async def _confirm(self, row: Any, found: Any) -> None:
+        """``found`` (who the outside system says it is signed in as) against who this row reads as.
+        The identities are adopted on first sight -- a row a sign-in named (``account_key``) but never
+        compared keeps its key -- and from then on a read must name one of them."""
+        found = [str(f) for f in found if f]
+        if not found:
+            return
+        known = {str(v).strip().casefold() for v in getattr(row, "account_identities", None) or [] if v}
+        if not known:
+            await stamp_identity(row, account_key=str(getattr(row, "account_key", "") or found[0]), identities=found)
+            return
+        if not known & {f.strip().casefold() for f in found}:
+            # A key that is not one of the account's names (a browser channel's is its connector) names nobody.
+            key, names = str(getattr(row, "account_key", "") or ""), [str(v) for v in getattr(row, "account_identities", None) or [] if v]
+            expected = key if key.strip().casefold() in known or not names else names[0]
+            raise AccountChanged(expected=expected, found=found[0], provider=self.provider)
 
     async def _stamp(self, row: Any, source: Source) -> bool:
         """Record who the source reads and posts as, once. True when this call wrote it."""
-        if identity_stamped(row):
+        if identity_stamped(row) or await speaks_as_agent_later(row, self.cls):
             return False
         try:
             profiles = await source.whoami()  # type: ignore[attr-defined]
@@ -1098,8 +1204,8 @@ class DriverRuntime:
         """What the credential can see for one config field. Raises like a fetch; the one caller
         (``DataSource.choices_for``) turns a refusal into a sentence. A field whose offer is
         APPLICATION state (the desks this instance adopted) the class answers from that state."""
-        if callable(getattr(self.cls, "choices_for", None)):
-            return list(await self.cls.choices_for(row, field))  # type: ignore[attr-defined]
+        if self.cls.choices_for is not None:
+            return list(await self.cls.choices_for(row, field))
         from flow_sdk.schema.data_spec.choice_spec import Choice  # noqa: PLC0415
 
         async with await self.open(row) as source:

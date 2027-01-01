@@ -254,6 +254,7 @@ tries[0]["verdict"]["met"]                      # one shape either way: a logged
 summary = next(s for s in await Trigger.overview() if s.id == rule.id)   # the list, one pass over every rule's log
 summary.last_runs                               # the row's execution marks — the last five real runs, newest first
 summary.passed_over                             # fires the gate declined
+summary.when.event.condition                    # a message rule's "only if" as typed ("" = none); `.channels`: its data_source:<id>s ([] = any)
 ```
 
 "Run on this one" is `run_once(rule, message_id=…)` (`automations/run_once.py`): the real

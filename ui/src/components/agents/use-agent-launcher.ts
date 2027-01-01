@@ -3,7 +3,6 @@ import { useLingui } from '@lingui/react/macro';
 import { Agent, AgenticProcess, lastChatQuery, mostRecentProcess, tabManager, TypeId } from '@sdk';
 
 import { notify } from '@src/notifications';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { embedVibeSubagent } from '@src/pages/flow-page/use-start-vibe-session';
@@ -69,9 +68,21 @@ export async function prepareAgentSession(processId: string): Promise<AgenticPro
  * A NEW session of `agent` acting in `projectId`, ready and started: `use()` with its auto
  * prompt queued, then `prepareAgentSession`. Returns the process id; the caller opens it.
  * For an opener that was asked to START one (the launcher, a launch link) — never a resume.
+ * `workerType` is the person's own choice of worker; `autoPrompt: false` leaves turn 1 to the caller.
  */
-export async function startAgentSession(agent: Agent, projectId: string | null): Promise<string> {
-  const { process_id } = await agent.use(projectId, true);
+export async function startAgentSession(
+  agent: Agent,
+  projectId: string | null,
+  { workerType, autoPrompt = true }: { workerType?: string; autoPrompt?: boolean } = {},
+): Promise<string> {
+  const { process_id } = await agent.use(projectId, autoPrompt, workerType);
+  await prepareAgentSession(process_id);
+  return process_id;
+}
+
+/** `startAgentSession` on the machine of one deployment of `agent`. */
+export async function startDeploymentSession(agent: Agent, deploymentId: string): Promise<string> {
+  const { process_id } = await agent.useDeployment(deploymentId, true);
   await prepareAgentSession(process_id);
   return process_id;
 }
@@ -84,7 +95,7 @@ export async function startAgentSession(agent: Agent, projectId: string | null):
 export async function agentSessionDock(agent: Agent, projectId: string): Promise<DockPointer> {
   // The SDK's rule (`lastChatQuery`), the same one a served page's `<flowpad-agent>` uses (`Agent.lastChat`).
   const last = mostRecentProcess(
-    await AgenticProcess.query<AgenticProcess>(lastChatQuery(projectId, agent.typeId.toString())),
+    await AgenticProcess.query<AgenticProcess>(lastChatQuery(projectId, agent.typeId.toString(), { keyed: false })),
   );
   let processId: string;
   if (last) {
@@ -95,7 +106,7 @@ export async function agentSessionDock(agent: Agent, projectId: string): Promise
   } else {
     processId = await startAgentSession(agent, projectId);
   }
-  return DockPointer.forSession(processId).withViewMode(ViewMode.Vibe);
+  return DockPointer.forVibeSession(processId);
 }
 
 /** `agentSessionDock` for an agent known only by its typeid; null when the agent is gone. */
@@ -121,7 +132,7 @@ export function useAgentLauncher(): {
           navigation.openDock(await agentSessionDock(agent, project), undefined, { topLevel: true });
         } else {
           const processId = await startAgentSession(agent, project);
-          await navigation.openShellProcess(processId, { viewMode: ViewMode.Vibe });
+          await navigation.enterVibe({ processId });
         }
       } catch (e) {
         notify.error({

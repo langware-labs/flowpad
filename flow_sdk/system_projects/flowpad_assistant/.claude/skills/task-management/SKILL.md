@@ -56,3 +56,7 @@ Who you are is never an argument: the ledger reads it from your process. Read th
 | `flow conversation reply <conversation> "…"` | creator | Tell the PERSON, on their channel. |
 
 Each prints one JSON line; a refusal (not yours, wrong state) exits 7 with the reason.
+
+A task for a PERSON is not in this ledger: it rides a message —
+`flow conversation send|new … --task "<title>"`, and what a later message does to it is said with
+`--task-id` and `--outcome` / `--hand-to` (flowpad-assistance, message.md).

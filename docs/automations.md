@@ -88,12 +88,21 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   runs as a step in the compiled wizard after every cheap check and **before acceptance**: a "no" writes a
   `tag_declined` row (`reason_code` `decision_no` / `decision_unavailable`) and spends nothing —
   no counter, no `fire_once`, no `trigger.fired`. Every ask emits `trigger.decided`.
+- **A step's text in a later prompt.** `{{NAME}}` in a rule's own prompt is the text a step before it answered
+  (`with_answers`): a ready-made step that answers (`READY_ANSWERS`), or an inline op with `output: "string"` and a
+  `bind`. Any other name is refused before the rule runs (`_check_names`), the message's own words included. "Find the
+  pull request" (`find-pull-requests`) answers `{{PULL_REQUESTS}}`, the links of the pull requests the message is about,
+  read by code and only in repositories that are projects here; with none the run ends there and starts no agent. A
+  prompt that opens with a command (`/pr review {{PULL_REQUESTS}}`) is sent with it as its first line, ahead of what a
+  run adds: anywhere else a command is words the model may skip.
 - **`then`** is a wizard (`trigger.then`: a `ref`, inline `steps` + `ops`, or the `run_agent` /
   `run_script` sugar) composed by `automations/then.py` and called from the compiled wizard with the
   fire's scope: the subject's state under its key (`MESSAGE`), the `LaunchContext` the agent step
   stamps (the session keyed to the conversation, the message as a chip, what the rule decided
   under `context_data["automation"]`), the envelope under `EVENT`. The state is in scope only
-  when a gate caught one: a `then` with no gate runs its agent with no input. A rule with a
+  when a gate caught one: a `then` with no gate runs its agent with no input. An agent's session belongs to
+  the project of what the fire is about (`DecisionSubject.project_id`: a message's conversation's), else to the
+  rule's, the first that has a folder on this machine, and runs in that project's folder with its packages. A rule with a
   `then` runs that instead of `actions`. A `run_script` (in `then` or in the legacy `actions`) may
   be PROJECT-RELATIVE (`agentic-assets/trigger/<name>/run.sh`): it resolves under the rule's
   project folder, so a rule checked into a project runs the same on every clone; an absolute path
@@ -101,6 +110,9 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
   or it fires for every dataset write on the machine: `"tag": {"on": "dataset.rows.changed", "scope": ["kind:--acme--.crm.task"]}` — the event's scope carries the row kind, which is the same on every
   clone. (`"target": "dataset:<id>"` — the row's `tag_target` — also works, but a dataset's id is one
   machine's, so it cannot be checked in.)
+- **An agent says whether it did the work.** An agent that declares no `output` is asked for a result file
+  (`launch_with_outcome`, `core/compute/process_call.py`): "could not", or no file, is a failed run with the agent's own
+  sentence, and so is an agent that was killed. Its final message is still what is posted.
 - **A script that fails is a failed run.** In `then` a failing step is the run's `error`; in the legacy
   `actions` an answer that did not reach its goal (a non-zero exit, a script stopped at its budget, a
   script that is not on disk) is too — `errors` on the row and `trigger.failed` on the bus. A place
@@ -135,6 +147,54 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
 removed `ActivationRule` engine is not restored: testing that unsupported legacy
 rule-folder form returns the existing configuration-refusal response (422).
 
+### Built from a message
+
+The wand on a message is a **Vibe button** ([Vibe mode](modes/vibe_mode.md), "The Vibe button"): it opens a new
+automation's page with the message's tag filled in, beside a chat on the shipped `auto-stream-inbox` skill that asks
+what should happen with messages like it. Nothing runs until the person writes. The skill finds the right tag (adding
+one if none fits), takes the simplest design that does the job — a ready-made step, a script, a prompt, or a new skill
+a prompt uses — and puts it in the form. With the classifier off a tag never reaches a new message, so it uses a
+condition alone. The same button is on the message itself, in its ⋮ menu, and in the Stream Inbox in the tag's menu.
+`automateMessageTask` (`ui/src/components/conversation/AutomateMessage.tsx`) is what all of them open.
+
+The chat carries the message in its context with the role `automate`. Once somebody wrote in it, the message shows how it
+stands ("Automating…", "Automation needs you", failed), and "ready" once the chat is linked to a trigger.
+
+### The automation page and the chat beside it
+
+A message automation's page (`MessageRulePage`, new or saved) and the Vibe chat it is open beside work on the same form.
+**Whatever the page can do, the chat can do, Save included.** The chat saves when the person tells it to, not because the
+form is complete. On its own the page has a Vibe button in its header; not on a read-only automation, nor where local
+sessions cannot run (the hub).
+
+- **One chat per automation**, found by `context_key`: `automate:<message id>` until it is saved, then
+  `automation:<trigger id>`. `POST trigger/{id}/link-chat` `{process_id}` moves it, whoever saved: it links the
+  automation to the chat, drops what was proposed, and shows the saved automation beside the chat.
+- **Page → chat** (`useTellChat`, `ui/src/hooks/use-chat-beside.ts`): the page writes the form as it is on screen as the
+  chat's display context (`docs/interface/agentic-process.md`) whenever the person pauses. It names the automation,
+  the form with its unsaved edits, which fields those are, what is missing, on/off, the message it came from, and
+  what the last test answered.
+- **Chat → page**: `POST trigger/propose` `{process_id, automation, form}` keeps a partial `AutomationForm`
+  (`automation.form`; an unknown field is refused) in the chat's `context_data.automation_form`, with the automation it is
+  for (null: a new one) and the version that proposed each field. That automation's page puts those fields in its draft,
+  once each, and leaves the others alone. It survives a reload. Nothing is created, changed or switched on by it.
+- **A change from anywhere shows on the page** (`useFollowAutomation`, on the page of every kind of automation): saved, or
+  switched on or off, by the chat or another window. The fields the person is changing stay theirs (`rebase`).
+- **The skill's commands** (`auto_stream_inbox_ctl.py`: `form`, `propose`, `save`, `on`, `off`, `decide`, `try`, `run`,
+  `run-existing`, `delete`) are the page's own actions. They refuse when no automation page is beside the chat.
+- **An automation nothing can read still opens.** Steps that cannot be read are one THEN part of kind `nothing` with
+  its `problem`, in the list and on the page, so the person and the chat can put them right.
+
+### The tag's other automations, beside the form
+
+`TagAutomations` lists what the form's tags already start, a parent tag's automations included, so one is changed instead
+of a second one made. It is the Automations list's own rows (`when.event.condition` and `when.event.channels` are the
+"Only if … · Telegram"). An automation that is alone on its tag shows no list, unless it was opened from a new one.
+
+A click only changes `trigger` in the address: `creating=message`, the tag and the message stay, so the way back to the
+new one does too. Every form stays as it was left (`MessageRuleDrafts`) while the person goes from one to another, and one
+with changes says "Not saved". Leaving the automation pages drops them, as it always did; a reload does too.
+
 ## On, off and recommended
 
 **On/off belongs to the machine, never to the file.** A rule's switch is its row's `enabled` (with
@@ -153,6 +213,34 @@ A recommended undecided rule is a row of the project's setup (`automation` requi
 (`POST project/<id>/setup-automation {typeid, on}`), and the "Setup required" button counts it. The
 Automations screen's switch writes the same machine-local value.
 
+## An agent's schedules, and who gets the result
+
+A schedule is a trigger asset inside the agent's folder (`agentic-assets/trigger/<slug>/trigger.json`, one
+`run_agent` action; writer `builtin/agent_schedule.py`).
+
+**`deliver_to` says who gets each run's result** — an email or a hub user id, checked by `delivery_address`
+because it is pasted into a command line. It is opt-in: without it the result stays in the run's own transcript.
+It is **never in `trigger.json`** (the file is committed, the address is one person's): locally it is the row's
+private `deliver_to`, written only by `set_trigger_delivery`, so it does not travel with the project. A Flowpad
+cloud schedule keeps it on the hub row's action.
+
+| Who runs the schedule | A run with `deliver_to` |
+| --- | --- |
+| this machine, signed in as a person | is told to open a NEW conversation with them (`flow conversation new`) |
+| this machine, signed in as an agent | fails: an agent may not open a conversation |
+| Flowpad cloud, on a machine signed in as an agent | writes into the schedule's one conversation, which the hub makes. Only the schedule's owner may receive it |
+
+**Asked in a Flowpad conversation, a deployed agent reports there**, to everyone in it, when no `--deliver-to` is
+given. The app sends the hub the message the session is answering (`_asked_in`, from the turn record, never the
+agent's word); the hub checks that the agent's owner wrote it and that both are in that conversation.
+
+**A deployed agent schedules itself** with `flow agent schedule <agent> "<prompt>" --name … --cron …
+[--timezone …] [--deliver-to …]`; its system prompt tells it to (`schedule_block`). The row is made on Flowpad
+cloud, whose clock wakes a paused machine; it belongs to the person who deployed the agent. The hub limits how
+many it may have and how often they run. **It cancels only what it made** (`flow agent unschedule`).
+`flow agent schedules` also lists the schedules that came as files with the project, marked `cancellable: false`:
+a person wrote them, and only a person switches them off.
+
 ## A callback into a session
 
 A session can set a one-time rule that calls back into ITSELF: `flow process schedule "<prompt>" --at <ISO time> | --in 2h` (`schedules` lists the waiting ones, `unschedule <id>` removes one). It is an
@@ -161,7 +249,7 @@ ordinary `date` schedule made through `POST /graph/trigger` with one `prompt_pro
 session id is one machine's, so no `trigger.json` can say it.
 
 - **Linked both ways, in shared context.** `Trigger.link_process` puts the rule and the session in each
-  other's shared context; the session's toolbar shows the rule as a chip, the rule's page shows the session
+  other's shared context; the session's toolbar shows the rule as a chip that opens its quick card (`AutomationQuickCard`: runs, switch, delete, Run now) — several share one chip, whose list pauses or resumes a repeating one, cancels a live one in two clicks (it stays, as cancelled) and deletes an ended one — the rule's page shows the session
   as "Created through", and `pending_callbacks(process)` reads the waiting ones back through that link. The screen says it as "run process <name> with prompt"
   (`ThenPart` kind `run_process`): the name is the session's chip, "prompt" opens the text. At most `MAX_PENDING_CALLBACKS` wait per session.
 - **The fire** (`PromptProcessActionHandler` → `AgenticProcess.deliver_when_idle`): the session's closed
@@ -170,10 +258,11 @@ session id is one machine's, so no `trigger.json` can say it.
   The session reads one line: `This is trigger <id> callback: <prompt> (… check it is still relevant …)`.
 - **Or on a repeat, with an end.** `flow process schedule "<prompt>" --every 10m --times N | --for 8h | --until <ISO>`
   makes ONE `interval` rule. It counts its runs and ends by itself; the callback line says "run 3 of 4, every
-  10m — it repeats by itself; do not schedule it again". A repeat without an end is refused.
+  10m — it repeats by itself; do not schedule it again". A repeat without an end is refused, and so is any repeat
+  shorter than 10 seconds (`MIN_INTERVAL_SECONDS`).
 - **Runs, end and status — every kind** (`automations/lifecycle.py`). `max_runs` (`fire_once` = 1, a `date`
   one-shot = 1) and `expires_at` bound a rule's life; `lifecycle.end(rule, reason)` is the one way it ends
-  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, taken off the session's chip (the rule keeps its session — `Trigger.leave_process`),
+  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, kept on the session's chip and shown there as ended (only a deleted rule leaves it — `Trigger.leave_process`),
   `trigger.ended` emitted, a reply wait's end message posted. `enabled` stays the person's switch.
   `status` (active · off · done · expired · cancelled), `max_runs`, `runs_left`, `until` ride on every
   `AutomationSummary`; `POST trigger/<id>/cancel` (`flow process unschedule`) ends one now.
@@ -181,31 +270,55 @@ session id is one machine's, so no `trigger.json` can say it.
   same callback woken by the reply instead of a clock (`builtin/reply_callbacks.py`): a TAG rule on
   `entity.child_created` for the conversation (every write path emits it), `awaits_reply` = the message,
   `fire_once`, `expires_at` (default 3 days). The first later message written by a person — not a session, not
-  an agent; quoted or not — fires it, and the session reads the callback line plus the reply. Arming checks the
-  conversation once, so a reply that landed while nothing listened still fires. Unanswered at `expires_at`: a
-  message in the rule's Automations conversation says so, and it never fires.
+  an agent — fires it, with two limits: a message that quotes another question a session asked answers that
+  one, and a question that tags people is answered only by them. A message held for the user's approval of
+  its sender is no reply; it wakes the session when the user lets it in. `--follow` keeps it firing on every such
+  message until `expires_at`. The session reads the callback line, then the reply quoted under it and marked
+  as the other side's words, with the text of what was asked. Arming checks the conversation once, so a reply
+  that landed while nothing listened still fires. Unanswered at `expires_at`: a message in the rule's
+  Automations conversation says so, the session is told, and it never fires. The session is also told when a
+  person cancels the wait, and when the hub refuses the message it waits on.
+- **Or when a live session is decided.** `flow conversation live-session <id> --on-reply "<prompt>"` waits on
+  the request: only its approval or decline fires it — nothing the host chats meanwhile. A wait on a turn sent
+  into a live session is fired by the line that says the host could not run it.
+- **One wake-up per idle moment.** Callbacks that pile up behind a running turn are handed over as one prompt.
+  A terminal session gets the next queued prompt at its ready edge, never straight after the last one was typed.
+- **The same moves from Python.** `Conversation.send(text, by=session, on_reply="<prompt>", wait=<timedelta>)`
+  is the session asking and waiting (`follow=True` for every answer, `form=` a `MessageForm`, `mentions=` the
+  people tagged);
+  `AgenticProcess.call_back(prompt, at=<time>)` or `(prompt, every="10m", times=N | until=<time>)` sets a
+  clock and `callbacks()` lists what still waits; `Trigger.fire()` is the scheduler's tick and `cancel()` the
+  end by hand (`tell_session=True` when it is not the session's own); `forked()` is a sibling that takes none of the callbacks; `session.queue.prompts` is what the
+  session was handed. `tests/unit/automations/test_conversation_scenarios.py` walks the 30 scenarios of
+  `docs/plans/conversation-trigger-scenarios.md` on these, one `test_<nn>_…` each, and a turn is run by a Python function standing in for the model (`Agent` in
+  `tests/unit/automations/_helpers.py`).
 - **What an automation posts is a card.** Every message an automation writes into its own conversation
   carries an `automation.result` (`AutomationResult`) as its `card.value.json`: `status` (done · expired ·
   cancelled · needs\_review · failed), a one-line `summary` (also the message's text) and `details` rows. The
   conversation draws that file in place with the kind's viewer (`MessageValueCard` → the
   `automation-result-viewer` asset) — any message carrying a `card.value.json` is drawn by its kind the same
-  way, and its text is the fallback where the file is not on the machine. `post_automation_result`
+  way, and its text is the fallback where the file is not on the machine. *Ask about this* and *Open the automation*
+  are the Automations conversation app's (`docs/snippets/conversation-apps.md`), with the latest result beside the
+  chat. `post_automation_result`
   (`app/automation_message.py`) is the one poster: a reply wait's end (answered, expired, cancelled), the
   Daily usage summary, and a real run that failed (`post_failure`, once per streak of the same error).
 - **A result a person acts on is an app message.** `post_app_message` posts a nano-app (`app.html`, see
   `docs/glossary.md`) and the value it opens on. The conversation draws the app's `block` slot in the bubble
-  (`NanoAppFrame`), so the work is reviewed and done there (the app is handed the message's state
+  (`MessageWidget`), so the work is reviewed and done there (the app is handed the message's state
   key and reads its value, and what the person rejected, through it — so the same file opens in a browser too); the Stream Inbox row shows the message's
   `app.status` and `app.header` (the app's header slot, rendered once as text). Forward, the value and the
   rule that posted it are in the message's ⋮ menu. The message classifier's proposal is the first one
   (`classification-review.html`, posted by `classification.submit`): a long run never holds a window open —
   the window that started it only says the message is coming.
 - **A message rule answers in the message's conversation.** When a real run ends well, `report_run`
-  (called once, in `tag_triggers._run_tag_fire`) posts the last step's answer — an agent's reply, a
+  (called once, in `tag_triggers._run_tag_fire`) posts the answer of the last step that said something (a prompt
+  followed by Archive posts the prompt's) — an agent's reply, a
   script's output, its value as `card.value.json` — where the rule reports (`report_to`): `conversation`,
   the conversation of the message that fired it, as a **private message** the person shares or dismisses
   (the default whenever the run has a conversation), or `automations`, the rule's own conversation. A test
-  run posts nothing.
+  run posts nothing. The answer is linked to its run, its rule and the message it is about, and replies to that message
+  when posted beside it. Those links are private context: sharing the answer sends none of them. The person sees them
+  in the Related panel beside the private message (`PrivateMessageFrame`).
 - **Gone with the session.** Deleting a session deletes its waiting callbacks (`drop_callbacks`); a
   fired one stays, as every spent one-shot does.
 

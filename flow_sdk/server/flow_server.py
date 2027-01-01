@@ -10,6 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from flow_sdk.utils.loopback import LOOPBACK_ORIGIN
+
 
 def _rejected_body(request: Request, exc: Exception) -> JSONResponse:
     """A `RequestValidationError` as the standard FAIL envelope.
@@ -32,7 +34,7 @@ def _rejected_body(request: Request, exc: Exception) -> JSONResponse:
 
 _CORS = {
     "allow_origins": ["null"],  # "null" origin for srcdoc/sandboxed iframes
-    "allow_origin_regex": r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    "allow_origin_regex": LOOPBACK_ORIGIN,
     "allow_credentials": True,
     "allow_methods": ["*"],
     "allow_headers": ["*"],
@@ -60,6 +62,8 @@ def create_app(
     app = FastAPI(lifespan=_lifespan(on_startup, on_shutdown))
 
     # Middleware (added in reverse execution order)
+    from flow_sdk.instances.unused import ClientMiddleware
+
     from .middleware.acting_agent_middleware import ActingAgentMiddleware
     from .middleware.caller_middleware import CallerMiddleware
     from .middleware.catch_all_exception_middleware import CatchAllExceptionMiddleware
@@ -67,6 +71,7 @@ def create_app(
     from .middleware.http_timing_middleware import HttpTimingMiddleware
     from .middleware.json_body_relabel_middleware import JsonBodyRelabelMiddleware
     from .middleware.request_transaction_middleware import RequestTransactionMiddleware
+    from .middleware.shared_read_middleware import SharedReadMiddleware
     from .middleware.state_key_middleware import StateKeyMiddleware
 
     # Added first, so it runs innermost: it reads the database only for a request the gate already let in.
@@ -75,6 +80,8 @@ def create_app(
     # Who made a request, for the "Made by" line of a hub error's details.
     app.add_middleware(CallerMiddleware)
     app.add_middleware(RequestTransactionMiddleware)
+    # Every open page asks the same thing at the same moment: they get one answer.
+    app.add_middleware(SharedReadMiddleware)
     # Inside CORS (so its refusal carries the CORS headers a cross-origin page needs to read the
     # reason) and outside the transaction: a page this machine did not open gets no API.
     app.add_middleware(StateKeyMiddleware)
@@ -87,6 +94,8 @@ def create_app(
     # RequestTransactionMiddleware opens a transaction or resolves a user.
     # On for every local install (the local token) and every hub-armed box; off only with FLOWPAD_COOKIE_GATE=off.
     app.add_middleware(CookieGateMiddleware)
+    # Who is connected, for as long as they are: an unused side instance ends itself.
+    app.add_middleware(ClientMiddleware)
     # Outermost of all: the `http` toplog tag times every request that reaches
     # the app, including the ones an inner layer rejects or answers itself.
     app.add_middleware(HttpTimingMiddleware)
@@ -107,9 +116,9 @@ def create_app(
     app.include_router(health_router, prefix="/api/v1/health")
     app.include_router(health_router, prefix="/health")
     app.include_router(wiki_router)
-    from .routes.page_state import router as page_state_router
+    from .routes.pages import router as pages_router
 
-    app.include_router(page_state_router)
+    app.include_router(pages_router)
 
     for entry in routers:
         router, kwargs = entry if isinstance(entry, tuple) else (entry, {})
@@ -137,6 +146,9 @@ def _lifespan(on_startup: Hook, on_shutdown: Hook) -> Callable:
         from .loop_stall_watchdog import start as start_loop_stall_watchdog
 
         start_loop_stall_watchdog()  # a stall is a WARNING in the log; to toplog too while the `loop_stall` tag is on
+        from . import heap_freeze
+
+        heap_freeze.start()
         boot_progress.set_phase("db")
         await init_db()
 
@@ -163,6 +175,7 @@ def _lifespan(on_startup: Hook, on_shutdown: Hook) -> Callable:
 
         # ── Shutdown ─────────────────────────────────────────────
         await on_shutdown()
+        heap_freeze.stop()
         await close_db()
 
     return lifespan

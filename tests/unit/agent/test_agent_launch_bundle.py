@@ -2,18 +2,20 @@
 
 Each of these covers a bug that a real launch found, not a hypothetical.
 """
+
 import json
 
 import pytest
 
 from flow_sdk.builtin.agent import Agent, driver_key, worker_type_value
-from flow_sdk.builtin.agent_registry import _shipped_agent
+from flow_sdk.builtin.shipped_lookup import shipped_from_disk
 
 # ── the two worker vocabularies ───────────────────────────────────────────────
 #
 # An agent.json says "claude"; AgenticProcess.worker_type wants "claude_code".
 # Feeding one where the other belongs is what made the first live launch fail
 # pydantic validation, so both directions are pinned here.
+
 
 @pytest.mark.parametrize(
     "raw,driver,worker",
@@ -33,6 +35,7 @@ def test_worker_vocabularies_map_both_ways(raw, driver, worker):
 
 # ── vendor extras ─────────────────────────────────────────────────────────────
 
+
 def test_cli_options_reach_the_bundle():
     """A vendor key the schema doesn't enumerate still has to arrive.
 
@@ -50,13 +53,14 @@ def test_named_fields_win_over_cli_options():
 
 # ── cold-start resolution ─────────────────────────────────────────────────────
 
+
 def test_shipped_agent_resolves_off_disk_without_an_index():
     """Every converted launch site depends on this.
 
     The internal agents ship inside the package; resolving one must not wait for
     the indexer to have walked the assistant project, or a cold instance breaks.
     """
-    agent = _shipped_agent("diagnose")
+    agent = shipped_from_disk(Agent, "diagnose")
     assert agent is not None
     assert agent.name == "diagnose"
     assert agent.model == "haiku"
@@ -72,21 +76,22 @@ def test_shipped_agent_id_comes_from_the_capsule():
     """
     from flow_sdk.api.api_types.identifier import is_valid_entity_id
 
-    first = _shipped_agent("diagnose")
-    second = _shipped_agent("diagnose")
+    first = shipped_from_disk(Agent, "diagnose")
+    second = shipped_from_disk(Agent, "diagnose")
     assert first.id == second.id
     assert is_valid_entity_id(first.id)
 
 
 def test_shipped_agent_reads_vendor_extras():
-    assert _shipped_agent("chrome-auth").cli_options == {"chrome": True}
+    assert shipped_from_disk(Agent, "chrome-auth").cli_options == {"chrome": True}
 
 
 def test_unknown_shipped_agent_is_none_not_an_error():
-    assert _shipped_agent("no-such-agent") is None
+    assert shipped_from_disk(Agent, "no-such-agent") is None
 
 
 # ── agent.json rendering ─────────────────────────────────────────────────────
+
 
 def test_rendered_document_is_plain_json_not_a_pickle():
     """`agent.json` must stay a document, not a Python object graph.
@@ -138,9 +143,7 @@ def test_q_identity_round_trips_as_a_portable_bundle():
     """Name, display title, and sibling image ref survive a clean parse."""
     from tests.unit.agent._parse import agent_default_body, parse_agent_document
 
-    rendered = agent_default_body(
-        Agent(name="Q", title="QA manager", avatar="./avatar.png")
-    )
+    rendered = agent_default_body(Agent(name="Q", title="QA manager", avatar="./avatar.png"))
     parsed = parse_agent_document(rendered, "q")
 
     assert parsed["name"] == "Q"

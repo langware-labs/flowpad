@@ -260,6 +260,65 @@ async def test_a_finished_rebase_is_not_stuck(clones):
     assert pushed.ok and pushed.kind == "pushed", pushed.message
 
 
+# --- an unpushed merge: a rebase would flatten it and replay what it settled -----
+
+
+def _merge_with_a_settled_conflict(mine: Path) -> None:
+    """``main`` and a side branch both edit README; the merge settles it by hand."""
+    _git(mine, "checkout", "-qb", "side")
+    _commit(mine, "README.md", "side\n")
+    _git(mine, "checkout", "-q", "main")
+    _commit(mine, "README.md", "main\n")
+    subprocess.run(["git", "merge", "side"], cwd=mine, capture_output=True)
+    (mine / "README.md").write_text("settled\n")
+    _git(mine, "add", "README.md")
+    _git(mine, "commit", "-qm", "merge side")
+
+
+def _merges(repo: Path) -> int:
+    return len(_out(repo, "rev-list", "--merges", "HEAD").split())
+
+
+async def test_push_of_an_unpushed_merge_with_nothing_new_on_the_remote_just_pushes(clones):
+    mine, _ = clones
+    _merge_with_a_settled_conflict(mine)
+    repo = GitRepo(str(mine), LocalNode())
+
+    result = await repo.push()
+
+    assert result.ok and result.kind == "pushed", result.message
+    assert _merges(mine) == 1 and (await repo.get_status()).conflict is None
+    assert _out(mine, "rev-parse", "HEAD") == _out(mine, "rev-parse", "origin/main")
+
+
+@pytest.mark.parametrize(("verb", "kind"), [("push", "pushed"), ("pull", "pulled")])
+async def test_an_unpushed_merge_is_kept_when_the_remote_gained_commits(clones, verb, kind):
+    mine, theirs = clones
+    _merge_with_a_settled_conflict(mine)
+    _commit(theirs, "notes.md", "from the cloud\n")
+    _git(theirs, "push", "-q")
+
+    result = await getattr(GitRepo(str(mine), LocalNode()), verb)()
+
+    assert result.ok and result.kind == kind, result.message
+    assert _merges(mine) == 2 and (mine / "notes.md").exists()
+    assert (mine / "README.md").read_text() == "settled\n"
+
+
+async def test_a_real_clash_with_the_remote_stops_as_a_merge(clones):
+    mine, theirs = clones
+    _merge_with_a_settled_conflict(mine)
+    _commit(theirs, "README.md", "theirs\n")
+    _git(theirs, "push", "-q")
+    repo = GitRepo(str(mine), LocalNode())
+
+    result = await repo.push()
+
+    assert not result.ok and result.kind == "conflict" and result.conflicted == ["README.md"]
+    status = await repo.get_status()
+    assert status.conflict is not None and status.conflict.operation == "merge"
+
+
 # --- cherry-pick: bringing a shared commit into another branch ------------------
 
 

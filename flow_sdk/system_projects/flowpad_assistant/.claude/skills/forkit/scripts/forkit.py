@@ -2,8 +2,11 @@
 
 Usage: "$FLOWPAD_PYTHON" -I forkit.py <issues.json>
 
-issues.json: {"root": "<agentic_process id>", "title": "...", "slug"?: "...",
+issues.json: {"root": "<agentic_process id>", "title": "...", "slug"?: "...", "at_prompt"?: "...",
               "issues": [{"id": "60", "title": "...", "desc"?: "...", "prompt"?: "..."}]}
+
+- Every fork starts from the root's answer to its LAST prompt ``at_prompt`` (default "List the issues to handle"):
+  the transcript up to there is copied into a snapshot session, and the forks fork that (Claude roots).
 
 - Rows are ``forkit.issue`` (a kind Flowpad ships), in the ``issues`` dataset of the forkit project at ``$FORKIT_HOME``
   (default ``<workspace root>/forkit``); key ``<slug>--<issue id>``.
@@ -17,11 +20,13 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
 DM_CTL = SKILL.parent / "data-management" / "scripts" / "dm_ctl.py"
 KIND = "forkit.issue"
+LIST_PROMPT = "List the issues to handle"
 
 
 def out(**data) -> None:
@@ -75,6 +80,45 @@ def ensure_project(home: Path) -> None:
         fail(f"indexing the issues dataset failed: {indexed.get('error') or indexed}")
 
 
+def _prompt(line: str) -> str | None:
+    """The text a person typed, when ``line`` is a real prompt -- the analyzer's own rule (no tool results, meta,
+    sidechain, task notifications or interrupt markers)."""
+    from flow_sdk.transcript_analyzer.entries import UserMessageEntry  # noqa: PLC0415
+    from flow_sdk.transcript_analyzer.parsers.claude import ClaudeParser  # noqa: PLC0415
+
+    try:
+        raw = json.loads(line)
+    except ValueError:
+        return None
+    entry = next((e for e in ClaudeParser().feed(raw, 0) if isinstance(e, UserMessageEntry)), None)
+    return entry.text if entry is not None and not entry.is_meta and not entry.is_sidechain else None
+
+
+def snapshot(transcript: Path, at_prompt: str) -> str:
+    """Copy ``transcript`` up to the end of its answer to the LAST ``at_prompt`` into a new session; its id.
+    One streaming pass: only user rows are parsed, and the copy is the file's first ``end`` bytes."""
+    want, asked, end, offset = at_prompt.strip().lower(), None, None, 0
+    with transcript.open("rb") as f:
+        for raw in f:
+            if b'"user"' in raw:  # a cheap gate before json: only a user row can be a prompt
+                text = _prompt(raw.decode("utf-8", "replace"))
+                if text is not None:
+                    if want in text.lower():
+                        asked, end = offset, None
+                    elif asked is not None and end is None:
+                        end = offset
+            offset += len(raw)
+    if asked is None:
+        fail(f'the root has not answered "{at_prompt}" yet: ask it that first, then run forkit')
+    session = str(uuid.uuid4())
+    left = offset if end is None else end
+    with transcript.open("rb") as src, (transcript.parent / f"{session}.jsonl").open("wb") as dst:
+        while left > 0 and (chunk := src.read(min(left, 1 << 20))):
+            dst.write(chunk)
+            left -= len(chunk)
+    return session
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         fail("usage: forkit.py <issues.json>")
@@ -94,6 +138,20 @@ def main() -> None:
         fail(f"root {root} is not an agentic process with a session to fork")
     if proc.get("hub_route"):
         fail(f"root {root} runs on another machine (hub_route); open forkit on the machine that runs it")
+
+    if str(proc.get("worker_type") or "").startswith("claude"):
+        from flow_sdk.fs_store.indexer.functions.claude_sessions import find_claude_session_path  # noqa: PLC0415
+        transcript = find_claude_session_path(proc["session_id"], proc.get("workdir"))
+        if transcript is None:
+            fail(f"no transcript found for root {root}")
+        # The snapshot as a session of its own (hidden, closed): the forks fork IT through the ordinary fork action.
+        made = lc.graph_post("agentic_process", {
+            "type": "agentic_process", "name": f"forkit snapshot · {title}",
+            "session_id": snapshot(transcript, spec.get("at_prompt") or LIST_PROMPT),
+            "workdir": proc.get("workdir"), "worker_type": proc.get("worker_type"), "project_id": proc.get("project_id"),
+            "cli_config": proc.get("cli_config"), "pty_mode": proc.get("pty_mode", True), "visible": False,
+            "status": "closed"})
+        root = (made or {}).get("id") or fail("could not register the snapshot session")
 
     # NOT under ~/.flow: that is Flowpad's own state, never a project, so a restart would drop the forkit kind.
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
@@ -124,7 +182,7 @@ def main() -> None:
     config = {"run": slug, "title": title, "root": root, "kind": KIND, "dataset": (mine or (found or [{}])[0]).get("id")}
     page = home / (f"{slug}.html" if slug.startswith("forkit") else f"forkit-{slug}.html")
     page.write_text((SKILL / "forkit.html").read_text().replace("/*FORKIT_CONFIG*/{}", json.dumps(config)))
-    out(slug=slug, issues=len(issues), page=str(page))
+    out(slug=slug, issues=len(issues), page=str(page), root=root)
 
 
 if __name__ == "__main__":

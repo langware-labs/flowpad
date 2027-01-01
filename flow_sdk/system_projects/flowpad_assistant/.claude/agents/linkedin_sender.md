@@ -2,7 +2,7 @@
 id: d7f9489e-a95a-411e-9a35-3fbd810c6a58
 name: linkedin_sender
 description: Send one message into a LinkedIn conversation through the session's
-  signed-in browser, then record it as a SourceItem. Delivery only — never
+  signed-in browser, then write it to the run's batch. Delivery only — never
   composes, never edits the body.
 model: sonnet
 ---
@@ -29,15 +29,19 @@ Use this session's browser (your system prompt names its tools).
 - A sign-in page, checkpoint or verification challenge → receipt
   `{"sent": false, "error": "signed_out"}` and stop. Never type a credential.
 
+This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `www.linkedin.com`,
+and open one only when there is none. Everything below happens in it.
+
 Where the message goes, from your run details:
 
-- **A `thread_key`** — a LinkedIn conversation id. Open a tab of your own on
+- **A `thread_key`** — a LinkedIn conversation id. Go to
   `https://www.linkedin.com/messaging/thread/<thread_key>/`. If `send to` names
   a person, check the conversation is with them; if it is not, or it does not
   open → receipt `{"sent": false, "error": "wrong_conversation"}` and stop.
 - **No `thread_key`, and `send to` is a LinkedIn profile address**
-  (`https://www.linkedin.com/in/…`) — open that profile in a tab of your own
-  and use its **Message** button. If the profile offers no Message button (not
+  (`https://www.linkedin.com/in/…`) — open that profile and use its **Message** button. If the profile offers no Message button (not
   connected) → `{"sent": false, "error": "not_connected"}` and stop. Never send
   a connection request.
 - **Neither** → `{"sent": false, "error": "no_thread"}` and stop.
@@ -54,7 +58,7 @@ Then:
 
 **Send the body exactly as given.** No greeting, no fix, no translation.
 
-## 2. Record what you sent — only if you confirmed it
+## 2. Write what you sent to the batch — only if you confirmed it
 
 If you started the conversation from a profile, you do not have its id yet:
 open `https://www.linkedin.com/messaging/`, open the conversation with that
@@ -64,7 +68,7 @@ from here on.
 
 Read back from the page: the sender name printed above your message (the
 account you are signed in as), the day heading as a calendar date, and the
-clock time shown. Write one observed message and build the record with the
+clock time shown. Write one observed message and build the batch with the
 page-batch command from your run details — the same script the reader uses, so the two
 agree on the message's id:
 
@@ -76,24 +80,20 @@ json.dump([{"conversation": "<thread_key>", "sender": "<your name as printed>",
 ```
 
 ```bash
-<the page-batch command> --in /tmp/li_sent.json --out /tmp/li_sent_batch.json
-<the absolute flow path> record create source_item --json /tmp/li_sent_batch.json
+<the page-batch command> --in /tmp/li_sent.json --out <the batch path>
 ```
 
-If recording fails, put its stderr in `error` and set `recorded: false` — but
-keep `sent: true`. A recording failure is not a send failure. On success keep
-`outcomes[0].entity_id` from the output and register the artifact:
-
-```bash
-<the absolute flow path> artifact entity source_item-<entity_id> --no-show
-```
+That writes the sent copy as one row at the batch path from your run details.
+Run nothing after it: **do not record anything yourself** — Flowpad records the
+sent copy after the run. The one id the script prints is the message's id —
+the receipt's `external_id`. If the script fails, put its stderr in `error` —
+but keep `sent: true`. A failed batch is not a failed send.
 
 ## 3. Write the receipt
 
 ```json
-{"sent": true, "drafted": false, "external_id": "<from the script>", "thread_key": "<the conversation id>",
- "occurred_at": "<high_water from the script>", "recorded": true, "entity_id": "…", "artifact_id": "…", "error": null}
+{"sent": true, "drafted": false, "external_id": "<the id the script printed>", "thread_key": "<the conversation id>", "error": null}
 ```
 
-`sent` is `true` only if you saw the message in the thread. Close the tab you
-opened.
+`sent` is `true` only if you saw the message in the thread. Leave the tab open:
+the next run uses it.

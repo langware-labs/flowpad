@@ -1,7 +1,7 @@
 import { RecordType } from '@sdk';
 
 /** Types a sidebar section lists beside its own: the Documents (markdown) section
- *  also lists the read-only .docx / .txt files (`document_file`) of the same docs
+ *  also lists the other document files (`document_file`) of the same docs
  *  folders, which have no section of their own. */
 const LISTED_WITH: Record<string, readonly string[]> = {
   [RecordType.MARKDOWN]: [RecordType.DOCUMENT_FILE],

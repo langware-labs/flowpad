@@ -50,7 +50,7 @@ export class FsRecord implements IResource {
    * different vocabulary here for at least one record type
    * (`fs_store/indexer/functions/claude_sessions.py:406` writes
    * `result["status"] = "complete"`, a run state). Subclasses narrow it to
-   * their own union with `declare`; `ResourceStatus` stays where it
+   * their own union; `ResourceStatus` stays where it
    * describes the lifecycle, on `ResourceRecord`.
    */
   status?: string;

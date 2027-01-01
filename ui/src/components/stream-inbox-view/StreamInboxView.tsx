@@ -4,6 +4,7 @@ import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent, ReactN
 import {
   Archive,
   BookUser,
+  ChevronRight,
   Inbox as InboxIcon,
   Mail,
   MailOpen,
@@ -14,14 +15,21 @@ import {
   Tags,
   Trash2,
   X,
-  Zap,
+  Laptop,
 } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
+import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { notify } from '@src/notifications';
 import { useFavorites } from '@src/hooks/use-favorites';
 import { conversationFavoriteRef } from '@src/components/favorites/favorite-target';
-import { pullNow } from '@src/components/data-sources/source-parts';
+import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { errorMessage } from '@src/lib/error-message';
+import { ViewType } from '@src/types/ViewType';
+import { RefreshStatus, type RefreshBatch, refreshSummary } from './RefreshStatus';
+import './child-conversations.css';
+import { GroupMark, RowProjectChip, UngroupDropZone, useGroupDrag } from './row-filing';
+import { useChannelReads } from './useChannelReads';
 import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
 import {
@@ -31,6 +39,7 @@ import {
   Invitation,
   QueryRequest,
   TypeId,
+  User,
   answerInvitation,
   archiveAllConversations,
   archiveConversation,
@@ -42,21 +51,25 @@ import {
   leaveConversation,
   unarchiveConversation,
   conversationRowMessageIds,
-  isProcessFailed,
-  isProcessLive,
   type AgenticProcess,
+  type DataSource,
+  drivenMachineOf,
+  isDeploymentParticipant,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
+import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
 import { EntityBatchHydrator, useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
-import { useConversationAutomationMarks } from '@src/hooks/conversation/useMessageAutomationSessions';
+import { automateState, useConversationAutomationMarks } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
+import { DialogClose } from '@src/components/ui/dialog';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { BulkConfirmDialog } from '@src/components/ui/bulk-confirm-dialog';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { RunSessionButton } from '@src/components/workers/RunSessionButton';
 import {
   DockPointer,
   STREAM_INBOX_CHANNEL_PARAM,
@@ -95,6 +108,8 @@ import { onChannelLine } from '@src/components/data-sources/use-source-specs';
 import { needsPerson } from '@src/components/data-sources/source-attention';
 import {
   BUILT_IN_CHANNELS,
+  channelHasConversationRequest,
+  sourceHasConversationRequest,
   FLOWPAD_CHANNEL,
   channelKeyOf,
   channelsOwnerFor,
@@ -105,19 +120,25 @@ import {
 } from './channel-owner';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { StreamInboxPager } from './StreamInboxPager';
+import { type StreamInboxGroupRow, useStreamInboxGroups } from './useStreamInboxGroups';
 import { OpenTasksButton } from './OpenTasksButton';
 import { useContext } from '@src/hooks/useContext';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
 import {
+  conversationSenderId,
   conversationFacets,
   actionsFor,
   compareConversationsByRecency,
   isDeskTicket,
-  isViewer,
 } from '@src/components/conversation/conversation-category';
-import { authoredBy, senderOf } from '@sdk/models/MessageSender';
-import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
+import { agentWrote, authoredBy, senderOf } from '@sdk/models/MessageSender';
+import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
+import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { CategoryChips } from '@src/components/conversation/CategoryChips';
+import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
+import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
+import { ContactName } from '@src/components/contacts/ContactName';
+import { usePeople, writerOf, type PersonLookup } from '@src/components/contacts/person';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -125,7 +146,15 @@ import { ProjectUploadMessageButton } from '@src/components/project-home/Project
 import { RowActions } from '@src/components/conversation/RowActions';
 import { attachmentSummary } from '@src/components/conversation/useAttachments';
 import { ConversationAttachmentsButton } from './ConversationAttachmentsButton';
-import { personName } from '@src/components/conversation/participant-display';
+import { useIsMobile } from '@src/hooks/use-mobile';
+import {
+  StreamInboxToolbar,
+  MobileStreamInboxSkeleton,
+  MobileMessageActions,
+  MobileRelatedResults,
+  useMobileStreamInboxAction,
+} from './MobileStreamInbox';
+import { initialsFromLabel, personName } from '@src/components/conversation/participant-display';
 
 /** Row actions on this machine's own state (read marks, archive): the hub page offers none. */
 const PER_MACHINE_ROW_ACTIONS = new Set(['favorite', 'toggle-read', 'archive', 'unarchive']);
@@ -179,6 +208,16 @@ function formatGmailTime(iso?: string | Date | null): string {
     return DAY_FMT.format(d);
   }
   return DATE_FMT.format(d);
+}
+
+/** Remember the channel pick on this machine; storage that is unavailable keeps it for this visit only. */
+function storeChannels(key: string | null, keys: string[]): void {
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(keys));
+  } catch {
+    // Storage is unavailable.
+  }
 }
 
 // ── Conversation list row (Gmail thread row) ────────────────────────────────
@@ -263,17 +302,21 @@ export function matchesColumnFilter(
   return true;
 }
 
-interface ConversationListRowProps {
+interface ConversationListRowProps extends StreamInboxGroupRow {
   /** A help-desk ticket's team notes (its private team conversation), drawn as a chip on its row; null = none. */
   teamNotes?: number | null;
   /** The newest session an automation started on a message of this conversation. */
   automationMark?: AgenticProcess;
+  /** The newest session asked to automate a message of this conversation. */
+  automateSession?: AgenticProcess;
   conv: Conversation;
-  /** What the row shows of `conv` and `automationMark`, as one string (`rowRevision`). The store
+  mobile?: boolean;
+  /** What the row shows of `conv` and its two sessions, as one string (`rowRevision`). The store
    *  updates an entity IN PLACE, so its identity never says it changed — this does, and lets an
    *  unchanged row skip the list's re-renders (`memo`). */
   revision: string;
   isFocused: boolean;
+  onToggleChildren?: (id: string) => void;
   /** Conversation-level archive. Stamps ``Conversation.archived_at = now()``
    *  server-side; row auto-revives when a FlowMessage newer than the stamp
    *  arrives. */
@@ -317,6 +360,8 @@ interface ConversationListRowProps {
     originLocal?: FlowMessage['origin_local'],
     channelSpec?: Conversation['channel_spec'],
   ) => ChannelAttribution | null;
+  /** The list looks people up once and hands each row the lookup. */
+  known: PersonLookup;
   refSetter: (convId: string, el: HTMLDivElement | null) => void;
   agentId?: string;
   /** A host that shows the conversation itself (a source's page): where a row opens. Still URL-first — the host
@@ -333,8 +378,8 @@ function teamNotes(team: Conversation | undefined): number | null {
 /** `ConversationListRow`'s `revision`: everything stored on the row's conversation, plus its
  *  automation mark's state. A field the row reads through a hook (its messages, the viewer)
  *  re-renders it on its own. */
-export function rowRevision(conv: Conversation, automationMark?: AgenticProcess): string {
-  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}`;
+export function rowRevision(conv: Conversation, automationMark?: AgenticProcess, automate?: AgenticProcess): string {
+  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}|${automate ? `${automate.id}:${automateState(automate)}` : ''}`;
 }
 
 /** Every own field of an entity (stored, projected and private alike), as JSON. One that cannot
@@ -359,7 +404,15 @@ function entityRevision(entity: object): string {
  */
 export const ConversationListRow = memo(function ConversationListRow({
   conv,
+  mobile,
   isFocused,
+  childCount = 0,
+  expanded = false,
+  onToggleChildren,
+  childPosition,
+  childUnread = false,
+  parentId,
+  contextOnly,
   onArchive,
   onUnarchive,
   onToggleRead,
@@ -374,10 +427,12 @@ export const ConversationListRow = memo(function ConversationListRow({
   channelMatch,
   columnFilter,
   attributionFor,
+  known,
   refSetter,
   agentId,
   onOpenConversation,
   automationMark,
+  automateSession,
   teamNotes: teamNoteCount = null,
 }: ConversationListRowProps) {
   const rowId = conv.id;
@@ -486,7 +541,8 @@ export const ConversationListRow = memo(function ConversationListRow({
   // must still render. See RCA debug_log.md #14 (receiver artifact-materialization
   // is a separate follow-up). Preview text may still show a loading affordance.
   const inLoadingState = !isInvitationRow && !!lastPtr && !latestMessage;
-  let isHidden = inLoadingState;
+  // Keep the way into the children accessible even while the parent's preview loads.
+  let isHidden = inLoadingState && !childCount;
   // The channel filter narrows on the latest message's source; a row whose
   // message is not loaded yet cannot claim a channel, so it waits hidden.
   if (!isHidden && channelMatch) isHidden = !latestMessage || !channelMatch(latestMessage, conv);
@@ -499,9 +555,11 @@ export const ConversationListRow = memo(function ConversationListRow({
   // ``Invitation`` placeholder so the violet mail-plus icon reads cleanly.
   // MUST run before the `isHidden` early return so the hook order stays
   // stable across visibility flips (Rules of Hooks).
+  // On a phone a remote-control conversation is a row of the computer it drives.
+  const drivenMachine = mobile ? drivenMachineOf(conv) : '';
   const participantNames = useMemo(() => {
     if (isInvitationRow) {
-      const inviter = (firstMessage?.sender_name || '').trim();
+      const inviter = firstMessage && writerOf(known, firstMessage, conv).name;
       return [inviter || t`Invitation`];
     }
     // The viewer's own name goes last: the column is short, and the others are who the thread is with.
@@ -516,19 +574,24 @@ export const ConversationListRow = memo(function ConversationListRow({
       (mine ? own : others).push(trimmed);
       seen.add(key);
     };
-    const viewer = { email: myEmail, cloudUserId, localUserId };
-    const sentByMe = (m: FlowMessage | null | undefined) => !!m && authoredBy(senderOf(m), [cloudUserId, localUserId]);
-    pushName(latestMessage?.sender_name, sentByMe(latestMessage));
+    const pushWriter = (m: FlowMessage | null | undefined) => {
+      if (!m) return;
+      const { name, isMe } = writerOf(known, m, conv);
+      pushName(name, isMe || authoredBy(senderOf(m), [cloudUserId, localUserId]));
+    };
+    pushWriter(latestMessage);
     if (conv.isChannel) {
       // A channel's people are on the channel, not on the Flowpad roster: whoever opened it (the person,
       // usually) beside whoever spoke last (often the answering agent).
-      pushName(firstMessage?.sender_name, sentByMe(firstMessage));
+      pushWriter(firstMessage);
     } else {
       for (const p of conv.members ?? []) {
-        const email = (p?.email || '').trim().toLowerCase();
-        pushName(personName(p), isViewer(p?.user_id, viewer) || (!!myEmail && email === myEmail));
+        const { name, isMe } = known(p);
+        pushName(name, isMe);
       }
     }
+    if (drivenMachine) return [drivenMachine];
+    if (mobile && others.length) return others;
     const names = [...others, ...own];
     if (names.length > 0) return names;
     // A conversation only the viewer is in (a private Diagnosis, a note to self) is theirs: name them, as the
@@ -537,13 +600,17 @@ export const ConversationListRow = memo(function ConversationListRow({
     const self = selfName || myEmail ? personName({ name: selfName, email: myEmail }) : '';
     return [self || t`No members`];
   }, [
+    mobile,
+    drivenMachine,
     currentPrincipal?.name,
     cloudUser?.name,
     isInvitationRow,
     firstMessage,
     latestMessage,
+    conv,
     conv.isChannel,
     conv.members,
+    known,
     cloudUserId,
     localUserId,
     myEmail,
@@ -551,6 +618,19 @@ export const ConversationListRow = memo(function ConversationListRow({
   ]);
 
   const senderLabel = participantNames.join(', ');
+  // One sender from another channel: the row names their contact, where trust and the matcher live.
+  const sender = participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
+  const convTypeId = useMemo(() => (conv.id ? new TypeId(Conversation.type, conv.id) : null), [conv.id]);
+  const AppIcon = useAppIcon(conv);
+  // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
+  // On a phone it also marks a conversation with an agent and nobody else, whoever wrote last.
+  const members = conv.members ?? [];
+  const withAgent =
+    (!!latestMessage && agentWrote(latestMessage)) ||
+    (mobile &&
+      members.some(isDeploymentParticipant) &&
+      members.every((p) => isDeploymentParticipant(p) || known(p).isMe));
+  const AgentIcon = drivenMachine ? Laptop : iconForType('agent');
   // The stream inbox subject is the conversation's own user-set / hub-synced title
   // (NewConversationDialog at creation; carried in the bundle on cross-user
   // send). A task that happens to sit in the conversation's shared context is
@@ -560,7 +640,9 @@ export const ConversationListRow = memo(function ConversationListRow({
   // message preview) still renders after it.
   const subject = isInvitationRow
     ? t`You've been invited to a conversation`
-    : conv.title?.trim() || (conv.carries_invite ? sharedSubject(t, latestMessage?.invite) : t`(no subject)`);
+    : (drivenMachine && t`Remote control`) ||
+      conv.title?.trim() ||
+      (conv.carries_invite ? sharedSubject(t, latestMessage?.invite) : t`(no subject)`);
   // ``FlowMessage.text`` is typed string but older rows in the local DB can
   // hold non-string payloads (object-shaped values from earlier schema
   // iterations); ``?.replace`` would TypeError on those. Coerce first.
@@ -588,6 +670,14 @@ export const ConversationListRow = memo(function ConversationListRow({
     return () => onVisibilityChange(convId, false);
   }, [convId, isHidden, onVisibilityChange]);
 
+  // Grouping and the project are this machine's and the person's own Stream Inbox's: not an agent's, not the hub page's.
+  const filesHere = desktopStreamInbox && !agentId && !isInvitationRow;
+  const drag = useGroupDrag(filesHere && !mobile && !contextOnly && !selectMode, {
+    id: convId,
+    parentId: parentId ?? null,
+    hasChildren: childCount > 0,
+  });
+
   if (isHidden) return null;
 
   const count = pointers.length || conv.message_count || 0;
@@ -595,6 +685,8 @@ export const ConversationListRow = memo(function ConversationListRow({
   const time = formatGmailTime(conv.recency);
   const ago = formatTimeAgo(conv.recency);
   const isUnread = facets.isUnread;
+  // A grouped message that is unread makes its group's row read as unread; the read toggle stays the row's own.
+  const showsUnread = isUnread || childUnread;
 
   const handleClick = () => {
     // Multi-select mode: a body click toggles this row's selection instead of
@@ -603,7 +695,7 @@ export const ConversationListRow = memo(function ConversationListRow({
     // including invitations — the checkbox is shown for them too. Clearing the
     // selection (X / clear-all) restores open-on-click below.
     if (selectMode) {
-      if (convId) onToggleSelect?.(convId);
+      if (convId && !contextOnly) onToggleSelect?.(convId);
       return;
     }
     if (isInvitationRow) return; // primary action is Accept
@@ -632,13 +724,159 @@ export const ConversationListRow = memo(function ConversationListRow({
     }
   };
 
+  const toggleLabel = childCount > 0 && (expanded
+    ? plural(childCount, { one: 'Hide # child conversation', other: 'Hide # child conversations' })
+    : plural(childCount, { one: 'Show # child conversation', other: 'Show # child conversations' }));
+  const subjectText = (
+    <span dir="auto" className={cn(childCount > 0 && 'truncate', showsUnread ? 'font-semibold text-foreground' : 'text-foreground/80')}>
+      {subject}
+    </span>
+  );
+
+  const actions = actionsFor(facets, {
+    invitationId,
+    accepting,
+    deleteLabel,
+    isFavorited,
+    onToggleFavorite: onToggleFavorite && (() => onToggleFavorite(conv)),
+    onAccept: () => void handleAccept(),
+    onDecline: () => {
+      if (conv.id && invitationId) {
+        onRequestDelete({ kind: 'invitation', invitationId, conversationId: conv.id });
+      }
+    },
+    onToggleRead: () => latestMessage?.id && onToggleRead(latestMessage.id, isUnread),
+    onArchive: () => conv.id && onArchive(conv.id),
+    onUnarchive: () => conv.id && onUnarchive(conv.id),
+    onDelete: () => conv.id && onRequestDelete({ kind: deleteKind, conversationId: conv.id }),
+  }).filter((spec) => desktopStreamInbox || !PER_MACHINE_ROW_ACTIONS.has(spec.key));
+  if (mobile) {
+    const ChannelIcon = attribution?.icon ?? AppIcon ?? iconForType(Conversation.type);
+    return (
+      <div
+        ref={rowRef}
+        className={cn(
+          'relative ms-[18px] flex items-center border-b border-[var(--mobile-line)]',
+          selected && 'bg-primary/10',
+        )}
+        data-testid="stream-inbox-conversation-row"
+        data-conversation-id={convId}
+        data-stream-inbox-child={childPosition}
+        data-unread={isUnread}
+        data-selected={!!selected}
+        data-kind={isInvitationRow ? 'invitation' : 'user'}
+      >
+        <button
+          className={cn('flex min-h-24 min-w-0 flex-1 gap-3 py-4 text-start', childPosition && 'ps-6')}
+          type="button"
+          onClick={handleClick}
+          disabled={isInvitationRow && !selectMode}
+          aria-pressed={selectMode ? selected : undefined}
+        >
+          <span
+            className="relative grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mobile-tint)] text-sm font-semibold text-[var(--mobile-brand)]"
+            aria-hidden
+          >
+            {withAgent || drivenMachine ? <AgentIcon className="size-5" /> : initialsFromLabel(senderLabel)}
+            {ChannelIcon && (
+              <ChannelIcon className="absolute -bottom-1 -end-1 size-5 rounded-full bg-background p-0.5 text-muted-foreground" />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              {isUnread && <span className="size-2 shrink-0 rounded-full bg-[var(--mobile-brand)]" />}
+              <span
+                dir="auto"
+                className={cn('flex-1 truncate text-[15px] font-medium', isUnread && 'font-bold')}
+                data-testid="stream-inbox-row-sender"
+              >
+                {senderLabel}
+              </span>
+              {isFavorited && (
+                <Star className="size-3.5 shrink-0 fill-amber-500 text-amber-500" aria-label={t`Starred`} />
+              )}
+              <span className="mobile-subtitle shrink-0">{time}</span>
+            </span>
+            <span
+              dir="auto"
+              className={cn('block truncate text-sm', isUnread && 'font-semibold')}
+              data-testid="stream-inbox-row-subject-line"
+            >
+              {subject}
+            </span>
+            <span dir="auto" className="mobile-subtitle block truncate">
+              {appHeader ?? snippet}
+            </span>
+          </span>
+        </button>
+        <div className="flex shrink-0 flex-col items-center">
+          {toggleLabel && (
+            <button
+              type="button"
+              className="mobile-action text-primary"
+              aria-label={toggleLabel}
+              aria-expanded={expanded}
+              onClick={() => onToggleChildren?.(convId)}
+            >
+              <ChevronRight className={cn('size-4', expanded ? 'rotate-90' : 'rtl:rotate-180')} />
+              {childCount}
+            </button>
+          )}
+          {selectMode ? (
+            <Checkbox
+              className="mx-3 size-5"
+              checked={!!selected}
+              disabled={contextOnly}
+              aria-label={t`Select conversation`}
+              onCheckedChange={() => onToggleSelect?.(convId)}
+            />
+          ) : (
+            <MobileMessageActions
+              subject={subject}
+              actions={actions}
+              onReply={isInvitationRow ? undefined : handleClick}
+            >
+              {!contextOnly && onToggleSelect && (
+                <DialogClose className="min-h-11 px-2 text-start text-sm" onClick={() => onToggleSelect(convId)}>
+                  <Trans>Select conversation</Trans>
+                </DialogClose>
+              )}
+              {!!conv.untrusted_count && (
+                <TrustChip
+                  count={conv.untrusted_count}
+                  onTrust={() => conv.trustSenders()}
+                  onBlock={() => conv.blockSenders()}
+                />
+              )}
+              {desktopStreamInbox && fileCount > 0 && (
+                <ConversationAttachmentsButton conversationId={convId} count={fileCount} label={t`Shared files`} />
+              )}
+              {automationMark && (
+                <DialogClose
+                  className="min-h-11 px-2 text-start text-sm"
+                  onClick={() => navigation.openDockOnThisPage(DockPointer.forProcessRuns({ run: automationMark.id }))}
+                >
+                  <Trans>Runs</Trans>
+                </DialogClose>
+              )}
+              {latestMessage && <MessageTags message={latestMessage} compact automate={automateSession} />}
+            </MobileMessageActions>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={rowRef}
+      data-stream-inbox-child={childPosition}
       data-testid="stream-inbox-conversation-row"
       data-conversation-id={conv.id ?? ''}
       data-focused={isFocused ? 'true' : 'false'}
-      data-unread={isUnread ? 'true' : 'false'}
+      data-unread={showsUnread ? 'true' : 'false'}
+      data-drop-target={drag.over ? 'true' : undefined}
+      {...drag.handlers}
       data-ended={conv.ended_at ? 'true' : 'false'}
       data-kind={isInvitationRow ? 'invitation' : 'user'}
       onClick={handleClick}
@@ -647,13 +885,14 @@ export const ConversationListRow = memo(function ConversationListRow({
         isInvitationRow && !selectMode ? 'cursor-default' : 'cursor-pointer'
       } items-center gap-3 border-b border-border/40 px-3 text-sm transition-colors hover:bg-accent/40 hover:shadow-sm ${
         selected ? 'bg-primary/10' : isFocused ? 'bg-primary/10' : ''
-      } ${isUnread ? 'bg-background' : 'bg-muted/20'} ${isInvitationRow ? 'border-l-2 border-s-violet-500/60' : ''} ${conv.ended_at ? 'opacity-60' : ''}`}
+      } ${showsUnread ? 'bg-background' : 'bg-muted/20'} ${drag.over ? 'outline outline-2 -outline-offset-2 outline-primary' : ''} ${isInvitationRow ? 'border-l-2 border-s-violet-500/60' : ''} ${conv.ended_at ? 'opacity-60' : ''}`}
     >
       {/* Multi-select tick. Stops propagation so ticking a row never opens it.
           Always visible per line with a readable border — a dimmed one (/30 at
           50% opacity) vanished on the dark rows; brightens on hover, fills when ticked. */}
       <span onClick={(e) => e.stopPropagation()} className="flex shrink-0 items-center">
         <Checkbox
+          disabled={contextOnly}
           checked={!!selected}
           onCheckedChange={() => convId && onToggleSelect?.(convId)}
           aria-label={t`Select conversation`}
@@ -668,10 +907,49 @@ export const ConversationListRow = memo(function ConversationListRow({
         // cheap; when the visible label already shows the full list, the
         // hover-text repeats it harmlessly.
         title={senderLabel}
-        className={`flex ${FROM_WIDTH_CLASS} shrink-0 items-center gap-1 ${isUnread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}
+        className={`flex ${FROM_WIDTH_CLASS} shrink-0 items-center gap-1 ${showsUnread ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}
       >
         {isInvitationRow && <MailPlus className="h-3.5 w-3.5 flex-shrink-0 text-violet-500" aria-label="invitation" />}
-        <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
+        {withAgent && (
+          <AgentIcon
+            className="h-3.5 w-3.5 flex-shrink-0 text-primary"
+            aria-label={t`Agent`}
+            data-testid="stream-inbox-row-agent"
+          />
+        )}
+        {sender ? (
+          // The sender's name opens their contact card; it is not opening the row.
+          <ContactName
+            contact={{ name: sender.display_name, user_id: sender.id }}
+            testId="stream-inbox-row-sender-name"
+          />
+        ) : convId && !isInvitationRow ? (
+          // The people of the thread: the names open the list of them, an entry opens that person's card.
+          <PeopleMenu conversation={conv} typeId={convTypeId} className="flex-1">
+            {senderLabel}
+          </PeopleMenu>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
+        )}
+        {/* Trust, the matcher at work and its question sit on the name; none of them opens the row. */}
+        {!!conv.untrusted_count && (
+          <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+            <TrustChip
+              count={conv.untrusted_count}
+              className="ms-1 align-middle"
+              onTrust={() => conv.trustSenders()}
+              onBlock={() => conv.blockSenders()}
+              who={() => conv.heldSenders()}
+            />
+          </span>
+        )}
+        {sender?.matching && <MatchingMark />}
+        {sender?.candidates?.[0] && (
+          <span className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+            <MatchQuestion candidate={sender.candidates[0]} onAnswer={(accept) => User.answerMatch(sender.id, accept)} />
+          </span>
+        )}
+        {sender && <span className="flex-1" />}
         {!isInvitationRow && count > 1 && (
           <span className="ms-1 shrink-0 font-normal text-muted-foreground">({count})</span>
         )}
@@ -696,31 +974,12 @@ export const ConversationListRow = memo(function ConversationListRow({
           </span>
         )}
         {automationMark && (
-          // An automation ran on a message in here: ⚡ + who. Opens that session; the row opens the conversation.
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigation.openDockOnThisPage(DockPointer.forProcessRuns({ run: automationMark.id }));
-            }}
-            className={cn(
-              'me-1 inline-flex items-center',
-              COMPACT,
-              isProcessLive(automationMark.status)
-                ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                : isProcessFailed(automationMark.status)
-                  ? 'border-dashed border-border text-muted-foreground'
-                  : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-            )}
-            title={automationMark.name ?? undefined}
-            data-testid="stream-inbox-row-automation"
-            data-status={String(automationMark.status ?? '')}
-          >
-            <Zap className="h-2.5 w-2.5" aria-hidden />
-            {automationMark.name}
-          </button>
+          // An automation ran on a message in here: its session's button. The row itself opens the conversation.
+          <RunSessionButton process={automationMark} size="row" testId="stream-inbox-row-automation" />
         )}
-        <SourceChip attribution={attribution} className="me-1" expandOnHover />
+        {filesHere && parentId && convId && <GroupMark conversationId={convId} parentId={parentId} />}
+        <SourceChip attribution={attribution} className="me-1" expandOnHover room={conv.room?.name} />
+        {filesHere && conv.project_id && convId && <RowProjectChip conversationId={convId} projectId={conv.project_id} />}
         <ConversationMarkChips marks={conv.marks} />
         {/* Accepted is the normal ending — only an unanswered or refused share earns a chip. */}
         {latestMessage?.invite && latestMessage.invite.state !== 'accepted' && (
@@ -730,11 +989,28 @@ export const ConversationListRow = memo(function ConversationListRow({
             className="me-1"
           />
         )}
+        {AppIcon && <AppIcon className="me-1.5 inline-block size-4 align-[-3px] text-muted-foreground" data-testid="stream-inbox-row-app" />}
         {/* dir="auto" isolates each part: an RTL subject + RTL snippet would otherwise
             merge into one RTL run that pushes the subject past the truncated edge. */}
-        <span dir="auto" className={isUnread ? 'font-semibold text-foreground' : 'text-foreground/80'}>
-          {subject}
-        </span>
+        {toggleLabel ? (
+          <span className="inline-flex max-w-full items-center align-middle">
+            {subjectText}
+            <button
+              type="button"
+              aria-expanded={expanded}
+              title={toggleLabel}
+              aria-label={toggleLabel}
+              className="stream-inbox-child-count inline-flex shrink-0 items-center justify-center gap-1 rounded-full border px-1.5 text-xs font-semibold tabular-nums focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleChildren?.(convId);
+              }}
+            >
+              <ChevronRight aria-hidden className={cn('size-3', expanded ? 'rotate-90' : 'rtl:rotate-180')} />
+              {childCount}
+            </button>
+          </span>
+        ) : subjectText}
         {/* An app message says its status and its app's header slot (text) in place of the snippet. */}
         {(appHeader ?? snippet) && (
           <>
@@ -750,30 +1026,12 @@ export const ConversationListRow = memo(function ConversationListRow({
           </>
         )}
       </span>
-      {latestMessage && <MessageTags message={latestMessage} compact />}
+      {latestMessage && <MessageTags message={latestMessage} compact automate={automateSession} />}
       <span className="shrink-0 text-xs text-muted-foreground transition-opacity group-hover:opacity-0 pointer-coarse:!opacity-100">
         {time}
         {ago && <span className="ms-1.5 text-muted-foreground/70 max-md:hidden">· {ago}</span>}
       </span>
-      <RowActions
-        specs={actionsFor(facets, {
-          invitationId,
-          accepting,
-          deleteLabel,
-          isFavorited,
-          onToggleFavorite: onToggleFavorite && (() => onToggleFavorite(conv)),
-          onAccept: () => void handleAccept(),
-          onDecline: () => {
-            if (conv.id && invitationId) {
-              onRequestDelete({ kind: 'invitation', invitationId, conversationId: conv.id });
-            }
-          },
-          onToggleRead: () => latestMessage?.id && onToggleRead(latestMessage.id, isUnread),
-          onArchive: () => conv.id && onArchive(conv.id),
-          onUnarchive: () => conv.id && onUnarchive(conv.id),
-          onDelete: () => conv.id && onRequestDelete({ kind: deleteKind, conversationId: conv.id }),
-        }).filter((spec) => desktopStreamInbox || !PER_MACHINE_ROW_ACTIONS.has(spec.key))}
-      />
+      <RowActions specs={actions} />
     </div>
   );
 });
@@ -841,6 +1099,8 @@ export function StreamInboxView({
   const viewMode: StreamInboxViewMode = currentDock?.streamInboxView ?? 'all';
   // Read state, archive, search and channel pulls are this machine's; the hub page offers none of them.
   const desktopStreamInbox = !isHubOnly();
+  const mobile = useIsMobile() && !agentId && !sourceId && !embedded;
+  const grouped = desktopStreamInbox && !embedded && !agentId && !sourceId;
   // Set of conv ids whose row currently chose to render. Driven by row-level
   // `onVisibilityChange` callbacks so the header badge and empty-state both
   // reflect exactly what the user sees (rows hide themselves when their latest
@@ -889,6 +1149,24 @@ export function StreamInboxView({
       ),
     [ownerChannels, specFor, withConversations],
   );
+  // One limit-1 probe per source and per built-in channel: a channel is drawn once it holds a live conversation.
+  const probes = useMemo<[string, QueryRequest][]>(
+    () =>
+      channelsOwner
+        ? [
+            ...ownerChannels.flatMap((s): [string, QueryRequest][] =>
+              s.id ? [[s.id, sourceHasConversationRequest(s.id)]] : [],
+            ),
+            ...BUILT_IN_CHANNELS.map((c): [string, QueryRequest] => [
+              c,
+              channelHasConversationRequest(channelsOwner, c),
+            ]),
+          ]
+        : [],
+    [ownerChannels, channelsOwner],
+  );
+  // A built-in channel is drawn, like a source, once it holds a live (not archived) conversation.
+  const builtInsShown = useMemo(() => BUILT_IN_CHANNELS.filter((c) => withConversations.has(c)), [withConversations]);
   // Every added channel, for the add dialog and the empty list: disabled, saying whether it has delivered yet.
   const addedTips = useMemo(
     () =>
@@ -900,6 +1178,7 @@ export function StreamInboxView({
     [ownerChannels, specFor, withConversations, t],
   );
   const { attributionFor: attributionForOrigin } = useChannelAttribution();
+  const known = usePeople();
   const attributionFor = useCallback(
     // The message's own source (origin_local) names WHICH source delivered it: two help desks share
     // the `helpdesk` channel, so the channel alone would name the first desk for every ticket.
@@ -925,13 +1204,7 @@ export function StreamInboxView({
   );
   const setChannelFilter = useCallback(
     (next: Set<string>) => {
-      if (!initialChannel && channelStoreKey) {
-        try {
-          window.localStorage.setItem(channelStoreKey, JSON.stringify([...next]));
-        } catch {
-          // Storage is unavailable: the pick holds for this visit only.
-        }
-      }
+      if (!initialChannel) storeChannels(channelStoreKey, [...next]);
       // "Every channel" is written out (`channel=all`) whenever the URL alone would not say it: with a default
       // channel, or with a remembered pick — dropping an absent param leaves the URL unchanged, so the
       // remembered pick would keep showing.
@@ -965,8 +1238,8 @@ export function StreamInboxView({
     (next) => {
       if (!currentDock) return;
       const dock = currentDock.withStreamInboxColumns(next);
-      // On the desktop the texts search: a new text is a new list, from its first page.
-      const searched = desktopStreamInbox && !sameColumns({ ...next, date: columnFilter.date }, columnFilter);
+      // Group pages apply the date before pagination, so that filter starts a fresh page too.
+      const searched = grouped || (desktopStreamInbox && !sameColumns({ ...next, date: columnFilter.date }, columnFilter));
       navigation.openDock(searched ? dock.withPageBefore(null) : dock);
     },
     sameColumns,
@@ -1007,21 +1280,24 @@ export function StreamInboxView({
     [fromWidth, commitFromWidth],
   );
   const columnFilterActive = isColumnFilterActive(columnFilter);
-  // The rail's Stream Inbox icon: back to every message, no filter of any kind. Only the user's own
-  // stream listens; a fresh mount already starts unfiltered.
+  // The rail's Stream Inbox icon: back to every message, no filter of any kind — the channel pick this
+  // machine remembers included. Only the user's own stream listens.
   useUiActionRequest(embedded || agentId || sourceId ? [] : ['stream-inbox.reset'], () => {
+    storeChannels(channelStoreKey, []);
     if (
       currentDock &&
       (currentDock.streamInboxView !== 'all' ||
         currentDock.streamInboxSearch ||
         currentDock.pageBefore ||
         currentDock.streamInboxChannels !== null ||
+        channelFilter.size > 0 ||
         columnFilterActive)
     )
       navigation.openDock(
         currentDock
           .withStreamInboxFilters({ view: 'all', search: '' })
-          .withStreamInboxChannels([])
+          // A pick that was only remembered leaves no param to drop, so "every channel" is written out.
+          .withStreamInboxChannels([], channelFilter.size > 0 && rawChannels === undefined)
           .withStreamInboxColumns(NO_COLUMN_FILTER),
       );
     setColumnInput(NO_COLUMN_FILTER);
@@ -1032,8 +1308,8 @@ export function StreamInboxView({
       setColumnInput((cur) => ({ ...cur, [key]: value })),
     [setColumnInput],
   );
-  const cloudUserId = cloudUser?.id ?? null;
-  const { connection } = useCloudStatus();
+  const { connection, login } = useCloudStatus();
+  const cloudUserId = conversationSenderId(cloudUser?.id, login.user);
   const hubReachable = connection.status === 'connected' || connection.status === 'verified';
 
   // Bulk-delete + per-row-delete dialog state.
@@ -1063,35 +1339,62 @@ export function StreamInboxView({
   const tagFilterKey = currentDock?.options?.tags ?? '';
   const tagFilters = useMemo(() => tagFilterKey.split(',').filter(Boolean), [tagFilterKey]);
   const searchActive = Object.values(search).some(Boolean) || tagFilters.length > 0;
+  // A single search field covers all three columns. Explicit From or Subject keeps
+  // the column filters' usual "match all" semantics.
+  const quickSearch = mobile && !search.from && !search.subject ? search.q : '';
+  const [searchError, setSearchError] = useState<unknown>(null);
   const [hitIds, setHitIds] = useState<string[]>([]);
   useEffect(() => {
+    setSearchError(null);
     if (!searchActive) return;
-    let stale = false;
-    let request = 0;
-    const refresh = () => {
-      const sequence = ++request;
-      void searchStreamInbox(search, agentId, tagFilters)
-        .then((ids) => {
-          if (stale || request !== sequence) return;
-          // The same hits keep the same list, so a refresh that changed nothing re-asks for no page.
-          setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
-        })
-        .catch((e) => {
-          if (!stale) console.error('[StreamInboxView] search failed', e);
-        });
+    const findIds = async () => {
+      if (!quickSearch) return searchStreamInbox(search, agentId, tagFilters);
+      const queries = [search, { ...search, q: '', from: quickSearch }, { ...search, q: '', subject: quickSearch }];
+      const hits = await Promise.all(queries.map((query) => searchStreamInbox(query, agentId, tagFilters)));
+      return [...new Set(hits.flat())];
     };
-    refresh();
-    const unwatch = tagFilters.length ? watchMessageTags(refresh) : undefined;
+    let stale = false;
+    let searching = false;
+    let changed = false;
+    const refresh = async () => {
+      if (searching) {
+        changed = true;
+        return;
+      }
+      searching = true;
+      do {
+        changed = false;
+        try {
+          const ids = await findIds();
+          if (stale) break;
+          setHitIds((cur) => (cur.join() === ids.join() ? cur : ids));
+          setSearchError(null);
+        } catch (e) {
+          if (!stale) {
+            if (mobile) setSearchError(e);
+            console.error('[StreamInboxView] search failed', e);
+          }
+        }
+      } while (changed && !stale);
+      searching = false;
+    };
+    const onChange = () => void refresh();
+    onChange();
+    // A new child can enter a search even when none of its group is on this page.
+    const unwatch = grouped
+      ? subscribeToEntityOps([Conversation.type, FlowMessage.type], onChange)
+      : tagFilters.length ? watchMessageTags(onChange) : undefined;
     return () => {
       stale = true;
       unwatch?.();
     };
-  }, [agentId, search, searchActive, tagFilters]);
-  // What a row still checks itself: the date everywhere, From and Subject where they are not searched.
-  const rowFilter = useMemo<StreamInboxColumns>(
-    () => (desktopStreamInbox ? { ...NO_COLUMN_FILTER, date: columnFilter.date } : columnFilter),
-    [desktopStreamInbox, columnFilter],
-  );
+  }, [agentId, search, searchActive, tagFilters, grouped, mobile, quickSearch]);
+  // Only flat lists still filter rows locally. Grouped pages already applied the date and channel.
+  const rowFilter = useMemo(() => {
+    if (grouped) return undefined;
+    const filter = desktopStreamInbox ? { ...NO_COLUMN_FILTER, date: columnFilter.date } : columnFilter;
+    return isColumnFilterActive(filter) ? filter : undefined;
+  }, [grouped, desktopStreamInbox, columnFilter]);
 
   // Scoped by the backend: the query names the owner, so an agent's stream inbox and the
   // user's never load each other's rows. Owned-by strings, not TypeId instances, key the memo:
@@ -1137,19 +1440,44 @@ export function StreamInboxView({
   // The ids the list pages through instead of the view's rows: a search's hits — every view, archived
   // included — or the starred ones.
   const among = searchActive ? hitIds : viewMode === 'starred' ? starredIds : undefined;
+  const since = windowStart(columnFilter.date);
+  const groups = useStreamInboxGroups(
+    ownerKey,
+    grouped && scope && 'owner' in scope
+      ? {
+          view: viewMode,
+          among: channelFilter.size && !scope.sourceIds && !scope.channels ? [] : among,
+          source_ids: scope.sourceIds,
+          channels: scope.channels,
+          since: since === null ? undefined : new Date(since).toISOString(),
+          before: pageBefore ?? undefined,
+        }
+      : null,
+  );
+  const groupRows = groups.rows;
   const request = useMemo(() => {
     if (!scope) return null;
+    if (grouped && 'owner' in scope) {
+      // Context parents can be outside the filter. Only ownership and deletion still apply.
+      const ids = [...groupRows.keys()].sort();
+      return ids.length ? conversationsPageRequest({ owner: scope.owner }, 'all', null, ids, ids.length) : null;
+    }
     // Nothing starred: nothing to ask for. A search with no hit still asks, and lists none.
     if (!searchActive && viewMode === 'starred' && !starredIds.length) return null;
     return conversationsPageRequest(scope, viewMode, pageBefore, among);
-  }, [scope, searchActive, viewMode, pageBefore, among, starredIds]);
+  }, [scope, grouped, groupRows, searchActive, viewMode, pageBefore, among, starredIds]);
   const idleRequest = useMemo(() => new QueryRequest({ type: Conversation.type, name: 'stream-inbox:idle' }), []);
   const {
     data: conversations = [],
-    refetch,
+    refetch: refetchRows,
     isLoading,
     isSuccess,
   } = useEntitiesQuery<Conversation>(request ?? idleRequest, { enabled: request !== null });
+  const refetchGroups = groups.refetch;
+  const refetch = useCallback(
+    () => Promise.all([refetchRows(), grouped && refetchGroups()]),
+    [refetchRows, grouped, refetchGroups],
+  );
 
   // Only the FIRST load gets the full-screen "Loading…" state. Every
   // ``refetch()`` (manual hub-pull, mark-read, archive, …) flips ``isLoading``
@@ -1158,24 +1486,34 @@ export function StreamInboxView({
   // refetch, which is the on-open flicker. Once we've loaded successfully once,
   // a background refetch keeps the existing rows on screen.
   const hasLoadedOnce = useRef(false);
-  if (isSuccess) hasLoadedOnce.current = true;
-  const initialLoading = (isLoading || request === null) && !hasLoadedOnce.current;
+  if (isSuccess || groups.page?.groups.length === 0) hasLoadedOnce.current = true;
+  const initialLoading = !groups.error && (isLoading || request === null) && !hasLoadedOnce.current;
 
   const { sorted, teamOf } = useMemo(() => {
-    // A ticket's team conversation is read on the ticket's page: it rides on the ticket's row as a chip
-    // (`teamOf`) instead of taking a row -- unless its ticket is not listed, when it stays reachable here.
-    const listed = new Set(conversations.map((c) => c.id));
+    let ordered = conversations;
+    if (grouped) {
+      // Keep cached parents in place while the expanded set of watched ids loads.
+      const byId = new Map(conversations.map((c) => [c.id, c]));
+      ordered = [];
+      for (const id of groupRows.keys()) {
+        const row = byId.get(id) ?? (isLoading ? Conversation.getByIdFromCache(id) : null);
+        if (row) ordered.push(row);
+      }
+    }
+    // A ticket's team conversation appears as a chip when its ticket is listed.
+    const listed = new Set(ordered.map((c) => c.id));
     const teamOf = new Map<string, Conversation>();
-    const list = conversations.filter((c) => {
+    const list = ordered.filter((c) => {
       const ticketId = ticketOfTeamConversation(c);
       if (ticketId) teamOf.set(ticketId, c);
       return !ticketId || !listed.has(ticketId);
     });
+    if (grouped) return { sorted: list, teamOf };
     // Sorted here too: a live push appends a newly matching row without re-sorting or trimming
     // the page, so the page is cut back to its size after the sort.
     list.sort(compareConversationsByRecency);
     return { sorted: list.slice(0, STREAM_INBOX_PAGE_SIZE), teamOf };
-  }, [conversations]);
+  }, [conversations, grouped, groupRows, isLoading]);
 
   // ── Batch-hydrate the per-row first+latest FlowMessages (X2) ────────────────
   // Each ``ConversationListRow`` resolves its first + latest FlowMessage by id
@@ -1217,7 +1555,7 @@ export function StreamInboxView({
     [],
   );
 
-  const visibleCount = visibleIds.size;
+  const visibleCount = groups.page?.groups.length ?? visibleIds.size;
 
   // Unread: backend-owned (StreamInboxManager.unread) — the rail badge's number, so the two always
   // agree. It counts the user's own stream inbox, so an agent's or a source's view does not use it.
@@ -1225,29 +1563,76 @@ export function StreamInboxView({
   const { unread: streamInboxUnread, unclassified } = useStreamInboxManager();
   const ownStreamInbox = !agentId && !sourceId;
 
-  // Refresh = read every channel of this stream inbox NOW (the same `pullNow` a source's own ↻ runs), then the list.
-  // A channel waiting on setup or paused is not read; it says so on its own strip.
+  // Refresh = ask every channel of this stream inbox to read NOW, and come back at once: each read runs on its
+  // own, under its channel's time limit, and reports itself (`useChannelReads`). The block in the toolbar is the
+  // report — no toast. A channel waiting on setup or paused is not read; it says so on its own strip.
+  const reads = useChannelReads(ownerChannels);
+  const [readBatch, setReadBatch] = useState<RefreshBatch>(() => new Map());
+  const [limitFor, setLimitFor] = useState<DataSource | null>(null);
+  const refresh = useMemo(() => refreshSummary(readBatch, reads, ownerChannels), [readBatch, reads, ownerChannels]);
+  // The block shows on the press itself: each channel counts from the press, then from when the engine took
+  // its request; one the engine did not take leaves the list.
+  const startReads = useCallback(
+    (sources: DataSource[], fresh = false) => {
+      const pressed = new Date().toISOString();
+      setReadBatch((prev) => new Map([...(fresh ? [] : prev), ...sources.map((s) => [s.id, pressed] as const)]));
+      const settle = (source: DataSource, at: string | null) =>
+        setReadBatch((prev) => {
+          const next = new Map(prev);
+          if (at) next.set(source.id, at);
+          else next.delete(source.id);
+          return next;
+        });
+      for (const source of sources) {
+        source.startRead().then(
+          (answer) => settle(source, answer.admitted ? (answer.requested_at ?? pressed) : null),
+          (error: unknown) => {
+            settle(source, null);
+            notify.error({
+              title: source.name || source.provider,
+              message: errorMessage(error, t`The channel could not be read`),
+            });
+          },
+        );
+      }
+    },
+    [t],
+  );
   const handleRefresh = useCallback(async () => {
     setFetching(true);
     try {
-      // Pulling the channels and the hub into the local copy is the desktop's; the hub page reads the hub.
+      // Reading the channels into the local copy is the desktop's; the hub page reads the hub.
       if (desktopStreamInbox) {
-        const runnable = ownerChannels.filter((source) => source.status === 'active' || source.status === 'new');
-        const answers = await Promise.all(
-          runnable.map(async (source) => ({ name: source.name || source.provider, ...(await pullNow(source)) })),
+        startReads(
+          ownerChannels.filter((source) => source.status === 'active' || source.status === 'new'),
+          true,
         );
-        await fetchConversations(agentId);
-        if (answers.length) {
-          const line = answers.map((a) => `${a.name}: ${a.text}`).join(' · ');
-          if (answers.every((a) => a.ok)) notify.success({ title: t`Checked for new messages`, message: line });
-          else notify.error({ title: t`Some channels could not be checked`, message: line });
-        }
       }
-      void refetch();
+      await refetch();
     } finally {
       setFetching(false);
     }
-  }, [agentId, desktopStreamInbox, refetch, ownerChannels, t]);
+  }, [desktopStreamInbox, refetch, ownerChannels, startReads]);
+  // The list follows each channel as its read lands something new, not after the slowest one.
+  const landed = useRef(new Set<string>());
+  useEffect(() => {
+    let fresh = false;
+    for (const row of refresh.rows) {
+      if (row.outcome !== 'done' || !row.read || landed.current.has(row.read.run_id)) continue;
+      landed.current.add(row.read.run_id);
+      fresh ||= (row.read.result?.created ?? 0) + (row.read.result?.updated ?? 0) > 0;
+    }
+    if (fresh) {
+      void fetchConversations(agentId);
+      void refetch();
+    }
+  }, [refresh, agentId, refetch]);
+  // Every channel answered: the toolbar comes back at once. One stopped, past its limit or failed: the block
+  // stays until its list has been seen (`onSeen`) or ↻ is pressed again.
+  useEffect(() => {
+    if (readBatch.size && refresh.running.length === 0 && refresh.troubled.length === 0) setReadBatch(new Map());
+  }, [readBatch, refresh]);
+  const showReadStatus = readBatch.size > 0 && refresh.total > 0;
 
   const handleArchive = useCallback(
     async (convId: string) => {
@@ -1275,12 +1660,20 @@ export function StreamInboxView({
 
   // The rows get callbacks that never change: an inline arrow per render was a new prop on every
   // row, so the memoized row re-rendered anyway.
-  const rowArchive = useStableCallback(handleArchive);
-  const rowUnarchive = useStableCallback(handleUnarchive);
-  const rowToggleRead = useStableCallback(handleToggleRead);
+  const { run, feedback } = useMobileStreamInboxAction(handleUnarchive);
+  const rowArchive = useStableCallback((id: string) =>
+    mobile ? run(id, () => handleArchive(id), true) : handleArchive(id),
+  );
+  const rowUnarchive = useStableCallback((id: string) =>
+    mobile ? run(id, () => handleUnarchive(id)) : handleUnarchive(id),
+  );
+  const rowToggleRead = useStableCallback((id: string, read: boolean) =>
+    mobile ? run(id, () => handleToggleRead(id, read)) : handleToggleRead(id, read),
+  );
+  const rowToggleChildren = useStableCallback(groups.toggle);
   const rowToggleFavorite = useStableCallback((conv: Conversation) => {
     const ref = conversationFavoriteRef(conv);
-    if (ref) void toggleFavorite(ref);
+    if (ref) void (mobile ? run(conv.id, () => toggleFavorite(ref)) : toggleFavorite(ref));
   });
   const setRowRef = useCallback((convId: string, el: HTMLDivElement | null) => {
     rowRefs.current.set(convId, el);
@@ -1343,31 +1736,27 @@ export function StreamInboxView({
   // ── Multi-select derived state ─────────────────────────────────────────────
   // Only visible rows can be acted on — a selected id left behind by a view
   // switch or a row that hid itself is ignored.
+  const selectable = useMemo(
+    () => sorted.filter((c) => c.id && visibleIds.has(c.id) && !groupRows.get(c.id)?.contextOnly),
+    [sorted, visibleIds, groupRows],
+  );
   const selectedConvs = useMemo(
-    () => sorted.filter((c) => c.id && selectedIds.has(c.id) && visibleIds.has(c.id)),
-    [sorted, selectedIds, visibleIds],
+    () => selectable.filter((c) => selectedIds.has(c.id)),
+    [selectable, selectedIds],
   );
   const selectedCount = selectedConvs.length;
   const selectedBuckets = useMemo(() => bucketsFor(selectedConvs), [bucketsFor, selectedConvs]);
   const selectedNeedsHub =
     selectedBuckets.ownerCount + selectedBuckets.nonOwnerCount + selectedBuckets.invitationCount > 0;
-  const allVisibleSelected = visibleCount > 0 && [...visibleIds].every((id) => selectedIds.has(id));
+  const allVisibleSelected = selectable.length > 0 && selectedCount === selectable.length;
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
   const toggleSelect = useCallback((convId: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(convId)) next.delete(convId);
-      else next.add(convId);
-      return next;
-    });
+    setSelectedIds((prev) => withId(prev, convId, !prev.has(convId)));
   }, []);
   const toggleSelectAll = useCallback(() => {
-    setSelectedIds((prev) => {
-      const allSel = visibleIds.size > 0 && [...visibleIds].every((id) => prev.has(id));
-      return allSel ? new Set() : new Set(visibleIds);
-    });
-  }, [visibleIds]);
+    setSelectedIds(allVisibleSelected ? new Set() : new Set(selectable.map((c) => c.id)));
+  }, [allVisibleSelected, selectable]);
 
   // FlowMessage id of a conversation's latest message — the read/unread flag
   // lives on the message, so bulk read toggles patch the last pointer's FM.
@@ -1378,7 +1767,7 @@ export function StreamInboxView({
   const handleBulkMarkRead = useCallback(
     async (isRead: boolean) => {
       const ids = selectedConvs.map(latestMessageId).filter((id): id is string => !!id);
-      await Promise.all(ids.map((id) => updateMessage(id, { is_read: isRead }, agentId)));
+      if (ids.length) await bulkUpdateMessages({ is_read: isRead }, agentId, ids);
       clearSelection();
       void refetch();
     },
@@ -1561,19 +1950,15 @@ export function StreamInboxView({
     [agentId, refetch, t],
   );
 
-  const setView = useCallback(
-    (next: StreamInboxViewMode) => {
-      if (next === viewMode || !currentDock) return;
-      // Visible-ids tracks the previous mode's rows; reset so the count
-      // badge doesn't flash stale during the swap. Selection is per-view, so
-      // drop it too — carrying ticks across modes would act on hidden rows.
-      setVisibleIds(new Set());
-      setSelectedIds(new Set());
-      // A page is a page of ONE view: another view starts at now.
-      navigation.openDock(currentDock.withStreamInboxFilters({ view: next }));
-    },
-    [viewMode, currentDock, navigation],
-  );
+  // Selection belongs to a loaded view. Back and Forward change that view too.
+  useLayoutEffect(() => {
+    setSelectedIds((ids) => (ids.size ? new Set() : ids));
+  }, [viewMode]);
+  const setView = (next: StreamInboxViewMode) => {
+    if (currentDock && (next !== viewMode || (mobile && search.q))) {
+      navigation.openDock(currentDock.withStreamInboxFilters({ view: next, search: mobile ? '' : undefined }));
+    }
+  };
 
   const inArchivedView = viewMode === 'archived';
   const inUnreadView = viewMode === 'unread';
@@ -1628,7 +2013,7 @@ export function StreamInboxView({
   );
   const leadingMarks = (
     <>
-      <TagFilterButton tags={tagFilters} matches={hitIds.length} />
+      {desktopStreamInbox && <TagFilterButton tags={tagFilters} matches={hitIds.length} />}
       {invitesChip}
     </>
   );
@@ -1636,16 +2021,21 @@ export function StreamInboxView({
     <>
       {channelsOwner && !embedded ? (
         <>
-          {ownerChannels.map((s) => s.id && <ConversationProbe key={s.id} sourceId={s.id} onResult={onProbe} />)}
+          {probes.map(([id, request]) => (
+            <ConversationProbe key={id} id={id} request={request} onResult={onProbe} />
+          ))}
           <AttachedChannelsBar
             owner={channelsOwner}
             rows={barChannels}
+            listed={ownerChannels}
             added={addedTips}
             offers={channelOffers}
             builtInOffered={builtInOffered}
+            builtIns={builtInsShown}
             specFor={specFor}
             selected={channelFilter}
             onSelectedChange={setChannelFilter}
+            delivered={withConversations}
             className="shrink-0"
             leading={leadingMarks}
           />
@@ -1656,8 +2046,112 @@ export function StreamInboxView({
     </>
   );
 
+  const emptyList = !groups.error && !listLoading && visibleCount === 0 && membershipPendingCount === 0;
+  // On a phone the column filters move into the filter sheet and the main search stays visible.
+  const columnControls = !initialLoading && (
+    <div
+      className={
+        mobile
+          ? 'grid gap-3 py-3 [&_input]:h-11 [&_select]:h-11'
+          : 'sticky top-0 z-10 flex min-h-10 items-center gap-3 border-b border-border/40 bg-background px-3'
+      }
+      data-testid="stream-inbox-select-all-row"
+    >
+      {mobile ? (
+        selectable.length > 0 && (
+          <DialogClose className="min-h-11 text-start text-sm" onClick={toggleSelectAll}>
+            <Trans>Select all conversations</Trans>
+          </DialogClose>
+        )
+      ) : (
+        <span className="flex w-3.5 shrink-0 items-center">
+          {selectable.length > 0 && (
+            <Checkbox
+              checked={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
+              onCheckedChange={toggleSelectAll}
+              aria-label={t`Select all conversations`}
+              title={t`Select all`}
+              data-testid="stream-inbox-select-all"
+              className="h-3.5 w-3.5"
+            />
+          )}
+        </span>
+      )}
+      <input
+        type="text"
+        value={columnInput.from}
+        onChange={(e) => setColumn('from', e.target.value)}
+        placeholder={t`From`}
+        aria-label={t`Filter by sender`}
+        className={mobile ? columnInputClass : `${columnInputClass} ${FROM_WIDTH_CLASS}`}
+        data-testid="stream-inbox-filter-from"
+      />
+      {/* The spacer between From and Subject: drag to trade room between the names and the subject.
+                Sits in the gap (negative margins) so the columns keep their alignment with the rows. */}
+      {!mobile && (
+        <span
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t`Resize the From column`}
+          title={t`Drag to resize`}
+          onPointerDown={startFromResize}
+          onDoubleClick={() => commitFromWidth(FROM_WIDTH_DEFAULT)}
+          className="group/spacer -mx-3 flex h-7 w-3 shrink-0 cursor-col-resize touch-none items-center justify-center"
+          data-testid="stream-inbox-from-spacer"
+        >
+          <span className="h-4 w-px bg-border transition-colors group-hover/spacer:bg-foreground" />
+        </span>
+      )}
+      <input
+        type="text"
+        value={columnInput.subject}
+        onChange={(e) => setColumn('subject', e.target.value)}
+        placeholder={t`Subject`}
+        aria-label={t`Filter by subject`}
+        className={`${columnInputClass} min-w-0 flex-1`}
+        data-testid="stream-inbox-filter-subject"
+      />
+      {!mobile && desktopStreamInbox && (
+        <input
+          type="text"
+          value={columnInput.q}
+          onChange={(e) => setColumn('q', e.target.value)}
+          placeholder={t`Message`}
+          aria-label={t`Search messages`}
+          className={`${columnInputClass} min-w-0 flex-1`}
+          data-testid="stream-inbox-search-input"
+        />
+      )}
+      <select
+        value={columnInput.date}
+        onChange={(e) => setColumn('date', e.target.value as StreamInboxDateWindow)}
+        aria-label={t`Filter by date`}
+        className={columnInputClass}
+        data-testid="stream-inbox-filter-date"
+      >
+        <option value="any">{t`Any time`}</option>
+        <option value="today">{t`Today`}</option>
+        <option value="7d">{t`Last 7 days`}</option>
+        <option value="30d">{t`Last 30 days`}</option>
+      </select>
+      {columnFilterActive && (
+        <button
+          type="button"
+          onClick={() => setColumnInput(NO_COLUMN_FILTER)}
+          className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+          title={t`Clear filters`}
+          aria-label={t`Clear filters`}
+          data-testid="stream-inbox-filter-clear"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+      {!hasTopRow && channelButtons}
+    </div>
+  );
+
   return (
-    <div className="relative flex h-full flex-col">
+    <div className={mobile ? 'mobile-page relative' : 'relative flex h-full flex-col'}>
       {!signedIn && (
         <LoginRequiredOverlay
           description={t`Sign in to your Flowpad Cloud account to view your stream inbox and conversations.`}
@@ -1666,21 +2160,43 @@ export function StreamInboxView({
       {/* The header keeps its size in selection mode: the selection bar covers it, so the list doesn't jump. */}
       <div className="relative shrink-0">
         {/* inert while selecting: the covered controls must not take focus or typing. */}
-        <div {...(selectedCount > 0 ? { inert: '' } : {})}>
+        <StreamInboxToolbar
+          mobile={mobile}
+          selecting={selectedCount > 0}
+          filters={columnControls}
+          mode={viewMode}
+          onView={setView}
+          unread={streamInboxUnread}
+          onCompose={() => setShowNewConversation(true)}
+          search={columnInput.q}
+          onSearch={desktopStreamInbox ? (text) => setColumn('q', text) : undefined}
+          filtered={columnFilterActive || tagFilters.length > 0 || channelFilter.size > 0 || inArchivedView || inInvitesView}
+          onClear={() => {
+            if (currentDock) navigation.openDock(
+              currentDock
+                .withStreamInboxFilters({ view: 'all' })
+                .withStreamInboxColumns(NO_COLUMN_FILTER)
+                .withStreamInboxTags([])
+                .withStreamInboxChannels([], true),
+            );
+          }}
+        >
           {/* The list's main verbs get a row of their own, full-size, so they can't be missed. */}
           {hasTopRow && (
             <div
               className="flex shrink-0 items-center gap-2 border-b px-3 py-2 max-md:flex-wrap"
               data-testid="stream-inbox-primary-actions"
             >
-              <Button
-                onClick={() => setShowNewConversation(true)}
-                data-testid="stream-inbox-new-conversation-button"
-                title={t`Start a new conversation`}
-              >
-                <SquarePen />
-                <Trans>New conversation</Trans>
-              </Button>
+              {!mobile && (
+                <Button
+                  onClick={() => setShowNewConversation(true)}
+                  data-testid="stream-inbox-new-conversation-button"
+                  title={t`Start a new conversation`}
+                >
+                  <SquarePen />
+                  <Trans>New conversation</Trans>
+                </Button>
+              )}
               <OpenTasksButton />
               {/* Contacts (people, groups, help desks) is the same on the hub page and the desktop. */}
               <Button
@@ -1716,84 +2232,110 @@ export function StreamInboxView({
           )}
           <div className="flex items-center border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">
             {/* LEFT — view selector. flex-1 here + on RIGHT keeps the CENTER truly centered. */}
-            <div className="flex flex-1 items-center max-md:flex-wrap max-md:gap-y-1">
-              <div
-                className="flex items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
-                role="tablist"
-                aria-label={t`Stream inbox view`}
-                data-testid="stream-inbox-view-bar"
-              >
-                {renderViewPill('all', t`All`, InboxIcon)}
-                {desktopStreamInbox && (
-                  <>
-                    {renderViewPill('unread', t`Unread`, MailPlus)}
-                    {renderViewPill('starred', t`Starred`, Star)}
-                    {renderViewPill('archived', t`Archived`, Archive)}
-                  </>
-                )}
+            {!mobile && (
+              <div className="flex flex-1 items-center max-md:flex-wrap max-md:gap-y-1">
+                <div
+                  className="flex items-center gap-0.5 rounded-md bg-muted/40 p-0.5"
+                  role="tablist"
+                  aria-label={t`Stream inbox view`}
+                  data-testid="stream-inbox-view-bar"
+                >
+                  {renderViewPill('all', t`All`, InboxIcon)}
+                  {desktopStreamInbox && (
+                    <>
+                      {renderViewPill('unread', t`Unread`, MailPlus)}
+                      {renderViewPill('starred', t`Starred`, Star)}
+                      {renderViewPill('archived', t`Archived`, Archive)}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
             {/* RIGHT — actions for the current view */}
-            <div className="flex flex-1 items-center justify-end gap-1" data-testid="stream-inbox-action-bar">
-              <>
-                {desktopStreamInbox && !inArchivedView && !embedded && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs"
-                      onClick={() => void handleMarkAllRead()}
-                      disabled={isLoading || visibleCount === 0}
-                    >
-                      <Trans>Mark all read</Trans>
-                    </Button>
-                    {/* Archive all archives every conversation regardless of read state;
-                    hide it in the Archived view where it makes no sense. */}
-                    {!inUnreadView && !inStarredView && (
+            <div className={cn('flex flex-1 items-center justify-end gap-1', mobile && 'flex-wrap')} data-testid="stream-inbox-action-bar">
+              {showReadStatus ? (
+                <RefreshStatus
+                  summary={refresh}
+                  onSeen={() => setReadBatch(new Map())}
+                  specFor={specFor}
+                  onPull={(source) => startReads([source])}
+                  onStop={(source) => void source.stopRead().catch(() => {})}
+                  onChangeLimit={setLimitFor}
+                  onOpenWorker={(workerId) => navigation.openDock(DockPointer.forSession(workerId))}
+                  onSeeAll={() => navigation.openTab(ViewType.DATA_SOURCES)}
+                />
+              ) : (
+                <>
+                  {desktopStreamInbox && !inArchivedView && !embedded && (
+                    <>
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => void handleArchiveAll()}
+                        className="h-7 text-xs"
+                        onClick={() => void handleMarkAllRead()}
                         disabled={isLoading || visibleCount === 0}
-                        data-testid="stream-inbox-archive-all-button"
                       >
-                        <Trans>Archive all</Trans>
+                        <Trans>Mark all read</Trans>
                       </Button>
-                    )}
-                  </>
-                )}
-                {inArchivedView && (
+                      {/* Archive all archives every conversation regardless of read state;
+                    hide it in the Archived view where it makes no sense. */}
+                      {!inUnreadView && !inStarredView && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => void handleArchiveAll()}
+                          disabled={isLoading || visibleCount === 0}
+                          data-testid="stream-inbox-archive-all-button"
+                        >
+                          <Trans>Archive all</Trans>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {inArchivedView && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => void handleDeleteArchived()}
+                      disabled={isLoading || visibleCount === 0}
+                      data-testid="stream-inbox-delete-archived-button"
+                    >
+                      <Trash2 className="me-1 h-3.5 w-3.5" />
+                      <Trans>Delete all</Trans>
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => void handleDeleteArchived()}
-                    disabled={isLoading || visibleCount === 0}
-                    data-testid="stream-inbox-delete-archived-button"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => void handleRefresh()}
+                    // A press before the channels load would read none of them, silently.
+                    disabled={fetching || channelsLoading}
+                    title={t`Check for new messages`}
                   >
-                    <Trash2 className="me-1 h-3.5 w-3.5" />
-                    <Trans>Delete all</Trans>
+                    <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
-                  onClick={() => void handleRefresh()}
-                  // A press before the channels load would read none of them, silently.
-                  disabled={fetching || channelsLoading}
-                  title={t`Check for new messages`}
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
-                </Button>
-              </>
+                </>
+              )}
             </div>
+            {limitFor && (
+              <DataSourceDialog
+                open
+                onOpenChange={(next) => !next && setLimitFor(null)}
+                editing={limitFor}
+                focus="read_limit"
+              />
+            )}
           </div>
-        </div>
+        </StreamInboxToolbar>
         {selectedCount > 0 && (
           <div
-            className="absolute inset-0 z-20 flex items-center gap-1 border-b bg-background px-3"
+            className={cn(
+              'absolute inset-0 z-20 flex items-center gap-1 border-b bg-background px-3',
+              mobile && 'flex-wrap overflow-y-auto [&_button]:min-h-11',
+            )}
             data-testid="stream-inbox-selection-bar"
           >
             <span className="me-1 text-xs text-muted-foreground" data-testid="stream-inbox-selection-count">
@@ -1872,112 +2414,38 @@ export function StreamInboxView({
         )}
       </div>
 
+      {mobile && feedback}
       <div
         ref={listRef}
-        className="flex-1 overflow-y-auto"
+        className={mobile ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : 'flex-1 overflow-y-auto'}
         style={{ [FROM_WIDTH_VAR]: `${fromWidth}px` } as CSSProperties}
       >
-        {/* The header line: select-all, then From over the sender, Subject and Message
-            over the subject line, Date over the time, then the owner's attached channels
-            on the right. Rendered even with no
-            conversations — the channels are how one gets some, and a filter that
-            matched nothing must stay on screen to be cleared. The cells share the
-            row's px-3 / gap-3 / w-44 so each filter sits over its column. */}
-        {!initialLoading && (
-          <div
-            className="sticky top-0 z-10 flex min-h-10 items-center gap-3 border-b border-border/40 bg-background px-3"
-            data-testid="stream-inbox-select-all-row"
-          >
-            <span className="flex w-3.5 shrink-0 items-center">
-              {visibleCount > 0 && (
-                <Checkbox
-                  checked={allVisibleSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
-                  onCheckedChange={toggleSelectAll}
-                  aria-label={t`Select all conversations`}
-                  title={t`Select all`}
-                  data-testid="stream-inbox-select-all"
-                  className="h-3.5 w-3.5"
-                />
-              )}
-            </span>
-            <input
-              type="text"
-              value={columnInput.from}
-              onChange={(e) => setColumn('from', e.target.value)}
-              placeholder={t`From`}
-              aria-label={t`Filter by sender`}
-              className={`${columnInputClass} ${FROM_WIDTH_CLASS}`}
-              data-testid="stream-inbox-filter-from"
-            />
-            {/* The spacer between From and Subject: drag to trade room between the names and the subject.
-                Sits in the gap (negative margins) so the columns keep their alignment with the rows. */}
-            <span
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={t`Resize the From column`}
-              title={t`Drag to resize`}
-              onPointerDown={startFromResize}
-              onDoubleClick={() => commitFromWidth(FROM_WIDTH_DEFAULT)}
-              className="group/spacer -mx-3 flex h-7 w-3 shrink-0 cursor-col-resize touch-none items-center justify-center"
-              data-testid="stream-inbox-from-spacer"
-            >
-              <span className="h-4 w-px bg-border transition-colors group-hover/spacer:bg-foreground" />
-            </span>
-            <input
-              type="text"
-              value={columnInput.subject}
-              onChange={(e) => setColumn('subject', e.target.value)}
-              placeholder={t`Subject`}
-              aria-label={t`Filter by subject`}
-              className={`${columnInputClass} min-w-0 flex-1`}
-              data-testid="stream-inbox-filter-subject"
-            />
-            {desktopStreamInbox && (
-              <input
-                type="text"
-                value={columnInput.q}
-                onChange={(e) => setColumn('q', e.target.value)}
-                placeholder={t`Message`}
-                aria-label={t`Search messages`}
-                className={`${columnInputClass} min-w-0 flex-1`}
-                data-testid="stream-inbox-search-input"
-              />
-            )}
-            <select
-              value={columnInput.date}
-              onChange={(e) => setColumn('date', e.target.value as StreamInboxDateWindow)}
-              aria-label={t`Filter by date`}
-              className={columnInputClass}
-              data-testid="stream-inbox-filter-date"
-            >
-              <option value="any">{t`Any time`}</option>
-              <option value="today">{t`Today`}</option>
-              <option value="7d">{t`Last 7 days`}</option>
-              <option value="30d">{t`Last 30 days`}</option>
-            </select>
-            {columnFilterActive && (
-              <button
-                type="button"
-                onClick={() => setColumnInput(NO_COLUMN_FILTER)}
-                className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                title={t`Clear filters`}
-                aria-label={t`Clear filters`}
-                data-testid="stream-inbox-filter-clear"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-            {!hasTopRow && channelButtons}
-          </div>
+        {!mobile && columnControls}
+        {mobile && !!searchError && (
+          <p role="alert" className="px-4 text-destructive">
+            {errorMessage(searchError, t`Could not search conversations`)}
+          </p>
         )}
-
-        {listLoading && (
-          <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-            <Trans>Loading…</Trans>
-          </div>
+        {quickSearch && visibleCount > 0 && (
+          <h2 className="mobile-subtitle mx-[18px]">
+            <Trans>Messages</Trans>
+          </h2>
         )}
+        {listLoading &&
+          (mobile ? (
+            <MobileStreamInboxSkeleton />
+          ) : (
+            <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+              <Trans>Loading…</Trans>
+            </div>
+          ))}
 
-        {!listLoading && visibleCount === 0 && membershipPendingCount === 0 && (
+        {groups.error && (
+          <p role="alert" className="p-3 text-destructive">
+            {errorMessage(groups.error, t`Could not load conversations`)}
+          </p>
+        )}
+        {emptyList && !quickSearch && !(mobile && searchError) && (
           <div className="flex h-48 flex-col items-center justify-center gap-3 text-muted-foreground">
             <span className="text-sm">
               {searchActive || columnFilterActive
@@ -2045,35 +2513,59 @@ export function StreamInboxView({
           rowsReady.current &&
           sorted.map((conv) => {
             const notes = teamNotes(conv.id ? teamOf.get(conv.id) : undefined);
+            const group = groupRows.get(conv.id);
             return (
               <ConversationListRow
                 key={conv.id ?? ''}
                 conv={conv}
+                mobile={mobile}
+                {...group}
+                onToggleChildren={rowToggleChildren}
                 isFocused={false}
-                revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
+                revision={`${rowRevision(conv, automationMarks.runs.get(conv.id ?? ''), automationMarks.automate.get(conv.id ?? ''))}|${notes}`}
                 teamNotes={notes}
                 onArchive={rowArchive}
                 onUnarchive={rowUnarchive}
                 onToggleRead={rowToggleRead}
                 isFavorited={!!conv.id && starredSet.has(conv.id)}
                 onToggleFavorite={rowToggleFavorite}
-                selected={!!conv.id && selectedIds.has(conv.id)}
+                selected={!group?.contextOnly && !!conv.id && selectedIds.has(conv.id)}
                 onToggleSelect={toggleSelect}
                 selectMode={selectedCount > 0}
                 onRequestDelete={handleRowDelete}
                 cloudUserId={cloudUserId}
                 onVisibilityChange={handleRowVisibility}
-                channelMatch={channelMatch}
-                columnFilter={isColumnFilterActive(rowFilter) ? rowFilter : undefined}
+                channelMatch={grouped ? undefined : channelMatch}
+                columnFilter={rowFilter}
                 attributionFor={attributionFor}
+                known={known}
                 refSetter={setRowRef}
                 agentId={agentId}
                 onOpenConversation={onOpenConversation}
-                automationMark={conv.id ? automationMarks.get(conv.id) : undefined}
+                automationMark={automationMarks.runs.get(conv.id ?? '')}
+                automateSession={automationMarks.automate.get(conv.id ?? '')}
               />
             );
           })}
-        {!initialLoading && scope && <StreamInboxPager scope={scope} view={viewMode} rows={sorted} among={among} />}
+        {grouped && <UngroupDropZone />}
+        {signedIn && quickSearch && (
+          <MobileRelatedResults
+            query={quickSearch}
+            empty={emptyList && !searchError}
+            onClear={() => setColumn('q', '')}
+          />
+        )}
+        {!initialLoading && scope && (!grouped || groups.page) && (
+          <StreamInboxPager
+            scope={scope}
+            view={viewMode}
+            rows={sorted}
+            among={among}
+            page={groups.page}
+            mobile={mobile}
+            hasSources={ownerChannels.length > 0}
+          />
+        )}
       </div>
 
       {!agentId && <NewConversationDialog open={showNewConversation} onClose={() => setShowNewConversation(false)} />}

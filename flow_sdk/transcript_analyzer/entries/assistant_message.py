@@ -24,6 +24,7 @@ class AssistantMessageEntry(TranscriptEntry):
         thinking: str | None = None,
         phase: str | None = None,
         is_api_error: bool = False,
+        is_cut: bool = False,
         **base: Any,
     ) -> None:
         super().__init__(**base)
@@ -32,6 +33,8 @@ class AssistantMessageEntry(TranscriptEntry):
         # The vendor wrote this line to report a failed API call ("API Error: …",
         # "Credit balance is too low"), not as the model's answer.
         self.is_api_error = is_api_error
+        # The message hit the model's output limit; the turn's next message picks it up where it stopped.
+        self.is_cut = is_cut
         # Codex-specific: ``"final_answer"`` vs ``"commentary"``. Claude
         # has no equivalent — left None for claude lines.
         self.phase = phase

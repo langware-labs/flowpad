@@ -80,15 +80,15 @@ def test_system_project_is_protected_from_deletion_but_still_a_valid_mount(tmp_p
     """
     from flow_sdk.fs_store.path_utils import (
         is_protected_path,
-        is_valid_project_cwd,
+        is_indexable_project_folder, is_valid_project_folder,
         is_valid_project_mount,
     )
 
     system_project = _system_project_dir(tmp_path)
 
     assert is_protected_path(system_project) is True
-    assert is_valid_project_cwd(system_project, include_temp=True) is False
-    assert is_valid_project_mount(system_project, include_temp=True) is True
+    assert is_valid_project_folder(system_project) is False
+    assert is_valid_project_mount(system_project) is True
 
 
 def test_project_mount_gate_keeps_every_refusal_but_the_system_project_one(tmp_path: Path) -> None:
@@ -109,7 +109,7 @@ def test_only_the_system_project_shape_is_admitted_not_its_neighbours(tmp_path: 
     ordinary.mkdir(parents=True)
     # Admitted as an ordinary mount (the cwd gate already allows it), NOT via
     # the system-project widening — its parent is not ``system_projects``.
-    assert is_valid_project_mount(ordinary, include_temp=True) is True
+    assert is_valid_project_mount(ordinary) is True
 
 
 def test_deepest_mount_owns_a_file_inside_a_nested_system_project(tmp_path: Path) -> None:
@@ -129,7 +129,7 @@ def test_deepest_mount_owns_a_file_inside_a_nested_system_project(tmp_path: Path
     mounts = tuple(
         (canonical_posix_path(str(p)).rstrip("/"), pid)
         for p, pid in candidates
-        if is_valid_project_mount(p, include_temp=True)
+        if is_valid_project_mount(p)
     )
     mounts = tuple(sorted(mounts, key=lambda m: len(m[0]), reverse=True))
 
@@ -141,19 +141,19 @@ def test_temp_root_itself_is_never_a_valid_project_cwd():
 
     Regression: `_TEMP_PREFIXES` only carried trailing-slash forms ("/tmp/"),
     so `is_temp_path("/tmp")` was False and `/private/tmp` passed
-    `is_valid_project_cwd`. A project rooted at the temp root makes the
+    `is_indexable_project_folder`. A project rooted at the temp root makes the
     indexer recursively walk every other process's scratch files — on one
     machine that pulled 1782 throwaway SKILL.md files into the skill corpus
     and pushed a per-type index from ~3s to 25s.
     """
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd
+    from flow_sdk.fs_store.path_utils import is_indexable_project_folder, is_valid_project_folder
     from flow_sdk.utils.file_system import is_temp_path
 
     for root in ("/tmp", "/private/tmp", "/var/folders", "/private/var/folders"):
         assert is_temp_path(root) is True, root
-        assert is_valid_project_cwd(root) is False, root
+        assert is_indexable_project_folder(root) is False, root
 
     # Descendants stay caught, and ordinary paths stay valid.
     assert is_temp_path("/private/tmp/anything") is True
-    assert is_valid_project_cwd("/private/tmp/anything") is False
+    assert is_indexable_project_folder("/private/tmp/anything") is False
     assert is_temp_path("/Users/someone/code/project") is False

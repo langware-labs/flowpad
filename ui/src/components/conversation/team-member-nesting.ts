@@ -12,9 +12,9 @@
  * ``member`` team) stays a top-level row, where that role can be managed.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { getMembers, TypeId, roleCapabilities, type ConversationParticipant } from '@sdk';
+import { getMembers, TypeId, roleCapabilities, type ConversationParticipant, isGroupPrincipal, contactFromMember, memberPrincipalOf } from '@sdk';
 
-import { isGroupMember, memberPrincipalId } from '@src/components/organization/member-roles';
+
 
 /** A roster row's roles; the hub comma-joins a principal's roles (``member, owner``). */
 export function roleSet(roles: string[] | null | undefined): Set<string> {
@@ -36,12 +36,12 @@ export interface NestedRoster {
  * cover all of the user's roles; any other row stays top level.
  */
 export function nestTeamMembers(members: ConversationParticipant[], rosters: Map<string, Set<string>>): NestedRoster {
-  const teams = members.filter(isGroupMember);
+  const teams = members.filter((m) => isGroupPrincipal(contactFromMember(m)));
   const top: ConversationParticipant[] = [];
   const childrenOf = new Map<string, ConversationParticipant[]>();
   for (const member of members) {
-    const parent = isGroupMember(member) ? undefined : teams.find((team) => coveredBy(member, team, rosters));
-    const parentId = parent ? memberPrincipalId(parent) : undefined;
+    const parent = isGroupPrincipal(contactFromMember(member)) ? undefined : teams.find((team) => coveredBy(member, team, rosters));
+    const parentId = parent ? memberPrincipalOf(contactFromMember(parent)) : undefined;
     if (!parentId) {
       top.push(member);
       continue;
@@ -56,7 +56,7 @@ function coveredBy(
   team: ConversationParticipant,
   rosters: Map<string, Set<string>>,
 ): boolean {
-  const teamId = memberPrincipalId(team);
+  const teamId = memberPrincipalOf(contactFromMember(team));
   if (!member.user_id || !teamId || !rosters.get(teamId)?.has(member.user_id)) return false;
   const teamRoles = roleSet(team.roles);
   const roles = roleSet(member.roles);
@@ -74,7 +74,7 @@ export function useTeamRosters(members: ConversationParticipant[]): Map<string, 
     () =>
       members
         .filter((m) => (m as { type?: string }).type === 'team')
-        .map((m) => memberPrincipalId(m))
+        .map((m) => memberPrincipalOf(contactFromMember(m)))
         .filter((id): id is string => !!id)
         .sort()
         .join(','),
@@ -89,7 +89,7 @@ export function useTeamRosters(members: ConversationParticipant[]): Map<string, 
       ids.map(async (id) => {
         try {
           const rows = await getMembers(new TypeId('team', id));
-          const users = rows.filter((r) => !isGroupMember(r)).map((r) => r.user_id);
+          const users = rows.filter((r) => !isGroupPrincipal(contactFromMember(r))).map((r) => r.user_id);
           return [id, new Set(users.filter((u): u is string => !!u))] as const;
         } catch {
           return null;

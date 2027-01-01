@@ -2,7 +2,6 @@
 // graphEngine import) so loaders and tests can use them without WebGL.
 import { ViewType } from '@src/types/ViewType';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { Layout } from '@sdk';
 import type { SubgraphCodec } from './url-state';
 
 export const TAG_KEY_PREFIX = 'tag-';
@@ -10,9 +9,10 @@ export const TAG_KEY_PREFIX = 'tag-';
 /** Pointer `graph[/<name>]` ↔ node key `tag-<name>` (names ARE node ids). */
 export const tagGraphCodec: SubgraphCodec = {
   viewType: ViewType.TAG,
+  defaultPresentation: 'atlas',
   parseFocus(pointer) {
     const parsed = DockPointer.parseTagPointer(pointer);
-    return parsed?.tag ? `${TAG_KEY_PREFIX}${parsed.tag}` : null;
+    return parsed?.sub === 'graph' && parsed.tag ? `${TAG_KEY_PREFIX}${parsed.tag}` : null;
   },
   makePointer(state, carryOptions, layout) {
     const focusTag = state.focus?.startsWith(TAG_KEY_PREFIX)

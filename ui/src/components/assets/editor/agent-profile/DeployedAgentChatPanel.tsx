@@ -1,21 +1,15 @@
-import { Agent, AgentChat, type AgentChatMessage, Deployment } from '@sdk';
+import { Agent, AgentChat, type AgentChatMessage, Deployment, AgentMode } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
-import { prepareAgentSession } from '@src/components/agents/use-agent-launcher';
-import { ViewMode } from '@src/contexts/view-mode-context';
+import { startDeploymentSession } from '@src/components/agents/use-agent-launcher';
+import { CompactExecutionInput } from '@src/components/entity-execution-panel/CompactExecutionInput';
 import { badgeVariants } from '@src/components/ui/badge';
 import { errorMessage } from '@src/lib/error-message';
 import { Button } from '@src/components/ui/button';
-import { Textarea } from '@src/components/ui/textarea';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-
-interface DeployedAgentChatPanelProps {
-  agent: Agent;
-  deployment: Deployment;
-}
 
 /** Where this viewer's conversation with one placement's chat is remembered (a per-viewer convenience). */
 function conversationKey(deploymentId: string): string {
@@ -39,6 +33,13 @@ function remember(deploymentId: string, conversationId: string | null): void {
   }
 }
 
+/** A private deployment answers each person on their own machine: the agent's Chat API, routed by who calls. */
+function chatOf(agent: Agent, deployment: Deployment): Promise<AgentChat | null> {
+  return deployment.agent_mode === AgentMode.Private
+    ? Promise.resolve(AgentChat.forAgent(agent.id))
+    : AgentChat.forDeployment(deployment);
+}
+
 /** How long an answer may take to start before the panel says the agent is waking up. */
 const WAKING_AFTER_MS = 1500;
 
@@ -54,12 +55,11 @@ interface ShownMessage extends AgentChatMessage {
  * forwards to the hub, the hub to the box). "Open a session" is the owner's other
  * door: a process on that machine, for looking under the hood.
  */
-export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatPanelProps) {
+export function DeployedAgentChatPanel({ agent, deployment }: { agent: Agent; deployment: Deployment }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [conversationId, setConversationId] = useState<string | null>(() => remembered(deployment.id));
   const [messages, setMessages] = useState<ShownMessage[]>([]);
-  const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The answer has not started after a moment: the person's machine is waking (paused) or starting (first message).
@@ -68,9 +68,7 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
 
   const { data: chat, isLoading } = useQuery({
     queryKey: ['agent-chat', deployment.id],
-    // A private deployment answers each person on their own machine: the agent's Chat API, routed by who calls.
-    queryFn: () =>
-      deployment.agent_mode === 'private' ? AgentChat.forAgent(agent.id) : AgentChat.forDeployment(deployment),
+    queryFn: () => chatOf(agent, deployment),
   });
 
   // The conversation remembered when the panel opened is shown as it stands. Only
@@ -92,40 +90,41 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  const send = useCallback(async () => {
-    const text = draft.trim();
-    if (!chat || !text || sending) return;
-    setDraft('');
-    setError(null);
-    setSending(true);
-    setMessages((prev) => [...prev, { role: 'user', content: text }, { role: 'assistant', content: '', tools: [] }]);
-    const controller = new AbortController();
-    abort.current = controller;
-    const wakingTimer = setTimeout(() => setWaking(true), WAKING_AFTER_MS);
-    const started = () => {
-      clearTimeout(wakingTimer);
-      setWaking(false);
-    };
-    const patchReply = (patch: (reply: ShownMessage) => ShownMessage) =>
-      setMessages((prev) => [...prev.slice(0, -1), patch(prev[prev.length - 1])]);
-    try {
-      for await (const event of chat.send(text, { conversationId, signal: controller.signal })) {
-        if (event.type !== 'conversation') started();
-        if (event.type === 'conversation') {
-          setConversationId(event.conversationId);
-          remember(deployment.id, event.conversationId);
-        } else if (event.type === 'text') patchReply((reply) => ({ ...reply, content: reply.content + event.text }));
-        else if (event.type === 'tool')
-          patchReply((reply) => ({ ...reply, tools: [...(reply.tools ?? []), event.name] }));
-        else if (event.type === 'error') setError(event.message);
+  const send = useCallback(
+    async (text: string) => {
+      if (sending || !chat) return;
+      setError(null);
+      setSending(true);
+      setMessages((prev) => [...prev, { role: 'user', content: text }, { role: 'assistant', content: '', tools: [] }]);
+      const controller = new AbortController();
+      abort.current = controller;
+      const wakingTimer = setTimeout(() => setWaking(true), WAKING_AFTER_MS);
+      const started = () => {
+        clearTimeout(wakingTimer);
+        setWaking(false);
+      };
+      const patchReply = (patch: (reply: ShownMessage) => ShownMessage) =>
+        setMessages((prev) => [...prev.slice(0, -1), patch(prev[prev.length - 1])]);
+      try {
+        for await (const event of chat.send(text, { conversationId, signal: controller.signal })) {
+          if (event.type !== 'conversation') started();
+          if (event.type === 'conversation') {
+            setConversationId(event.conversationId);
+            remember(deployment.id, event.conversationId);
+          } else if (event.type === 'text') patchReply((reply) => ({ ...reply, content: reply.content + event.text }));
+          else if (event.type === 'tool')
+            patchReply((reply) => ({ ...reply, tools: [...(reply.tools ?? []), event.name] }));
+          else if (event.type === 'error') setError(event.message);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) setError(errorMessage(err, String(err)));
+      } finally {
+        started();
+        setSending(false);
       }
-    } catch (err) {
-      if (!controller.signal.aborted) setError(errorMessage(err, String(err)));
-    } finally {
-      started();
-      setSending(false);
-    }
-  }, [chat, conversationId, deployment.id, draft, sending]);
+    },
+    [chat, conversationId, deployment.id, sending],
+  );
 
   const newChat = () => {
     abort.current?.abort();
@@ -136,14 +135,17 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
   };
 
   const openSession = async () => {
-    const receipt = await agent.useDeployment(deployment.id, true);
-    await prepareAgentSession(receipt.process_id);
-    void navigation.openShellProcess(receipt.process_id, { viewMode: ViewMode.Vibe });
+    setError(null);
+    try {
+      void navigation.enterVibe({ processId: await startDeploymentSession(agent, deployment.id) });
+    } catch (err) {
+      setError(errorMessage(err, t`The session could not be opened.`));
+    }
   };
 
   return (
-    <div className="flex h-[32rem] min-h-0 flex-col border-t bg-background" data-testid="deployed-agent-chat">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+    <div className="flex min-h-0 flex-1 flex-col bg-background" data-testid="deployed-agent-chat">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
         <AgentAvatar agent={agent} className="h-8 w-8 text-xs" data-testid="deployed-agent-chat-avatar" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold" data-testid="deployed-agent-chat-title">
@@ -158,7 +160,7 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
             onClick={() => navigation.openDock(agent.dockPointer)}
             data-testid="deployed-agent-chat-agent-link"
           >
-            <Trans>Deployed agent</Trans>
+            <Trans>Published agent</Trans>
           </button>
         </div>
         <Button variant="ghost" size="sm" onClick={newChat} data-testid="deployed-agent-chat-new">
@@ -169,20 +171,23 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" data-testid="deployed-agent-chat-messages">
-        {isLoading ? null : !chat ? (
-          <p className="text-sm text-muted-foreground" data-testid="deployed-agent-chat-unavailable">
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 text-sm"
+        data-testid="deployed-agent-chat-messages"
+      >
+        {!isLoading && !chat && !sending ? (
+          <p className="text-muted-foreground" data-testid="deployed-agent-chat-unavailable">
             <Trans>This placement has no chat endpoint yet.</Trans>
           </p>
         ) : messages.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            <Trans>Send a message to this deployed agent.</Trans>
+          <p className="text-muted-foreground">
+            <Trans>Send a message to this agent.</Trans>
           </p>
         ) : (
           messages.map((message, index) => (
             <div
               key={index}
-              className={message.role === 'user' ? 'ml-8 rounded-md bg-muted px-3 py-2 text-sm' : 'mr-8 text-sm'}
+              className={message.role === 'user' ? 'ms-8 self-end rounded-md bg-muted px-3 py-2' : 'me-8'}
               data-testid={`deployed-agent-chat-${message.role}`}
             >
               {message.tools?.length ? (
@@ -206,35 +211,20 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
           ))
         )}
         {error && (
-          <p className="text-sm text-destructive" data-testid="deployed-agent-chat-error">
+          <p className="text-destructive" role="alert" data-testid="deployed-agent-chat-error">
             {error}
           </p>
         )}
       </div>
 
-      <div className="flex shrink-0 items-end gap-2 border-t p-2">
-        <Textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-          placeholder={t`Message this deployed agent…`}
-          className="min-h-[2.5rem] flex-1 resize-none text-sm"
-          disabled={!chat}
-          data-testid="deployed-agent-chat-input"
-        />
-        <Button
-          onClick={() => void send()}
-          disabled={!chat || sending || !draft.trim()}
-          data-testid="deployed-agent-chat-send"
-        >
-          <Trans>Send</Trans>
-        </Button>
-      </div>
+      <CompactExecutionInput
+        inline
+        onSend={send}
+        holdSend={sending}
+        disabled={!chat}
+        placeholder={t`Message the agent…`}
+        draftScope={`agent-chat:${agent.id}`}
+      />
     </div>
   );
 }

@@ -5,12 +5,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
-import { ViewType } from '@sdk';
+import { PrefKey, ViewType } from '@sdk';
 import { Loader2, Pin, PinOff, Plus } from 'lucide-react';
 import { useCallback } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import type { ViewMode } from '@src/contexts/view-mode-context';
+import { newSessionViewMode, ViewMode } from '@src/contexts/view-mode-context';
+import { usePreferenceValue } from '@src/hooks/use-preference';
 import { MODE_LABELS } from '@src/components/view-mode/mode-vocabulary';
 import { rememberLaunch } from './last-launch';
 import type { OpenerDescriptor, OpenerId } from './tab_opener_types';
@@ -36,6 +37,9 @@ export function getInlineOpeners(
 export function TerminalOpenerToolbar({ openers, isTabCreationPending }: Props) {
   const { t } = useLingui();
   const { pinned, lastOpened, lastMode, isPinned, togglePin } = usePinnedOpeners();
+  // Read for the repaint: the slot's label names the mode it opens in.
+  usePreferenceValue(PrefKey.NEW_SESSION_MODE);
+  const newMode = newSessionViewMode();
   const { navigation } = useDockNavigation();
 
   const availableOpeners = openers.filter((o) => o.available);
@@ -76,10 +80,11 @@ export function TerminalOpenerToolbar({ openers, isTabCreationPending }: Props) 
       </>
     );
 
-    // The slot that is the last launch is "another like the last one" and
-    // carries that launch's shape; a pinned slot that is also the last launch
-    // is the same one button, so it follows too.
-    const quickMode = opener.id === lastOpened && lastMode ? lastMode : undefined;
+    // The slot that is the last launch is "another like the last one": a Vibe
+    // stays a Vibe, any other session opens in the Chat | Terminal last picked.
+    // A pinned slot that is also the last launch is the same one button, so it follows too.
+    const quickMode =
+      opener.id === lastOpened && lastMode ? (lastMode === ViewMode.Vibe ? lastMode : newMode) : undefined;
     const onClick = () => activate(opener, quickMode);
 
     const testId =

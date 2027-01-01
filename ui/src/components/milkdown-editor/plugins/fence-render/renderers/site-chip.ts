@@ -7,8 +7,10 @@ import { t } from '@lingui/core/macro';
 import { FileCode } from 'lucide-react';
 
 import type { FenceRenderContext } from '../registry';
+import { formatSiteLabel } from './breadcrumb-schema';
 import { el, iconMarkup } from './dom';
-import type { SourceLocation } from './source-location';
+import { splitAbout } from './lw-schema';
+import { resolveRelPath, type SourceLocation } from './source-location';
 
 const SITE_ICON = iconMarkup(FileCode);
 
@@ -36,6 +38,15 @@ export function siteChip(testId: string, label: string, location: SourceLocation
     chip.title = location.reason;
     chip.setAttribute('data-reason', location.reason);
   }
+  return chip;
+}
+
+/** A chip for a file as written (`path` or `path:line`): the file's name on it, the whole path on hover. */
+export function fileNameChip(testId: string, where: string, root: string | null, ctx: FenceRenderContext): HTMLElement {
+  const file = splitAbout(where);
+  const name = file.relPath.split('/').at(-1)!;
+  const chip = siteChip(testId, formatSiteLabel({ ...file, relPath: name }), resolveRelPath(file.relPath, root, file.line), ctx);
+  chip.title = where;
   return chip;
 }
 

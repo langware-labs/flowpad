@@ -37,7 +37,7 @@ import {
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { notify } from '@src/notifications';
 import { buildShellRedirectUrl, detectLayout, DockPointer } from '@src/navigation';
-import { sessionOpenViewMode, ViewMode } from '@src/contexts/view-mode-context';
+import { rememberedViewMode, sessionOpenViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { NODE_PARAM } from '@src/navigation/DockPointer';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { activeDisplayDock } from '@src/navigation/open-active-display';
@@ -52,20 +52,32 @@ export interface ProcessRouteCarry {
   scope?: ScopeFilter | null;
   viewMode?: ViewMode | null;
   options?: Record<string, string>;
+  /** A framed view (`isEmbeddedView`). */
+  embedded?: boolean;
   /** The RESOLVE phase already ran for this navigation (the dock loader runs it at
    *  step 3, before a tab is minted). Resolving again re-reads the process and, for a
    *  projectless one, re-resolves its project path — inside the warm visit's budget. */
   resolved?: boolean;
+  /** This navigation created the session's tab, so no child of it was ever closed. False for a
+   *  closed tab it reopened: the user may have closed its display before. */
+  newTab?: boolean;
 }
 
 /** What a shell route carries through a redirect, read off its dock. */
 export function processRouteCarry(dock: DockPointer, extra: Partial<ProcessRouteCarry> = {}): ProcessRouteCarry {
-  return { scope: dock.scopeFilter, viewMode: dock.viewMode, options: dock.options, ...extra };
+  return {
+    scope: dock.scopeFilter,
+    viewMode: dock.viewMode,
+    options: dock.options,
+    embedded: isEmbeddedView(dock),
+    ...extra,
+  };
 }
 import { ViewType } from '@sdk';
-import { projectScope, scopeFilterEqual, type ScopeFilter } from '@sdk/utils/scope-filter';
+import { pinnedProjectId, projectScope, scopeFilterEqual, type ScopeFilter } from '@sdk/utils/scope-filter';
+import { isEmbeddedView } from '@src/tabs/embedded-tab';
+import { goesHome, isGuestTab } from '@src/tabs/guest-tab';
 import { redirect } from 'react-router';
-import { errorStatus } from '@src/lib/error-message';
 import { perfLog, perfTime } from './_perf';
 import { loadProcess, ProcessLoadError, resolveProcessIdentity } from './load-process';
 import { loadProject } from './load-project';
@@ -226,6 +238,17 @@ async function routeDefaultShell(shellUrl: ShellUrlBuilder): Promise<void> {
 }
 
 /**
+ * The other project's strip a session stays in: its open tab was put there by `flow show`.
+ * Null when the URL takes the tab home (`goesHome`), and for a framed view, which saves no tab.
+ */
+async function guestProject(processId: string, carry?: ProcessRouteCarry): Promise<string | null> {
+  if (carry?.embedded) return null;
+  await tabManager.snapshotOrRefresh().catch(() => null); // unread: its own project, as with no tab
+  const tab = tabManager.sessionTab(processId);
+  return tab && !goesHome(tab, pinnedProjectId(carry?.scope)) && isGuestTab(tab) ? tab.project_id : null;
+}
+
+/**
  * URL-scope ⇐ opened-entity SSOT (the chats-side-menu-wrong-project fix).
  *
  * The opened AgenticProcess's `project_id` is the single source of truth for
@@ -240,6 +263,9 @@ async function routeDefaultShell(shellUrl: ShellUrlBuilder): Promise<void> {
  * projectless target actively removes any seeded project scope so its tab and
  * the mounted view agree on the Global owner.
  *
+ * One exception: a session shown in another project's strip (`guestProject`) keeps
+ * that project on screen, or its tab would leave the strip it was clicked in.
+ *
  * Keyed off entity IDENTITY only and run BEFORE the runtime phase, so the scope
  * follows `project_id` regardless of how `loadProcess` later resolves — PTY
  * soft-failure, a stale-instance unexpected throw, or success all land on the
@@ -252,31 +278,46 @@ async function reconcileProcessScope(processId: string, requestPath: string, car
     (await AgenticProcess.getById<AgenticProcess>(processId).catch(() => null));
   if (!proc) return;
   const pathProject = !proc.project_id && proc.workdir ? await Project.getProjectByPath(proc.workdir) : null;
-  const ownerProjectId = proc.project_id ?? pathProject?.id ?? null;
+  const ownerProjectId = (await guestProject(processId, carry)) ?? proc.project_id ?? pathProject?.id ?? null;
   // The mode rides the same identity redirect, so the route takes ONE redirect
   // before a tab is minted (I2): a bare URL states the session's remembered
   // mode, else the last mode the user selected.
-  // Restoring writes nothing; memory is minted by `VIEW_MODE_STORE`.
+  // Only an explicit transition changes saved mode.
   const want = ownerProjectId ? projectScope(ownerProjectId) : null;
   const aligned = want ? !!carry?.scope && scopeFilterEqual(carry.scope, want) : !carry?.scope;
-  if (aligned && carry?.viewMode) return; // already aligned and stated — no redirect loop
+  // A stale history entry must not switch the saved surface or the worker transport.
+  const mode = sessionOpenViewMode(proc, carry?.viewMode);
+  if (aligned && carry?.viewMode === mode) return;
   const base = new DockPointer(
     ViewType.SHELL,
     proc.terminalDockPointer.pointer,
     carry?.options,
     detectLayout(requestPath),
-  ).withViewMode(carry?.viewMode ?? sessionOpenViewMode(proc));
+  ).withViewMode(mode);
   // eslint-disable-next-line @typescript-eslint/only-throw-error
   throw redirect((want ? base.withScopeFilter(want) : base.withoutScopeFilter()).toUrl(requestPath));
 }
 
-/**
- * Redirect a cold landing on an explicit vibe process URL to `last_shown`,
- * unconditionally, every time — no once-per-session memory.
- * `NavigationActions.openDock`'s same-URL no-op check prevents looping.
- */
+/** History can name a workspace the user has since left. Hidden sessions are absent
+ * from the visible tab list, so resolve their saved surface from the process itself. */
+export async function resolveWorkspaceDock(dock: DockPointer): Promise<DockPointer> {
+  const host = dock.hostProcessId;
+  if (!host || !DockPointer.isAgenticProcessPointer(host) || !dataContext.caps.terminals) return dock;
+  const id = DockPointer.extractAgenticProcessId(host);
+  await tabManager.snapshotOrRefresh();
+  const tab = tabManager.sessionTab(id);
+  const detach = () => dock.withHost(null).withViewMode(null);
+  if (tab) return tab.vibe_mode === 'on' ? dock : detach();
+  const process = AgenticProcess.getByIdFromCache<AgenticProcess>(id)
+    ?? (await AgenticProcess.getById<AgenticProcess>(id).catch(() => null));
+  const saved = rememberedViewMode(process);
+  return saved && saved !== ViewMode.Vibe ? detach() : dock;
+}
+
+/** A cold landing resumes a display pin unless its child was closed or moved. A framed view (forkit's
+ *  terminal) never does: the pin can be the very page that frames it. */
 export function restoreDisplayRedirect(processId: string, requestPath: string, carry?: ProcessRouteCarry): string | null {
-  if (carry?.viewMode !== ViewMode.Vibe) return null;
+  if (carry?.embedded || carry?.viewMode !== ViewMode.Vibe) return null;
 
   const process = AgenticProcess.getByIdFromCache<AgenticProcess>(processId);
   const lastShown = (process?.context_data as { last_shown?: ShowTarget } | undefined)?.last_shown;
@@ -292,7 +333,11 @@ export function restoreDisplayRedirect(processId: string, requestPath: string, c
     projectId: process?.project_id ?? null,
   });
   if (!placed) return null;
-
+  // An explicit close or move takes precedence over the last show. A session that
+  // never had a tab can still carry a pin that was never placed by any client. The
+  // dock loader opens the tab before this runs, so `newTab` says which case it is.
+  const host = carry.newTab ? null : tabManager.sessionTab(processId);
+  if (host && tabManager.findByDockKey(placed.tabHash)?.parent_tab_id !== host.id) return null;
   return placed.toUrl(requestPath);
 }
 
@@ -338,16 +383,22 @@ async function routeProcessPointer(
 ): Promise<void> {
   // Scope alignment is the RESOLVE phase's (`resolveShellRoute`), which ran before
   // this one and threw its redirect if the URL diverged from the process's
-  // project. By here the scopes match, so the runtime attaches under the right one.
+  // project. By here the scopes match and the process is already in cache.
+  // If explicit vibe mode has a restorable display pin, redirect BEFORE
+  // `loadProcess`'s re-expand/activate round-trips — the redirected display
+  // route owns its own load and binds the process via `useVibeWorkspaceSessionHost`.
+  const earlyDisplayUrl = restoreDisplayRedirect(processId, requestPath, carry);
+  if (earlyDisplayUrl) {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw redirect(earlyDisplayUrl);
+  }
   try {
-    await loadProcess(processId);
+    await loadProcess(processId, { keepProject: !!(await guestProject(processId, carry)) });
     // The URL states its mode by here — `reconcileProcessScope` redirected a bare
     // one onto the session's remembered mode before any tab was minted.
     // Successful load — clear any prior runtime-error banner.
     dataContext.setTerminalRuntimeError(null);
-    // Restore AFTER the load: the process is in cache, and the scope has already
-    // been aligned above, so this only ever fires from a URL `reconcileProcessScope`
-    // has declared canonical — the two redirects can never ping-pong.
+    // Fallback restore after load in case the process was not cached before `loadProcess`.
     const displayUrl = restoreDisplayRedirect(processId, requestPath, carry);
     if (displayUrl) {
       // eslint-disable-next-line @typescript-eslint/only-throw-error

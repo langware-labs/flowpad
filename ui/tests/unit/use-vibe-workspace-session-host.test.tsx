@@ -73,6 +73,7 @@ describe('useVibeWorkspaceSessionHost', () => {
     const release = vi.fn().mockResolvedValue(undefined);
     const launched = {
       id: mocks.process.id,
+      status: 'ready',
       watch: vi.fn().mockResolvedValue(release),
       on: () => () => undefined,
     } as unknown as AgenticProcess;

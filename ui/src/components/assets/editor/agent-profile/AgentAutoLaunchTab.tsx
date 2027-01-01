@@ -1,9 +1,7 @@
 import {
-  cloudManager,
   LLMEndpoint,
-  setPublicAccess,
   type Agent,
-  type AgentVersionState,
+  type Deployment,
   type PublicDeployment,
   type PublicDeploymentMode,
   type PublicDeploymentOp,
@@ -11,42 +9,51 @@ import {
   type PublicDeploymentsState,
   type PublicInviteCode,
 } from '@sdk';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronLeft, Loader2, Ticket } from 'lucide-react';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { ExternalLink, Loader2, Mail, MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { endpointIdFromTypeId, endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
+import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
-import { Button } from '@src/components/ui/button';
+import { StatePill } from '@src/components/items/ItemCard';
+import type { ItemState } from '@src/components/items/item-state';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { CopyButton } from '@src/components/ui/copy-button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@src/components/ui/dropdown-menu';
 import { Input } from '@src/components/ui/input';
 import { Label } from '@src/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@src/components/ui/radio-group';
-import { WikiTip } from '@src/components/wiki-tip';
+import { Switch } from '@src/components/ui/switch';
 import { errorMessage } from '@src/lib/error-message';
+import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 
-import { useVisitorRole } from './AgentVisibilitySection';
+import {
+  DEFAULT_CAP_USD,
+  DEFAULT_MAX_DEPLOYMENTS,
+  joinsOneMachine,
+  onOwnMachine,
+  openPcLink,
+  turnOnPublicDeployments,
+  useVisitorRole,
+} from './agent-public-access';
 import { InviteCodesDialog } from './InviteCodesDialog';
 import { ItMessageDialog } from './ItMessageDialog';
+import { KeysTheyCanRead } from './KeysTheyCanRead';
 import { machineSizeName, useMachineSizeLine } from './MachineSizeChips';
+import { useSharedWith } from './use-share-people';
 
-/** The visitor stamp `visitor-sandbox` is reached through on the hub. */
-const VISITOR_RUNNER_ROLE = 'runner';
-
-export const DEFAULT_CAP_USD = 2;
-export const DEFAULT_MAX_DEPLOYMENTS = 5;
 const POLL_MS = 10_000;
-
-/** `<hub>/open-pc/<agent id>` — the page visitors open; served by the hub's app origin. */
-export function openPcLink(agent: Agent): string | null {
-  const hubUrl = cloudManager.cloudAppUrl;
-  if (!hubUrl) return null;
-  return `${hubUrl.replace(/\/+$/, '')}/open-pc/${encodeURIComponent(agent.id)}`;
-}
 
 interface Draft {
   mode: PublicDeploymentMode;
@@ -64,41 +71,13 @@ function draftOf(state: PublicDeploymentsState | null): Draft {
 const sameDraft = (a: Draft, b: Draft) =>
   a.mode === b.mode && a.max === b.max && a.source === b.source && a.capUsd === b.capUsd;
 
-/**
- * "Public deployments": visitors open `/open-pc/<id>` — by invite code, or anyone with the link — and land in
- * a sandbox of their own. Enabling also stamps the agent's `visitor` audience public (what lets a visitor
- * reach it at all), the same stamp "Set public" writes; turning off leaves the stamp.
- */
-/** The wiki page every IT Enabled tip opens. */
-const IT_ENABLED_WIKI = 'IT Enabled';
-
 /** An invite code as the owner sees it: only its last four characters. */
 export const maskCode = (last4: string) => `••••${last4}`;
 
 /** Who may open public deployments, in words. */
 export function useModeLabel() {
   const { t } = useLingui();
-  return (mode: PublicDeploymentMode) => (mode === 'link' ? t`Anyone with the link` : t`Invite code only`);
-}
-
-/**
- * Turn invites on (or update their settings). Visitors reach `visitor-sandbox` only through the `runner` stamp
- * (hub policies.json, agent role `runner`): keep whatever the owner already stamped (e.g. public `reader`) and add
- * `runner`. Answers the visitor stamp as it is now.
- */
-export async function turnOnPublicDeployments(
-  agent: Agent,
-  setup: PublicDeploymentSetup,
-  role: string | null,
-): Promise<string | null> {
-  await agent.enablePublicDeployments(setup);
-  const held = (role ?? '')
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean);
-  if (held.includes(VISITOR_RUNNER_ROLE)) return role;
-  const access = await setPublicAccess(agent.typeId, 'visitor', [...held, VISITOR_RUNNER_ROLE]);
-  return access.roles.join(', ') || null;
+  return (mode: PublicDeploymentMode) => (mode === 'link' ? t`Anyone with the link` : t`Only with a code`);
 }
 
 /**
@@ -119,22 +98,42 @@ export function inviteLines(state: PublicDeploymentsState): InviteLine[] {
   return lines;
 }
 
+/** The switch is the link and the codes only: whoever was added by name stays in when it is off. */
+function NamedPeople({ deploymentId }: { deploymentId: string }) {
+  const { sharedWith } = useSharedWith(deploymentId);
+  if (sharedWith.length === 0) return null;
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="agent-named-people">
+      <Plural
+        value={sharedWith.length}
+        one="# person was added by name, and keeps access when Sharing is off. Remove them with Share, on the agent's page."
+        other="# people were added by name, and keep access when Sharing is off. Remove them with Share, on the agent's page."
+      />
+    </p>
+  );
+}
+
+/** Who the agent is open to, and what they were given: its link and codes, the machines they opened, and the limits. */
 export function AgentAutoLaunchTab({
   agent,
-  version,
-  onBack,
+  deployment,
 }: {
   agent: Agent;
-  version: AgentVersionState | null;
-  /** Shown as the invite deployment opened from the Deployments list: a way back to it. */
-  onBack?: () => void;
+  /** The deployment it is shared from; absent for sharing that was set up before one was named. */
+  deployment?: Deployment;
 }) {
+  const deploymentId = deployment?.id;
+  // Everybody enters the one machine of a shared deployment: none is made for them to limit, fund or manage.
+  const joins = joinsOneMachine(deployment);
+  // The owner's own computer is not shared from here: what is open there is only closed.
+  const own = !!deployment && onOwnMachine(deployment);
   const { t } = useLingui();
   const sizeLine = useMachineSizeLine();
   const modeLabel = useModeLabel();
-  const published = version?.published === true;
-  const [role, setRole] = useVisitorRole(agent, published);
+  const [role, setRole, roleKnown] = useVisitorRole(agent, true);
   const [state, setState] = useState<PublicDeploymentsState | null>(null);
+  // Why it was never read: "not shared" is only what the hub answered.
+  const [unread, setUnread] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(draftOf(null));
   const [busy, setBusy] = useState(false);
   const [codesOpen, setCodesOpen] = useState(false);
@@ -158,10 +157,7 @@ export function AgentAutoLaunchTab({
   // The hub's own answer: a visitor budget may be carved from any endpoint the caller may ALLOCATE from
   // (`agent._source_refusal`) -- the same list the New deployment wizard offers.
   const { endpoints } = useLlmEndpoints();
-  const sources = useMemo(
-    () => endpoints.filter((e) => e.enabled !== false && e.isAllowedAction('allocate')),
-    [endpoints],
-  );
+  const sources = useMemo(() => fundingSources(endpoints), [endpoints]);
   // The saved source's name when this account cannot see it in its endpoints list.
   const [savedSourceName, setSavedSourceName] = useState<string | null>(null);
   const savedSource = state?.settings?.llm_source ?? '';
@@ -190,18 +186,17 @@ export function AgentAutoLaunchTab({
         setDraft(draftOf(next));
       }
       setState(next);
-    } catch {
-      setState((prev) => prev ?? { settings: null, codes: [], deployments: [] });
+    } catch (e) {
+      setUnread(errorMessage(e, ''));
     }
   }, []);
 
   useEffect(() => {
-    if (published) void load();
-  }, [published, load, agent.id]);
+    void load();
+  }, [load, agent.id]);
 
   // Poll only while boxes can exist (on, or some left over): each read costs a provider call per box.
-  const watching =
-    published && (Boolean(state?.settings?.allow_visitor_deployment) || (state?.deployments.length ?? 0) > 0);
+  const watching = Boolean(state?.settings?.allow_visitor_deployment) || (state?.deployments.length ?? 0) > 0;
   useEffect(() => {
     if (!watching) return;
     const timer = window.setInterval(() => {
@@ -210,28 +205,43 @@ export function AgentAutoLaunchTab({
     return () => window.clearInterval(timer);
   }, [watching, load]);
 
-  if (!version) return null;
-  if (!published) {
+  if (!state && unread !== null)
     return (
-      <p className="text-sm text-muted-foreground" data-testid="agent-autolaunch-unpublished">
-        <Trans>Publish the agent first to let visitors open it.</Trans>
+      <p className="text-sm text-destructive" role="alert" title={unread} data-testid="agent-autolaunch-unread">
+        <Trans>Could not read how this agent is shared.</Trans>{' '}
+        <button
+          type="button"
+          className="text-primary underline-offset-2 hover:underline"
+          onClick={() => {
+            setUnread(null);
+            void load();
+          }}
+        >
+          <Trans>Try again</Trans>
+        </button>
       </p>
     );
-  }
   if (!state) return <Loader2 className="h-4 w-4 animate-spin" data-testid="agent-autolaunch-loading" />;
 
   const enabled = state.settings?.allow_visitor_deployment === true;
+  const from = state.settings?.deployment_id;
+  const lines = inviteLines(state);
+  // Off there with codes or machines left is still that deployment's: Revoke and Reset here would act on them.
+  if (deploymentId && from && from !== deploymentId && (enabled || lines.length > 0)) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="agent-autolaunch-elsewhere">
+        <Trans>
+          This agent is shared from another of its deployments. The people it was shared with are listed there.
+        </Trans>
+      </p>
+    );
+  }
   const saved = draftOf(state);
   // Every public box is funded: a visitor came for the agent, never to set up a token source. The
   // first enable takes the owner's first endpoint; they can pick another below.
   const source = draft.source || (sources[0] ? endpointTypeId(sources[0].id) : '');
-  const ready = Boolean(source) && draft.capUsd !== null && draft.capUsd > 0;
+  const ready = roleKnown && (joins || (Boolean(source) && draft.capUsd !== null && draft.capUsd > 0));
   const link = openPcLink(agent);
-  const lines = inviteLines(state);
-  const agentLabel = agent.displayName || agent.name;
-  // The source by its name: every endpoint this account can see, not only the ones it may allocate from.
-  const sourceName =
-    endpoints.find((e) => endpointTypeId(e.id) === saved.source)?.name || savedSourceName || t`not set`;
   const activeCodes = lines.filter((l) => l.code).length;
   const nameOf = (code: PublicInviteCode) => names[code.id] ?? code.name ?? '';
   const saveName = async (code: PublicInviteCode) => {
@@ -271,13 +281,12 @@ export function AgentAutoLaunchTab({
     try {
       const setup: PublicDeploymentSetup = {
         mode: draft.mode,
-        max_deployments: draft.max,
-        ...(state.settings ? { wrong_code_limit_per_hour: state.settings.wrong_code_limit_per_hour } : {}),
-        llm_source: source,
-        cap_usd: draft.capUsd as number,
+        ...(deploymentId ? { deployment_id: deploymentId } : {}),
+        ...(joins ? {} : { max_deployments: draft.max, llm_source: source, cap_usd: draft.capUsd as number }),
       };
-      const stamped = await turnOnPublicDeployments(agent, setup, role);
+      const stamped = await turnOnPublicDeployments(agent, setup, state.settings, role);
       if (stamped !== role) setRole(stamped);
+      setEditing(false);
       await load();
     } catch (e) {
       notify.error({
@@ -329,13 +338,13 @@ export function AgentAutoLaunchTab({
   };
 
   const itStateOf = (d: PublicDeployment): boolean | null => itOn[d.node_typeid] ?? d.it_enabled ?? null;
-  // The tooltip of a machine's IT Enabled chip: what it is, and what a click does.
+  // The tooltip of a machine's "IT messages" item: what it is, and what a click does.
   const itTip = (on: boolean | null) =>
     on === null
-      ? t`IT Enabled not known yet for this machine. Click to enable it.`
+      ? t`Not known yet for this machine. Click to turn them on.`
       : on
-        ? t`IT Enabled: you can send this machine IT messages. Never while someone is signed in. Click to disable.`
-        : t`IT Disabled: this machine refuses IT messages. Click to enable.`;
+        ? t`You can send this machine IT messages. Never while someone is signed in. Click to turn them off.`
+        : t`This machine refuses IT messages. Click to turn them on.`;
 
   const toggleIt = async (row: PublicDeployment) => {
     const next = !(itStateOf(row) ?? false);
@@ -347,7 +356,7 @@ export function AgentAutoLaunchTab({
       setItOn((prev) => ({ ...prev, [row.node_typeid]: box ? box.on : next }));
     } catch (e) {
       notify.error({
-        title: t`Could not change IT Enabled`,
+        title: t`Could not change the IT messages`,
         message: errorMessage(e, t`The machine did not answer.`),
       });
     } finally {
@@ -430,8 +439,8 @@ export function AgentAutoLaunchTab({
   const bulkActions: { id: BulkOp; label: string; disabled?: boolean; confirm?: 'reset' | 'revoke' }[] = [
     ...(hasBoxes
       ? [
-          { id: 'it-on' as const, label: t`IT Enable` },
-          { id: 'it-off' as const, label: t`IT Disable` },
+          { id: 'it-on' as const, label: t`IT messages on` },
+          { id: 'it-off' as const, label: t`IT messages off` },
           { id: 'pause' as const, label: t`Pause`, disabled: !pickedBoxes.some((d) => !isPaused(d)) },
           { id: 'resume' as const, label: t`Resume`, disabled: !pickedBoxes.some(isPaused) },
           { id: 'reset' as const, label: t`Reset`, confirm: 'reset' as const },
@@ -448,273 +457,250 @@ export function AgentAutoLaunchTab({
     },
     revoke: {
       title: t`Revoke ${pickedCodes.length} invites?`,
-      description: t`The codes stop working and their machines are deleted.`,
+      description: joins
+        ? t`The codes stop working, and whoever came in with them is out.`
+        : t`The codes stop working and their machines are deleted.`,
       label: t`Revoke`,
     },
   }[bulkConfirm ?? 'reset'];
 
-  const statusLabel = (s: string) => {
-    switch (s.toUpperCase()) {
+  const machineState = (status: string): [state: ItemState, label?: string] => {
+    switch (status.toUpperCase()) {
       case 'READY':
-        return t`Running`;
+        return ['running'];
       case 'PAUSED':
-        return t`Paused`;
+        return ['paused'];
       case 'STARTING':
-        return t`Starting`;
+        return ['starting'];
       case 'STOPPED':
-        return t`Stopped`;
+        return ['off', t`Stopped`];
       default:
-        return s;
+        return ['off', status];
     }
   };
 
   return (
     <div className="flex flex-col gap-4" data-testid="agent-autolaunch">
-      {onBack && (
-        <>
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground"
-            data-testid="agent-invite-back"
-          >
-            <ChevronLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
-            <Trans>Deployments</Trans>
-          </button>
-          <div className="flex items-center gap-2">
-            <Ticket className="h-5 w-5 text-primary" />
-            <h2 className="text-sm font-semibold">
-              <Trans>Invite · {agentLabel}</Trans>
-            </h2>
-            <span className="text-xs text-muted-foreground">{enabled ? t`On` : t`Off`}</span>
-          </div>
-        </>
-      )}
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox
-          checked={enabled}
-          disabled={busy || (!enabled && !ready)}
-          onCheckedChange={(v) => void (v === true ? enable() : disable())}
-          data-testid="agent-autolaunch-allow"
-        />
-        <Trans>Allow public deployments</Trans>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-base font-semibold">
+          <Trans>Sharing</Trans>
+        </h2>
+        {(enabled || !own) && (
+          <Switch
+            checked={enabled}
+            disabled={busy || (!enabled && !ready)}
+            onCheckedChange={(v) => void (v ? enable() : disable())}
+            aria-label={t`Sharing`}
+            data-testid="agent-autolaunch-allow"
+          />
+        )}
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-      </label>
-      <p className="-mt-3 ms-6 text-xs text-muted-foreground" data-testid="agent-autolaunch-consent">
-        <Trans>Each visitor gets a copy of this agent&apos;s project in their own sandbox.</Trans>
+        <span className="ms-auto flex items-center gap-2">
+          {enabled && link && (
+            <CopyButton
+              value={link}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              title={link}
+              label={<Trans>Copy link</Trans>}
+              testId="agent-autolaunch-link-copy"
+            />
+          )}
+          {!own && (enabled || lines.length > 0) && (
+            <Button size="sm" onClick={() => setCodesOpen(true)} data-testid="agent-autolaunch-codes">
+              <Plus className="h-3.5 w-3.5" />
+              <Trans>New code</Trans>
+            </Button>
+          )}
+          {state.deployments.length > 0 && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground"
+                  aria-label={t`More`}
+                  title={t`More`}
+                  data-testid="agent-invite-more"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuItem
+                  onSelect={() => setItOpen(true)}
+                  title={t`Ask every machine that takes IT messages one thing; the answers come back as one conversation in your Stream Inbox.`}
+                  data-testid="it-message-send-open"
+                >
+                  <Mail />
+                  <Trans>Send IT message</Trans>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </span>
+      </div>
+      {enabled && !editing && (
+        <p className="text-sm text-muted-foreground" data-testid="agent-invite-summary">
+          {[
+            modeLabel(saved.mode),
+            !joins && saved.max !== null ? t`up to ${saved.max} machines` : null,
+            joins ? null : t`$${saved.capUsd ?? 0} per person`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          {!own && (
+            <button
+              type="button"
+              className="ms-2 text-primary underline-offset-2 hover:underline"
+              onClick={() => setEditing(true)}
+              data-testid="agent-invite-edit-settings"
+            >
+              <Trans>Edit</Trans>
+            </button>
+          )}
+        </p>
+      )}
+      {enabled && editing && (
+        <div className="flex flex-col gap-3 rounded-md border p-3" data-testid="agent-invite-settings">
+          <RadioGroup
+            value={draft.mode}
+            onValueChange={(v) => setDraft({ ...draft, mode: v as PublicDeploymentMode })}
+            className="gap-1.5"
+            aria-label={t`Who can open it`}
+          >
+            <label className="flex items-center gap-2 text-sm">
+              <RadioGroupItem value="link" data-testid="agent-autolaunch-mode-link" />
+              {modeLabel('link')}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <RadioGroupItem value="code" data-testid="agent-autolaunch-mode-code" />
+              {modeLabel('code')}
+            </label>
+          </RadioGroup>
+
+          {!joins && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Label htmlFor="agent-autolaunch-max" className="text-xs">
+                <Trans>Machines at once, at most</Trans>
+              </Label>
+              <Input
+                id="agent-autolaunch-max"
+                type="number"
+                min={1}
+                className="h-8 w-20 text-xs"
+                value={draft.max ?? ''}
+                placeholder={t`no limit`}
+                onChange={(e) => setDraft({ ...draft, max: e.target.value === '' ? null : Number(e.target.value) })}
+                data-testid="agent-autolaunch-max"
+              />
+              <Label htmlFor="agent-autolaunch-cap" className="ms-3 text-xs">
+                <Trans>$ per person</Trans>
+              </Label>
+              <Input
+                id="agent-autolaunch-cap"
+                type="number"
+                min={0}
+                step="0.5"
+                className="h-8 w-24 text-xs"
+                value={draft.capUsd ?? ''}
+                onChange={(e) => setDraft({ ...draft, capUsd: e.target.value === '' ? null : Number(e.target.value) })}
+                data-testid="agent-autolaunch-cap"
+              />
+              <Label htmlFor="agent-autolaunch-source" className="ms-3 text-xs">
+                <Trans>paid from</Trans>
+              </Label>
+              <select
+                id="agent-autolaunch-source"
+                className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+                value={draft.source}
+                onChange={(e) => setDraft({ ...draft, source: e.target.value })}
+                data-testid="agent-autolaunch-source"
+              >
+                {!draft.source && <option value="">{t`Choose the LLM endpoint people spend`}</option>}
+                {sources.map((e) => (
+                  <option key={e.id} value={endpointTypeId(e.id)}>
+                    {e.name}
+                  </option>
+                ))}
+                {/* The saved source, even when this account cannot allocate from it any more. */}
+                {draft.source && !sources.some((e) => endpointTypeId(e.id) === draft.source) && (
+                  <option value={draft.source}>
+                    {endpoints.find((e) => endpointTypeId(e.id) === draft.source)?.name ||
+                      savedSourceName ||
+                      draft.source}
+                  </option>
+                )}
+              </select>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              onClick={() => void enable()}
+              disabled={busy || !ready || sameDraft(draft, saved)}
+              data-testid="agent-autolaunch-update"
+            >
+              <Trans>Save</Trans>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setDraft(saved);
+                setEditing(false);
+              }}
+            >
+              <Trans>Cancel</Trans>
+            </Button>
+          </div>
+        </div>
+      )}
+      {deployment && !own && <NamedPeople deploymentId={deployment.id} />}
+      <KeysTheyCanRead agent={agent} deployment={deployment} />
+      <p className="text-xs text-muted-foreground" data-testid="agent-autolaunch-consent">
+        {joins ? (
+          <Trans>Everyone you let in works on the same machine, and can see and change everything on it.</Trans>
+        ) : (
+          <Trans>
+            Each visitor gets a copy of this agent&apos;s project in their own sandbox. Review the Git history before
+            enabling public deployments. Earlier commits may include names and email addresses.
+          </Trans>
+        )}
+        {own && (
+          <>
+            {' '}
+            <Trans>It is your own machine: they can use its files and terminal as you do.</Trans>
+          </>
+        )}
       </p>
-      {!enabled && sources.length === 0 && (
-        <p className="-mt-2 ms-6 text-xs text-destructive" data-testid="agent-autolaunch-no-source">
+      {!joins && !enabled && sources.length === 0 && (
+        <p className="text-xs text-destructive" data-testid="agent-autolaunch-no-source">
           <Trans>Add an LLM endpoint you administer first (LLM Endpoints): visitors are funded from it.</Trans>
         </p>
       )}
 
-      {enabled && (
-        <>
-          {link && (
-            <div>
-              <p className="mb-1 text-xs text-muted-foreground">
-                <Trans>Open PC link</Trans>
-              </p>
-              <div className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
-                <span className="min-w-0 flex-1 truncate font-mono text-xs" data-testid="agent-autolaunch-link">
-                  {link}
-                </span>
-                <CopyButton
-                  value={link}
-                  title={t`Copy link`}
-                  testId="agent-autolaunch-link-copy"
-                  className="shrink-0 rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                />
-              </div>
-            </div>
-          )}
-
-          {editing ? (
-            <>
-              <div>
-                <p className="mb-1 text-xs font-medium">
-                  <Trans>Who can open it</Trans>
-                </p>
-                <RadioGroup
-                  value={draft.mode}
-                  onValueChange={(v) => setDraft({ ...draft, mode: v as PublicDeploymentMode })}
-                  className="gap-1.5"
-                >
-                  <label className="flex items-center gap-2 text-sm">
-                    <RadioGroupItem value="link" data-testid="agent-autolaunch-mode-link" />
-                    <Trans>Anyone with the link</Trans>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-2 text-sm">
-                      <RadioGroupItem value="code" data-testid="agent-autolaunch-mode-code" />
-                      <Trans>Invite code only</Trans>
-                    </label>
-                  </div>
-                </RadioGroup>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Label htmlFor="agent-autolaunch-max" className="text-xs">
-                  <Trans>At most</Trans>
-                </Label>
-                <Input
-                  id="agent-autolaunch-max"
-                  type="number"
-                  min={1}
-                  className="h-8 w-20 text-xs"
-                  value={draft.max ?? ''}
-                  placeholder={t`no limit`}
-                  onChange={(e) => setDraft({ ...draft, max: e.target.value === '' ? null : Number(e.target.value) })}
-                  data-testid="agent-autolaunch-max"
-                />
-                <span>
-                  <Trans>deployments at once</Trans>
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
-                  value={draft.source}
-                  onChange={(e) => setDraft({ ...draft, source: e.target.value })}
-                  aria-label={t`LLM source users spend`}
-                  data-testid="agent-autolaunch-source"
-                >
-                  {!draft.source && <option value="">{t`Choose the LLM endpoint users spend`}</option>}
-                  {sources.map((e) => (
-                    <option key={e.id} value={endpointTypeId(e.id)}>
-                      {e.name}
-                    </option>
-                  ))}
-                  {/* The saved source, even when this account cannot allocate from it any more. */}
-                  {draft.source && !sources.some((e) => endpointTypeId(e.id) === draft.source) && (
-                    <option value={draft.source}>{draft.source}</option>
-                  )}
-                </select>
-                <Label htmlFor="agent-autolaunch-cap" className="text-xs">
-                  <Trans>$ per user</Trans>
-                </Label>
-                <Input
-                  id="agent-autolaunch-cap"
-                  type="number"
-                  min={0}
-                  step="0.5"
-                  className="h-8 w-24 text-xs"
-                  value={draft.capUsd ?? ''}
-                  onChange={(e) =>
-                    setDraft({ ...draft, capUsd: e.target.value === '' ? null : Number(e.target.value) })
-                  }
-                  data-testid="agent-autolaunch-cap"
-                />
-              </div>
-
-              {!sameDraft(draft, saved) && (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => void enable()}
-                    disabled={busy || !ready}
-                    data-testid="agent-autolaunch-update"
-                  >
-                    <Trans>Update</Trans>
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setDraft(saved)} disabled={busy}>
-                    <Trans>Cancel</Trans>
-                  </Button>
-                </div>
+      {lines.length > 0 && (
+        <div className="flex min-h-8 flex-wrap items-center gap-3 px-3 text-xs">
+          <Checkbox
+            checked={allPicked ? true : picked.length > 0 ? 'indeterminate' : false}
+            onCheckedChange={(v) => setSelected(v === true ? new Set(lines.map(lineKey)) : new Set())}
+            aria-label={t`Select all`}
+            data-testid="agent-invite-select-all"
+          />
+          {picked.length === 0 ? (
+            <span data-testid="agent-invite-count">
+              {joins ? (
+                <Plural value={activeCodes} one="# code" other="# codes" />
+              ) : (
+                <Trans>
+                  {activeCodes} codes · {state.deployments.length} machines
+                </Trans>
               )}
-              <Button
-                variant="link"
-                size="sm"
-                className="h-6 self-start px-0 text-xs"
-                onClick={() => setEditing(false)}
-              >
-                <Trans>Done editing</Trans>
-              </Button>
-            </>
+            </span>
           ) : (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" data-testid="agent-invite-summary">
-              <span>
-                <Trans>
-                  Who can open it: <b>{modeLabel(saved.mode)}</b>
-                </Trans>
-              </span>
-              {saved.max !== null && (
-                <span>
-                  <Trans>
-                    At most <b>{saved.max}</b> at once
-                  </Trans>
-                </span>
-              )}
-              <span>
-                <Trans>
-                  LLM: <b>{sourceName}</b>, <b>${saved.capUsd ?? 0}</b> per user
-                </Trans>
-              </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto px-0 text-xs"
-                onClick={() => setEditing(true)}
-                data-testid="agent-invite-edit-settings"
-              >
-                <Trans>Edit settings</Trans>
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-
-      {(enabled || lines.length > 0) && (
-        <div>
-          <div className="mb-1 flex items-center gap-2">
-            {lines.length > 0 && (
-              <Checkbox
-                checked={allPicked ? true : picked.length > 0 ? 'indeterminate' : false}
-                onCheckedChange={(v) => setSelected(v === true ? new Set(lines.map(lineKey)) : new Set())}
-                aria-label={t`Select all`}
-                data-testid="agent-invite-select-all"
-              />
-            )}
-            <p className="flex-1 text-xs font-medium" data-testid="agent-invite-count">
-              <Trans>
-                Invites · {activeCodes} codes · {state.deployments.length} machines
-              </Trans>
-            </p>
-            {draft.mode === 'code' && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-6 px-2 text-xs"
-                onClick={() => setCodesOpen(true)}
-                data-testid="agent-autolaunch-codes"
-              >
-                <Trans>Add codes</Trans>
-              </Button>
-            )}
-            <WikiTip
-              wikiword={IT_ENABLED_WIKI}
-              label={t`Ask every IT Enabled machine one thing; the answers come back as one IT conversation in your StreamInbox.`}
-              learnMore
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-6 px-2 text-xs"
-                disabled={state.deployments.length === 0}
-                onClick={() => setItOpen(true)}
-                data-testid="it-message-send-open"
-              >
-                <Trans>Send IT message</Trans>
-              </Button>
-            </WikiTip>
-          </div>
-          {picked.length > 0 && (
-            <div
-              className="mb-1 flex flex-wrap items-center gap-2 rounded-md bg-accent px-3 py-1.5 text-xs"
-              data-testid="agent-invite-bulk"
-            >
+            <span className="flex flex-1 flex-wrap items-center gap-2" data-testid="agent-invite-bulk">
               <span className="flex-1 font-medium">
                 <Trans>{picked.length} selected</Trans>
               </span>
@@ -724,7 +710,7 @@ export function AgentAutoLaunchTab({
                   key={a.id}
                   variant={a.confirm ? 'ghost' : 'outline'}
                   size="sm"
-                  className="h-6 px-2 text-xs"
+                  className="h-7 px-2 text-xs"
                   disabled={bulkBusy || a.disabled}
                   onClick={() =>
                     a.id === 'refill'
@@ -738,141 +724,172 @@ export function AgentAutoLaunchTab({
                   {a.label}
                 </Button>
               ))}
-              <Button variant="link" size="sm" className="h-6 px-1 text-xs" onClick={() => setSelected(new Set())}>
+              <Button variant="link" size="sm" className="h-7 px-1 text-xs" onClick={() => setSelected(new Set())}>
                 <Trans>Clear</Trans>
               </Button>
-            </div>
-          )}
-          {lines.length === 0 ? (
-            <p className="text-xs text-muted-foreground" data-testid="agent-autolaunch-no-deployments">
-              <Trans>No invites yet.</Trans>
-            </p>
-          ) : (
-            <ul className="divide-y rounded-md border border-border" data-testid="agent-invite-lines">
-              {lines.map((line) => {
-                const { code, box: d } = line;
-                const rowSize = d?.machine_size ?? code?.machine_size;
-                const key = lineKey(line);
-                const paused = !!d && isPaused(d);
-                const rowLocked = !!d && rowBusy === d.node_typeid;
-                return (
-                  <li
-                    key={key}
-                    className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs"
-                    data-testid={d ? 'agent-autolaunch-deployment' : 'agent-invite-unused'}
-                  >
-                    <Checkbox
-                      checked={selected.has(key)}
-                      onCheckedChange={() => toggleLine(key)}
-                      aria-label={t`Select`}
-                      data-testid="agent-invite-select"
-                    />
-                    {code ? (
-                      <Input
-                        className="h-7 w-40 text-xs"
-                        value={nameOf(code)}
-                        placeholder={t`Add a name (optional)`}
-                        aria-label={t`Name of invite ••••${code.last4}`}
-                        onChange={(e) => setNames((prev) => ({ ...prev, [code.id]: e.target.value }))}
-                        onBlur={() => void saveName(code)}
-                        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                        data-testid="agent-invite-name"
-                      />
-                    ) : (
-                      <span className="w-40 text-muted-foreground">{t`link visitor`}</span>
-                    )}
-                    <span className="w-20 font-mono">{code ? maskCode(code.last4) : ''}</span>
-                    {rowSize && (
-                      <span
-                        className="w-14 text-muted-foreground"
-                        title={sizeLine(rowSize)}
-                        data-testid="invite-machine-size"
-                      >
-                        {t(machineSizeName[rowSize])}
-                      </span>
-                    )}
-                    {d ? (
-                      <>
-                        <span className="w-16">{statusLabel(d.status)}</span>
-                        <WikiTip wikiword={IT_ENABLED_WIKI} label={itTip(itStateOf(d))} learnMore openDelay={400}>
-                          <button
-                            type="button"
-                            className={`w-24 text-start ${
-                              itStateOf(d) ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
-                            }`}
-                            disabled={rowLocked}
-                            onClick={() => void toggleIt(d)}
-                            aria-label={itTip(itStateOf(d))}
-                            data-it-enabled={itStateOf(d) === null ? 'unknown' : String(itStateOf(d))}
-                            data-testid="it-sessions-state"
-                          >
-                            {itStateOf(d) === null ? t`IT —` : itStateOf(d) ? t`IT Enabled` : t`IT Disabled`}
-                          </button>
-                        </WikiTip>
-                        <span className="flex-1 text-muted-foreground">{formatTimeAgo(d.last_used_at) ?? '—'}</span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-6 px-2 text-xs"
-                          disabled={rowLocked}
-                          onClick={() => void manage(d, 'open')}
-                        >
-                          <Trans>Open</Trans>
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-6 px-2 text-xs"
-                          disabled={rowLocked}
-                          onClick={() => void manage(d, paused ? 'resume' : 'pause')}
-                        >
-                          {paused ? <Trans>Resume</Trans> : <Trans>Pause</Trans>}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-2 text-xs"
-                          disabled={rowLocked}
-                          onClick={() => setResetting(d)}
-                          data-testid="agent-invite-reset"
-                        >
-                          <Trans>Reset</Trans>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-2 text-xs"
-                          disabled={rowLocked}
-                          onClick={() => setRefilling([d])}
-                          data-testid="agent-invite-refill"
-                        >
-                          <Trans>Refill</Trans>
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="w-16 text-muted-foreground">{t`Unused`}</span>
-                        <span className="flex-1 text-muted-foreground">{t`not opened yet`}</span>
-                      </>
-                    )}
-                    {code && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-xs"
-                        disabled={rowLocked}
-                        onClick={() => setRevoking(code)}
-                        data-testid="agent-invite-revoke"
-                      >
-                        <Trans>Revoke</Trans>
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            </span>
           )}
         </div>
+      )}
+      {lines.length > 0 ? (
+        <ul className="flex flex-col divide-y rounded-md border" data-testid="agent-invite-lines">
+          {lines.map((line) => {
+            const { code, box: d } = line;
+            const rowSize = d?.machine_size ?? code?.machine_size;
+            const key = lineKey(line);
+            const paused = !!d && isPaused(d);
+            const rowLocked = !!d && rowBusy === d.node_typeid;
+            const [boxState, boxLabel] = d ? machineState(d.status) : [];
+            const it = d ? itStateOf(d) : null;
+            return (
+              <li
+                key={key}
+                className="flex items-center gap-3 px-3 py-2.5"
+                data-testid={d ? 'agent-autolaunch-deployment' : 'agent-invite-unused'}
+              >
+                <Checkbox
+                  checked={selected.has(key)}
+                  onCheckedChange={() => toggleLine(key)}
+                  aria-label={t`Select`}
+                  data-testid="agent-invite-select"
+                />
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  {code ? (
+                    <>
+                      {/* As wide as its text, so the code sits beside the name. */}
+                      <span className="inline-grid min-w-0 text-sm font-medium">
+                        <span className="invisible col-start-1 row-start-1 truncate whitespace-pre" aria-hidden>
+                          {nameOf(code) || t`Add a name`}
+                        </span>
+                        <Input
+                          size={1}
+                          className="col-start-1 row-start-1 h-auto w-full min-w-0 border-0 bg-transparent p-0 text-sm font-medium shadow-none placeholder:font-normal focus-visible:ring-0 md:text-sm"
+                          value={nameOf(code)}
+                          placeholder={t`Add a name`}
+                          aria-label={t`Name of invite ••••${code.last4}`}
+                          onChange={(e) => setNames((prev) => ({ ...prev, [code.id]: e.target.value }))}
+                          onBlur={() => void saveName(code)}
+                          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                          data-testid="agent-invite-name"
+                        />
+                      </span>
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">{maskCode(code.last4)}</span>
+                    </>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">{t`Link visitor`}</span>
+                  )}
+                </span>
+                {!joins && (
+                  <span
+                    className="w-16 shrink-0 text-xs text-muted-foreground"
+                    title={rowSize ? sizeLine(rowSize) : undefined}
+                    data-testid="invite-machine-size"
+                  >
+                    {rowSize && t(machineSizeName[rowSize])}
+                  </span>
+                )}
+                <span className="w-24 shrink-0">
+                  {boxState ? (
+                    <StatePill state={boxState} label={boxLabel} />
+                  ) : joins && code?.state === 'in_use' ? (
+                    <span className="text-xs text-muted-foreground" data-testid="agent-invite-used">
+                      {formatTimeAgo(code.last_used_at)}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{t`Not used yet`}</span>
+                  )}
+                </span>
+                {!joins && (
+                  <span className="w-24 shrink-0 text-xs text-muted-foreground">
+                    {d ? formatTimeAgo(d.last_used_at) : null}
+                  </span>
+                )}
+                <span className={cn('flex shrink-0 items-center justify-end gap-1', !joins && 'w-[8.5rem]')}>
+                  {d && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={rowLocked}
+                      onClick={() => void manage(d, 'open')}
+                      data-testid="agent-invite-open"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <Trans>Open</Trans>
+                    </Button>
+                  )}
+                  {(d || code) && (
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground"
+                          disabled={rowLocked}
+                          aria-label={t`More`}
+                          title={t`More`}
+                          data-testid="agent-invite-row-more"
+                        >
+                          {rowLocked ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <MoreHorizontal className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-48">
+                        {d && (
+                          <>
+                            <DropdownMenuItem
+                              onSelect={() => void manage(d, paused ? 'resume' : 'pause')}
+                              data-testid="agent-invite-pause"
+                            >
+                              {paused ? <Play /> : <Pause />}
+                              {paused ? <Trans>Resume</Trans> : <Trans>Pause</Trans>}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setResetting(d)} data-testid="agent-invite-reset">
+                              <RefreshCw />
+                              <Trans>Reset machine</Trans>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setRefilling([d])} data-testid="agent-invite-refill">
+                              <Plus />
+                              <Trans>Refill budget</Trans>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => void toggleIt(d)}
+                              title={itTip(it)}
+                              data-it-enabled={it === null ? 'unknown' : String(it)}
+                              data-testid="it-sessions-state"
+                            >
+                              <Mail />
+                              {it === null ? t`IT messages` : it ? t`IT messages: on` : t`IT messages: off`}
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                        {d && code && <DropdownMenuSeparator />}
+                        {code && (
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            onSelect={() => setRevoking(code)}
+                            data-testid="agent-invite-revoke"
+                          >
+                            <Trash2 />
+                            <Trans>Revoke</Trans>
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        enabled && (
+          <p className="text-xs text-muted-foreground" data-testid="agent-autolaunch-no-deployments">
+            <Trans>No invites yet.</Trans>
+          </p>
+        )
       )}
 
       {/* Mounted only while open: the conversation dialog navigates, and this tab also renders outside a router. */}
@@ -885,7 +902,7 @@ export function AgentAutoLaunchTab({
           off={state.deployments.filter((d) => itStateOf(d) === false).length}
         />
       )}
-      <InviteCodesDialog agent={agent} open={codesOpen} onOpenChange={setCodesOpen} onChanged={load} />
+      <InviteCodesDialog agent={agent} joins={joins} open={codesOpen} onOpenChange={setCodesOpen} onChanged={load} />
       <ConfirmDialog
         open={resetting !== null}
         onOpenChange={(o) => !o && setResetting(null)}
@@ -914,7 +931,7 @@ export function AgentAutoLaunchTab({
       >
         <div className="flex items-center gap-2 text-xs">
           <span>
-            <Trans>$ per user</Trans>
+            <Trans>$ per person</Trans>
           </span>
           <Input
             type="number"
@@ -934,9 +951,11 @@ export function AgentAutoLaunchTab({
         onOpenChange={(o) => !o && setRevoking(null)}
         title={t`Revoke ${revokingWho}'s invite?`}
         description={
-          revoking?.state === 'in_use'
-            ? t`The code stops working and its machine is deleted.`
-            : t`The code stops working.`
+          revoking?.state !== 'in_use'
+            ? t`The code stops working.`
+            : joins
+              ? t`The code stops working, and whoever came in with it is out.`
+              : t`The code stops working and its machine is deleted.`
         }
         confirmLabel={t`Revoke`}
         cancelLabel={t`Cancel`}

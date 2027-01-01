@@ -32,6 +32,7 @@ vi.mock('@src/components/quick-create/QuickCreatePanel', () => ({
 }));
 
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { sourceChoices } from '@src/components/data-sources/use-source-specs';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
@@ -138,12 +139,12 @@ describe('a driver group', () => {
   });
 
   it('names a new source the way its card said — the one name the driver gives what it creates', async () => {
-    vi.spyOn(DataDriver.prototype, 'profile').mockImplementation(function (this: DataDriver) {
+    const profile = vi.spyOn(DataDriver.prototype, 'profile').mockImplementation(function (this: DataDriver) {
       return Promise.resolve(this.name === 'own' ? { available: true, default_name: "Eran's inbox" } : {});
     });
     open();
     fireEvent.click(screen.getByTestId('provider-group-Chat'));
-    await waitFor(() => expect(DataDriver.prototype.profile).toHaveBeenCalled());
+    await waitFor(() => expect(profile).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0)); // the card's profile has landed
 
     fireEvent.click(screen.getByTestId('group-member-own'));
@@ -164,45 +165,31 @@ describe('a driver group', () => {
   });
 });
 
-
-it('edits public access while preserving the restricted sender list', async () => {
-  hoisted.specs = [spec({ name: 'chat-policy', config: {
-    allowed_senders: { type: FieldType.LINES, label: 'Allowed senders' },
-  } } as never)];
-  const source = new DataSource({ name: 'Chat', provider: 'chat-policy', allowed_senders: ['15550001111'], open_to_all: true });
-  const save = vi.spyOn(source, 'save').mockResolvedValue(undefined as never);
-  vi.spyOn(source, 'markEdit').mockImplementation(() => undefined);
-  render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
-  const senders = screen.getByLabelText('Allowed senders');
-  expect(senders).toBeDisabled();
-  expect(senders).toHaveValue('15550001111');
-  fireEvent.click(screen.getByLabelText('Open to all'));
-  expect(senders).toBeEnabled();
-  expect(senders).toHaveValue('15550001111');
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(save).toHaveBeenCalledOnce());
-  expect(source.open_to_all).toBe(false);
-  expect(source.allowed_senders).toEqual(['15550001111']);
-  expect(source.config).not.toHaveProperty('open_to_all');
-});
-
-it('offers public access on a channel that answers, though its driver declares no sender list', async () => {
+it('offers no "Open to all" in the form', () => {
   hoisted.specs = [spec({ name: 'bot' })];
   const source = new DataSource({ name: 'Bot', provider: 'bot' });
-  const save = vi.spyOn(source, 'save').mockResolvedValue(undefined as never);
-  vi.spyOn(source, 'markEdit').mockImplementation(() => undefined);
-  render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
-  fireEvent.click(screen.getByLabelText('Open to all'));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(save).toHaveBeenCalledOnce());
-  expect(source.open_to_all).toBe(true);
+  render(
+    <TooltipProvider>
+      <DataSourceDialog open editing={source} onOpenChange={vi.fn()} />
+    </TooltipProvider>,
+  );
+  expect(screen.queryByLabelText('Open to all')).toBeNull();
 });
 
-it('offers no public access on a source that only reads', () => {
-  hoisted.specs = [spec({ name: 'feed', sends: false })];
-  const source = new DataSource({ name: 'Feed', provider: 'feed' });
-  render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
-  expect(screen.queryByLabelText('Open to all')).toBeNull();
+it("lists a field's choices with the sign-in of the source being edited", async () => {
+  const channel = { type: FieldType.TEXT, label: 'Channel', choices: true };
+  hoisted.specs = [spec({ name: 'chat', config: { channel } } as never)];
+  const source = new DataSource({ id: AGENT_ID, name: 'Chat', provider: 'chat', config: {} } as never);
+  const choices = vi.spyOn(DataSource, 'choices').mockResolvedValue({ items: [], detail: '' });
+  render(
+    <TooltipProvider>
+      <DataSourceDialog open editing={source} onOpenChange={vi.fn()} />
+    </TooltipProvider>,
+  );
+  fireEvent.click(screen.getByTestId('ds-choice-channel'));
+
+  await waitFor(() => expect(choices).toHaveBeenCalled());
+  expect(choices.mock.calls[0].at(-1)).toBe(source.id);
 });
 
 /** A channel a multi-channel driver offers as its own choice: a tile like any other, whose form is the
@@ -230,5 +217,74 @@ describe("a driver's offered channel", () => {
     // What the tile asks for is required, though the driver's own form does not require it.
     fireEvent.click(screen.getByRole('button', { name: /^(Add|Connect)/ }));
     expect(screen.getByText('Browser is required.')).toBeInTheDocument();
+  });
+});
+
+describe("a way to connect the driver's own channel", () => {
+  const dependencies = { chat: { credential: 'chat_bot', vars: { TOKEN: 'BOT_TOKEN' } } };
+  const offer = {
+    key: 'bot',
+    title: 'Your own bot',
+    fields: ['channel'],
+    hints: { channel: 'Where your bot answers.' },
+    dependencies,
+  };
+  const chat = spec({
+    name: 'chat',
+    title: 'Chat',
+    offers: [offer],
+    config: {
+      channel: { type: FieldType.TEXT, label: 'Channel', hint: 'Empty: everything.' },
+      other: { type: FieldType.TEXT, label: 'Other' },
+    },
+    config_schema: { properties: { channel: { default: '' } } },
+  } as never);
+
+  it('is never a tile; it signs in first, its form asks only its fields, and the source keeps its own sign-in', async () => {
+    hoisted.specs = [chat];
+    const token = { value: 'BOT_TOKEN', label: 'Bot token', hint: '', secret: true, file: false, command: '' };
+    const asked = { ways: [token], guide: 'Make an app.', refused: '' };
+    const signIn = vi
+      .spyOn(DataSource, 'signIn')
+      .mockResolvedValueOnce(asked)
+      .mockResolvedValueOnce({ ...asked, refused: 'invalid_auth' })
+      .mockResolvedValue({ ...asked, ways: [] });
+    expect(sourceChoices([chat]).map((c) => c.key)).toEqual(['chat']);
+    const saved: DataSource[] = [];
+    vi.spyOn(DataSource.prototype, 'save').mockImplementation(function (this: DataSource) {
+      saved.push(this);
+      return Promise.resolve(this);
+    });
+    render(
+      <TooltipProvider>
+        <DataSourceDialog
+          open
+          onOpenChange={vi.fn()}
+          owner={new TypeId(Agent.type, AGENT_ID)}
+          initial={{ key: 'chat', label: 'Chat', iconName: '', spec: chat, offer, picked: true }}
+          variant="channel"
+        />
+      </TooltipProvider>,
+    );
+    const give = async (value: string) => {
+      fireEvent.change(await screen.findByTestId('ask-choice-input'), { target: { value } });
+      fireEvent.click(screen.getByTestId('ask-choice-submit'));
+    };
+    await give('typo');
+    expect(await screen.findByText('invalid_auth')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Channel/)).toBeNull(); // no field before the sign-in its list is read with
+    await give('good');
+    expect(await screen.findByLabelText(/Data source name/)).toHaveValue('Chat');
+    expect(signIn).toHaveBeenLastCalledWith('chat', 'bot', `agent-${AGENT_ID}`, 'BOT_TOKEN=good');
+    expect(screen.queryByLabelText(/Other/)).toBeNull();
+    expect(screen.getByLabelText(/Channel\s*\*/)).toHaveValue(''); // starts empty, so it is marked required
+    expect(screen.getByText('Where your bot answers.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+    expect(saved).toEqual([]); // the channel is required
+    fireEvent.change(screen.getByLabelText(/Channel/), { target: { value: 'C1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({ provider: 'chat', config: { channel: 'C1' }, dependencies });
   });
 });

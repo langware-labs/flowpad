@@ -61,8 +61,10 @@ test.beforeAll(async () => {
   localUserId = users.find((u) => u.uname === 'local')?.id ?? '';
   expect(localUserId, 'no local user row').toBeTruthy();
 
-  // The doubles: one process, every driver's Double, credentials planted on this instance.
-  doubles = spawn('uv', ['run', 'python', 'tests/e2e/channel_doubles.py', '--backend', apiOrigin()], {
+  // The doubles: one process, the Double of every channel walked here, credentials planted on this instance.
+  // Only those: with no list the script enters every driver's Double, and flow_conversation's replaces the hub
+  // client the agent mailbox sends through.
+  doubles = spawn('uv', ['run', 'python', 'tests/e2e/channel_doubles.py', '--backend', apiOrigin(), '--channels', CHANNELS.join(',')], {
     cwd: REPO_ROOT,
     // An explicitly exported hub URL beats the instance env file's: the doubles' mailbox driver must reach the
     // same hub the run was pointed at (the file's launcher default is the cloud hub, which answers 301).
@@ -131,7 +133,7 @@ function ownerKey(owner: Owner): string {
 }
 
 function streamInboxPath(owner: Owner): string {
-  return owner === 'user' ? '/dock/stream_inbox' : `/dock/agent/${agentId}/stream_inbox`;
+  return owner === 'user' ? '/dock/stream_inbox' : `/dock/agent/${agentId}/stream_inbox?channel=all`;
 }
 
 async function open(page: Page, route: string) {
@@ -146,14 +148,9 @@ async function open(page: Page, route: string) {
 }
 
 /** The owner's stream inbox showing EVERY channel: an agent's opens on its own mailbox
- *  (AgentStreamInboxView's initialChannel), so its filter is cleared once that pick lands. */
+ *  (AgentStreamInboxView's initialChannel) unless the URL says `channel=all`. */
 async function openStreamInbox(page: Page, owner: Owner) {
   await open(page, streamInboxPath(owner));
-  if (owner !== 'agent') return;
-  const clear = page.getByTestId('attached-channels-clear');
-  await expect(clear).toBeVisible();
-  await clear.click();
-  await expect(clear).toHaveCount(0);
 }
 
 /** The cell's source: the agent's own mailbox row for agent email, else a fresh row for the owner. */

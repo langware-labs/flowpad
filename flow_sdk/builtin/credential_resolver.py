@@ -1,7 +1,7 @@
 """Which credentials apply to a process, and their values.
 
 The one resolver behind every consumer — worker spawn, terminals, and the
-compute-node connector. A process in project P sees the variables declared by
+compute-node connector. A personal session in project P sees the variables declared by
 user-scope credentials and by P's project-scope credentials; a project
 declaration overrides a user one of the same name. Templates (the shipped
 catalogue) never apply. Only declared variables are ever injected: a key sitting
@@ -14,6 +14,7 @@ Values are read at ONE placement (``credential_store.Placement``): the Deploymen
 the process runs under, else this computer (:func:`placement_for`). Declarations
 never differ by deployment — only where the values are read.
 """
+
 from __future__ import annotations
 
 import logging
@@ -50,21 +51,15 @@ class DeclaredVar:
     env_var: str
     spec: "Credential"
     scope: CredentialScope
+    user_fallback: Optional[DeclaredVar] = None
 
 
 async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
     """The credentials a process in ``project`` sees: user first, then project."""
-    from dataclasses import replace  # noqa: PLC0415
-
-    from flow_sdk.assets.placement import AssetClass, Scope  # noqa: PLC0415
-    from flow_sdk.builtin.asset_placement import root_for_scope  # noqa: PLC0415
     from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     user = user_scope()
-    # Credential folders are REPO assets, written under the REPO user root (the instance dir on
-    # non-prod, $HOME on prod); check containment there. Secrets (.env.local) stay at ``user.root``.
-    user_assets = replace(user, root=root_for_scope(Scope.USER, asset_class=AssetClass.REPO))
     proj = project_scope(project) if project is not None else None
     wanted = [ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_USER])]
     if proj is not None:
@@ -74,11 +69,17 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
     users: CredentialPairs = []
     projects: CredentialPairs = []
     for spec in await Credential.get_all(QueryFilter(match=match)):
+        if spec.is_oauth:
+            continue  # a sign-in kept as a Credential, from before: its file is refused, its row never read
         name = spec_scope_name(spec)
-        if name == SCOPE_USER and _declared_under(spec, user_assets):
+        if name == SCOPE_USER and _declared_under(spec, user):
             users.append((spec, user))
-        elif (name == SCOPE_PROJECT and proj is not None
-              and str(spec.project_id or "") == proj.project_id and _declared_under(spec, proj)):
+        elif (
+            name == SCOPE_PROJECT
+            and proj is not None
+            and str(spec.project_id or "") == proj.project_id
+            and _declared_under(spec, proj)
+        ):
             projects.append((spec, proj))
     return users + projects
 
@@ -133,10 +134,16 @@ def declare(pairs: CredentialPairs) -> dict[str, DeclaredVar]:
                 # saving refuses it. A hand-authored pair keeps the first.
                 logger.warning(
                     "[credentials] %s is declared twice in %s scope (%s, %s); using %s",
-                    env_var, scope.scope, previous.spec.name, spec.name, previous.spec.name,
+                    env_var,
+                    scope.scope,
+                    previous.spec.name,
+                    spec.name,
+                    previous.spec.name,
                 )
                 continue
-            out[env_var] = DeclaredVar(env_var=env_var, spec=spec, scope=scope)
+            # An invite may place a value in user scope before the project is cloned.
+            # Keep that fallback only when the caller included the user's declarations.
+            out[env_var] = DeclaredVar(env_var, spec, scope, user_fallback=previous)
     return out
 
 
@@ -169,18 +176,16 @@ async def resolve_project_secrets(
     except Exception as e:  # noqa: BLE001
         logger.debug("[credentials] could not resolve values: %s", type(e).__name__)
         return {}
-    # A project declaration overrides a user one's DECLARATION, not its value: a name the project declares but holds
-    # no value for is read from the user scope. On an invite box the hub places before the project is cloned, so the
-    # value lands in the user scope and the project's empty declaration would otherwise hide it.
-    unvalued = {t[2] for t in targets if t[1].scope == SCOPE_PROJECT and t[2] not in values}
-    if unvalued:
-        users = declare([pair for pair in await credentials_in_scope(None) if pair[1].scope == SCOPE_USER])
-        fallback = [(d.spec, d.scope, d.env_var) for d in users.values() if d.env_var in unvalued]
-        if fallback:
-            try:
-                values = {**await read_values(fallback, placement), **values}
-            except Exception as e:  # noqa: BLE001
-                logger.debug("[credentials] could not resolve user-scope values: %s", type(e).__name__)
+    fallback = [
+        (user.spec, user.scope, name)
+        for _, _, name in targets
+        if name not in values and (user := declared[name].user_fallback) is not None
+    ]
+    if fallback:
+        try:
+            values.update(await read_values(fallback, placement))
+        except Exception as e:  # noqa: BLE001
+            logger.debug("[credentials] could not resolve user-scope values: %s", type(e).__name__)
     return values
 
 
@@ -238,9 +243,7 @@ async def known_placements() -> list[Placement]:
     binding reads this computer's, looked up once."""
     here, *rows = await known_deployments()
     inherited = here.secrets or DeploymentSecretsSpec()
-    return [
-        Placement(row.secrets or inherited, row.environment, str(row.id)) for row in (here, *rows)
-    ]
+    return [Placement(row.secrets or inherited, row.environment, str(row.id)) for row in (here, *rows)]
 
 
 async def attached_env_vars_for(project: Optional["Project"]) -> Optional[list[str]]:
@@ -258,21 +261,45 @@ async def attached_env_vars_for(project: Optional["Project"]) -> Optional[list[s
     return node.attached_env_vars(str(project.id))
 
 
+async def project_own_env(project_id: Any) -> dict[str, str]:
+    """What a process the project itself runs (a web app, a compute op, a wizard's step) is started with: the
+    values of the project's OWN Credentials, as environment. Never a person's (the user scope): those are for
+    the person's sessions. A value that cannot be read is left out, as for any spawn."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    project = await Project.get_by_id(str(project_id)) if project_id else None
+    if project is None:
+        return {}
+    # Filter before merging declarations so neither values nor vault references can fall back to Me.
+    own = declare([pair for pair in await credentials_in_scope(project) if pair[1].scope == SCOPE_PROJECT])
+    values = await resolve_attached_secrets(project, declared=own)
+    return {name: value.get_secret_value() for name, value in values.items()}
+
+
 async def resolve_attached_secrets(
-    project: Optional["Project"], *, process: Any = None, placement: Optional[Placement] = None
+    project: Optional["Project"],
+    *,
+    process: Any = None,
+    placement: Optional[Placement] = None,
+    declared: Optional[dict[str, DeclaredVar]] = None,
 ) -> dict[str, SecretStr]:
     """The declared values the local node lets ``project``'s processes see, at ``placement`` — else
-    where ``process``'s deployment (default: this computer) keeps them.
+    where ``process``'s deployment (default: this computer) keeps them. ``declared``: only these, already read.
 
     The one entry point for spawns (worker, terminal, node command). Nothing
     declared — the common case — returns before the node and placement lookups.
+    A variable the deployment points at a vault (``secrets.active.VAULT_REFS_VAR``,
+    the deploy's vault choice) is read from that vault and wins over a stored value.
     """
-    declared = await declared_vars(project)
+    from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
+
+    if declared is None:
+        declared = await declared_vars(project)
     if not declared:
         return {}
-    return await resolve_project_secrets(
-        project,
-        only=await attached_env_vars_for(project),
-        declared=declared,
-        placement=placement or await placement_for(process),
-    )
+    only = await attached_env_vars_for(project)
+    placement = placement or await placement_for(process)
+    values = await resolve_project_secrets(project, only=only, declared=declared, placement=placement)
+    allowed = None if only is None else set(only)
+    names = [name for name in declared if allowed is None or name in allowed]
+    return {**values, **await read_deployment_refs(project, names, placement=placement, declared=declared)}

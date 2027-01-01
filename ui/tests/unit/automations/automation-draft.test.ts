@@ -7,8 +7,13 @@ import type { ITrigger, ScheduleWhen } from '@sdk';
 import {
   defaultDraft,
   draftFromTrigger,
+  draftFromJson,
   draftProblems,
+  draftToCloudSchedule,
   draftToFields,
+  rebase,
+  withRunsOn,
+  scheduleAt,
   scheduleExpr,
   scheduleFromWhen,
   type ScheduleDraft,
@@ -52,7 +57,30 @@ describe('schedule presets → expression', () => {
   });
 });
 
+describe('a schedule started from a time pressed on the calendar', () => {
+  it('runs every week on that weekday at that time, and Once is that moment', () => {
+    const s = scheduleAt('2026-12-31T10:00'); // a Thursday
+    expect(s).toMatchObject({ preset: 'weekly', weekday: 4, time: '10:00', onceAt: '2026-12-31T10:00' });
+    expect(scheduleExpr(s)).toEqual({ expr: '0 10 * * 4', sched_trigger_type: 'cron' });
+    expect(scheduleAt('nonsense').preset).toBe('weekdays'); // unreadable: the form's own default
+  });
+});
+
 describe('draft → fields', () => {
+  it('saves "Run a skill" as the prompt worker told to use it, and reads it back from the backend\'s reading', () => {
+    const d = defaultDraft('schedule');
+    d.then = { choice: 'run_skill', agentTypeId: '', skill: 'release-notes', prompt: ' Only merged work ', scriptPath: '' };
+    const { actions } = draftToFields(d);
+    expect(actions).toEqual([
+      { action_type: 'run_agent', target_type_id: 'prompt-runner', prompt: 'Use the release-notes skill.\nOnly merged work' },
+    ]);
+    const read = [{ kind: 'run_agent' as const, text: '', skill: 'release-notes', prompt: 'Only merged work' }];
+    expect(draftFromTrigger({ trigger_type: 'schedule', actions } as ITrigger, null, false, read).then).toMatchObject({
+      choice: 'run_skill', skill: 'release-notes', prompt: 'Only merged work',
+    });
+    expect(draftProblems({ ...d, then: { ...d.then, skill: '' } })).toEqual(['skill']);
+  });
+
   it('saves a schedule that runs an agent', () => {
     const d = defaultDraft('schedule');
     d.then = { choice: 'run_agent', agentTypeId: 'agent-1', prompt: ' Go ', scriptPath: '' };
@@ -129,6 +157,38 @@ describe('what is missing', () => {
   });
 });
 
+describe('who gets the result, and where it runs', () => {
+  const row = {
+    name: 'brief',
+    trigger_type: 'schedule',
+    runs_on: 'machine-1',
+    actions: [{ action_type: 'run_agent', target_type_id: 'agent-a', prompt: 'go', deliver_to: 'me@example.com' }],
+  } as unknown as ITrigger;
+  const cloudOf = (d: ReturnType<typeof draftFromTrigger>) => draftToCloudSchedule(d, { fallbackTimezone: 'UTC' });
+
+  it('saving a cloud schedule keeps both', () => {
+    expect(cloudOf(draftFromTrigger(row, null, true))).toMatchObject({
+      deliver_to: 'me@example.com',
+      runs_on: 'machine-1',
+    });
+  });
+
+  it('applying the JSON of a cloud schedule keeps it on Flowpad cloud and on its machine', () => {
+    const current = draftFromTrigger(row, null, true);
+    const next = draftFromJson(draftToFields(current) as ITrigger, current);
+    expect(next.runsOn).toEqual({ kind: 'hub' });
+    expect(cloudOf(next)).toMatchObject({ deliver_to: 'me@example.com', runs_on: 'machine-1' });
+  });
+
+  it('moving a cloud machine schedule to Flowpad cloud keeps both; this computer is no cloud machine', () => {
+    const local = draftFromTrigger({ ...row, deliver_to: 'me@example.com' } as ITrigger, null);
+    expect(draftToFields(local).deliver_to).toBe('me@example.com');
+    const places = [{ is_local: false, deployment: { id: 'machine-1' } }];
+    expect(cloudOf(withRunsOn(local, { kind: 'hub' }, places)).runs_on).toBe('machine-1');
+    expect(cloudOf(withRunsOn(local, { kind: 'hub' }, [{ ...places[0], is_local: true }])).runs_on).toBeUndefined();
+  });
+});
+
 describe('recipes', () => {
   it('each starter is a draft of its own kind with the When filled', () => {
     for (const r of AUTOMATION_RECIPES) {
@@ -139,6 +199,16 @@ describe('recipes', () => {
     }
     expect(recipeById('morning-briefing')?.draft().schedule.preset).toBe('weekdays');
     expect(recipeById('nope')).toBeUndefined();
+  });
+});
+
+describe('an automation changed elsewhere while its form is open', () => {
+  it('updates what the person is not editing, and is the same form when nothing changed', () => {
+    const base = { ...defaultDraft('event'), name: 'Old', event: { pattern: 'a.*', target: '' } };
+    const form = { base, draft: { ...base, name: 'Typed by hand' } };
+    expect(rebase(form, { ...base })).toBe(form);
+    const read = { ...base, name: 'New', event: { pattern: 'b.*', target: '' } };
+    expect(rebase(form, read)).toEqual({ base: read, draft: { ...read, name: 'Typed by hand' } });
   });
 });
 

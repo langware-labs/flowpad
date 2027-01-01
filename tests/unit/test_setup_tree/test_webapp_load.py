@@ -60,8 +60,8 @@ async def test_missing_entry_never_reports_ready_or_rewrites_display(tmp_path):
 
 async def test_unrelated_display_is_preserved_while_missing_placement_recovers(tmp_path):
     app, process, entry = await seed(tmp_path)
-    unrelated = {"kind": "vfs", "path": str(entry.with_name("report.html"))}
-    await process.on_show(unrelated)
+    await process.on_show({"kind": "vfs", "path": str(entry.with_name("report.html"))})
+    unrelated = process.context_data["last_shown"]
     await drop_routes(webapp_id=app.id)
     assert await webapp_routes(app.id) == []
     assert not (await present(app, display=str(process.typeid), check=True)).ok
@@ -98,8 +98,8 @@ async def test_unscoped_load_does_not_attest_to_or_replace_display_recovery(tmp_
 
     app, process, entry = await seed(tmp_path)
     project = await Project.get_by_id(app.project_id)
-    raw = {"kind": "vfs", "path": str(entry)}
-    await process.on_show(raw)
+    await process.on_show({"kind": "vfs", "path": str(entry)})
+    raw = process.context_data["last_shown"]
     result = await load_project(project)
     assert result.state is LoadState.RUNNING and result.display is None
     assert (await _RUNS[(str(project.id), "")]).ok

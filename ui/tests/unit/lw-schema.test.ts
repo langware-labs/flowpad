@@ -43,7 +43,7 @@ describe('parseLwBlock', () => {
     expect(block.dependsOn).toEqual(['machine_access.privileged_access']);
     expect(block.statements[0].issues).toEqual(['No node carries a "locked" setting.']);
     expect(formatSiteLabel(block.statements[0].about[0])).toBe('flow_sdk/core/compute/hub_node.py:46');
-    expect(block.statements[1]).toEqual({ text: 'A statement with nothing else passes.', basis: undefined, issues: [], about: [] });
+    expect(block.statements[1]).toEqual({ text: 'A statement with nothing else passes.', basis: undefined, issues: [], about: [], exceptions: [] });
   });
 
   it('reads the requirements of a statements block as their sentences', () => {

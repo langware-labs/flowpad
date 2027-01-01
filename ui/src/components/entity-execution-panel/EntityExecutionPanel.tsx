@@ -2,14 +2,14 @@ import {
   AgenticProcess,
   ComputeNode,
   FlowElementTypes,
-  isBusy,
+  isWorking,
   ProcessKind,
   type StatusBearingProcess,
   TypeId,
   type FlowData,
   type AgenticContext,
 } from '@sdk';
-import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { appendUploadedFileRefs, uploadFilesToProcessInputDir } from '@src/utils/upload-to-input-dir';
 import { useEntity } from '@sdk/react/hooks';
 import { AutoScrollContainer, AutoScrollContainerHandle } from '@src/components/AutoScrollContainer';
@@ -29,18 +29,19 @@ import { History, MessageSquarePlus, Settings, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExecutionSettingsPopover } from './ExecutionSettingsPopover';
-import { ProcessNameBar } from './ProcessNameBar';
 import { notify } from '@src/notifications/notify';
 import { CompactExecutionInput } from './CompactExecutionInput';
 import { BackgroundWorkChip } from './BackgroundWorkChip';
 import { QueueChip } from './QueueChip';
 import { useInputHistory } from '@src/hooks/use-input-history';
 import { splitLiveGroup, useTurnGroups, type TurnGroup } from '@src/components/floating-chat/groupTurnEvents';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { nearestGroup, TurnGroupsList } from './TurnGroupsList';
 import { useCurrentDock } from '@src/navigation/useDockNavigation';
 import { LinkScope } from '@src/components/links/LinkHandlersContext';
 import type { LinkSurface } from '@src/components/links/link-actions';
 import { ChatActivityLine } from './ChatActivityLine';
+import { SubagentList, SubagentStream, useSubagents } from './SubagentStreams';
 import { EarlierHistoryButton } from './EarlierHistoryButton';
 import { TurnEventChip } from '@src/components/floating-chat/TurnEventChip';
 import { useObservedTurn } from './hooks/useObservedTurn';
@@ -62,6 +63,8 @@ import { normalizeWorkerType, type WorkerType } from '@src/components/workers/wo
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
 
 const EMPTY_TURN_GROUPS: TurnGroup[] = [];
+/** The in-flight send of a process not created yet — it has no id until the lazy create returns. */
+const CREATING_PROCESS = 'creating';
 
 /** Newest-first, on whichever timestamp the row carries. */
 const byRecency = (processes: readonly AgenticProcess[]): AgenticProcess[] =>
@@ -80,7 +83,8 @@ interface EntityExecutionPanelProps {
    * `AgenticProcess.target_typeid_str`. Either an entity TypeId string
    * (`"agent-<uuid>"`, `"plan-<uuid>"`, …) or a `<typeid>/<sub_path>` form
    * (`"compute_node-<id>/Users/.../foo.md"` for a per-document session). Null
-   * disables the panel (send is guarded on non-empty target).
+   * finds and starts no session: only one already bound (`initialProcessId`) can
+   * be talked to.
    */
   target: string | null;
   /**
@@ -137,9 +141,6 @@ interface EntityExecutionPanelProps {
    * there, "the chats of this entity" is precisely the right list.
    */
   historyProjectId?: string | null;
-  /** Show an editable one-liner with the active process's name directly below
-   *  the header (Vibe). Off by default so other consumers are unchanged. */
-  showProcessNameBar?: boolean;
   /** Header label inside the history dropdown. Defaults to "Past executions". */
   pastSessionsLabel?: string;
   /** Empty-state text shown inside the history dropdown. Defaults to "No past executions". */
@@ -156,10 +157,12 @@ interface EntityExecutionPanelProps {
    * not two.
    */
   leadingSlot?: React.ReactNode | ((actions: { startNewSession: () => void }) => React.ReactNode);
+  /** Host rows rendered at the bottom of the settings popover (Vibe's "Vibe mode"). */
+  settingsActions?: React.ReactNode;
   /** Placeholder for the composer textbox. Defaults to "Ask about this doc…". */
   placeholder?: string;
   /**
-   * Opt-in composer file attachments (a "+" picker, drag-and-drop, chips).
+   * Opt-in composer file attachments (a "+" picker and chips).
    * Picked files upload into the process input dir at send time and ride
    * along on the prompt as path-reference lines — the same convention as
    * image paste. Off by default so other panel surfaces are unchanged.
@@ -190,6 +193,13 @@ interface EntityExecutionPanelProps {
   defaultModel?: string | null;
   /** Default worker/vendor for newly-created processes. */
   defaultWorkerType?: WorkerType | null;
+  /** Rendered just before the composer's Send, for the session on screen. */
+  composerTrailingSlot?: (session: {
+    process: AgenticProcess;
+    /** Send a prompt as if it was typed here: nothing while the composer is held shut. */
+    send: (text: string) => void;
+    lastPrompt: string | null;
+  }) => React.ReactNode;
   /** Optional model control for surfaces that expose model selection. */
   modelSelectSlot?: (args: {
     value: string | null;
@@ -209,7 +219,6 @@ interface EntityExecutionPanelProps {
   onActiveWorkerChange?: (args: {
     workerType: WorkerType;
     activeProcess: AgenticProcess;
-    model: string | null;
     projectId: string | null;
     workdir: string | null | undefined;
   }) => void | Promise<void>;
@@ -298,7 +307,6 @@ export function EntityExecutionPanel({
   historyOnLeft = false,
   afterHistorySlot,
   historyProjectId = null,
-  showProcessNameBar = false,
   pastSessionsLabel = 'Past executions',
   noPastSessionsLabel = 'No past executions',
   emptyStateText = 'Ask about this document. The conversation will persist.',
@@ -312,6 +320,7 @@ export function EntityExecutionPanel({
   defaultWorkdir,
   defaultModel,
   defaultWorkerType,
+  composerTrailingSlot,
   modelSelectSlot,
   workerSelectSlot,
   onActiveWorkerChange,
@@ -324,6 +333,7 @@ export function EntityExecutionPanel({
   composerDisabled = false,
   contextKey,
   processContext,
+  settingsActions,
 }: EntityExecutionPanelProps) {
   const { t } = useLingui();
   const capabilityDefaultWorkerType = useDefaultWorkerType();
@@ -451,25 +461,22 @@ export function EntityExecutionPanel({
   // to flowDataStream; our local hook subscribes to its 'data' event.
   const items = useAgenticProcessStream(activeProcess);
 
-  // Image paste — upload pasted screenshots to the process's input dir and return
+  // Image paste and file drop — upload to the process's input dir and return
   // one reference line per file (inserted at the caret, ridden along on the next
   // send). Same behaviour as the interactive terminal's chat composer. The input
-  // dir is resolved lazily on paste (not on mount) so this shared chat surface
-  // doesn't fire a per-mount GET for a rarely-used feature.
-  const handlePasteImages = useCallback(
-    async (incoming: File[], { initialCaption }: { initialCaption?: string } = {}): Promise<string[]> => {
-      const procId = activeProcess?.id;
-      if (!procId || !incoming.length) return [];
-      const { files, caption } = await annotateImageFiles(incoming, { initialCaption });
-      if (!files.length) return [];
-      const refs = await uploadFilesToProcessInputDir(procId, files);
-      // The caption is the user's own prompt text — it follows the refs as-is.
-      return caption ? [...refs, caption] : refs;
-    },
-    [activeProcess],
+  // dir is resolved lazily on use (not on mount) so this shared chat surface
+  // doesn't fire a per-mount GET for a rarely-used feature. Before the first send
+  // there is no process to upload into: with attachments on, a file is then a chip
+  // sent with the text.
+  const activeProcessId = activeProcess?.id;
+  const attachFiles = useMemo(
+    () => (activeProcessId ? (files: File[]) => uploadFilesToProcessInputDir(activeProcessId, files) : undefined),
+    [activeProcessId],
   );
+  const { subagents, selected, select, dismiss, backgroundWork } = useSubagents(items, activeProcess);
   const messages = useMemo(() => {
     return items.filter((d) => {
+      if (ownerOf(d)) return false;
       const t: string = d.elementType;
       return t === FlowElementTypes.USER_MESSAGE || t === FlowElementTypes.CHAT || t === FlowElementTypes.TEXT;
     });
@@ -510,8 +517,13 @@ export function EntityExecutionPanel({
   const effectiveWorkdir =
     defaultWorkdir !== undefined ? defaultWorkdir : (activeProject?.fs_storage_mount_path ?? undefined);
 
-  // 5. In-flight tracking for the send button gate.
-  const [sending, setSending] = useState(false);
+  // 5. In-flight tracking for the send button gate — scoped to the process the
+  // send belongs to. "+ New" rebinds this same panel to a fresh process while the
+  // previous one's `prompt()` may still be streaming; a panel-wide flag made the
+  // new chat's first send look mid-turn, so it was queued and never echoed
+  // (FLOWPAD-2417).
+  const [sendingFor, setSendingFor] = useState<string | null>(null);
+  const sending = sendingFor !== null && sendingFor === (activeProcess?.id ?? CREATING_PROCESS);
 
   // Prompt history (ArrowUp/Down browsing in the composer). Seeded from the
   // loaded transcript's user messages so "1 up = last prompt" survives
@@ -551,12 +563,13 @@ export function EntityExecutionPanel({
 
   const handleModelChange = useCallback(
     async (model: string | null) => {
-      if (activeProcess && modelSavePending) return;
-      setPendingModel(model);
-      if (!activeProcess) return;
+      if (!activeProcess) {
+        setPendingModel(model);
+        return;
+      }
+      if (modelSavePending) return;
 
       const previous = activeProcess.cli_config ?? {};
-      const previousModel = typeof previous.model === 'string' && previous.model ? previous.model : null;
       const next = { ...previous };
       if (model) next.model = model;
       else delete next.model;
@@ -566,7 +579,6 @@ export function EntityExecutionPanel({
         await activeProcess.save();
       } catch (err) {
         activeProcess.cli_config = previous;
-        setPendingModel(previousModel);
         console.error('[EntityExecutionPanel] model save failed', err);
         notify.error({ title: t`Model not saved`, error: err });
       } finally {
@@ -584,15 +596,15 @@ export function EntityExecutionPanel({
         await onActiveWorkerChange?.({
           workerType,
           activeProcess,
-          model: effectiveModel,
           projectId: activeProcess.project_id ?? effectiveProjectId,
           workdir: effectiveWorkdir,
         });
         return;
       }
+      if (workerType !== effectiveWorkerType) setPendingModel(null);
       setPendingWorkerType(workerType);
     },
-    [activeProcess, effectiveModel, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
+    [activeProcess, effectiveWorkerType, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
   );
 
   const startNewSession = useCallback(() => {
@@ -602,9 +614,9 @@ export function EntityExecutionPanel({
     setForceNew(true);
     setPendingAttachedRefs([]);
     setPendingProjectId(null);
-    setPendingModel(effectiveModel);
+    setPendingModel(defaultModel ?? null);
     setPendingWorkerType(effectiveWorkerType ?? resolvedDefaultWorkerType);
-  }, [effectiveModel, effectiveWorkerType, resolvedDefaultWorkerType]);
+  }, [defaultModel, effectiveWorkerType, resolvedDefaultWorkerType]);
 
   const selectSession = useCallback(
     (processId: string) => {
@@ -624,11 +636,11 @@ export function EntityExecutionPanel({
   const scrollRef = useRef<AutoScrollContainerHandle>(null);
   const handleSend = useCallback(
     async (text: string, opts?: { forceNewProcess?: boolean; files?: File[] }) => {
-      if (!targetStr) return;
+      const mustCreateNew = opts?.forceNewProcess === true || forceNewRef.current;
+      if (!targetStr && (mustCreateNew || !activeProcess)) return;
       // The reader's own message always brings them back to the latest line.
       scrollRef.current?.scrollToBottom();
       if (text) inputHistory.addToHistory(text);
-      const mustCreateNew = opts?.forceNewProcess === true || forceNewRef.current;
 
       // The full prompt for this turn: host-supplied context first (consumed
       // after the send so it doesn't leak into later prompts), then the typed
@@ -642,8 +654,10 @@ export function EntityExecutionPanel({
       // Mid-turn sends ENQUEUE instead of racing a second turn: the backend
       // owns the queue and auto-drains it as the worker frees up (the composer
       // stays usable while busy; the queue chip shows the pending count).
-      const turnBusy = !!activeProcess && isBusy(activeProcess);
-      if (!mustCreateNew && activeProcess && (turnBusy || sending)) {
+      const sendKey = mustCreateNew || !activeProcess ? CREATING_PROCESS : activeProcess.id;
+      const sendingHere = sendingFor === sendKey;
+      const turnBusy = !!activeProcess && isWorking(activeProcess.status);
+      if (!mustCreateNew && activeProcess && (turnBusy || sendingHere)) {
         try {
           await activeProcess.enqueue(await compose(activeProcess.id));
           if (promptContext) onPromptContextConsumed?.();
@@ -654,8 +668,9 @@ export function EntityExecutionPanel({
         return;
       }
 
-      if (sending) return;
-      setSending(true);
+      if (sendingHere) return;
+      setSendingFor(sendKey);
+      let sentFor = sendKey;
       try {
         let proc = mustCreateNew ? null : activeProcess;
         const isPtyPoll = transport === 'pty-poll';
@@ -708,6 +723,8 @@ export function EntityExecutionPanel({
             setLocalProcess(newProcess);
             forceNewRef.current = false;
             proc = newProcess;
+            sentFor = newProcess.id;
+            setSendingFor(sentFor);
           } finally {
             createInFlightRef.current = false;
           }
@@ -723,12 +740,13 @@ export function EntityExecutionPanel({
         console.error('[EntityExecutionPanel] prompt failed', err);
         notify.error({ title: t`Message not sent`, error: err });
       } finally {
-        setSending(false);
+        // Another process's send may have started meanwhile — leave its flag alone.
+        setSendingFor((current) => (current === sentFor ? null : current));
       }
     },
     [
       activeProcess,
-      sending,
+      sendingFor,
       targetStr,
       effectiveProjectId,
       effectiveWorkdir,
@@ -794,7 +812,9 @@ export function EntityExecutionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per focused moment
   }, [focusAt, anchorIndex !== null]);
 
-  const showEmptyState = !activeProcess && !listLoading && !sending;
+  // A chat a Vibe button opened asks its own question (`VibeTask.ask`) until somebody writes in it.
+  const ask = activeProcess && !activeProcess.session_id && !items.length ? (activeProcess.context_data?.ask as string | undefined) : undefined;
+  const showEmptyState = !sending && (activeProcess ? !!ask : !listLoading);
 
   // ── Past-chats deletion ────────────────────────────────────────────────────
   // Two flows share a single ConfirmDialog: per-row trash (kind='one') and the
@@ -851,16 +871,18 @@ export function EntityExecutionPanel({
   const indicatorProcess: StatusBearingProcess | null = activeProcess;
 
   // The backend's turn-in-flight `busy` boolean (serialized alongside
-  // `status`; read via `isBusy`) drives the Stop button and routes mid-turn
+  // `status`; read via `isWorking`) drives the Stop button and routes mid-turn
   // sends to the queue. The composer itself stays USABLE while busy — typing
   // + Enter enqueues (handleSend's turn-busy branch) instead of being locked
-  // out, so the only hard gates are having a target at all and the host's own
-  // `composerDisabled` (a session swap in flight — see the prop's docs).
-  const busy = !!indicatorProcess && isBusy(indicatorProcess);
-  const sendDisabled = !targetStr || composerDisabled;
+  // out, so the only hard gates are having a session or a target to start one for,
+  // and the host's own `composerDisabled` (a session swap in flight — see the
+  // prop's docs).
+  const busy = !!indicatorProcess && isWorking(indicatorProcess.status);
+  const nobodyThere = !targetStr && !activeProcess;
+  const sendDisabled = nobodyThere || composerDisabled;
   const modelSettingsNode = modelSelectSlot?.({
     value: effectiveModel,
-    disabled: !targetStr || sending || busy || modelSavePending,
+    disabled: nobodyThere || sending || busy || modelSavePending,
     onChange: handleModelChange,
     activeProcess,
   });
@@ -870,7 +892,7 @@ export function EntityExecutionPanel({
   const workerLocked = !!activeProcess && !onActiveWorkerChange;
   const workerSettingsNode = workerSelectSlot?.({
     value: effectiveWorkerType,
-    disabled: !targetStr || sending || busy || workerLocked,
+    disabled: nobodyThere || sending || busy || workerLocked,
     onChange: handleWorkerChange,
     activeProcess,
   });
@@ -892,7 +914,10 @@ export function EntityExecutionPanel({
     ) : null;
 
   return (
-    <div className={cn('flex h-full min-h-0 flex-col bg-background', className)} data-testid="entity-execution-panel">
+    <FileDropZone
+      className={cn('flex h-full min-h-0 flex-col bg-background', className)}
+      data-testid="entity-execution-panel"
+    >
       {headerLabel && (
         <div
           className="flex-shrink-0 border-b px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
@@ -932,6 +957,7 @@ export function EntityExecutionPanel({
               agent={showAgentSetting ? launchingAgent : null}
               modelControl={modelSettingsNode}
               workerControl={workerSettingsNode}
+              actions={settingsActions}
               trigger={
                 <button
                   type="button"
@@ -946,13 +972,20 @@ export function EntityExecutionPanel({
           </>
         }
       />
-      {showProcessNameBar && activeProcess && <ProcessNameBar process={activeProcess} />}
       <LinkScope process={activeProcess} surface={linkSurface}>
         <AutoScrollContainer ref={scrollRef} className="flex-1 overflow-y-auto">
-          {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{emptyStateText}</div>}
+          {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{ask ?? emptyStateText}</div>}
           {activeProcess && <EarlierHistoryButton process={activeProcess} />}
           {activeProcess && <AgentIntroMessage agent={launchingAgent} />}
-          {dense ? (
+          {selected ? (
+            <SubagentStream
+              items={items}
+              agent={selected}
+              onBack={() => select(null)}
+              runningAs={launchingAgent}
+              process={activeProcess}
+            />
+          ) : dense ? (
             <>
               <TurnGroupsList
                 groups={inlineGroups}
@@ -960,6 +993,8 @@ export function EntityExecutionPanel({
                 worker={activeProcess?.worker_type ?? undefined}
                 agent={launchingAgent}
                 onWorkerChange={workerLocked ? undefined : handleWorkerChange}
+                process={activeProcess}
+                turnActive={activity.active}
               />
               {activeProcess && (
                 <ChatActivityLine process={activeProcess} trailing={<TurnEventChip events={liveEvents} />} />
@@ -1008,16 +1043,33 @@ export function EntityExecutionPanel({
           </span>
         </div>
       )}
+      <SubagentList
+        subagents={subagents}
+        selectedId={selected?.id ?? null}
+        onSelect={select}
+        onDismiss={dismiss}
+        turnActive={busy || activity.active || backgroundWork}
+      />
       <CompactExecutionInput
         onSend={handleComposerSend}
         disabled={sendDisabled}
         running={busy}
         onStop={handleStop}
-        statusSlot={statusSlot}
+        statusSlot={
+          <>
+            {statusSlot}
+            {activeProcess &&
+              composerTrailingSlot?.({
+                process: activeProcess,
+                send: (text) => {
+                  if (!sendDisabled) void handleSend(text);
+                },
+                lastPrompt: inputHistory.entries.at(-1) ?? null,
+              })}
+          </>
+        }
         placeholder={placeholder}
-        // Before the first send there is no process to upload into: with
-        // attachments on, a pasted image becomes a chip sent with the text.
-        onPasteImages={activeProcess || !allowAttachments ? handlePasteImages : undefined}
+        onAttachFiles={attachFiles}
         allowAttachments={allowAttachments}
         leadingSlot={
           <div className="flex items-center gap-2">
@@ -1058,7 +1110,7 @@ export function EntityExecutionPanel({
           void performDelete();
         }}
       />
-    </div>
+    </FileDropZone>
   );
 }
 

@@ -9,7 +9,7 @@ export function RowActions({ specs }: { specs: ActionSpec[] }) {
   return (
     <div
       // On touch there is no hover to reveal them over the time: they are always shown, in the row's flow.
-      className="absolute right-2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:static pointer-coarse:shrink-0 pointer-coarse:opacity-100"
+      className="absolute end-2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:static pointer-coarse:shrink-0 pointer-coarse:opacity-100"
       onClick={(e) => e.stopPropagation()}
     >
       {specs.map((s) =>

@@ -38,16 +38,20 @@ import { type TabStripContextMenuItem } from '@src/components/tabs/TabStrip';
 import { useResumeInTerminal } from '@src/hooks/use-resume-in-terminal';
 import { notify } from '@src/notifications';
 import { PROVIDER_META } from '@src/tabs/provider-meta';
+import type { NavigationCommitOptions } from '@src/navigation/NavigationActions';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openNewChat } from '@src/navigation/open-new-chat';
 import { Cloud, History, Sparkles, SquareTerminal } from 'lucide-react';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { useContext } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { HistoryModal } from '@src/components/terminal/HistoryModal';
 import { useHarnessInstallPrompt } from '@src/components/terminal/openers/use-harness-install-prompt';
+
+const HistoryModal = lazy(() =>
+  import('@src/components/terminal/HistoryModal').then((m) => ({ default: m.HistoryModal })),
+);
 import { TerminalOpenerToolbar } from '@src/components/terminal/openers/TerminalOpenerToolbar';
 import type { OpenerDescriptor } from '@src/components/terminal/openers/tab_opener_types';
 import { HARNESS_CAPABILITY_BY_WORKER, type WorkerType } from '@src/components/workers/worker-types';
@@ -66,6 +70,9 @@ const ClaudeResumeIcon: React.FC<{ className?: string }> = ({ className }) => (
     badgeClassName="text-foreground/80"
   />
 );
+
+/** How the strip's openers open: a tab of its own, at the end of the strip. */
+const NEW_TAB: NavigationCommitOptions = { topLevel: true, last: true };
 
 export interface TerminalStripControllerOptions {
   /** Whether to expose the "Add Tab" opener toolbar as `trailing`. */
@@ -123,7 +130,7 @@ export function useTerminalStripController({
   // Shared with the vibe chat's first prompt — the other route that discovers a
   // missing harness (see use-harness-install-prompt).
   const { promptToInstall, confirmMissingThen, dialog: installDialog } = useHarnessInstallPrompt();
-  const { resumeInTerminal } = useResumeInTerminal();
+  const { resumeInTerminal } = useResumeInTerminal(NEW_TAB);
 
   const clearPending = useCallback(() => {
     tabCreationLockRef.current = false;
@@ -152,15 +159,17 @@ export function useTerminalStripController({
         // openNewChat creates AND navigates — it owns the chat-mode propagation,
         // so a second openShellProcess here would re-navigate the same dock
         // without `?viewMode` and strip the mode back off the URL.
-        // The strip's openers start a terminal (PTY) session, whatever mode is
-        // on screen — a tab beside the current one, never another Vibe ("New
-        // Vibe" is its own opener). Only `launchIn` (the quick-launch slot)
-        // names another shape.
-        await openNewChat(navigation, {
-          ...(spawnProjectId ? { projectId: spawnProjectId } : {}),
-          ...(workerType ? { workerType } : {}),
-          mode: mode ?? ViewMode.Advanced,
-        });
+        // The strip's openers start the Chat or Terminal the user last picked,
+        // whatever is on screen — never another Vibe ("New Vibe" is its own
+        // opener). Only `launchIn` (the quick-launch slot) names another shape.
+        await openNewChat(
+          { openShellProcess: (id, options) => navigation.openShellProcess(id, options, NEW_TAB) },
+          {
+            ...(spawnProjectId ? { projectId: spawnProjectId } : {}),
+            ...(workerType ? { workerType } : {}),
+            ...(mode ? { mode } : {}),
+          },
+        );
       } catch (error: unknown) {
         // Launch failure → its card (Try again re-runs this opener); a missing
         // harness → the install dialog; anything else → Capabilities.
@@ -196,8 +205,7 @@ export function useTerminalStripController({
         clearPending();
         return;
       }
-      // A top-level tab, never a child of the Vibe tab on screen.
-      await navigation.openShell(result.shellId, { topLevel: true });
+      await navigation.openShell(result.shellId, undefined, NEW_TAB);
       clearPending();
     },
     [clearPending, navigation, spawnProjectId],
@@ -206,7 +214,7 @@ export function useTerminalStripController({
   const handleStartTerminal = useCallback(() => startTerminalTab(), [startTerminalTab]);
   // "New Vibe": the tabless Vibe home, whose prompt opens the next Vibe tab.
   const handleNewVibe = useCallback(() => {
-    const home = DockPointer.root().withViewMode(ViewMode.Vibe);
+    const home = DockPointer.vibeHome();
     return navigation.openDock(spawnProjectId ? home.withScopeFilter(projectScope(spawnProjectId)) : home);
   }, [navigation, spawnProjectId]);
 
@@ -239,7 +247,7 @@ export function useTerminalStripController({
       });
       return;
     }
-    navigation.openDock(DockPointer.forGraphContext(gc.typeId.id));
+    navigation.openDock(DockPointer.forGraphContext(gc.typeId.id), undefined, NEW_TAB);
   }, [navigation]);
 
   const handleStartSandbox = useCallback(async () => {
@@ -413,34 +421,38 @@ export function useTerminalStripController({
   const modals = (
     <>
       {installDialog}
-      <HistoryModal
-        open={historyModalOpen}
-        onOpenChange={setHistoryModalOpen}
-        onSelect={(entry) => {
-          void (async () => {
-            setHistoryModalOpen(false);
-            try {
-              let processId: string | null = entry.agentic_process_id;
-              if (!processId) {
-                const process = await AgenticProcess.getByWorkerId(entry.worker_id);
-                processId = process?.id ?? null;
-              }
-              if (!processId) {
-                notify.error({
-                  title: t`Session not found`,
-                  message: t`Session ${entry.worker_id} is not in Claude, Codex, or Copilot history.`,
-                  id: `session-not-found:${entry.worker_id}`,
-                });
-                return;
-              }
-              // No mode: the session reopens in the one it was last shown in (`last_mode`).
-              await navigation.openShellProcess(processId);
-            } catch (err) {
-              console.error('[TabbedTerminal] Failed to open session from history:', err);
-            }
-          })();
-        }}
-      />
+      {historyModalOpen && (
+        <Suspense fallback={null}>
+          <HistoryModal
+            open={historyModalOpen}
+            onOpenChange={setHistoryModalOpen}
+            onSelect={(entry) => {
+              void (async () => {
+                setHistoryModalOpen(false);
+                try {
+                  let processId: string | null = entry.agentic_process_id;
+                  if (!processId) {
+                    const process = await AgenticProcess.getByWorkerId(entry.worker_id);
+                    processId = process?.id ?? null;
+                  }
+                  if (!processId) {
+                    notify.error({
+                      title: t`Session not found`,
+                      message: t`Session ${entry.worker_id} is not in Claude, Codex, or Copilot history.`,
+                      id: `session-not-found:${entry.worker_id}`,
+                    });
+                    return;
+                  }
+                  // No mode: the session reopens in the one it was last shown in (`last_mode`).
+                  await navigation.openShellProcess(processId, undefined, NEW_TAB);
+                } catch (err) {
+                  console.error('[TabbedTerminal] Failed to open session from history:', err);
+                }
+              })();
+            }}
+          />
+        </Suspense>
+      )}
       <InputDialog
         open={resumeByIdOpen}
         onOpenChange={setResumeByIdOpen}

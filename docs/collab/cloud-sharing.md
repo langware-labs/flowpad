@@ -13,9 +13,15 @@ The Share dialog opens with **To** empty unless the surface that opened it names
 
 When the project is not linked, Share first asks to link it. **Link** links silently and goes straight on to the Share dialog; **Skip** shares without linking, so recipients get a copy. Sharing from an unlinked project shows an amber warning icon next to the title; clicking it links the project.
 
-After linking, each recipient who is not a project member gets a line under **To**: "*name* is not a member · Fix · Learn more". **Fix** swaps the line for a [project role](./project-roles.md) picker set to Member. Nothing is chosen until you press Fix, and an unfixed recipient is shared with no new membership. Existing roles remain unchanged. Membership is added only when you click Share, not Link.
+**Sharing a thing shares that thing only.** Nobody is added to the project it lives in, and the dialog does not offer it. To give someone the project, share the project itself or add them in its Members list, with a [project role](./project-roles.md). An agent is the exception:
 
-**One share carries the Git pointer and a copy.** When the shared file is committed and pushed, the message carries both — its repo, branch, commit and path, and its bytes — whoever the recipients are; each receiver opens it by Git if they can, else from the copy. A file with uncommitted or unpushed changes is asked about first, before anything else: "*X* has changes. Commit before share?" — **Commit & share** commits and pushes just that file; **Share as is** sends the copy only. Fix still invites (the send invites first, then sends); it no longer decides Git or copy.
+**Sharing an agent shares its project.** An agent is files of its project, so there is no having one without the other. The Share dialog on an agent says so, and asks one thing: **Can view** (the project role Member) or **Can edit** (Editor). It publishes the project as it is on this computer, the people join the project, and their message names the agent and opens it there, once the project is set up on their computer. Members clone the copy on Flowpad Cloud, so they need no access to the owner's Git repository. An agent in no project, and Flowpad's own agents, are shared on their own like any other thing.
+
+**Several people can change one project.** What another member publishes comes into your folder by itself, together with what you changed. Where you both changed the same lines, nothing of yours is written over: the agent's page says **Someone else changed the same lines · Choose**, and what you choose is published to everyone in the project.
+
+**An editor's version runs on the owner's machine.** An editor of the project may bring the owner's shared deployments to the version they published: it runs on that machine with the owner's keys, and the owner is not asked. That is the only thing on a deployment an editor may do that a viewer may not. It holds for deployments whose owner also owns the project; a private deployment has no one machine to update.
+
+**One share carries the Git pointer and a copy.** When the shared file is committed and pushed, the message carries both — its repo, branch, commit and path, and its bytes — whoever the recipients are; each receiver opens it by Git if they can, else from the copy. A file with uncommitted or unpushed changes is asked about first, before anything else: "*X* has changes. Commit before share?" — **Commit & share** commits and pushes just that file; **Share as is** sends the copy only.
 
 **The receiver opens it in the right project.** The message names the sender's project, and the receiver's conversation keeps it as `remote_project_id`. Opening a share picks, in order: the conversation's project; the local project already chosen for the sender's project; the local project that is a checkout of the shared repo. Two or more checkouts → asked once; none → **Clone as project** or **Open the copy**. The answer is kept (the conversation's project, and sender project → local project), so it is not asked again. A share opens by Git only inside the receiver's own checkout of its repo, and comes into it the way any change does: when the checkout already holds the shared version of the file it opens in place; otherwise the receiver is shown the plan first — **Pull** when they are behind on the shared branch, **Bring it in** (a `cherry-pick -x` of the commits that changed the file, listing any other files those commits touch) anywhere else — and nothing is written until they say yes. A clash is left in the checkout for **Resolve**. There is no second copy: no hidden clone, no frozen worktree; anywhere else it opens from the copy (a Git-only share offers **Clone as project**). A newer version on the shared branch shows as **Update (N newer)** above the file and comes in the same way.
 
@@ -46,7 +52,7 @@ After linking, each recipient who is not a project member gets a line under **To
 if you have given them one:
 
 <!-- pinned:when-set -->
-`created_through`, `env_vars`, `group_id`, `helpdesk`, `hub_published_at`, `key`, `last_active_at`, `last_edited_at`, `locale`, `namespace`, `origin`, `parent_type_id`, `root_vfs_path`, `schema_version`, `title`, `uname`, `updated_through`
+`created_through`, `env_vars`, `group_id`, `helpdesk`, `hub_published_at`, `icon`, `icon_color`, `key`, `last_active_at`, `last_edited_at`, `locale`, `namespace`, `origin`, `parent_type_id`, `root_vfs_path`, `schema_version`, `title`, `uname`, `updated_through`
 <!-- pinned:/when-set -->
 
 **Never sent.** Two different mechanisms, which fail differently — a
@@ -54,7 +60,7 @@ declaration-withheld field stays hidden even if `_hub_body()` is rewritten,
 while a popped one is hidden only for as long as that line survives:
 
 <!-- pinned:withheld -->
-`asset_occurrences`, `created_by`, `created_date`, `fetched_at`, `fs_storage_mount_path`, `fs_storage_provider`, `host_member_id`, `last_mode`, `last_session_at`, `llm_endpoint_typeid`, `members`, `origin_id`, `presence`, `private_context_entities_`, `private_context_entity_data`, `project_id`, `published`, `remote`, `scope`, `scratch`, `session_code`, `session_count`, `setup_skipped`, `shared_context_entity_data`, `system`, `tags`, `updated_by`, `updated_date`, `visitor_roles`, `authenticated_roles`, `public_roles`
+`asset_occurrences`, `created_by`, `created_date`, `fetched_at`, `fs_storage_mount_path`, `fs_storage_provider`, `host_member_id`, `last_mode`, `last_session_at`, `llm_endpoint_typeid`, `members`, `origin_id`, `presence`, `private_context_entities_`, `private_context_entity_data`, `project_id`, `published`, `remote`, `scope`, `scratch`, `session_code`, `session_count`, `setup_skipped`, `shared_context_entity_data`, `stakeholders`, `system`, `tags`, `updated_by`, `updated_date`, `version_conflicts`, `visitor_roles`, `authenticated_roles`, `public_roles`
 <!-- pinned:/withheld -->
 
 Note what is in that list: `fs_storage_mount_path` and `fs_storage_provider` —
@@ -117,7 +123,7 @@ provider, owner, repo, branch, commit, and the path within the repo.
 * Sharing selected asset content or sending files to the cloud can upload bytes to a hub-hosted repository. Do not use linking's metadata-only behavior as a guarantee about those separate actions.
 * Project membership and direct GitHub repository access are separate permissions. Linking does not grant either one to a recipient.
 * A Guest project role does not allow opening the project. Member includes project read access.
-* Invitations happen on Share for selected non-members with a role other than None. They can also be managed in the project's Members list.
+* Sharing an asset never adds anyone to its project, except an agent: that shares its project. Project members are managed by sharing the project, or in its Members list.
 * The field classification above describes the project declaration and portable metadata, not every possible content-transfer payload.
 
 ## Direct GitHub transfer validation

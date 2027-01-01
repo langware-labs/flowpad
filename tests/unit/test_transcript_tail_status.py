@@ -117,12 +117,12 @@ def test_a_split_first_line_is_skipped_not_fatal(tmp_path):
     assert tail_status(path, _classify, tail_bytes=512) is WorkerStatus.WORKING
 
 
-def test_only_the_tail_window_is_read(tmp_path):
-    """Evidence older than the window is invisible — that is the point of a tail."""
+def test_a_window_with_no_signal_widens_to_find_one(tmp_path):
+    """Lines that say nothing (or one oversized line) can fill the first window; the read widens."""
     path = tmp_path / "t.jsonl"
     filler = json.dumps({"pad": "x" * 200}) + "\n"
     path.write_text(json.dumps({"s": "working"}) + "\n" + filler * 400, encoding="utf-8")
-    assert tail_status(path, _classify, tail_bytes=512) is WorkerStatus.UNKNOWN
+    assert tail_status(path, _classify, tail_bytes=512) is WorkerStatus.WORKING
 
 
 # ── the extraction itself ───────────────────────────────────────────────────

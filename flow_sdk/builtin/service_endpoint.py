@@ -203,6 +203,10 @@ class ServiceEndpoint(Entity):
             state = deployment_process.loop_state(deployment)
             if state[0] != "alive":
                 return state
+            from flow_sdk.builtin.readiness import recheck_tools  # noqa: PLC0415
+
+            if problems := await recheck_tools(deployment):
+                return "failing", "; ".join(problems.values())
             # A running loop is not an answering one: its newest turns say whether messages get answers.
             from flow_sdk.builtin.agent_serve import turns_health, turns_of  # noqa: PLC0415
             from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
@@ -261,8 +265,6 @@ class ServiceEndpoint(Entity):
         graph catch-all (the graph reads bodies and has no WebSocket route).
         Reaching this handler means that router was not mounted.
         """
-        from flow_sdk.responses.response import ApiFailResponse  # noqa: PLC0415
-
         return ApiFailResponse(message="the service proxy is not mounted on this instance", status_code=501)
 
     @action.get(action_name="direct-url")
@@ -337,8 +339,9 @@ class ServiceEndpoint(Entity):
         return f"http://localhost:{port}" if port else None
 
     @action.post(action_name="page-report")
-    async def page_report_action(self, errors: list | None = None, settled: bool = True, route: str | None = None,
-                                 load_id: str = ""):
+    async def page_report_action(
+        self, errors: list | None = None, settled: bool = True, route: str | None = None, load_id: str = ""
+    ):
         """``POST service_endpoint/<id>/page-report`` — what the app's page threw, handed to its coordinator.
 
         The viewer forwards the reporter's message (``server/reporter_relay``). Each error is matched against the
@@ -352,8 +355,9 @@ class ServiceEndpoint(Entity):
         if app is None or not app.asset_ref:
             return ApiFailResponse(message="this endpoint serves no web app with a folder", status_code=409)
         decided = await coordinator.report_page(app, list(errors or []), load_id=load_id, settled=bool(settled))
-        return ApiSuccessResponse(data={**decided, "settled": bool(settled), "webapp_id": str(app.typeid),
-                                        "app_folder": str(app.asset_ref)})
+        return ApiSuccessResponse(
+            data={**decided, "settled": bool(settled), "webapp_id": str(app.typeid), "app_folder": str(app.asset_ref)}
+        )
 
     @action.post(action_name="probe")
     async def probe_action(self, route: str | None = None):
@@ -378,8 +382,6 @@ class ServiceEndpoint(Entity):
     @action.get(action_name="health")
     async def health_action(self):
         """``GET service_endpoint/<id>/health`` — check the service now; answers an ``EndpointHealth``."""
-        from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
-
         return ApiSuccessResponse(data=(await self.health_check()).model_dump(mode="json"))
 
     async def _direct_url_from_hub(self, route: Optional[str] = None) -> Optional[str]:

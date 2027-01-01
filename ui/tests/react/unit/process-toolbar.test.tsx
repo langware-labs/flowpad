@@ -25,7 +25,7 @@ function makeProcess(overrides: Partial<AgenticProcess> = {}): AgenticProcess {
     pty_pid: 'pty-1',
     workdir: '/home/user/project',
     cliOptions: { chrome: false, permission_mode: 'askUser', debug: false },
-    status: 'running',
+    status: 'ready',
     save: vi.fn(),
     fork: vi.fn().mockResolvedValue({ id: 'forked-proc-1' }),
     ...overrides,

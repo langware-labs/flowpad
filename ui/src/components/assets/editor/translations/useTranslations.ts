@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { useCallback, useMemo, useState } from 'react';
-import { ActionInfo, dataManager, isProcessRunning, ProcessKind, type APIEntity, type Translation, type FSRefJson, type AnyEntity } from '@sdk';
+import { ActionInfo, dataManager, hasWorker, ProcessKind, type APIEntity, type Translation, type FSRefJson, type AnyEntity } from '@sdk';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel';
 import { runSkillWorker } from '@src/components/assets/editor/skill/skill-eval-analysis';
@@ -89,7 +89,7 @@ export function useTranslations({ entity, chatTarget, assetRef }: UseTranslation
 
   const runningByProcessId = useMemo(() => {
     const map = new Map<string, boolean>();
-    for (const p of processes) map.set(p.id, isProcessRunning(p.status));
+    for (const p of processes) map.set(p.id, hasWorker(p));
     return map;
   }, [processes]);
 

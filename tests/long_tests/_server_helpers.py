@@ -10,7 +10,7 @@ import time
 import httpx
 import pytest
 
-from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
+from tests.long_tests._llm_default import defaults_for
 
 # No hardcoded default: a long/e2e test must NEVER silently target the main
 # dev backend (its loaded DB makes createProcess pathologically slow and the
@@ -79,7 +79,8 @@ async def create_print_mode_process(hub_client, compute_node_id: str, workdir: s
             "workdir": workdir,
             "output_format": "stream-json",
             "permission_mode": "bypassPermissions",
-            "model": ModelTier.SM.value,
+            "worker_type": "claude_code",
+            **defaults_for("claude").cli_config(),
         },
         "visible": False,
         # Headless print-mode transport — the vibe chat's exact configuration

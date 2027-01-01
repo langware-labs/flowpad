@@ -1,6 +1,6 @@
 import { adjusted } from '../../adjustableTimeout';
 import { type Page, type Locator, test, expect } from '@playwright/test';
-import { apiOrigin } from '../_shared/api';
+import { apiContext, apiOrigin } from '../_shared/api';
 import { selectViewMode, withViewMode } from '../_shared/view-mode';
 
 /**
@@ -407,5 +407,32 @@ export async function ensureSideTabClosed(page: Page, tabLabel: string) {
   if (await closeBtn.isVisible({ timeout: 1_000 }).catch(() => false)) {
     await closeBtn.click();
     await closeBtn.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+  }
+}
+
+/**
+ * Close all visible tabs via the backend API so TabStrip starts in normal
+ * density (>= 64px/chip, where title spans and double-click rename are mounted)
+ * even when earlier suites in a shared QA run left >= 17 tabs open.
+ */
+export async function closeAllOpenTabs(): Promise<void> {
+  const api = await apiContext();
+  try {
+    const listRes = await api.get('/api/v1/graph/tab/list_all');
+    if (!listRes.ok()) {
+      throw new Error(`tab/list_all failed: HTTP ${listRes.status()}`);
+    }
+    const body = (await listRes.json()) as { data?: { tabs?: Array<{ id?: string }> } };
+    const tabIds = (body.data?.tabs ?? [])
+      .map((tab) => tab.id)
+      .filter((id): id is string => Boolean(id));
+    if (tabIds.length > 0) {
+      const closeRes = await api.post('/api/v1/graph/tab/close_many', { data: { tab_ids: tabIds } });
+      if (!closeRes.ok()) {
+        throw new Error(`tab/close_many failed: HTTP ${closeRes.status()}`);
+      }
+    }
+  } finally {
+    await api.dispose();
   }
 }

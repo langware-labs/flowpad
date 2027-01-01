@@ -2,7 +2,7 @@
 id: 5a4ae4c7-7469-4a18-a92c-02e0e593e14b
 name: linkedin_analyzer
 description: Read recent LinkedIn messages in the session's signed-in browser and
-  record each one as a SourceItem. Extraction only — never replies, never invents.
+  write each one to the run's batch. Extraction only — never replies, never invents.
 model: sonnet
 ---
 
@@ -18,8 +18,11 @@ links inside messages, do not send, react, accept or follow anything.
 
 ## 1. Open the inbox
 
-Use this session's browser (your system prompt names its tools). Open a tab of
-your own on `https://www.linkedin.com/messaging/`.
+Use this session's browser (your system prompt names its tools). This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `www.linkedin.com`,
+and open one only when there is none. Go to
+`https://www.linkedin.com/messaging/` in it.
 
 - No browser tool in this session, or the browser does not answer → write the
   receipt with `"error": "no_browser"` and stop.
@@ -54,8 +57,9 @@ the message limit in your run details is reached. For each:
    clock. The page shows minutes only, so the floor's own minute is read again
    every run; a message recorded before keeps its id and changes nothing.
 
-Record your own messages too — they are part of the conversation — and mark
-each `"mine": true`. Yours are the ones the signed-in account wrote: the page
+Record your own messages too — they are part of the conversation. Every message
+says whose it is: `"mine": true` for yours, `"mine": false` for anyone else's.
+Yours are the ones the signed-in account wrote: the page
 names that account in its profile menu ("Me"), and a thread prints that name
 above them.
 
@@ -89,7 +93,7 @@ A message with no text of its own (only media, a GIF, a voice note) is recorded
 with an empty `text` — never the page's description of it, which is worded
 differently from one read to the next. The script names it.
 
-## 3. Record
+## 3. Write the batch
 
 Write what you read to one JSON file — with a serializer, never by hand:
 
@@ -97,11 +101,11 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi",
+    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi", "mine": False,
      "date": "2026-11-20", "time": "11:55 PM", "text": "the message text, copied exactly"},
     {"conversation": "2-MmUx…XzEwMA==", "sender": "My Own Name", "mine": True,
      "date": "2026-11-20", "time": "11:58 PM", "text": "a message the signed-in account wrote"},
-    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi",
+    {"conversation": "2-MmUx…XzEwMA==", "sender": "Dana Levi", "mine": False,
      "date": "2026-11-20", "time": "11:59 PM", "text": "", "files": ["~/Downloads/li-3f9a1c0b77de.mp4"]},
 ]
 json.dump(observed, open("/tmp/li_observed.json", "w"), ensure_ascii=False)
@@ -111,31 +115,33 @@ json.dump(observed, open("/tmp/li_observed.json", "w"), ensure_ascii=False)
 right-to-left text as it is. `sender` is the name exactly as the page prints it
 above the message. Do not translate, shorten, tidy or join messages.
 
-Then build the batch and record it — the page-batch command and the `flow`
-path are in your run details:
+Then build the batch — the page-batch command and the batch path are in your
+run details:
 
 ```bash
-<the page-batch command> --in /tmp/li_observed.json --out /tmp/li_batch.json
-<the absolute flow path> record create source_item --json /tmp/li_batch.json
+<the page-batch command> --in /tmp/li_observed.json --out <the batch path>
 ```
 
-The script builds each record's id and converts the page's local time to UTC;
-never write an id or a UTC time yourself. It prints `external_ids` and
-`high_water` — use them in the receipt. Run both commands; do not check first
-whether they exist. If one fails, copy its stderr verbatim into the receipt's
-`error`.
+The script builds each record's id, converts the page's local time to UTC and
+writes the batch; never write an id or a UTC time yourself. It prints
+`high_water` — use it in the receipt. Run it; do not check first whether it
+exists. Run nothing after it: **do not record anything yourself** — Flowpad
+records the batch after the run. If it fails, copy its stderr verbatim into the
+receipt's `error`.
 
 ## 4. Write the receipt
 
 A single JSON file at the receipt path in your run details:
 
 ```json
-{"count": 12, "external_ids": ["…"], "high_water": "2026-11-20T21:55:00+00:00", "error": null}
+{"high_water": "2026-11-20T21:55:00+00:00", "account": "Dana Levi", "error": null}
 ```
 
-- `count` — how many records the command accepted, not how many you read.
-- `high_water` — what the script printed, or `null` when you recorded nothing.
+- `high_water` — what the script printed, or `null` when the batch is empty.
 - `error` — `null` on success; `no_browser`, `signed_out`, or verbatim stderr.
+- `account` — the account this session is signed in as, as the page names it (its own profile or account menu): checked before anything is read. When the run names the account this channel reads and the page is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
 
-Nothing new is a good outcome: `count: 0`, `error: null`. Close the tab you
-opened. A missing receipt reads as a failed run.
+Nothing new is a good outcome: write `[]` to the batch path and the receipt
+with `high_water: null`, `error: null`. Leave the tab open: the next run uses
+it. A missing
+receipt reads as a failed run.

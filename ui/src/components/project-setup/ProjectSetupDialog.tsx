@@ -24,9 +24,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { notify } from '@src/notifications';
+import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@src/components/ui/collapsible';
@@ -55,6 +58,7 @@ import { useFirstRunFirst } from '@src/components/setup-incomplete/first-run-gat
 /** A row's glyph is its record's type icon (the registry's); a dependency is the project's own, so its own glyph. */
 export function iconOf(req: ProjectSetupRequirement): LucideIcon {
   if (req.kind === 'dependency' || !req.typeid) return Package;
+  if (req.kind === 'tool') return iconForType('compute_op');
   return iconForType(new TypeId(req.typeid).type);
 }
 
@@ -62,7 +66,7 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Where a row opens: its own page with it selected — a credential (env or oauth) on the credentials page, a data
- * source on its page, a web app running; a dependency (not on this machine) on the project's page.
+ * source on its page, a web app running; a dependency or a tool (no page of its own) on the project's page.
  */
 export function pointerForRequirement(req: ProjectSetupRequirement, projectId: string): DockPointer | null {
   if (req.kind === 'pack') {
@@ -72,7 +76,7 @@ export function pointerForRequirement(req: ProjectSetupRequirement, projectId: s
     return DockPointer.forDataSources({ section: 'source', id: new TypeId(req.typeid).id, tab: null });
   }
   if (req.kind === 'webapp' && req.typeid) return DockPointer.forAppEntity(new TypeId(req.typeid));
-  if (req.kind === 'dependency') return DockPointer.forProject(projectId);
+  if (req.kind === 'dependency' || req.kind === 'tool') return DockPointer.forProject(projectId);
   if (req.kind === 'automation' && req.typeid) {
     return DockPointer.forAutomations({ place: 'list', trigger: new TypeId(req.typeid).id });
   }
@@ -84,7 +88,10 @@ export const namesItself = (req: ProjectSetupRequirement) =>
   req.kind === 'dependency' || req.kind === 'source' || req.kind === 'webapp' || req.kind === 'automation';
 
 /** The name a row goes by, on the row and on a button that acts on it. */
-export const nameOf = (req: ProjectSetupRequirement) => (namesItself(req) ? req.name : req.title || req.name);
+export const nameOf = (req: ProjectSetupRequirement) => {
+  const name = namesItself(req) ? req.name : req.title || req.name;
+  return req.group ? `${name} (${req.group})` : name;
+};
 
 /**
  * What a row says beside its name: why it is not ready, else what the credential is needed for, else what is
@@ -92,6 +99,7 @@ export const nameOf = (req: ProjectSetupRequirement) => (namesItself(req) ? req.
  */
 export function detailOf(req: ProjectSetupRequirement, or: string): string {
   if (req.kind === 'automation') return req.note || req.needed_for || '';
+  if (req.kind === 'tool') return req.note;
   if (namesItself(req)) return req.note || req.title;
   if (req.credential_kind === 'oauth') return req.note || req.needed_for || `connect ${req.title || req.name}`;
   return (
@@ -233,8 +241,9 @@ export function ProjectSetupDialog({
 
   const running = setup.running;
 
-  // Done: a Close button counting down, and the dialog closes itself after 5 seconds.
-  const done = open && !!readiness?.ready && !running;
+  // Done: a Close button counting down, and the dialog closes itself after 5 seconds. Not while package
+  // updates wait: they are what the person opened it for.
+  const done = open && !!readiness?.ready && !running && !readiness.updates;
   const [closeIn, setCloseIn] = useState(5);
   useEffect(() => {
     if (!done) return;
@@ -287,6 +296,7 @@ export function ProjectSetupDialog({
         }
         onUndo={() => void unskip(req)}
         onOpen={() => openRow(req)}
+        onConnected={() => void load()}
         onExplain={assistant ? (button) => explain(req, button) : undefined}
       />
     );
@@ -664,6 +674,7 @@ function RequirementRow({
   onOpen,
   onExplain,
   onDecide,
+  onConnected,
 }: {
   req: ProjectSetupRequirement;
   skipped?: boolean;
@@ -679,6 +690,8 @@ function RequirementRow({
   onExplain?: (button: HTMLElement) => void;
   /** An automation the project recommends: Enable / Disable it on this machine, in place of Skip. */
   onDecide?: (on: boolean) => void;
+  /** A sign-in row connected from its own Connect button: re-read the list. */
+  onConnected?: () => void;
 }) {
   const { t } = useLingui();
   const Icon = iconOf(req);
@@ -776,6 +789,21 @@ function RequirementRow({
               <Trans>Keep off</Trans>
             </Button>
           </>
+        )}
+        {!running && !busy && !skipped && !skipChoice && req.credential_kind === 'oauth' && !req.satisfied && (
+          // Connect in place: the same button every sign-in uses, for this row's provider and group.
+          <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+            <ConnectButton
+              provider={req.provider || req.name}
+              group={req.group || undefined}
+              scopes={req.scopes}
+              size="sm"
+              className="h-6 px-2 text-xs"
+              testId={`project-setup-connect-${rowId}`}
+              onGranted={() => onConnected?.()}
+              onError={(e) => notify.error({ title: errorMessage(e, t`Could not connect ${name}`) })}
+            />
+          </span>
         )}
         {!busy && !skipped && !skipChoice && onSkip && (
           <Button

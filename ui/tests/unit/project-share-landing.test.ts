@@ -5,7 +5,11 @@
  */
 import { type GitOrigin, gitCloneCommand } from '@sdk';
 import { describe, expect, it } from 'vitest';
-import { projectHubPath, projectOpenTargetPath } from '@src/pages/entry/project-share-landing';
+import {
+  projectAssetOpenTargetPath,
+  projectHubPath,
+  projectOpenTargetPath,
+} from '@src/pages/entry/project-share-landing';
 
 const ID = '3b91d0a8-0080-42b4-a4cf-d3ed9967678e';
 const ORIGIN: GitOrigin = {
@@ -20,6 +24,12 @@ const ORIGIN: GitOrigin = {
 describe('projectHubPath', () => {
   it('is the project on the hub page', () => {
     expect(projectHubPath(ID)).toBe(`/dock/hub/project/${ID}`);
+  });
+});
+
+describe('projectAssetOpenTargetPath', () => {
+  it('asks the desktop to open the project on the shared agent', () => {
+    expect(projectAssetOpenTargetPath(ID, `agent-${ID}`)).toBe(`/api/v1/graph/project/${ID}/open?opens=agent-${ID}`);
   });
 });
 

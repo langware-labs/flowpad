@@ -11,6 +11,7 @@ Host-only fields (``host_process_id``, ``project_id``) are meaningful only on th
 host's instance — the guest holds the shared identity + the coarse ``status``
 projection and reconstructs the turn stream from the exchange.
 """
+
 from __future__ import annotations
 
 import logging
@@ -33,6 +34,7 @@ class RemoteWorkerSessionStatus(StrEnum):
     (first prompt sent, awaiting host approval) → IDLE⇄RUNNING (active turns)
     → ENDED / DECLINED (terminal).
     """
+
     DRAFT = "draft"
     PENDING = "pending"
     IDLE = "idle"
@@ -45,14 +47,16 @@ class RemoteWorkerSessionStatus(StrEnum):
 class ReplyPolicy(StrEnum):
     """What happens to a captured reply. Proposed by the guest on the opening
     prompt, host-authoritative afterwards, editable in the session view."""
-    AUTO = "auto"      # send as soon as captured
+
+    AUTO = "auto"  # send as soon as captured
     REVIEW = "review"  # save as a host draft inside the session
 
 
 class TurnKind(StrEnum):
     """What one turn of a session runs on the host. The guest asks for kinds, the
     host approves some of them, and a turn of any other kind is refused."""
-    PROMPT = "prompt"    # the host's worker answers (spends the host's LLM tokens)
+
+    PROMPT = "prompt"  # the host's worker answers (spends the host's LLM tokens)
     COMMAND = "command"  # a shell command in the session's folder (no LLM)
     CONTROL = "control"  # a script in the host's open Flowpad tab, with the SDK (no LLM)
 
@@ -107,10 +111,11 @@ class ApprovedVia(StrEnum):
 
 class InboundDecision(StrEnum):
     """What the host does with an inbound prompt, given the session's state."""
-    IGNORE = "ignore"        # terminal session — nothing runs, marker untouched
-    EXPIRE = "expire"        # past MAX_SESSION_LENGTH — the host closes it
-    PARK_PENDING = "park"    # no consent yet — stays queued until approve
-    RUN = "run"              # active — run the turn
+
+    IGNORE = "ignore"  # terminal session — nothing runs, marker untouched
+    EXPIRE = "expire"  # past MAX_SESSION_LENGTH — the host closes it
+    PARK_PENDING = "park"  # no consent yet — stays queued until approve
+    RUN = "run"  # active — run the turn
 
 
 # The two active sub-states a turn cycles between once the host approved.
@@ -126,25 +131,40 @@ LIVE_STATUSES = frozenset(RemoteWorkerSessionStatus) - TERMINAL_STATUSES
 # state); terminals absorb. PENDING leaves only by the host's Approve (→ IDLE),
 # a Decline or an end — never straight into a running turn.
 _TRANSITIONS: dict[str, frozenset] = {
-    RemoteWorkerSessionStatus.DRAFT: frozenset({
-        RemoteWorkerSessionStatus.PENDING, RemoteWorkerSessionStatus.ENDED,
-    }),
-    RemoteWorkerSessionStatus.PENDING: frozenset({
-        RemoteWorkerSessionStatus.IDLE,
-        RemoteWorkerSessionStatus.DECLINED, RemoteWorkerSessionStatus.ENDED,
-    }),
-    RemoteWorkerSessionStatus.IDLE: frozenset({
-        RemoteWorkerSessionStatus.RUNNING,
-        RemoteWorkerSessionStatus.ERROR, RemoteWorkerSessionStatus.ENDED,
-    }),
-    RemoteWorkerSessionStatus.RUNNING: frozenset({
-        RemoteWorkerSessionStatus.IDLE,
-        RemoteWorkerSessionStatus.ERROR, RemoteWorkerSessionStatus.ENDED,
-    }),
-    RemoteWorkerSessionStatus.ERROR: frozenset({
-        RemoteWorkerSessionStatus.IDLE, RemoteWorkerSessionStatus.RUNNING,
-        RemoteWorkerSessionStatus.ENDED,
-    }),
+    RemoteWorkerSessionStatus.DRAFT: frozenset(
+        {
+            RemoteWorkerSessionStatus.PENDING,
+            RemoteWorkerSessionStatus.ENDED,
+        }
+    ),
+    RemoteWorkerSessionStatus.PENDING: frozenset(
+        {
+            RemoteWorkerSessionStatus.IDLE,
+            RemoteWorkerSessionStatus.DECLINED,
+            RemoteWorkerSessionStatus.ENDED,
+        }
+    ),
+    RemoteWorkerSessionStatus.IDLE: frozenset(
+        {
+            RemoteWorkerSessionStatus.RUNNING,
+            RemoteWorkerSessionStatus.ERROR,
+            RemoteWorkerSessionStatus.ENDED,
+        }
+    ),
+    RemoteWorkerSessionStatus.RUNNING: frozenset(
+        {
+            RemoteWorkerSessionStatus.IDLE,
+            RemoteWorkerSessionStatus.ERROR,
+            RemoteWorkerSessionStatus.ENDED,
+        }
+    ),
+    RemoteWorkerSessionStatus.ERROR: frozenset(
+        {
+            RemoteWorkerSessionStatus.IDLE,
+            RemoteWorkerSessionStatus.RUNNING,
+            RemoteWorkerSessionStatus.ENDED,
+        }
+    ),
     RemoteWorkerSessionStatus.ENDED: frozenset(),
     RemoteWorkerSessionStatus.DECLINED: frozenset(),
 }
@@ -209,9 +229,7 @@ class RemoteWorkerSession(Entity):
     host_user_id: Optional[str] = APIField(
         default=None, description="User whose machine runs the worker (the executor)."
     )
-    guest_user_id: Optional[str] = APIField(
-        default=None, description="User who requests runs (the caller)."
-    )
+    guest_user_id: Optional[str] = APIField(default=None, description="User who requests runs (the caller).")
     # Denormalized display names (mirrors CollaborationRoom.host_name): host_user_id
     # is a LOCAL user id while guest_user_id is the sender's HUB id — different id
     # spaces — so stamping the names at write time lets any viewer render them
@@ -224,14 +242,14 @@ class RemoteWorkerSession(Entity):
         default=None, description="Host-side AgenticProcess that executes prompts (host only)."
     )
     project_id: Optional[str] = APIField(
-        sharing=Sharing.PRIVATE,
-        default=None, description="Host project/workdir the worker runs in (host only)."
+        sharing=Sharing.PRIVATE, default=None, description="Host project/workdir the worker runs in (host only)."
     )
     # "No project" at approval: the session runs in this folder instead — the
     # instance's one live-session temp folder (``scratch_workdir``). Host only.
     workdir: Optional[str] = APIField(
         sharing=Sharing.PRIVATE,
-        default=None, description="Folder the worker runs in when the host chose no project (host only)."
+        default=None,
+        description="Folder the worker runs in when the host chose no project (host only).",
     )
 
     # The main-thread prompt that OPENED this session. The thread renders the
@@ -246,6 +264,9 @@ class RemoteWorkerSession(Entity):
         default=None, description="ReplyPolicy: auto (send replies) | review (host drafts)."
     )
     approved_at: Optional[str] = APIField(default=None, description="ISO-UTC when the host approved.")
+    # The guest's preference when it sent the request. None (a prompt request, an older
+    # peer) = the invitation waits ``MAX_SESSION_LENGTH``.
+    invite_valid_hours: Optional[int] = APIField(default=None, description="Hours the request waits for Approve.")
     # How many prompts this session may run: 1 for a session a plain prompt
     # opened (a "prompt request"), None for a live session (no limit). The
     # guest proposes it on the start marker; the host fills it once. The host
@@ -266,6 +287,11 @@ class RemoteWorkerSession(Entity):
         default=None, description="TurnKinds the host approved (host-authoritative); None = prompts only."
     )
     approved_via: Optional[str] = APIField(default=None, description="ApprovedVia: manual.")
+    # The approval itself, on the one machine it was clicked on. ``status`` is synced, so every
+    # participant's row reads approved; this is in no snapshot, and no turn runs without it.
+    approved_here: bool = APIField(
+        sharing=Sharing.PRIVATE, default=False, description="The host approved this session on THIS machine."
+    )
     # The host's Flowpad version, stamped at Approve. None on an approved session = a host
     # that predates it (and turn kinds): it approves prompts only, whatever was asked.
     host_version: Optional[str] = APIField(default=None, description="The host's Flowpad version at Approve.")
@@ -283,6 +309,18 @@ class RemoteWorkerSession(Entity):
     def is_host(self, user_id: str | None) -> bool:
         """True when ``user_id`` is this session's host (the executor)."""
         return bool(self.host_user_id) and user_id == self.host_user_id
+
+    async def hosted_by_me(self) -> bool:
+        """Whether the person on this machine is the one the session was sent to."""
+        from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+        return bool(self.host_user_id) and self.host_user_id in await User.self_ids()
+
+    async def mine(self) -> bool:
+        """Whether the person on this machine is one of the session's two sides, not a bystander."""
+        from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+        return await self.hosted_by_me() or self.guest_user_id in await User.self_ids()
 
     @property
     def is_prompt_request(self) -> bool:
@@ -321,27 +359,63 @@ class RemoteWorkerSession(Entity):
     # the pack whitelist (flow_message_bundle) AND the merge surface below.
     # ``host_process_id`` / ``project_id`` are deliberately absent: host-local,
     # path-leaking, and never another machine's to write.
-    SNAPSHOT_FIELDS: ClassVar[frozenset[str]] = frozenset({
-        "id", "type", "conversation_id", "collaboration_room_id",
-        "host_user_id", "guest_user_id", "host_name", "guest_name",
-        "status", "last_activity_at", "started_at",
-        "starting_message_id", "reply_policy", "approved_at", "approved_via",
-        "prompt_limit", "prompts_used", "requested_turn_kinds", "turn_kinds", "host_version",
-    })
+    SNAPSHOT_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "id",
+            "type",
+            "conversation_id",
+            "collaboration_room_id",
+            "host_user_id",
+            "guest_user_id",
+            "host_name",
+            "guest_name",
+            "status",
+            "last_activity_at",
+            "started_at",
+            "starting_message_id",
+            "reply_policy",
+            "approved_at",
+            "approved_via",
+            "prompt_limit",
+            "prompts_used",
+            "requested_turn_kinds",
+            "turn_kinds",
+            "host_version",
+            "invite_valid_hours",
+        }
+    )
     # Host-authoritative subset: adopted from a snapshot only on the guest,
     # and only when the snapshot's activity clock is fresher.
-    _HOST_AUTHORITATIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({
-        "status", "last_activity_at", "host_user_id", "host_name",
-        "collaboration_room_id", "reply_policy", "approved_at", "approved_via",
-        "prompts_used", "turn_kinds", "host_version",
-    })
+    _HOST_AUTHORITATIVE_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "status",
+            "last_activity_at",
+            "host_user_id",
+            "host_name",
+            "collaboration_room_id",
+            "reply_policy",
+            "approved_at",
+            "approved_via",
+            "prompts_used",
+            "turn_kinds",
+            "host_version",
+        }
+    )
     # Identity the host row may be MISSING when it materialized from a guest
     # carrier packed before the guest's roster resolved — filled once, never
     # overwritten. ``starting_message_id`` / ``reply_policy`` are the guest's
     # opening proposal, adopted the same fill-only way.
     _HOST_FILL_FIELDS: ClassVar[tuple[str, ...]] = (
-        "guest_user_id", "guest_name", "conversation_id", "host_user_id", "host_name",
-        "starting_message_id", "reply_policy", "prompt_limit", "requested_turn_kinds",
+        "guest_user_id",
+        "guest_name",
+        "conversation_id",
+        "host_user_id",
+        "host_name",
+        "starting_message_id",
+        "reply_policy",
+        "prompt_limit",
+        "requested_turn_kinds",
+        "invite_valid_hours",
     )
 
     @classmethod
@@ -376,7 +450,10 @@ class RemoteWorkerSession(Entity):
         if local_is_host:
             # Either side may end a session, and ENDED absorbs: the guest leaving
             # is the one state the host takes from a guest's snapshot.
-            if data.get("status") == RemoteWorkerSessionStatus.ENDED and local.status != RemoteWorkerSessionStatus.ENDED:
+            if (
+                data.get("status") == RemoteWorkerSessionStatus.ENDED
+                and local.status != RemoteWorkerSessionStatus.ENDED
+            ):
                 local.mark_activity(RemoteWorkerSessionStatus.ENDED)
                 local._stop_running_command()  # the guest left: nothing keeps running for it
             # host_user_id/host_name included: a first carrier packed before the
@@ -411,7 +488,10 @@ class RemoteWorkerSession(Entity):
 
     @classmethod
     async def adopt_snapshot(
-        cls, snap: dict[str, Any], *, someone_typeid: str | None = None,
+        cls,
+        snap: dict[str, Any],
+        *,
+        someone_typeid: str | None = None,
     ) -> Optional["RemoteWorkerSession"]:
         """Materialize/refresh the local row from a message-borne snapshot —
         the ONE receive-side adopt path (bundle header AND carrier-preview fast
@@ -425,9 +505,11 @@ class RemoteWorkerSession(Entity):
             return None
         existing = await cls.get_one({"id": sid})
         cloud_uid = (_get_cloud_user() or {}).get("id")
+        # What this machine already knows decides, before what the snapshot says: a guest's that leaves the host out
+        # would otherwise be taken for the host's own word, and widen or reopen what was approved here.
         local_is_host = bool(
-            (existing is not None and getattr(existing, "host_process_id", None))
-            or (cloud_uid and snap.get("host_user_id") == cloud_uid)
+            (existing is not None and (existing.host_process_id or existing.approved_here))
+            or (cloud_uid and cloud_uid in (existing and existing.host_user_id, snap.get("host_user_id")))
         )
         before = None if existing is None else existing.snapshot()
         rws = cls.apply_snapshot(existing, {**snap, "id": sid}, local_is_host=local_is_host)
@@ -451,7 +533,9 @@ class RemoteWorkerSession(Entity):
         ``skip_api_serializer``: the API serializer would add its ``expand``
         envelope, which is not session state."""
         return self.model_dump(
-            mode="json", include=set(self.SNAPSHOT_FIELDS), context={"skip_api_serializer": True},
+            mode="json",
+            include=set(self.SNAPSHOT_FIELDS),
+            context={"skip_api_serializer": True},
         )
 
     @classmethod
@@ -497,11 +581,14 @@ class RemoteWorkerSession(Entity):
         return max(open_rows, key=lambda r: r.started_at or r.last_activity_at or "")
 
     def expires_at(self) -> Optional[datetime]:
-        """When the session hits ``MAX_SESSION_LENGTH`` — counted from approval, else from start."""
+        """Approved: ``MAX_SESSION_LENGTH`` from approval. Still waiting: the invitation's validity from start."""
         from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import parse_iso_datetime  # noqa: PLC0415
 
         began = parse_iso_datetime(self.approved_at or self.started_at)
-        return began + MAX_SESSION_LENGTH if began else None
+        length = MAX_SESSION_LENGTH
+        if not self.approved_at and self.invite_valid_hours:
+            length = timedelta(hours=self.invite_valid_hours)
+        return began + length if began else None
 
     def is_expired(self, now: Optional[datetime] = None) -> bool:
         """A live (non-terminal) session past its length cap."""
@@ -516,7 +603,12 @@ class RemoteWorkerSession(Entity):
         return not is_terminal(self.status) and not self.is_expired()
 
     async def end(
-        self, event: str, *, announce: bool, text: str | None = None, someone_typeid: str | None = None,
+        self,
+        event: str,
+        *,
+        announce: bool,
+        text: str | None = None,
+        someone_typeid: str | None = None,
     ) -> None:
         """THE end path (disconnect, length cap): mark ENDED, save, stop the
         host worker (a no-op on the guest, which has none), and — when
@@ -535,7 +627,9 @@ class RemoteWorkerSession(Entity):
         """The hard stop at the length cap, on either side. Only the HOST posts
         the ``expired`` line — it is the guest's indication and carries the
         ENDED snapshot — so a guest-side close stays silent rather than doubling it."""
-        await self.end("expired", announce=local_is_host, someone_typeid=someone_typeid)
+        # An unapproved request never reached the session cap: say what did run out.
+        text = None if self.approved_at else "The live session invitation expired without approval"
+        await self.end("expired", announce=local_is_host, text=text, someone_typeid=someone_typeid)
 
     def _stop_running_command(self) -> None:
         """A command still running for this session is ended with it (a no-op when there is none)."""
@@ -550,6 +644,7 @@ class RemoteWorkerSession(Entity):
             return
         try:
             from flow_sdk.builtin.agentic_process import AgenticProcess
+
             ap = await AgenticProcess.get_one({"id": self.host_process_id})
             if ap is not None and getattr(ap, "shell_id", None):
                 await ap.exit()
@@ -570,12 +665,14 @@ class RemoteWorkerSession(Entity):
         try:
             from flow_sdk.app.actions.execute_prompt import emit_session_event  # noqa: PLC0415
             from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+
             someone = someone_typeid
             if not someone:
                 ri = get_current_request_info()
                 someone = (getattr(ri, "someone_typeid", None) or "") if ri else ""
             if not someone:
                 from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
+
                 local = await get_or_create_local_user()
                 someone = str(local.typeid) if local else ""
             await emit_session_event(self, event, someone, text=text)
@@ -593,6 +690,7 @@ class RemoteWorkerSession(Entity):
             return False
         self.approved_at = _now_iso()
         self.approved_via = str(via)
+        self.approved_here = True
         from flow_sdk._version import __version__  # noqa: PLC0415
 
         self.host_version = __version__
@@ -649,17 +747,22 @@ class RemoteWorkerSession(Entity):
         neither: ``place_to_run``."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
+        if not await self.hosted_by_me():
+            return ApiFailResponse(message="only the host can approve a live session", status_code=403)
         ri = get_current_request_info()
         body = (await ri.get_post_data() or {}) if ri else {}
         if body.get("remember"):
-            return ApiFailResponse(message="approve covers this session only; nothing can be remembered", status_code=400)
+            return ApiFailResponse(
+                message="approve covers this session only; nothing can be remembered", status_code=400
+            )
         if "turn_kinds" in body and body["turn_kinds"] is not None:
             named = body["turn_kinds"] if isinstance(body["turn_kinds"], list) else [None]
             ticked = clean_turn_kinds(named)
             # Every NAMED kind must be one that was asked for: an unknown one is refused, not dropped.
             if not ticked or any(k not in self.askable_turn_kinds for k in named):
                 return ApiFailResponse(
-                    message="turn_kinds must be one or more of what was asked for: " + ", ".join(self.askable_turn_kinds),
+                    message="turn_kinds must be one or more of what was asked for: "
+                    + ", ".join(self.askable_turn_kinds),
                     status_code=400,
                 )
             self.turn_kinds = ticked
@@ -686,6 +789,8 @@ class RemoteWorkerSession(Entity):
         (a ``settings_changed`` line is emitted so it ships now)."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
+        if not await self.mine():
+            return ApiFailResponse(message="only the session's host or guest can change it", status_code=403)
         ri = get_current_request_info()
         body = (await ri.get_post_data() or {}) if ri else {}
         raw = body.get("reply_policy")
@@ -707,6 +812,8 @@ class RemoteWorkerSession(Entity):
     async def _http_decline(self) -> ApiResponse:
         """Host declines a PENDING live session (terminal). Declining twice is
         an idempotent no-op (no duplicate line)."""
+        if not await self.hosted_by_me():
+            return ApiFailResponse(message="only the host can decline a live session", status_code=403)
         declined = RemoteWorkerSessionStatus.DECLINED
         if self.status == declined:
             return ApiSuccessResponse(data=self.model_dump(mode="json"))
@@ -727,7 +834,9 @@ class RemoteWorkerSession(Entity):
         for a in (getattr(fm, "attachment", None) or []) if fm else []:
             if not _is_prompt_attachment(a):
                 continue
-            inline = a.attachment_type == AttachmentType.PROMPT and not str(a.data or "").startswith(PROMPT_FILE_VFS_PREFIX)
+            inline = a.attachment_type == AttachmentType.PROMPT and not str(a.data or "").startswith(
+                PROMPT_FILE_VFS_PREFIX
+            )
             text = a.prompt_preview or (str(a.data or "") if inline else "")
             if text.strip():
                 texts.append(text.strip())
@@ -799,6 +908,8 @@ class RemoteWorkerSession(Entity):
         # Either side may end it: the line names whoever did (this machine's user).
         from flow_sdk.builtin.user import User  # noqa: PLC0415
 
+        if not await self.mine():
+            return ApiFailResponse(message="only the session's host or guest can end it", status_code=403)
         who = (await User.current_sender_participant()).get("name") or None
         await self.end("ended", announce=True, text=f"{who} ended the live session" if who else None)
         return ApiSuccessResponse(data=self.model_dump(mode="json"))

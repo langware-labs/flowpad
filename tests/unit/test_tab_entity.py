@@ -14,6 +14,7 @@ Real DB, no mocks (session SQLite fixture from tests/conftest.py).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 
@@ -159,6 +160,10 @@ async def test_visible_query_over_mixed_kinds() -> None:
     # "mixed kinds" query tests membership, not orphan reaping.
     live_shell = Shell(id=str(uuid.uuid4()))
     await live_shell.save()
+    # Start from an empty strip, so the desktop tab cap closes none of these.
+    for stale in await Tab.get_all({"visible": True}):
+        stale.visible = False
+        await stale.save()
     opened = [
         await ensure_tab(f"dock/shell#{tag}", target_type="shell", target_id=live_shell.id),
         await ensure_tab(f"editor/markdown#{tag}", target_type="markdown", target_id=f"md-{tag}"),
@@ -192,7 +197,7 @@ async def test_close_dispatches_teardown_to_target() -> None:
         target_type=_TabTargetProbe.get_type(),
         target_id=probe.id,
     )
-    await tab.close()
+    await tab.close(stop_target=True)
     reloaded = await _TabTargetProbe.get_one({"id": probe.id})
     assert reloaded is not None and reloaded.torn_down is True
 
@@ -754,6 +759,31 @@ async def test_activate_deleted_snapshot_fails_without_phantom_notification() ->
     assert response.status_code == 404
     assert notifications == []
     assert await _TabTargetProbe.get_one({"id": probe.id}) is None
+
+
+@pytest.mark.asyncio
+async def test_list_all_requests_of_one_tab_change_share_one_computation(monkeypatch) -> None:
+    """Every open page refetches list_all on the same tabs_changed ping: one computation answers all of them,
+    and a later ping computes afresh."""
+    import flow_sdk.builtin.tab as tab_module  # noqa: PLC0415
+
+    runs = 0
+    real = tab_module._compute_list_all
+
+    async def counted():
+        nonlocal runs
+        runs += 1
+        return await real()
+
+    monkeypatch.setattr(tab_module, "_compute_list_all", counted)
+    await tab_module.broadcast_tabs_changed()
+    burst = await asyncio.gather(*(tab_module._http_list_all(Tab) for _ in range(3)))
+    assert runs == 1
+    assert burst[0].data == burst[1].data == burst[2].data
+
+    await tab_module.broadcast_tabs_changed()
+    await tab_module._http_list_all(Tab)
+    assert runs == 2
 
 
 @pytest.mark.asyncio
@@ -1451,3 +1481,21 @@ async def test_reopen_with_no_hint_leaves_a_closed_parents_group() -> None:
     assert reopened.parent_tab_id is None, (
         "reopened tab is still grouped under a closed parent, so no tab chip can show it"
     )
+
+
+@pytest.mark.asyncio
+async def test_a_nano_apps_or_a_values_tab_is_called_by_its_title(tmp_path):
+    """``app.html`` says nothing of what the app shows, nor a value's file; any other page keeps its file's name."""
+    manifest = '<script type="application/json" id="nano-app">{"name": "tag-map", "title": "What customers ask"}</script>'
+    names = {}
+    for name, html in (("app.html", manifest), ("report.html", "<p>hi</p>")):
+        (tmp_path / name).write_text(html, encoding="utf-8")
+        tab = await ensure_tab(f"assets|editor/html/vfs/compute_node-@local{tmp_path / name}", name=name)
+        names[name] = tab.name
+    assert names == {"app.html": "What customers ask", "report.html": "report.html"}
+
+    for name, value in (("tags.map.value.json", {"subject": "What is left"}), ("eval.run.value.json", {"run_id": "r"})):
+        (tmp_path / name).write_text(json.dumps({"spec_kind": name.removesuffix(".value.json"), **value}), encoding="utf-8")
+        tab = await ensure_tab(f"assets|editor/value/vfs/compute_node-@local{tmp_path / name}", name=name)
+        names[name] = tab.name
+    assert (names["tags.map.value.json"], names["eval.run.value.json"]) == ("What is left", "eval.run.value.json")

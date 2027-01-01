@@ -72,4 +72,21 @@ describe('document editor', () => {
     await act(() => Promise.resolve()); expect(result.current.body).toBe('My draft');
     unmount(); expect(watchers.has('/a/SKILL.md')).toBe(false);
   });
+  it('leaving the document saves the edit autosave had not, and the next to open it reads that edit', async () => {
+    const file = memoryDocument(); const first = renderHook(() => useMarkdownContent(file.ref));
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+    act(() => first.result.current.setBody('Just typed')); first.unmount();
+    const next = renderHook(() => useMarkdownContent(file.ref));
+    await waitFor(() => expect(next.result.current.body).toBe('Just typed')); expect(file.writes).toHaveLength(1);
+  });
+  it('a document that moves to another address keeps the edit; discarding does not save it', async () => {
+    const file = memoryDocument();
+    const { result, rerender } = renderHook(({ vpath }) => useMarkdownContent({ ...file.ref, vpath }), { initialProps: { vpath: 'vfs' } });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.setBody('Just typed')); rerender({ vpath: 'typeid' });
+    act(() => result.current.setBody('Just typed, to the end')); // the editor closes after its document
+    await waitFor(() => expect(result.current.body).toBe('Just typed, to the end')); expect(file.writes).toHaveLength(1);
+    act(() => result.current.setBody('Unwanted')); act(() => result.current.reload());
+    await waitFor(() => expect(result.current.body).toBe('Just typed, to the end')); expect(file.writes).toHaveLength(1);
+  });
 });

@@ -27,7 +27,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
-from pydantic import PrivateAttr, computed_field
+from pydantic import PrivateAttr, ValidationError, computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.auth import LoginRequired
@@ -45,15 +45,17 @@ from flow_sdk.builtin.agent_mailbox import AgentMailbox
 from flow_sdk.builtin.agent_mailbox_driver import AgentMailboxError
 from flow_sdk.builtin.deployment import Deployment
 from flow_sdk.core import Entity, action
+from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.flowpad_types.vendors import Vendor, default_vendor, vendor_for
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec._form import ShapeForm
-from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec
+from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec, HarnessField, SessionStartSpec
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
-from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+from flow_sdk.schema.data_spec.spec import validation_summary
 from flow_sdk.schema.types import EntityType
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
@@ -183,6 +185,7 @@ class Agent(Entity):
     # slug: get_agent_local_deployment("asset-cleanup") resolves on it.
     description: str = APIField(default="", description="One-line purpose, shown on the agent card.")
     avatar: Optional[str] = APIField(default=None, description="Emoji or image ref — presentation only.")
+    icon_pack: Optional[str] = APIField(default=None, description="The icon pack `avatar` comes from.")
     color: Optional[str] = APIField(
         default=None, description="Avatar background hex — presentation only. Unset = derived from the name."
     )
@@ -196,6 +199,12 @@ class Agent(Entity):
     # ── launch bundle (projected into AgentOptions at launch) ─────────────
     worker_type: Optional[str] = APIField(default=None, description="claude | codex | copilot.")
     model: Optional[str] = APIField(default=None, description="Tier (sm/md/lg) or a concrete model id.")
+    provider: Optional[LMApiProvider] = APIField(default=None, description="Whose models it runs on; unset = any.")
+    enforced: Optional[list[HarnessField]] = APIField(
+        default=None,
+        description="The harness settings (worker_type, model, provider) nobody running this agent may change. One "
+        "that has a value and is not listed is a recommendation: where a run starts.",
+    )
     permission_mode: Optional[str] = APIField(default=None)
     effort: Optional[str] = APIField(default=None)
     # Read by the HUB's deploy path, not by a launch: publish mirrors it onto the
@@ -340,13 +349,10 @@ class Agent(Entity):
         'cannot be used yet (``{"op": name}``), or a wizard (``{"wizard": name}``). The first place '
         "is the session's active display, the rest open beside it.",
     )
-
-    # ── contact ───────────────────────────────────────────────────────────
-    # DECLARATION ONLY: never enters `to_agent_options`.
-    phone: Optional[PhoneNumberSpec] = APIField(
-        default=None,
-        description="The agent's own phone number — country code and national number — the one its "
-        "WhatsApp channel answers on.",
+    listed: bool = APIField(
+        default=False,
+        description="An agent that comes with Flowpad and stands among a project's own agents (the home, the Apps "
+        "menu). Presentation only.",
     )
 
     # ── requirements ──────────────────────────────────────────────────────
@@ -357,6 +363,8 @@ class Agent(Entity):
         default=None,
         description="What this agent needs to run anywhere: credentials, permissions, variables. Names only.",
     )
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
 
     _api_visible: ClassVar[bool] = True
 
@@ -389,9 +397,23 @@ class Agent(Entity):
 
         return dedupe_by_name(asset.to_spec() for asset in await self.mcp_assets())
 
+    def enforced_harness(self) -> dict[HarnessField, str]:
+        """The harness settings nobody running this agent may change: listed in ``enforced``, and set."""
+        return {field: value for field in self.enforced or [] if (value := getattr(self, field))}
+
+    def _refuse_unsupported_provider(self) -> None:
+        """A worker that cannot call the chosen provider could never run: refused where it is chosen."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec  # noqa: PLC0415
+
+        spec = driver_api_auth_spec(driver_key(self.worker_type)) if self.worker_type and self.provider else None
+        if spec is not None and self.provider not in spec.supported_providers:
+            raise ValueError(f"{driver_key(self.worker_type)} cannot run on {self.provider} models")
+
     async def save(self, owner=None, notify: bool = True):
         from flow_sdk.core.entity.entity_model import in_remote_reflection, store_suppressed
 
+        if not store_suppressed() and not in_remote_reflection():
+            self._refuse_unsupported_provider()
         if not self.auto_launch or store_suppressed() or in_remote_reflection():
             return await super().save(owner=owner, notify=notify)
         from pathlib import Path
@@ -580,8 +602,12 @@ class Agent(Entity):
         owner=None,
         auto_prompt: bool = False,
         launch_surface: str | None = None,
+        start: SessionStartSpec | None = None,
+        worker_type: str | None = None,
     ) -> "AgenticProcess":
         """Open a session AS this agent — saved, visible, no turn started.
+
+        ``start`` is the task a button gave the session (``SessionStartSpec``), on a local deployment.
 
         ``owner`` is the human opening it, recorded on the process row; a
         remote ``deployment`` opens through the hub (``Deployment.use``).
@@ -592,9 +618,15 @@ class Agent(Entity):
 
         ``launch_surface`` is the opener's surface (``"app"`` from the Flowpad app),
         recorded in ``context_data`` for the ``COMMON_UI`` system-prompt layer.
+
+        ``worker_type`` is the person's own choice of worker for this session, on a local
+        deployment; an agent that enforces its worker keeps it.
         """
         target = deployment or await self.local_deployment()
-        process = await target.use(project_id=project_id, owner=owner, launch_surface=launch_surface)
+        options = start.options() if start else {}
+        process = await target.use(
+            project_id=project_id, owner=owner, launch_surface=launch_surface, worker_type=worker_type, **options
+        )
         prompt = self.auto_prompt_text
         if auto_prompt and prompt and target.is_local:
             # Straight into the queue: the ``enqueue`` action would also start a
@@ -611,14 +643,35 @@ class Agent(Entity):
         return process
 
     async def resume(self, process: "AgenticProcess") -> None:
-        """Opening the agent again lands on its last chat: re-apply ``auto_open`` there, opening
-        only what is not open yet and never moving what the session shows. Runs nothing
-        (ops and wizards ran when the session started)."""
+        """Opening the agent again lands on its last chat: it goes on with the agent as defined now, and
+        ``auto_open`` is re-applied there, opening only what is not open yet and never moving what the
+        session shows. Runs nothing (ops and wizards ran when the session started)."""
+        await self._bring_up_to_date(process)
         try:
             plan = await self.auto_open_plan()
-            await open_auto_tabs(process, await self.auto_open_tabs(plan.places), resume=True)
+            await open_auto_tabs(process, await self.auto_open_tabs(plan.places))
         except Exception:  # noqa: BLE001 -- a tab that cannot open never fails the resume
             logger.warning("auto_open on resume for agent %s failed", self.id, exc_info=True)
+
+    async def _bring_up_to_date(self, process: "AgenticProcess") -> None:
+        """Bring a chat with this agent on this computer to its definition now (``TurnEngine.follow_definition``).
+        A turn that is running keeps the one it started with: its end writes the row it holds."""
+        from flow_sdk.builtin.agent_run import keep_choices  # noqa: PLC0415
+        from flow_sdk.builtin.agent_serve import TurnEngine  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy  # noqa: PLC0415
+
+        placed = await Deployment.get_by_id(process.deployment_id) if process.deployment_id else None
+        placed = placed or await self.local_deployment()
+        if not placed.is_local or is_turn_busy(process):
+            return
+        before = process.model_copy()
+        if await TurnEngine(self, placed).follow_definition(process):
+            # The person's own chat: a folder they added to it stays, and so does what they switched in it.
+            process.additional_dirs = list(
+                dict.fromkeys([*(process.additional_dirs or []), *(before.additional_dirs or [])])
+            )
+            keep_choices(process, before)
+            await process.save()
 
     async def auto_open_plan(self) -> AutoOpenPlan:
         """``auto_open`` resolved: an op or a wizard is looked up in this agent's own
@@ -657,6 +710,24 @@ class Agent(Entity):
         async with keyed_loop_lock(_AUTO_LAUNCH_LOCKS, str(project_id)):
             remaining = [i for i in Agent.auto_launched_ids(project_id) if i != str(agent_id)]
             update_project_device_state(project_id, **{_AUTO_LAUNCHED_KEY: remaining})
+
+    @staticmethod
+    async def hold_auto_launch(project_id: str, folder: Any) -> None:
+        """The agents in ``folder`` came with something nobody pressed Install on: marked as already launched,
+        so none opens by itself with the project. Turning ``auto_launch`` on here clears the mark."""
+        from flow_sdk.builtin.project import Project, assets_under_roots  # noqa: PLC0415
+        from flow_sdk.project_device_state import update_project_device_state  # noqa: PLC0415
+
+        project = await Project.get_by_id(project_id)
+        if project is None:
+            return
+        await project.index_missing_assets("hold_auto_launch", {"agent"}, _launches_on_open, once=False)
+        came = assets_under_roots(await Agent.get_all({"match": {"auto_launch": True}}), [str(folder)])
+        if not came:
+            return
+        async with keyed_loop_lock(_AUTO_LAUNCH_LOCKS, str(project_id)):
+            marks = {*Agent.auto_launched_ids(project_id), *(agent.id for agent in came)}
+            update_project_device_state(project_id, **{_AUTO_LAUNCHED_KEY: sorted(marks)})
 
     @staticmethod
     def auto_launched_ids(project_id: str) -> list[str]:
@@ -867,14 +938,16 @@ class Agent(Entity):
             publish_git_asset,  # noqa: PLC0415
         )
         from flow_sdk.builtin.readiness import refresh_requirements  # noqa: PLC0415
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
-        # What it needs travels with it: written first, so a git-backed project's clean-tree check
-        # (``sync_project_with_hub``) sees the agent.json that will be published.
         await refresh_requirements(self)
         project = await owning_project(self)
         if project is not None:
             await project.ensure_on_hub()
         await publish_git_asset(self, actor)
+        # Its file does not carry them, and the hub places values on its machines by these names.
+        needs = [r.model_dump(mode="json") for r in self.requirements or []]
+        await HubProxy.call("PUT", "agent", self.id, payload={"requirements": needs})
         return True
 
     @action.post(action_name="publish")
@@ -895,6 +968,36 @@ class Agent(Entity):
         except Exception as exc:
             return ApiFailResponse(message=f"publish failed: {exc}")
         return ApiSuccessResponse(data={"agent_id": self.id, "published": published, "already_on_hub": not published})
+
+    @action.post(action_name="publish_for_sharing")
+    async def publish_for_sharing_action(self):
+        """`POST /agent/<id>/publish_for_sharing {commit_changes}` — before this agent's project is shared for it:
+        publish the project as it is here now, this agent in it, and let its members clone that copy."""
+        from flow_sdk.app.actions.share_action import (  # noqa: PLC0415
+            LOCAL_MODE_SHARE_MESSAGE,
+            _local_mode_share_blocked,
+        )
+        from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+        from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        if _local_mode_share_blocked():  # before anything is committed or pushed
+            return ApiFailResponse(message=LOCAL_MODE_SHARE_MESSAGE, status_code=403)
+        request_info = get_current_request_info()
+        actor = request_info.someone_typeid if request_info else None
+        project = await owning_project(self)
+        if project is None or project.system:
+            return ApiFailResponse(message="This agent is in no project that can be shared", status_code=409)
+        body = await self._body()
+        try:
+            await project.publish_current(actor, agent=self, commit_changes=bool(body.get("commit_changes")))
+            await project.serve_files_from_hub()
+        except AssetPublishError as exc:
+            data = {"code": str(exc.code), **exc.data}
+            return ApiFailResponse(message=exc.actionable, status_code=exc.status_code, data=data)
+        except HubError as exc:
+            return exc.fail_response("Could not publish the project")
+        return ApiSuccessResponse(data={"project_id": str(project.id)})
 
     # ── its project ───────────────────────────────────────────────────────
 
@@ -1006,6 +1109,16 @@ class Agent(Entity):
 
         return ApiSuccessResponse(data={"text": await channels_block(str(self.id))})
 
+    @action.get(action_name="channels")
+    async def channels_action(self):
+        """`GET /agent/<id>/channels` — what this agent is wired to on the hub: ``{deployments, people, webhooks,
+        connections}``. The hub answers for a published agent (``remote``); one only this desktop holds is wired to
+        nothing there, so every list is empty. A published agent reaches here only when the hub can't be asked.
+        """
+        if self.remote:
+            return ApiFailResponse(message="Sign in to the hub to see this agent's channels", status_code=409)
+        return ApiSuccessResponse(data={"deployments": [], "people": [], "webhooks": [], "connections": []})
+
     @action.post(action_name="allocate_mailbox")
     @_mailbox_failures("allocate a mailbox")
     async def allocate_mailbox_action(self):
@@ -1082,7 +1195,7 @@ class Agent(Entity):
         """One hub webhook per driver among this agent's sources that takes provider pushes (its manifest's
         ``webhook``): named by the driver, its URL stored and placed as the driver's URL variable."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
         from flow_sdk.schema.data_spec.webhook_spec import WEBHOOK_ROUTE, DeploymentWebhookSpec  # noqa: PLC0415
 
         specs: dict[str, DeploymentWebhookSpec] = {}
@@ -1103,7 +1216,7 @@ class Agent(Entity):
     async def hub_desks(self) -> list[str]:
         """The hub help desks this agent's sources read (their driver's ``hub_desk`` config key), by project id."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
         desks: list[str] = []
         for source in await DataSource.find_owned(self.typeid):
@@ -1278,12 +1391,17 @@ class Agent(Entity):
 
     @action.post(action_name="add_schedule")
     async def add_schedule_action(self):
-        """`POST /agent/<id>/add_schedule {name, every, expr, timezone, prompt, enabled}`
-        — write a schedule under this agent; indexed and armed before returning."""
+        """`POST /agent/<id>/add_schedule {name, every, expr, timezone, prompt, enabled, deliver_to?}`
+        — write a schedule under this agent; indexed and armed before returning. On a deployment of the agent
+        the schedule is made on Flowpad cloud instead (``add_cloud_schedule``)."""
         from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
 
         body = await self._body()
-        return await self._place_answer(lambda: agent_schedule.add_schedule(self, body))
+
+        async def run():
+            return await agent_schedule.add_cloud_schedule(self, body) or await agent_schedule.add_schedule(self, body)
+
+        return await self._place_answer(run)
 
     @action.post(action_name="update_schedule")
     async def update_schedule_action(self):
@@ -1295,15 +1413,24 @@ class Agent(Entity):
         trigger_id = str(body.get("trigger_id") or "")
         return await self._place_answer(lambda: agent_schedule.update_schedule(self, trigger_id, body))
 
+    @action.get(action_name="schedules")
+    async def schedules_action(self):
+        """`GET /agent/<id>/schedules` — see ``agent_schedule.list_schedules``."""
+        from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
+
+        return await self._place_answer(lambda: agent_schedule.list_schedules(self))
+
     @action.post(action_name="remove_schedule")
     async def remove_schedule_action(self):
-        """`POST /agent/<id>/remove_schedule {trigger_id}` — disarm, delete folder and row."""
+        """`POST /agent/<id>/remove_schedule {trigger_id}` — disarm, delete folder and row. On a deployment of
+        the agent only what the agent made is cancelled (``remove_deployed_schedule``)."""
         from flow_sdk.builtin import agent_schedule  # noqa: PLC0415
 
         trigger_id = str((await self._body()).get("trigger_id") or "")
 
         async def remove():
-            await agent_schedule.remove_schedule(self, trigger_id)
+            if not await agent_schedule.remove_deployed_schedule(self, trigger_id):
+                await agent_schedule.remove_schedule(self, trigger_id)
             return {"deleted": True, "trigger_id": trigger_id}
 
         return await self._place_answer(remove)
@@ -1348,6 +1475,12 @@ class Agent(Entity):
         validates it — this agent's, an agent placement, node-backed — and
         opened through the hub when it is not on this machine. Omitted, the
         local placement is used, as before.
+
+        The optional body ``start`` is what the session starts with beyond the agent
+        (``SessionStartSpec``): a Vibe button's name, task, key and page.
+
+        The optional body ``worker_type`` is the person's choice of worker for this session
+        (see ``Agent.use``).
         """
         from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -1358,6 +1491,12 @@ class Agent(Entity):
         deployment_id = str((body or {}).get("deployment_id") or "").strip()
         auto_prompt = (body or {}).get("auto_prompt") is True
         launch_surface = (body or {}).get("launch_surface")
+        worker_type = str((body or {}).get("worker_type") or "").strip() or None
+
+        try:
+            start = SessionStartSpec.model_validate((body or {}).get("start") or {})
+        except ValidationError as exc:
+            return ApiFailResponse(message=f"start: {validation_summary(exc)}", status_code=400)
 
         agent = await self.fresh()
         if deployment_id:
@@ -1377,6 +1516,8 @@ class Agent(Entity):
                 owner=owner,
                 auto_prompt=auto_prompt,
                 launch_surface=launch_surface,
+                start=start,
+                worker_type=worker_type,
             )
         except NotImplementedError as exc:
             return ApiFailResponse(message=str(exc))
@@ -1392,7 +1533,7 @@ class Agent(Entity):
 
     @action.post(action_name="resume")
     async def resume_action(self):
-        """Re-apply this agent's ``auto_open`` to one of its sessions. ``POST /agent/<id>/resume``
+        """Go on with one of this agent's sessions (:meth:`resume`). ``POST /agent/<id>/resume``
         with body ``process_id`` — a session of THIS agent, else 404."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415

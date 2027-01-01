@@ -111,7 +111,7 @@ depends_on:
   - machine_access.privileged_access
 statements:
   - text: Remote control is flow connect with a node created locked.
-    basis: stated        # stated | proven
+    basis: stated        # proposed | stated | proven
     issues:              # checked against today; no issues = pass
       - Remote control uses only the first half of flow connect.
       - No node carries a "locked" setting.
@@ -119,6 +119,28 @@ statements:
       - flow_sdk/core/compute/hub_node.py:46
 ```
 ````
+
+A statement may have **exceptions**: cases its owner allows although they break the statement. Only
+`text` is needed (what is allowed, and when); `why` and `about` are optional.
+
+````
+```statements
+tag: ids
+statements:
+  - text: An entity id is a UUID v4.
+    basis: stated
+    exceptions:
+      - text: A read-only asset may have a v5 id made from its file path.
+        why: It has no row to look up; the file is the record.
+        about:
+          - flow_sdk/api/api_types/identifier.py
+```
+````
+
+An exception is not an issue: nothing is to be fixed, and a statement with exceptions still passes. A
+case an exception covers is not written as an issue. A Flowpad older than this field refuses a block
+that has it (the card shows the error and the source stays as it is), so projects that share docs
+update first.
 
 Requirements are a separate list of the same block: what must be built to make its statements
 true.
@@ -156,9 +178,10 @@ statements:
 |---|---|---|
 | `tag` | every block | The block's name: a tag in the one grammar ([tags.md](tags.md)), unique in the project. |
 | `depends_on` | every block | Tags this block builds on: a block's or a doc's. Another project's tag carries its prefix, `--<package>--.<tag>`. Optional. |
-| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`stated` by the owner, `proven` by a test or a root cause), `issues`, `about`. |
+| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`proposed` for the owner to accept, `stated` once the owner marks it so in the app, `proven` by a test or a root cause), `issues`, `about`, `exceptions`. |
 | `issues` | a statement | What in today's code violates the statement, one sentence each. None means it passes. |
-| `about` | a statement | The files it is about: `path` or `path:line`, from the project root. |
+| `about` | a statement, an exception | The files it is about: `path` or `path:line`, from the project root. |
+| `exceptions` | a statement | The cases its owner allows. Each has `text`; optional `why` and `about`. |
 | `requirements` | `statements` | A list. Each has `text` only: what must be built to make the block's statements true. Optional. |
 | `sites` | `test_debug` | The tests the rules are bound to: `rel_path`, optional `line` and `note`. |
 | `proven` | `test_debug` | When the rules were proven, and the ticket when there is one. |
@@ -172,6 +195,8 @@ no index of their own.
 A block is whatever a markdown reader sees as a code block whose language is `statements`
 or `test_debug`: backticks or tildes, a fence of any length, indented up to three spaces (inside a
 list item). A block shown inside another fence, as the example above is, is text and not a block.
+The scan is `scan_fences` in `flow_sdk/lw/blocks.py`; cards (`flow_sdk/cards/`) read their
+`card` fences with it too, and a `card` block is never an lw block.
 
 ## The command
 
@@ -192,22 +217,61 @@ empty list, a statement with an id or requirements), a tag used twice, a depende
 nothing, and a dependency cycle.
 `put` replaces one block by its tag, or adds it at the end of the doc, and leaves the rest of the doc
 as it is, line ends and the block's indent included; a refused `put` writes nothing, and two writers
-of one doc take turns. `drop` is refused while another block depends on the one being removed.
+of one doc take turns. A statement written without a `basis` keeps the one it has in the block, and a new one is
+`proposed`. A `put` that would mark a statement `stated`, and a `put` or a `drop` that would reword, remove or
+downgrade a `stated` one, is refused: its owner does that by hand, in the app. An exception the old block held
+and the new one does not is printed in full, so one left out by mistake can be put back. `drop` is
+refused while another block depends on the one being removed.
 `tree` lists a shared dependency under each block that uses it, with its own dependencies only the
 first time. Folders the indexer ignores (`node_modules`, dot folders, anything `.gitignore` names)
 are not read.
 
-A dependency on another project (`--acme--.orders.created`) is looked up in that project's lw. Where
-that project lives is known to a running Flowpad; on the command line pass
-`--package acme=<its folder>`.
+A dependency on another project (`--acme--.orders.created`) is looked up in that project's lw: its
+`docs` folder, or the whole project when it has none. `acme` is the `ns` in that project's manifest. Where
+the project is comes from `--package acme=<its folder>`, else from this project's `flow.json`
+dependencies, else from a running Flowpad. Nothing is downloaded. What `check` says:
+
+| The other project | Result |
+|---|---|
+| is here and has the tag | OK |
+| is here and does not have the tag | a problem |
+| is in `flow.json` but not on this computer | a "not checked" note; the check still passes |
+| is not in `flow.json` and not known | a problem: add it to `flow.json` |
+
+Name the `flow.json` dependency after the namespace (`acme`, or `my-kb` for `my_kb`): when the project
+is not on the computer, its name is all there is to recognize it by. `flow tag show` also prints the
+blocks it depends on in other projects. To link to another project's page, see
+[llm_wiki.md](llm_wiki.md#another-projects-page).
 
 `tests/unit/test_lw.py` runs the check on this repo's docs.
+
+### From an app
+
+Three actions of the `tag` entity, under `/api/v1/graph/tag/<id>/`. They name a project and no doc.
+
+| Action | SDK | Does |
+|---|---|---|
+| `GET statements?project_id=` | `tag.statements(projectId)` | Answers `{kind, block, path, revision}`; all null when there is no doc. |
+| `POST put` `{project_id, kind?, block, expected_revision?}` | `tag.put(body)` | `flow tag put`. |
+| `POST drop` `{project_id, expected_revision}` | `tag.drop(body)` | `flow tag drop`. The doc and its header stay. |
+
+- The doc is the one that holds the tag's block, else the one whose own `tag` it is, else the first whose `tags` list it,
+  else `docs/<tag>.md`, which a put creates when it is not there. As for the commands, a project with a `docs` folder is
+  read only there; one that keeps its statement docs elsewhere gets the new doc at its root.
+- When the tag's block is not valid, `kind` and `block` are null and a put is refused until the doc is fixed.
+- `expected_revision` is the revision of the doc that was read, as `statements` or the last write answered it;
+  null says there was no doc. Another revision is a 409 with the doc's `path` and `current_revision`.
+- A refused put or drop is a 400 whose `problems` are the lines the command prints. Nothing is written.
+- A write answers `{path, revision, removed_exceptions}`. The doc is indexed by then, so the tag's context lists it; when indexing
+  failed, the answer carries a `not_indexed` warning (`warnings` in the SDK's result).
 
 ## Who writes it
 
 - The **`langit`** skill records an owner's design one statement at a time: it writes the statement,
-  lists what in today's code violates it, crosses it with the statements it depends on (a new
-  statement that contradicts an earlier one wins), and keeps the requirements that follow.
+  lists what in today's code violates it, crosses it with the statements it depends on, and keeps
+  the requirements that follow.
+  `langit capture <topic>` starts from what is already built: it writes the rules the code and the docs
+  already follow as `proposed` statements, in dependency order, and the owner decides them one after the other.
 - The **`tagit`** skill writes a proven root cause as a rules doc whose bound tests and invariants are one
   `test_debug` block. The breadcrumb it drops on the failing test is the separate link from code to that doc's tag.
 
@@ -215,18 +279,30 @@ that project lives is known to a running Flowpad; on the command line pass
 
 The editor draws each block as a card ([renderable-fences.md](renderable-fences.md)).
 
-- **Statements block.** The Statements tab lists each sentence and whether it was stated or proven.
+- **Statements block.** The Statements tab lists each sentence and whether it is proposed, stated or proven.
+  Bold, italic and `code` in a statement or an exception are formatted; other markdown shows as typed.
   What violates the statements today is the block's **Issues** tab, and the files they are about its
   **References** tab, and what must be built its **Requirements** tab; each has a counter and is
   there only when the block has any. Each statement carries its number in the block, the same on
   every tab. A file location
-  written inside an issue is drawn as a chip: the file's name, the whole path on hover. The block's tag is
+  written inside an issue is drawn as a chip: the file's name, the whole path on hover. **Analyze**, beside the
+  Issues heading, has the chat beside the doc check those issues against today's code and update them in the block
+  (only them); a doc that is not in Vibe enters it first. The block's tag is
   a chip at the end of the tab row (its last part; the whole tag on hover).
-- **Editing.** In Editor mode a click on a sentence makes it editable in place. A statement may run
+- **Exceptions.** An icon beside a statement's state says how many exceptions it has; a click opens the
+  list under the sentence. In Editor mode each one is edited and deleted there and a new one is added
+  (Cmd/Ctrl+Enter saves the form, Escape leaves it); a statement without exceptions shows the icon on
+  hover, and a click opens an empty form. An open list and half-typed text stay when the card is drawn
+  again; if someone else changed the same exception meanwhile, the form says so. In a `test_debug`
+  block they are read, not changed.
+- **Editing.** In Editor mode a click on a sentence makes it editable in place, as its raw markdown. A statement may run
   over several lines: Enter is a new line, a click away or Cmd/Ctrl+Enter keeps the change, Escape
-  drops it, and the typed text goes into the block as it is. A row at the end of the Statements tab adds a
-  statement, and each statement has a delete control on hover (the last one stays; undo brings one back). Tags,
-  dependencies, issues and files are changed with `flow tag put` or on the Code tab.
+  drops it, and the typed text goes into the block as it is. A `proposed` statement whose sentence is edited
+  becomes `stated`. A click on a statement's badge changes its
+  state (`stated`, `proven` or `proposed`). A row at the end of the Statements tab adds a
+  statement, a line with a plus above, between or below the statements (on hover) adds one there, and each statement has a delete control on hover (the last one stays; undo brings one back). A click on
+  the block's tag opens the tag tree; the tag picked replaces it in the block and in the header's `tags`, and
+  a `depends_on` that names the old tag is left as it is (`flow tag check` reports it). Dependencies, issues and files are changed with `flow tag put` or on the Code tab.
 - **`test_debug` block.** Its bound tests and when it was proven first, then the rules with `pass` or
   their issues and a chip per file.
 

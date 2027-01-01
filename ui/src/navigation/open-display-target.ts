@@ -1,6 +1,5 @@
-import { AgenticProcess, TypeId, type ReceiveShowTarget } from '@sdk';
+import { AgenticProcess, Project, TypeId, type ReceiveShowTarget } from '@sdk';
 import type { NavigationActions } from '@src/navigation';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import { editorForType } from '@src/navigation/asset-doc-types';
 import { dockForDisplayTarget } from '@src/navigation/display-target-pointer';
@@ -16,13 +15,18 @@ import { shellIdFromShowTarget } from '@src/navigation/shell-show-target';
  * - an `app` target → open the app dock (addressed by what it was shown by).
  * - a `shell` target → open that terminal's dock; a mounted workspace adopts it
  *   as a child, which is how a journey's terminal gets there too.
+ * - a `project` target → open its home.
  * - any other entity / vfs target → open it in its editor dock.
  */
 export function openDisplayTarget(dt: ReceiveShowTarget | null | undefined, navigation: NavigationActions): void {
   if (!dt) return;
 
   if (dt.type === AgenticProcess.type && dt.id) {
-    void navigation.openShellProcess(dt.id, { viewMode: ViewMode.Vibe });
+    void navigation.enterVibe({ processId: dt.id });
+    return;
+  }
+  if (dt.type === Project.type && dt.id) {
+    navigation.openProject(dt.id);
     return;
   }
   if (dt.kind === 'app') {
@@ -32,7 +36,7 @@ export function openDisplayTarget(dt: ReceiveShowTarget | null | undefined, navi
   }
   const shellId = shellIdFromShowTarget(dt);
   if (shellId) {
-    void navigation.openShell(shellId, { viewMode: ViewMode.Vibe });
+    void navigation.openShellInVibe(shellId);
     return;
   }
   const editor = dt.type ? editorForType(dt.type) : undefined;

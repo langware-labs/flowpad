@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => {
     prompt,
     createdProcess,
     createProcess: vi.fn().mockResolvedValue(createdProcess),
-    openShellProcess: vi.fn(),
+    enterVibe: vi.fn(),
     continuationPrompt: vi.fn().mockResolvedValue('HANDOFF PROMPT — unchanged'),
   };
 });
@@ -46,7 +46,7 @@ describe('continueVibeSessionForProject', () => {
   beforeEach(() => {
     mocks.prompt.mockClear();
     mocks.createProcess.mockClear();
-    mocks.openShellProcess.mockClear();
+    mocks.enterVibe.mockClear();
     mocks.continuationPrompt.mockClear();
   });
 
@@ -60,7 +60,7 @@ describe('continueVibeSessionForProject', () => {
       projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       workdir: '/workspace',
       targetVfsPath: 'markdown-cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-      navigation: { openShellProcess: mocks.openShellProcess },
+      navigation: { enterVibe: mocks.enterVibe },
       model: 'md',
       workerType: 'codex',
     });
@@ -92,7 +92,7 @@ describe('continueVibeSessionForProject', () => {
     await continueVibeSessionForProject({
       sourceProcess: { continuationPrompt: mocks.continuationPrompt } as never,
       projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      navigation: { openShellProcess: mocks.openShellProcess },
+      navigation: { enterVibe: mocks.enterVibe },
       workerType: 'codex',
     });
     expect(mocks.createProcess.mock.calls[0][0]).not.toHaveProperty('model');

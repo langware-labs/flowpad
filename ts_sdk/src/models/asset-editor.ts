@@ -18,8 +18,8 @@ export enum AssetEditor {
   CHART = 'chart',
   DECK_TEMPLATE = 'deck_template',
   DECK = 'deck',
-  SPREADSHEET = 'spreadsheet', // CSV (editable) / XLSX (read-only) grid — entity-backed
-  DOCUMENT_FILE = 'document_file', // .docx / .txt read-only preview — entity-backed
+  SPREADSHEET = 'spreadsheet', // CSV grid / XLSX workbook editor — entity-backed
+  DOCUMENT_FILE = 'document_file', // .docx / .pptx editor, .txt view — entity-backed
   AGENT_TRACE = 'agent_trace',
   DYNAMIC_WORKFLOW = 'dynamic_workflow',
   USAGE_REPORT = 'usage_report',
@@ -54,7 +54,8 @@ export enum AssetEditor {
   VIDEO = 'video',
   AUDIO = 'audio',
   PDF = 'pdf', // native browser render of a .pdf via <iframe>/<embed>
-  DOCX = 'docx', // a .docx, rendered read-only to HTML by mammoth
+  DOCX = 'docx', // any .docx by path, in the Word editor
+  PPTX = 'pptx', // any .pptx by path, in the PowerPoint editor
   ARCHIVE = 'archive', // a .zip, browsed as the folder it extracts to (a temp copy)
   ICS = 'ics', // an iCalendar file (a meeting invite), shown as its events
   // A `.value.json`: one DataSpec value carrying its own `spec_kind`, shown by that kind's
@@ -156,6 +157,7 @@ export const EDITOR_TYPES: Record<AssetEditor, RecordType[]> = {
   [AssetEditor.AUDIO]: [],
   [AssetEditor.PDF]: [],
   [AssetEditor.DOCX]: [],
+  [AssetEditor.PPTX]: [],
   [AssetEditor.ARCHIVE]: [],
   [AssetEditor.ICS]: [],
   [AssetEditor.VALUE]: [],
@@ -198,6 +200,7 @@ export const PREVIEW_EDITORS: ReadonlySet<AssetEditor> = new Set([
   AssetEditor.AUDIO,
   AssetEditor.PDF,
   AssetEditor.DOCX,
+  AssetEditor.PPTX,
   AssetEditor.ARCHIVE,
   AssetEditor.ICS,
   AssetEditor.VALUE,
@@ -214,6 +217,13 @@ const OWN_CHAT_EDITORS: ReadonlySet<AssetEditor> = new Set([AssetEditor.AGENT]);
 
 export function hasOwnChat(editor: AssetEditor | null | undefined): boolean {
   return !!editor && OWN_CHAT_EDITORS.has(editor);
+}
+
+/** An editor that reads its file again by itself when it changes: it is never rebuilt for that. */
+const REREADING_EDITORS: ReadonlySet<AssetEditor> = new Set([AssetEditor.VALUE]);
+
+export function rereadsItsFile(editor: AssetEditor | null | undefined): boolean {
+  return !!editor && REREADING_EDITORS.has(editor);
 }
 
 /** Derived inverse of the STATIC table: record type → the editor that edits it. */
@@ -287,9 +297,9 @@ export function spreadsheetExtensions(): string[] {
 }
 
 /** Static document-file extensions — the fallback when the registry is unbound. */
-const STATIC_DOCUMENT_FILE_EXTENSIONS = ['docx', 'txt'];
+const STATIC_DOCUMENT_FILE_EXTENSIONS = ['docx', 'pptx', 'txt'];
 
-/** Extensions of the read-only `document_file` type (listed in the Documents
+/** Extensions of the `document_file` type (listed in the Documents
  *  tree beside markdown) — same derivation as markdown. */
 export function documentFileExtensions(): string[] {
   const fromRegistry = registryExtensionsForType(RecordType.DOCUMENT_FILE);
@@ -313,6 +323,7 @@ const STATIC_EXT_TO_EDITOR: Record<string, AssetEditor> = {
   ogg: AssetEditor.AUDIO,
   pdf: AssetEditor.PDF,
   docx: AssetEditor.DOCX,
+  pptx: AssetEditor.PPTX,
   zip: AssetEditor.ARCHIVE,
   ics: AssetEditor.ICS,
 };
@@ -326,7 +337,7 @@ export function extToEditor(): Record<string, AssetEditor> {
   return {
     ...Object.fromEntries(markdownExtensions().map((ext) => [ext, AssetEditor.MARKDOWN])),
     // Tabular files — same dual routing as markdown (entity-backed AND
-    // extension-routed). XLSX opens read-only; CSV is editable.
+    // extension-routed).
     ...Object.fromEntries(spreadsheetExtensions().map((ext) => [ext, AssetEditor.SPREADSHEET])),
     ...STATIC_EXT_TO_EDITOR,
   };

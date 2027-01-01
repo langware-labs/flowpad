@@ -6,13 +6,14 @@ import {
   type AskForHelpRequest,
   type AskForHelpResult,
   ConversationParticipant,
+  dataContext,
   type HelpContextItem,
   type HelpOrigin,
   type HelpRecipient,
   helpRecipients,
   type HelpRecipients,
   helpRequestPreview,
-  normalizeEmail,
+  isTaskAssignee,
   TypeId,
 } from '@sdk';
 import { connectionManager } from '@sdk/websocket';
@@ -21,7 +22,8 @@ import { ContentReviewDialog } from '@src/components/conversation/asset-review/C
 import {
   AttachFilesButton,
   PickedFileList,
-  useAnnotatedImagePaste,
+  useAnnotatedAttach,
+  usePasteAndDrop,
   usePickedFiles,
 } from '@src/components/conversation/FileAttachmentPicker';
 import { HelpdeskLoadDialog } from '@src/components/helpdesk/HelpdeskLoadDialog';
@@ -53,7 +55,7 @@ export interface AskForHelpDialogProps {
   /** Shown above the form, e.g. why the guides could not load. */
   note?: string | null;
   onAsked?: (result: AskForHelpResult) => void;
-  /** My open help requests here — one already asked of the picked person is offered instead. */
+  /** My open help requests — one already asked of the picked person in this project is offered instead. */
   openTasks?: VibeTaskRow[];
   /** Open that request's conversation instead of asking again. */
   onOpenExisting?: (row: VibeTaskRow) => void;
@@ -103,6 +105,9 @@ export function AskForHelpDialog({
   const [reviewing, setReviewing] = useState(false);
   const [picked, setPicked] = useState<ConversationParticipant[]>(initialPerson ? [initialPerson] : []);
   const [recipients, setRecipients] = useState<HelpRecipients | null>(null);
+  // The hub runs no agent, so nothing is diagnosed there, and a request goes to a help desk, never to a person.
+  const onHub = !dataContext.caps.terminals;
+  const deskOnly = onHub || !!recipients?.desk_only;
   // The desks asked: any number of them, each gets its own ticket. `null` until the list lands, when the
   // nearest desk is checked; a desk named only as "the nearest one" is the empty id.
   const [checkedDesks, setCheckedDesks] = useState<string[] | null>(
@@ -113,8 +118,9 @@ export function AskForHelpDialog({
   const [error, setError] = useState<string | null>(null);
   // One request per dialog: a resubmit after a lost answer is the SAME request, never a second.
   const conversationId = useRef<string>(crypto.randomUUID());
-  const picker = usePickedFiles({ enabled: true, disabled: busy });
-  const handlePaste = useAnnotatedImagePaste(picker.addFiles, { enabled: !busy, setText });
+  const picker = usePickedFiles();
+  const attach = useAnnotatedAttach(picker.addFiles, setText);
+  const { handlePaste, ...drop } = usePasteAndDrop(attach, { enabled: !busy, ownBox: true });
 
   const { addFiles } = picker;
   useEffect(() => {
@@ -134,7 +140,12 @@ export function AskForHelpDialog({
       .then((r) => {
         if (!live) return;
         setRecipients(r);
-        setCheckedDesks((current) => current ?? [desk?.desk_project_id ?? r.desks[0]?.desk_project_id ?? '']);
+        if (r.desk_only) {
+          setPicked([]);
+          setCheckedDesks(r.desks.slice(0, 1).map((d) => d.desk_project_id ?? ''));
+        } else {
+          setCheckedDesks((current) => current ?? [desk?.desk_project_id ?? r.desks[0]?.desk_project_id ?? '']);
+        }
       });
     return () => {
       live = false;
@@ -143,6 +154,7 @@ export function AskForHelpDialog({
 
   const desks = useMemo(() => {
     const list = recipients?.desks ?? [];
+    if (recipients?.desk_only) return list;
     return desk && !list.some((d) => d.desk_project_id === desk.desk_project_id) ? [desk, ...list] : list;
   }, [recipients, desk]);
   // What the dialog offers: the known desks, or "the nearest desk" while the hub cannot say which they are.
@@ -163,9 +175,8 @@ export function AskForHelpDialog({
   // checked gets a ticket of its own, with the same words and context.
   const chosen = [...askedDesks.slice(0, 1), ...people];
   const moreDesks = askedDesks.slice(1);
-  const pickedEmail = normalizeEmail(picked[0]?.email);
-  const alreadyAsked = pickedEmail
-    ? openTasks.find((row) => normalizeEmail(row.task.assignee) === pickedEmail)
+  const alreadyAsked = picked[0]
+    ? openTasks.find((row) => (row.task.project_id || null) === projectId && isTaskAssignee(row.task, picked[0]))
     : undefined;
 
   const request = (): AskForHelpRequest => ({
@@ -174,15 +185,23 @@ export function AskForHelpDialog({
     text: text.trim(),
     project_id: projectId,
     origin,
-    diagnose: runDiagnosis && !diagnosisId,
+    diagnose: !deskOnly && runDiagnosis && !diagnosisId,
     // The diagnosis is `flow diagnose`'s agent (minutes, reads the report), not the generic quick checks.
     purpose: 'repair',
-    diagnosis_id: diagnosisId,
+    diagnosis_id: deskOnly ? null : diagnosisId,
     share_context: shareContext,
     left_out: leftOut,
     send: 'when_diagnosed',
     process: sessionTypeId ? sessionTypeId.toString() : null,
     connection_id: connectionManager.id,
+    screen: onHub
+      ? {
+          title: document.title,
+          address: window.location.href,
+          entity: dataContext.activeEntity?.typeId?.toString() ?? '',
+          browser: navigator.userAgent,
+        }
+      : null,
   });
 
   const openReview = async () => {
@@ -212,7 +231,7 @@ export function AskForHelpDialog({
       onAsked?.(result);
       // The conversation is where the request lives from now on.
       navigateTo(DockPointer.forConversation(result.conversation_id).toUrl());
-      if (result.delivery.failure?.kind === 'signed_out') {
+      if (result.delivery.failure?.kind === 'signed_out' && !deskOnly) {
         const gate = await ensureCloudLogin();
         if (!gate.ok) {
           notify.warning({
@@ -235,15 +254,21 @@ export function AskForHelpDialog({
   const holdWhileBusy = (event: Event) => {
     if (busy) event.preventDefault();
   };
-  const sendLabel = chosen.length ? t`Diagnose and Send` : t`Diagnose`;
+  const sendLabel = deskOnly
+    ? chosen.length || onHub
+      ? t`Send`
+      : t`Save on this machine`
+    : chosen.length
+      ? t`Diagnose and Send`
+      : t`Diagnose`;
 
   return (
     <>
       <Dialog open={open && !showDesk} onOpenChange={(next) => (!busy || next) && onOpenChange(next)}>
         <DialogContent
-          className={cn('max-w-lg', picker.dragging && 'border-primary ring-1 ring-primary')}
+          className={cn('max-w-lg', drop.dragging && 'border-primary ring-1 ring-primary')}
           data-testid="ask-for-help-dialog"
-          {...picker.dragProps}
+          {...drop.dropProps}
           onEscapeKeyDown={holdWhileBusy}
           onInteractOutside={holdWhileBusy}
         >
@@ -281,21 +306,32 @@ export function AskForHelpDialog({
             />
 
             <div className="flex flex-wrap items-center gap-1.5">
+              {!deskOnly && (
+                <label
+                  className={PILL}
+                  title={diagnosisId ? t`The one you already took` : t`Checks this computer when you send`}
+                >
+                  <Stethoscope className="h-3 w-3" />
+                  {t`Diagnosis`}
+                  <input
+                    type="checkbox"
+                    checked={runDiagnosis}
+                    onChange={(e) => setRunDiagnosis(e.target.checked)}
+                    disabled={busy}
+                    data-testid="ask-for-help-run-diagnosis"
+                  />
+                </label>
+              )}
               <label
                 className={PILL}
-                title={diagnosisId ? t`The one you already took` : t`Checks this computer when you send`}
+                title={
+                  onHub
+                    ? t`The page you are on and your browser`
+                    : deskOnly
+                      ? t`Machine ID, provider and size`
+                      : t`Your screen, session and diagnosis`
+                }
               >
-                <Stethoscope className="h-3 w-3" />
-                {t`Diagnosis`}
-                <input
-                  type="checkbox"
-                  checked={runDiagnosis}
-                  onChange={(e) => setRunDiagnosis(e.target.checked)}
-                  disabled={busy}
-                  data-testid="ask-for-help-run-diagnosis"
-                />
-              </label>
-              <label className={PILL} title={t`Your screen, session and diagnosis`}>
                 <Paperclip className="h-3 w-3" />
                 {t`Context`}
                 <input
@@ -337,7 +373,9 @@ export function AskForHelpDialog({
                         key={d.desk_project_id ?? 'nearest'}
                         className={cn(
                           'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs',
-                          checked ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground',
+                          checked
+                            ? 'border-primary bg-primary/10 text-foreground'
+                            : 'border-border text-muted-foreground',
                         )}
                       >
                         <input
@@ -345,7 +383,9 @@ export function AskForHelpDialog({
                           className="h-3 w-3 accent-[hsl(var(--primary))]"
                           checked={checked}
                           onChange={() =>
-                            setCheckedDesks((now) => (checked ? (now ?? []).filter((x) => x !== id) : [...(now ?? []), id]))
+                            setCheckedDesks((now) =>
+                              checked ? (now ?? []).filter((x) => x !== id) : [...(now ?? []), id],
+                            )
                           }
                           data-testid={`ask-for-help-desk-${d.desk_project_id}`}
                         />
@@ -355,16 +395,18 @@ export function AskForHelpDialog({
                   })}
                 </div>
               )}
-              <ContactPicker
-                value={picked}
-                onChange={(next) => {
-                  // A person added: the help desks are unchecked — check one to send it there too.
-                  if (next.length > picked.length) setCheckedDesks([]);
-                  setPicked(next);
-                }}
-                placeholder={t`Add people — pick a person or type an email`}
-                testId="vibe-assign-person"
-              />
+              {!deskOnly && (
+                <ContactPicker
+                  value={picked}
+                  onChange={(next) => {
+                    // A person added: the help desks are unchecked — check one to send it there too.
+                    if (next.length > picked.length) setCheckedDesks([]);
+                    setPicked(next);
+                  }}
+                  placeholder={t`Add people — pick a person or type an email`}
+                  testId="vibe-assign-person"
+                />
+              )}
               {alreadyAsked && onOpenExisting && (
                 <p
                   className="rounded border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
@@ -383,25 +425,31 @@ export function AskForHelpDialog({
               )}
               {!chosen.length && (
                 <p className="text-xs text-muted-foreground" data-testid="ask-for-help-private">
-                  {t`Nobody picked: it stays a private conversation on this computer, with the diagnosis.`}
+                  {onHub
+                    ? t`Pick a help desk to send it to.`
+                    : deskOnly
+                      ? t`This request will stay on this machine.`
+                      : t`Nobody picked: it stays a private conversation on this computer, with the diagnosis.`}
                 </p>
               )}
             </div>
 
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{t`Asked before? Your open requests are in the help desk.`}</span>
-              <button
-                type="button"
-                onClick={() => setShowDesk(true)}
-                className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[10px] text-violet-600 transition-colors hover:bg-accent hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300"
-                title={t`Open the help desk`}
-                aria-label={t`Help desk`}
-                data-testid="ask-for-help-helpdesk-button"
-              >
-                <LifeBuoy className="h-3.5 w-3.5" />
-                {t`Help desk`}
-              </button>
-            </div>
+            {!onHub && (
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{t`Asked before? Your open requests are in the help desk.`}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowDesk(true)}
+                  className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-[10px] text-violet-600 transition-colors hover:bg-accent hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300"
+                  title={t`Open the help desk`}
+                  aria-label={t`Help desk`}
+                  data-testid="ask-for-help-helpdesk-button"
+                >
+                  <LifeBuoy className="h-3.5 w-3.5" />
+                  {t`Help desk`}
+                </button>
+              </div>
+            )}
           </div>
 
           {error && (
@@ -414,8 +462,12 @@ export function AskForHelpDialog({
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
               {t`Cancel`}
             </Button>
-            <Button onClick={() => void submit()} disabled={busy || !text.trim()} data-testid="vibe-assign-submit">
-              {busy ? t`Diagnosing…` : sendLabel}
+            <Button
+              onClick={() => void submit()}
+              disabled={busy || !recipients || !text.trim() || (onHub && !chosen.length)}
+              data-testid="vibe-assign-submit"
+            >
+              {busy ? (onHub ? t`Sending…` : deskOnly ? t`Saving…` : t`Diagnosing…`) : sendLabel}
             </Button>
           </div>
         </DialogContent>

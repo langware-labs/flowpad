@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AgenticProcess } from '@sdk';
 import { openDisplayTarget } from '@src/navigation/open-display-target';
-import { ViewMode } from '@src/contexts/view-mode-context';
 
 /**
  * The reception nav seam: after `install()` returns a DisplayTarget, the FE only
@@ -10,8 +9,9 @@ import { ViewMode } from '@src/contexts/view-mode-context';
  */
 function mockNav() {
   return {
-    openShellProcess: vi.fn(),
+    enterVibe: vi.fn(),
     openDock: vi.fn(),
+    openProject: vi.fn(),
   } as never;
 }
 
@@ -22,10 +22,7 @@ describe('openDisplayTarget', () => {
       { kind: 'entity', type: AgenticProcess.type, id: 'proc-1', typeid: `${AgenticProcess.type}-proc-1` },
       nav,
     );
-    expect((nav as { openShellProcess: ReturnType<typeof vi.fn> }).openShellProcess).toHaveBeenCalledWith(
-      'proc-1',
-      { viewMode: ViewMode.Vibe },
-    );
+    expect((nav as { enterVibe: ReturnType<typeof vi.fn> }).enterVibe).toHaveBeenCalledWith({ processId: 'proc-1' });
   });
 
   it('routes an app target to the app dock, by the endpoint it was shown by', () => {
@@ -36,11 +33,17 @@ describe('openDisplayTarget', () => {
     expect(dock.pointer).toBe('service_endpoint-e1');
   });
 
+  it('routes a project target to its home', () => {
+    const nav = mockNav();
+    openDisplayTarget({ kind: 'entity', type: 'project', id: 'p-1', typeid: 'project-p-1' }, nav);
+    expect((nav as { openProject: ReturnType<typeof vi.fn> }).openProject).toHaveBeenCalledWith('p-1');
+  });
+
   it('no-ops on null / undefined', () => {
     const nav = mockNav();
     openDisplayTarget(null, nav);
     openDisplayTarget(undefined, nav);
-    expect((nav as { openShellProcess: ReturnType<typeof vi.fn> }).openShellProcess).not.toHaveBeenCalled();
+    expect((nav as { enterVibe: ReturnType<typeof vi.fn> }).enterVibe).not.toHaveBeenCalled();
     expect((nav as { openDock: ReturnType<typeof vi.fn> }).openDock).not.toHaveBeenCalled();
   });
 });

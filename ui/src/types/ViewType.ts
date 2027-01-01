@@ -33,8 +33,8 @@ type LucideExportName = {
 export interface ViewerMeta {
   title: MessageDescriptor;
   /** A view whose pointer selects between screens with different names (the endpoints view: LLM or
-   *  Cloud APIs) names the one a pointer shows; `undefined` = `title`. */
-  titleFor?: (pointer: string) => MessageDescriptor | undefined;
+   *  Cloud APIs) says what differs for the one a pointer shows. Read through `viewerTitle` / `viewerIconName`. */
+  screenFor?: (pointer: string) => Partial<Pick<ViewerMeta, 'title' | 'iconName'>> | undefined;
   /**
    * Icon component name (a string, to keep JSX out of this shared module).
    *
@@ -108,6 +108,11 @@ export interface ViewerMeta {
    * without breaking existing links.
    */
   foldsSubPointer?: boolean;
+  /**
+   * When true, this view follows its data by itself and holds edits in progress, so beside a Vibe chat it is not
+   * rebuilt when the agent's turn ends (`contentEpoch`, content-panel.tsx).
+   */
+  updatesItself?: boolean;
   /**
    * When true, this view is a HOST tab: it draws its own nested strip of child
    * tabs (`Tab.parent_tab_id` = this tab's id), one level deep — a host is never
@@ -243,8 +248,10 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     iconName: 'Building2',
   },
   [ViewType.TAG]: {
-    title: msg`Tag Graph`,
+    title: msg`Tags`,
     iconName: 'Tag',
+    screenFor: (pointer) =>
+      /^blocks(\/|$)/.test(pointer) ? { title: msg`Statements`, iconName: 'flowpad.statements' } : undefined,
     // <tag> in the pointer is in-view focus navigation — every focused
     // tag folds into one tab chip (PREFERENCES precedent).
     foldsPointer: true,
@@ -262,7 +269,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   // `api[/…]` is the Cloud APIs side of the same screen (`llm-endpoints-pointer`), named as its header is.
   [ViewType.LLM_ENDPOINTS]: {
     title: msg`LLM Endpoints`,
-    titleFor: (pointer) => (/^api(\/|$)/.test(pointer) ? msg`Cloud API Endpoints` : undefined),
+    screenFor: (pointer) => (/^api(\/|$)/.test(pointer) ? { title: msg`Cloud API Endpoints` } : undefined),
     iconName: 'Waypoints',
     foldsPointer: true,
   },
@@ -318,6 +325,12 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.INBOUND]: {
     title: msg`Channels`,
     iconName: 'Webhook',
+  },
+  // The help button's two lists at full size (page=hub and desk). Pointer = the tab (`open`), folded.
+  [ViewType.MY_TASKS]: {
+    title: msg`My tasks`,
+    iconName: 'ListTodo',
+    foldsPointer: true,
   },
   // Machines (page=hub): sandboxes and connected computers. No pointer.
   [ViewType.MACHINES]: {
@@ -382,6 +395,7 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     // The pointer is the place — the list, `runs`, `bus` (automations-pointer.ts) —
     // so every level folds into one chip.
     foldsPointer: true,
+    updatesItself: true,
   },
   [ViewType.CAPABILITIES]: {
     title: msg`Capabilities`,
@@ -421,6 +435,11 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     title: msg`Runs`,
     iconName: 'History',
   },
+  [ViewType.ICON_BUILDER]: {
+    title: msg`Icon Builder`,
+    iconName: 'WandSparkles',
+    updatesItself: true,
+  },
   [ViewType.PLAN]: {
     title: msg`Plan`,
     iconName: 'FileText',
@@ -441,6 +460,12 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
   [ViewType.STREAM_INBOX]: {
     title: msg`Stream Inbox`,
     iconName: 'Mail',
+  },
+  [ViewType.CALENDAR]: {
+    title: msg`Calendar`,
+    iconName: 'CalendarDays',
+    // The pointer is the entry open beside the list: one chip for both.
+    foldsPointer: true,
   },
   [ViewType.CONVERSATION]: {
     title: msg`Conversation`,
@@ -487,8 +512,17 @@ export function viewerTitle(
 ): string | undefined {
   if (!viewType) return undefined;
   const meta = VIEWER_REGISTRY[viewType as ViewType];
-  const descriptor = (pointer ? meta?.titleFor?.(pointer) : undefined) ?? meta?.title;
+  const descriptor = (pointer ? meta?.screenFor?.(pointer)?.title : undefined) ?? meta?.title;
   return descriptor ? i18n._(descriptor) : undefined;
+}
+
+/** The view's glyph, as the screen its pointer shows is drawn. */
+export function viewerIconName(
+  viewType: ViewType | string | null | undefined,
+  pointer?: string | null,
+): ViewerMeta['iconName'] | undefined {
+  const meta = viewType ? VIEWER_REGISTRY[viewType as ViewType] : undefined;
+  return (pointer ? meta?.screenFor?.(pointer)?.iconName : undefined) ?? meta?.iconName;
 }
 
 /** Is this view a HOST tab (it draws its own nested strip of child tabs)? The one

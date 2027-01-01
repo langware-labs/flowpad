@@ -160,6 +160,57 @@ async def test_device_mode_returns_none(env) -> None:
     assert await resolve_worker_api_auth(_fake_process("claude")) is None
 
 
+@pytest.mark.parametrize(
+    ("model", "pinned", "expected"),
+    [
+        (None, False, None),
+        ("previous", False, None),
+        ("previous", True, "previous"),
+        ("edited", False, "edited"),
+    ],
+)
+async def test_device_resume_preserves_native_selection(env, model, pinned, expected):
+    from flow_sdk.api.api_types.identifier import mint_uuid
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import apply_api_model_to_options, stamp_api_model
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
+        AgenticContext,
+        apply_worker_secret_env,
+    )
+    from flow_sdk.builtin.agentic_process.cli_drivers.codex.cli import CodexAgentOptions
+    from flow_sdk.builtin.agentic_process.cli_drivers.device_endpoints import configure_device
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+    from flow_sdk.preferences import PREF_LLM_DEFAULT_SIZE, write_instance_pref
+
+    await _signed_in("codex")
+    row = await LLMEndpoint.ensure_device("codex")
+    original = dict(row.tiers)
+    assert write_instance_pref(PREF_LLM_DEFAULT_SIZE, "md")
+    process = AgenticProcess(
+        worker_type="codex",
+        cli_config={"model": model},
+        session_id=mint_uuid(),
+        shell_id=mint_uuid(),
+        context_data={"agent_model": model, "agent_enforced": ["model"]} if pinned else {"agent_model": model},
+    )
+    process.last_started_snapshot = {"worker": {"model": "previous"}}
+    try:
+        await configure_device("codex", {"md": "forced"})
+        cmd = CodexAgentOptions(model=model, resume=True)
+        await apply_api_model_to_options(cmd, process, prepare_launch=True)
+        assert cmd.model == expected
+        assert process.cli_config["model"] == model
+        # Finish the PTY launch, then resolve a new headless turn on the same session.
+        await apply_worker_secret_env({}, process)
+        process.pty_mode = False
+        await apply_worker_secret_env({}, process)
+        context = AgenticContext(model=model, resume_session_id=process.session_id)
+        await stamp_api_model(context, process)
+        assert context.model == expected
+    finally:
+        await configure_device("codex", original)
+
+
 async def test_claude_api_binding(env) -> None:
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
@@ -175,6 +226,15 @@ async def test_claude_api_binding(env) -> None:
     assert auth.env["ANTHROPIC_API_KEY"] == ""  # present-but-blank
     assert auth.env["MAX_THINKING_TOKENS"] == "0"
     assert auth.env["DISABLE_INTERLEAVED_THINKING"] == "1"
+    for var in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ):
+        assert auth.env[var] == "anthropic/claude-haiku-5.5"
     assert auth.model_slug == "anthropic/claude-haiku-5.5"
     assert auth.config_overrides == []  # claude uses no -c overrides
 
@@ -310,6 +370,15 @@ async def test_claude_hub_endpoint_binding(env, monkeypatch) -> None:
     assert auth.env["MAX_THINKING_TOKENS"] == "0"
     assert auth.env["DISABLE_INTERLEAVED_THINKING"] == "1"
     assert auth.env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == str(FUNDED_MAX_OUTPUT_TOKENS)
+    for var in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ):
+        assert auth.env[var] == "anthropic/claude-haiku-5.5"
     assert auth.model_slug == "anthropic/claude-haiku-5.5"  # OpenRouter slugs: the endpoint is a passthrough
     assert auth.config_overrides == []
 
@@ -361,8 +430,17 @@ async def test_launch_freezes_metadata_then_refreshes_for_next_spawn(env, monkey
     process = AgenticProcess(worker_type="copilot", cli_config={}, llm_endpoint_typeid=f"llm_endpoint-{EP1_ID}")
     cmd = CopilotAgentOptions()
     await apply_api_model_to_options(cmd, process, prepare_launch=True)
-    hub.on("GET", "llm_endpoint", action="model-config", answer={"endpoint_typeid": f"llm_endpoint-{EP1_ID}",
-        "tiers": HUB_TIERS, "default_model": "lg", "effective_default_model": HUB_TIERS["lg"]})
+    hub.on(
+        "GET",
+        "llm_endpoint",
+        action="model-config",
+        answer={
+            "endpoint_typeid": f"llm_endpoint-{EP1_ID}",
+            "tiers": HUB_TIERS,
+            "default_model": "lg",
+            "effective_default_model": HUB_TIERS["lg"],
+        },
+    )
     first = await apply_worker_secret_env({}, process)
     assert cmd.model == first["COPILOT_MODEL"] == HUB_TIERS["sm"] and len(hub.calls) == 1
     await apply_api_model_to_options(cmd, process, prepare_launch=True)
@@ -482,9 +560,7 @@ async def test_a_process_endpoint_resolves_with_no_box_binding(env, monkeypatch)
     assert auth is not None and auth.env["ANTHROPIC_BASE_URL"] == OTHER_INVOKE
 
 
-@pytest.mark.parametrize(
-    "bad", ["not-a-typeid", "llm_endpoint-ep2", "project-11111111-2222-4333-8444-555555555555"]
-)
+@pytest.mark.parametrize("bad", ["not-a-typeid", "llm_endpoint-ep2", "project-11111111-2222-4333-8444-555555555555"])
 async def test_an_unusable_process_endpoint_refuses_instead_of_spending_the_box_binding(env, monkeypatch, bad) -> None:
     """An invalid explicit source pin never silently spends a different source."""
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth
@@ -782,3 +858,58 @@ async def test_claude_on_an_endpoint_reads_its_own_size_names_as_sizes(env, name
     by_name = await binding_for_candidate("claude", candidate, tier=name)
     by_size = await binding_for_candidate("claude", candidate, tier=size)
     assert by_name.model_slug == by_size.model_slug and by_name.model_slug.startswith("anthropic/")
+
+
+async def test_hub_endpoint_without_default_model_raises_model_unavailable(env, monkeypatch) -> None:
+    """When a hub endpoint declares no effective default model, ``binding_for_candidate`` must
+    classify the refusal as ``LaunchErrorCode.MODEL_UNAVAILABLE`` — never ``NOT_INSTALLED``."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import binding_for_candidate
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
+    from flow_sdk.builtin.agentic_process.launch_health import LaunchErrorCode
+    from tests.utils.hub_proxy_fake import model_config_transport
+
+    model_config_transport(monkeypatch, {}, effective_default_model=None)
+    candidate = _hub_candidate("no-default-ep", "Empty hub endpoint", [])
+
+    with pytest.raises(WorkerSpawnError) as exc_info:
+        await binding_for_candidate("codex", candidate, tier=None)
+    assert exc_info.value.code == LaunchErrorCode.MODEL_UNAVAILABLE
+
+
+async def test_a_hub_that_does_not_answer_is_not_a_missing_model(env, monkeypatch) -> None:
+    """A silent hub is a moment that passes, so the refusal offers "Try again" and never blames the model."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import binding_for_candidate
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
+    from flow_sdk.builtin.agentic_process.launch_health import LaunchError, LaunchErrorCode
+    from tests.utils.hub_proxy_fake import FakeHub
+
+    FakeHub().on("GET", "llm_endpoint", action="model-config", fail=0).install_model_config_transport(monkeypatch)
+    candidate = _hub_candidate("slow-hub-ep", "Slow hub endpoint", [])
+
+    with pytest.raises(WorkerSpawnError) as exc_info:
+        await binding_for_candidate("claude", candidate, tier=None)
+    assert exc_info.value.code == LaunchErrorCode.TIMEOUT
+    wire = LaunchError.classify(exc_info.value, "claude").wire()
+    assert (wire["code"], wire["health"], wire["fix"]) == ("timeout", "transient_error", "retry")
+
+
+async def test_user_clear_keeps_the_users_own_claude_model_variables(env, monkeypatch) -> None:
+    """``flow llm user clear`` removes what older versions wrote box-wide, and they never wrote the
+    spawn-only model variables: the user's own values under those keys stay."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth, user_binding
+    from flow_sdk.cli.commands.llm_cmd import _prune
+
+    _bind_hub(monkeypatch)
+    await _set_harness_api("claude", provider="flowpad")
+    auth = await resolve_worker_api_auth(_fake_process("claude", model="sm"))
+
+    settings = {
+        "env": {
+            "ANTHROPIC_AUTH_TOKEN": "fp-hub-key",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL": "mine",
+            "CLAUDE_CODE_SUBAGENT_MODEL": "mine",
+        }
+    }
+    _prune(settings, user_binding("claude", auth).merge)
+
+    assert settings == {"env": {"ANTHROPIC_DEFAULT_OPUS_MODEL": "mine", "CLAUDE_CODE_SUBAGENT_MODEL": "mine"}}

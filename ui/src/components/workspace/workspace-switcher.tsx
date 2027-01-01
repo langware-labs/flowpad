@@ -1,3 +1,4 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import {
@@ -19,7 +20,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
 import { errorDetail } from '@src/lib/error-message';
 import { dataContext, fsManager, vfsToOsPath, Workspace, workspaceDisplayName } from '@sdk';
-import { Check, ChevronDown, Copy, FolderOpen, LayoutGrid, Loader2, Plus } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, LayoutGrid, Loader2, Plus } from 'lucide-react';
 import { type MouseEvent, useCallback, useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -174,14 +175,6 @@ function WorkspaceItem({
     event.stopPropagation();
     void run();
   };
-  const copyPath = act(async () => {
-    try {
-      await navigator.clipboard.writeText(path);
-      notify.success({ title: t`Workspace folder path copied`, message: path });
-    } catch {
-      notify.error({ title: t`Could not copy the path`, message: path });
-    }
-  });
   const openFolder = act(async () => {
     if (!computeNode?.typeId) return;
     try {
@@ -204,15 +197,14 @@ function WorkspaceItem({
           <span className="min-w-0 flex-1 truncate">{name}</span>
           {path && (
             <>
-              <button
-                type="button"
-                onClick={copyPath}
+              <CopyButton
+                value={path}
                 aria-label={t`Copy the folder path of ${name}`}
                 className="shrink-0 rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
-                data-testid={`workspace-copy-path-${testId}`}
-              >
-                <Copy className="h-3.5 w-3.5" />
-              </button>
+                iconClassName="h-3.5 w-3.5"
+                testId={`workspace-copy-path-${testId}`}
+                stopPropagation
+              />
               <button
                 type="button"
                 onClick={openFolder}

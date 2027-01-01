@@ -4,6 +4,7 @@ import {
   rootCtx,
   defaultValueCtx,
   editorViewCtx,
+  serializerCtx,
   editorViewOptionsCtx,
   parserCtx,
   remarkStringifyOptionsCtx,
@@ -23,7 +24,7 @@ import {
 } from '@milkdown/preset-commonmark';
 import { gfm, insertTableCommand } from '@milkdown/preset-gfm';
 import { tableBlock } from '@milkdown/components/table-block';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MarkdownFindBar, isFindShortcut } from './MarkdownFindBar';
 import { listener, listenerCtx } from '@milkdown/plugin-listener';
@@ -31,15 +32,16 @@ import { prism, prismConfig } from '@milkdown/plugin-prism';
 import { emoji } from '@milkdown/plugin-emoji';
 import { history } from '@milkdown/plugin-history';
 import { trailing } from '@milkdown/plugin-trailing';
-import { callCommand } from '@milkdown/utils';
+import { $prose, callCommand } from '@milkdown/utils';
 import type { MilkdownPlugin } from '@milkdown/ctx';
 import type { Ctx } from '@milkdown/ctx';
 import type { EditorState } from '@milkdown/prose/state';
-import { TextSelection } from '@milkdown/prose/state';
-import type { MarkType } from '@milkdown/prose/model';
+import { Selection, TextSelection } from '@milkdown/prose/state';
+import type { MarkType, Node as PMNode, ResolvedPos } from '@milkdown/prose/model';
 import type { EditorView } from '@milkdown/prose/view';
 import { dataContext, VFSPath, type TypeId } from '@sdk';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
+import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openFilePreview } from '@src/components/file-preview/file-preview';
 import {
@@ -73,9 +75,17 @@ import {
 import './milkdown.css';
 import './plugins/fence-render/fence-render.css';
 import { configureRefractor } from './plugins/prism-languages';
-import { fenceRenderPlugins, fenceHostServicesCtx, type FenceHostServices } from './plugins/fence-render';
+import { fenceRenderPlugins, fenceHostServicesCtx, type BlockLinks, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
+import { BlockSelector } from '@src/components/tags/BlockSelector';
+import { QuickTagAt } from '@src/components/tags/quick/QuickTag';
+import type { BlockIndex } from '@src/components/tags/block-index';
+import { useBlocks } from '@src/components/tags/use-blocks';
+import { docScroller, onNextAction } from './plugins/fence-render/on-screen';
+import { useLandAtTag } from './use-land-at-tag';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
+import { createTagMentionsPlugin, type TagMentions, type TagOffer } from './plugins/tag-mentions';
+import { TagMentionList } from './TagMentionList';
 import {
   commentSlot,
   commentWidgetsKey,
@@ -87,10 +97,12 @@ import {
 // `AssetsPage` imports its column modules, and it keeps `fence-render/` free of
 // any dependency on the renderers built on top of it.
 import './plugins/fence-render/renderers/mermaid';
+import { toDisplay, toSource } from './source-text';
 import { sourceBullet, tightLists } from './plugins/list-spread';
 import './plugins/fence-render/renderers/interface';
 import './plugins/fence-render/renderers/breadcrumb';
 import './plugins/fence-render/renderers/lw';
+import './plugins/fence-render/renderers/card';
 import {
   bidiPlugins,
   setDirCommand,
@@ -100,37 +112,6 @@ import {
   type BidiDir,
   type BidiAlign,
 } from './plugins/bidi';
-
-/**
- * Strip HTML comments from markdown content for display.
- * Comments like <!-- ... --> are hidden in WYSIWYG mode.
- */
-function stripHtmlComments(content: string): string {
-  return content.replace(/<!--[\s\S]*?-->/g, '');
-}
-
-// Round-trippable wikilink ↔ markdown-link transform. Milkdown's CommonMark
-// preset doesn't recognize `[[..]]`, so we rewrite it to the markdown URL
-// form on the way in (clickable), and reverse on the way out (preserves
-// `[[..]]` in the source file).
-const _WIKILINK_DISPLAY_RE = /(?<!\\)\[\[([^[\]\n|#^]+)(?:\|([^[\]\n]+))?\]\]/g;
-const _DOCK_WIKI_HREF_RE = /\[([^\]\n]+)\]\(\/dock\/assets\/wiki\/([^)\s#]+)\)/g;
-
-function wikilinksToMdLinks(md: string): string {
-  return md.replace(_WIKILINK_DISPLAY_RE, (_match, target: string, alias: string | undefined) => {
-    const t = target.trim();
-    const display = (alias ?? t).trim();
-    return `[${display}](/dock/assets/wiki/${encodeURIComponent(t)})`;
-  });
-}
-
-function mdLinksToWikilinks(md: string): string {
-  return md.replace(_DOCK_WIKI_HREF_RE, (_match, text: string, encoded: string) => {
-    const target = decodeURIComponent(encoded);
-    if (text === target) return `[[${target}]]`;
-    return `[[${target}|${text}]]`;
-  });
-}
 
 /**
  * Returns the 1-indexed start line of each top-level CommonMark block in the body.
@@ -249,8 +230,16 @@ interface MilkdownEditorProps {
   changeMarks?: readonly ChangeMark[];
   /** The doc's comment threads, each drawn as a card after the passage it quotes. */
   commentLayer?: CommentLayer;
+  /** The document's own project, which need not be the open one (what its absence means): its blocks link there. */
+  projectId?: string | null;
   /** The file header's `tag` and `depends_on`, drawn as chips under the title. */
   docTags?: DocTags;
+  /** A block's tag was changed on its chip: the host keeps the file header's `tags` in step. Absent: a tag is only a label. */
+  onBlockTagChange?: (from: string, to: string) => void;
+  /** Saves what is not saved yet: a tag is about to be renamed in every file, this one too. */
+  onBeforeTagRename?: () => Promise<unknown>;
+  /** Sends a block's prompt to the chat beside the document (`FenceHostServices.askChat`). */
+  onAskChat?: FenceHostServices['askChat'];
   /**
    * Optional outer ref that mirrors the internal editor instance. Lets host
    * components (e.g. the wiki toolbar) issue ProseMirror transactions like
@@ -286,6 +275,9 @@ interface MilkdownEditorProps {
    * tab switch). Omit to start at the top on every mount.
    */
   scrollKey?: string;
+  /** Open at the first block tagged so, or under it, instead of the remembered offset. `onLanded`: the link is used. */
+  landAtTag?: string;
+  onLanded?: () => void;
   /**
    * Document-wide base direction sourced from the file's `direction` frontmatter
    * key (`ltr` | `rtl`). When set, applied as `dir=...` on the editor wrapper —
@@ -519,6 +511,7 @@ interface ActiveState {
   bulletList: boolean;
   orderedList: boolean;
   codeBlock: boolean;
+  table: boolean; // selection is inside a table (cursor in a cell or a cell selection)
   link: boolean; // cursor is inside or selection contains a link
   canAddLink: boolean; // selection is non-empty, not already a link, not in code block
   bidiDir: BidiActiveDir;
@@ -533,6 +526,7 @@ const EMPTY_ACTIVE: ActiveState = {
   bulletList: false,
   orderedList: false,
   codeBlock: false,
+  table: false,
   link: false,
   canAddLink: false,
   bidiDir: null,
@@ -563,8 +557,10 @@ function getActiveState(state: EditorState): ActiveState {
 
   let bulletList = false;
   let orderedList = false;
+  let table = false;
   for (let depth = $from.depth; depth > 0; depth--) {
     const node = $from.node(depth);
+    if (node.type.name === 'table') table = true;
     if (node.type.name === 'bullet_list') bulletList = true;
     if (node.type.name === 'ordered_list') orderedList = true;
   }
@@ -609,11 +605,29 @@ function getActiveState(state: EditorState): ActiveState {
     bulletList,
     orderedList,
     codeBlock,
+    table,
     link,
     canAddLink,
     bidiDir,
     bidiAlign,
   };
+}
+
+/**
+ * The table-block component hides the row/column handle as soon as the pointer comes within
+ * 8px of a cell edge (it shows its "+" add-line handle there instead). The row handle sits just
+ * left of the table and the column handle just above it, so reaching either crosses that strip
+ * and the handle vanishes under the pointer. Along the table's outer left and top edges, keep the
+ * component from seeing the move: the handle that is showing stays put until it is reached.
+ */
+const TABLE_EDGE_PX = 8; // the table-block component's own edge threshold
+
+function keepTableHandlesReachable(e: PointerEvent) {
+  // The table the pointer is over: the block also holds a hidden drag-preview copy.
+  const table = (e.target as Element).closest('.milkdown-table-block table');
+  if (!table) return;
+  const rect = table.getBoundingClientRect();
+  if (e.clientX < rect.left + TABLE_EDGE_PX || e.clientY < rect.top + TABLE_EDGE_PX) e.stopPropagation();
 }
 
 // ── Toolbar ───────────────────────────────────────────────────────────────────
@@ -752,7 +766,7 @@ function MilkdownToolbar({
     />
   );
 
-  const { headingLevel, bulletList, orderedList, codeBlock, bidiDir, bidiAlign } = activeState;
+  const { headingLevel, bulletList, orderedList, codeBlock, table, bidiDir, bidiAlign } = activeState;
 
   // Direction / alignment button click handlers: clicking the active button
   // clears the attr (back to default null); clicking an inactive button or
@@ -824,12 +838,14 @@ function MilkdownToolbar({
         codeBlock,
       )}
       <FormatButton
-        title={t`Insert table`}
+        title={table ? t`In a table` : t`Insert table`}
         icon={<TableIcon className="h-3.5 w-3.5" />}
+        active={table}
         testId="milkdown-toolbar-table"
         onMouseDown={(e) => {
           e.preventDefault();
-          act(callCommand(insertTableCommand.key, { row: 3, col: 3 }));
+          // Markdown tables don't nest: inside one, the button shows where you are, it inserts nothing.
+          if (!table) act(callCommand(insertTableCommand.key, { row: 3, col: 3 }));
         }}
       />
       <div className="mx-1.5 h-4 w-px bg-border" />
@@ -1113,6 +1129,21 @@ function ChangeBox({
 
 // ── Editor inner ──────────────────────────────────────────────────────────────
 
+/** Where the caret goes when the whole text is replaced: the same block, as far in. Left to itself it ends up in the last one, and a block with the caret in it shows its code. */
+function sameCaret(was: ResolvedPos, doc: PMNode): Selection {
+  const block = was.index(0);
+  if (block >= doc.childCount) return Selection.atStart(doc);
+  const within = Math.min(was.pos - was.posAtIndex(block, 0), doc.child(block).nodeSize - 1);
+  return Selection.near(doc.resolve(doc.resolve(0).posAtIndex(block, 0) + within));
+}
+
+/** Reads the project's blocks for as long as it is rendered. */
+function BlockFeed({ project, onRead }: { project: string | null; onRead: (index: BlockIndex | undefined) => void }) {
+  const { data } = useBlocks({ project });
+  useEffect(() => onRead(data), [data, onRead]);
+  return null;
+}
+
 function MilkdownEditorInner({
   content,
   onChange,
@@ -1127,8 +1158,14 @@ function MilkdownEditorInner({
   editorRef,
   changeMarks,
   commentLayer,
+  projectId = null,
   docTags,
+  onPickTag,
+  onPickBlock,
+  onAskChat,
 }: MilkdownEditorProps & {
+  onPickTag?: FenceHostServices['pickTag'];
+  onPickBlock: BlockLinks['pick'];
   onActiveStateChange?: (s: ActiveState) => void;
   onSelectionRectChange?: (r: SelectionRect | null) => void;
   editorRef?: React.MutableRefObject<Editor | null>;
@@ -1154,7 +1191,8 @@ function MilkdownEditorInner({
    * not a get-by-id), and firing a query per rendered block would be worse than
    * a clear "not open" reason on the button.
    */
-  const hostServicesRef = useRef<FenceHostServices>({
+  const hostServicesRef = useRef<FenceHostServices & { openBlock: BlockLinks['open'] }>({
+    openBlock: () => {},
     openFile: () => {},
     previewFile: () => {},
     documentProjectRoot: () => null,
@@ -1173,7 +1211,22 @@ function MilkdownEditorInner({
     previewFile: (path, options) => openFilePreview({ path, line: options?.line, typeId: docEntityTypeId() }),
     documentProjectRoot: () => projectRootOf(dataContext.project),
     projectRootById: (projectId) => (dataContext.project?.id === projectId ? projectRootOf(dataContext.project) : null),
+    // The list there is everything with the tag; it opens on the docs that say something about it.
+    openTag: (tag) =>
+      navigation.openDock(DockPointer.forTagBrowser(tag, { type: 'statement_doc' }).withOption('project', projectId)),
+    openBlock: (tag) => navigation.openDock(DockPointer.forBlockBrowser(tag).withOption('project', projectId)),
+    askChat: onAskChat,
   };
+  // The project's blocks are read while a card on screen shows links.
+  const [showsLinks, setShowsLinks] = useState(false);
+  const blocksRef = useRef<{ index?: BlockIndex; watchers: Set<() => void> }>({ watchers: new Set() });
+  const onBlocksRead = useCallback((index: BlockIndex | undefined) => {
+    blocksRef.current.index = index;
+    blocksRef.current.watchers.forEach((redraw) => redraw());
+  }, []);
+
+  // The tags in the text, once there is one or one is being typed.
+  const [tagged, setTagged] = useState<{ view: EditorView; offer: TagOffer | null } | null>(null);
 
   const localRef = useRef<Editor | null>(null);
   const setEditor = (e: Editor | null) => {
@@ -1183,7 +1236,7 @@ function MilkdownEditorInner({
 
   // Strip HTML comments + rewrite [[wikilinks]] → markdown-link form so
   // CommonMark renders them as clickable anchors. Reverse on save.
-  const displayContent = useMemo(() => wikilinksToMdLinks(stripHtmlComments(content)), [content]);
+  const displayContent = useMemo(() => toDisplay(content), [content]);
   const initialContentRef = useRef(displayContent);
   // Track the last markdown we emitted via onChange so we can tell user edits
   // apart from external content changes (e.g. file rewritten on disk).
@@ -1220,9 +1273,38 @@ function MilkdownEditorInner({
     initialContentRef.current = displayContent;
   }, [displayContent]);
 
+  // The editor's own spelling of the content it was given: a file may spell the same text differently.
+  const spelledRef = useRef<{ of: string; as: string } | null>(null);
+  const emitRef = useRef<(ctx: Ctx, markdown: string) => void>(() => {});
+  emitRef.current = (ctx, markdown) => {
+    // Not an edit: the `trailing` plugin appends an empty paragraph on mount, which
+    // serializes as one more newline. Emitting it made every opened document dirty, so
+    // the next save of any field rewrote (and git auto-committed) an untouched body.
+    const given = lastEmittedRef.current;
+    if (markdown.trimEnd() === given.trimEnd()) return;
+    // Nor is a difference in spelling alone (`* one` for `- one`): an unedited file is never rewritten.
+    if (spelledRef.current?.of !== given) {
+      const doc = ctx.get(parserCtx)(given);
+      spelledRef.current = { of: given, as: doc ? ctx.get(serializerCtx)(doc) : given };
+    }
+    if (markdown.trimEnd() === spelledRef.current.as.trimEnd()) return;
+    // Kept as it comes back in displayContent: the file spells a link its own way (`my_page` for `my\_page`),
+    // and a difference there is someone else's edit.
+    const source = toSource(markdown);
+    lastEmittedRef.current = toDisplay(source);
+    spelledRef.current = { of: lastEmittedRef.current, as: markdown };
+    onChange?.(source);
+  };
+
   const { get } = useEditor(
     (root) => {
-      const editor = Editor.make()
+      const editor = Editor.make();
+      // On the hub a tag stays a link: it has no tag browser. First: Enter and the arrows are its list's while it is open.
+      if (dataContext.caps.localFiles) {
+        const onTags = (view: EditorView, { wanted, offer }: TagMentions) => setTagged(wanted ? { view, offer } : null);
+        editor.use($prose(() => createTagMentionsPlugin(onTags)));
+      }
+      editor
         .config((ctx) => {
           ctx.set(rootCtx, root);
           ctx.set(defaultValueCtx, initialContentRef.current);
@@ -1240,6 +1322,28 @@ function MilkdownEditorInner({
             previewFile: (path, options) => hostServicesRef.current.previewFile(path, options),
             documentProjectRoot: () => hostServicesRef.current.documentProjectRoot(),
             projectRootById: (id) => hostServicesRef.current.projectRootById(id),
+            // Tags are a desktop feature: the hub has no tag browser and no tag names to list.
+            openTag: dataContext.caps.localFiles ? (tag) => hostServicesRef.current.openTag?.(tag) : undefined,
+            pickTag: dataContext.caps.localFiles ? onPickTag : undefined,
+            blocks: dataContext.caps.localFiles
+              ? {
+                  index: () => blocksRef.current.index,
+                  watch: (redraw) => {
+                    const { watchers } = blocksRef.current;
+                    watchers.add(redraw);
+                    setShowsLinks(true);
+                    return () => {
+                      watchers.delete(redraw);
+                      setShowsLinks(watchers.size > 0);
+                    };
+                  },
+                  open: (tag) => hostServicesRef.current.openBlock(tag),
+                  pick: onPickBlock,
+                }
+              : undefined,
+            get askChat() {
+              return hostServicesRef.current.askChat;
+            },
           });
           ctx.update(editorViewOptionsCtx, (prev) => ({
             ...prev,
@@ -1247,17 +1351,7 @@ function MilkdownEditorInner({
           }));
           const lctx = ctx.get(listenerCtx);
           if (onChange) {
-            lctx.markdownUpdated((_, markdown) => {
-              // Not an edit: the `trailing` plugin appends an empty paragraph on mount, which
-              // serializes as one more newline. Emitting it made every opened document dirty, so
-              // the next save of any field rewrote (and git auto-committed) an untouched body.
-              if (markdown.trimEnd() === lastEmittedRef.current.trimEnd()) return;
-              // Track Milkdown's emit verbatim for change detection vs
-              // displayContent (also markdown-link form). Reverse the
-              // transform only on the way out to onChange.
-              lastEmittedRef.current = markdown;
-              onChange(mdLinksToWikilinks(markdown));
-            });
+            lctx.markdownUpdated((ctx, markdown) => emitRef.current(ctx, markdown));
           }
           const notify = (ctx: Ctx) => {
             try {
@@ -1328,6 +1422,27 @@ function MilkdownEditorInner({
       setEditor(get() ?? null);
     }
   }, [get]);
+
+  // The listener reports an edit 200 ms late; an editor that closes sooner hands over its last
+  // one here. A layout effect: it runs while the editor is still alive and before its owner saves.
+  // Once, on close: `get` is new on every render, and handing over mid-life would make the content
+  // on its way back from the previous edit look like someone else's, and write it over this one.
+  const getRef = useRef(get);
+  getRef.current = get;
+  // Not `isReadOnly`: a switch to View makes the editor read-only just before it is replaced.
+  const wasEditable = useRef(false);
+  wasEditable.current ||= !isReadOnly;
+  useLayoutEffect(
+    () => () => {
+      if (!wasEditable.current) return;
+      try {
+        getRef.current()?.action((ctx) => emitRef.current(ctx, ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc)));
+      } catch {
+        // closed before it was ready: there is nothing to hand over
+      }
+    },
+    [],
+  );
 
   // Hand the queued change requests to the change-marks plugin whenever they
   // change, and once the editor instance is ready.
@@ -1486,7 +1601,8 @@ function MilkdownEditorInner({
         const newDoc = parser(displayContent);
         if (!newDoc) return;
         const { state } = view;
-        view.dispatch(state.tr.replaceWith(0, state.doc.content.size, newDoc.content));
+        const tr = state.tr.replaceWith(0, state.doc.content.size, newDoc.content);
+        view.dispatch(tr.setSelection(sameCaret(state.selection.$head, tr.doc)));
       });
       lastEmittedRef.current = displayContent;
     } catch (err) {
@@ -1494,9 +1610,19 @@ function MilkdownEditorInner({
     }
   }, [displayContent, get]);
 
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    el.addEventListener('pointermove', keepTableHandlesReachable, true);
+    return () => el.removeEventListener('pointermove', keepTableHandlesReachable, true);
+  }, []);
+
   return (
-    <div className="milkdown-editor-wrapper h-full" dir={direction}>
+    <div ref={wrapperRef} className="milkdown-editor-wrapper h-full" dir={direction}>
       <Milkdown />
+      {showsLinks && <BlockFeed project={projectId} onRead={onBlocksRead} />}
+      {tagged && <TagMentionList {...tagged} onPick={() => onUserEdit?.()} />}
     </div>
   );
 }
@@ -1506,36 +1632,55 @@ const scrollOffsets = new Map<string, number>();
 
 /**
  * Records `el`'s scroll offset under `key` and puts it back on mount. The
- * content renders after the first paint, so the restore waits until the saved
- * offset is reachable (the content has grown tall enough), then stops.
+ * content renders after the first paint, so the offset is put back once reachable
+ * and held while the page grows, until the person's next action or another scroll.
+ * `elsewhere`: this visit opens at a block instead, so nothing is put back.
  */
-export function useRememberedScroll(el: HTMLElement | null, key: string | undefined) {
+export function useRememberedScroll(el: HTMLElement | null, key: string | undefined, elsewhere = false) {
+  const goesElsewhere = useRef(elsewhere);
+  goesElsewhere.current = elsewhere;
   useEffect(() => {
     if (!el || !key) return;
-    let target = scrollOffsets.get(key) ?? 0;
-    const restore = () => {
-      if (target <= 0) return true;
-      if (el.scrollHeight - el.clientHeight < target) return false;
-      el.scrollTop = target;
+    let target = goesElsewhere.current ? 0 : (scrollOffsets.get(key) ?? 0);
+    let content: Element | null = null;
+    // Put it back, and again while the page settles: a block is drawn after the text, and one above moves the rest.
+    const hold = () => {
+      const scroller = docScroller(el);
+      scroller.style.overflowAnchor = 'none'; // the browser would follow the text it sees now, not the offset
+      if (scroller.scrollHeight - scroller.clientHeight >= target) scroller.scrollTop = target;
+      const now = scroller.firstElementChild;
+      if (now && now !== content) grown.observe((content = now));
+    };
+    const grown = new ResizeObserver(hold);
+    const drawn = new MutationObserver(hold);
+    const letGo = () => {
       target = 0;
-      return true;
+      grown.disconnect();
+      drawn.disconnect();
+      stopWaiting();
+      docScroller(el).style.overflowAnchor = '';
     };
-    const onScroll = () => {
-      // Our own restore fires a scroll event too; only a user scroll before it lands cancels it.
-      if (target > 0 && el.scrollTop !== target) target = 0;
-      scrollOffsets.set(key, el.scrollTop);
+    const stopWaiting = onNextAction(letGo);
+    const onScroll = (e: Event) => {
+      const scroller = docScroller(el);
+      if (e.target !== scroller) return; // a wide table or code block, scrolled sideways
+      if (target > 0) {
+        // Our own, or cut short by a page not tall enough yet. Any other scroll (a link to a heading) wins.
+        const reachable = scroller.scrollHeight - scroller.clientHeight >= target;
+        if (!reachable || Math.abs(scroller.scrollTop - target) < 1) return;
+        letGo();
+      }
+      scrollOffsets.set(key, scroller.scrollTop);
     };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    let observer: ResizeObserver | null = null;
-    if (!restore() && el.firstElementChild) {
-      observer = new ResizeObserver(() => {
-        if (restore()) observer?.disconnect();
-      });
-      observer.observe(el.firstElementChild);
-    }
+    // Captured: a scroll event does not bubble, and the element that scrolls is made after `el`.
+    el.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    if (target > 0) {
+      drawn.observe(el, { childList: true, subtree: true });
+      hold();
+    } else letGo();
     return () => {
-      el.removeEventListener('scroll', onScroll);
-      observer?.disconnect();
+      el.removeEventListener('scroll', onScroll, { capture: true });
+      letGo();
     };
   }, [el, key]);
 }
@@ -1556,14 +1701,23 @@ export function MilkdownEditor({
   onCursorLineChange,
   initialLine,
   direction,
+  projectId = null,
   docTags,
+  onBlockTagChange,
+  onBeforeTagRename,
+  onAskChat,
   scrollKey,
+  landAtTag,
+  onLanded,
 }: MilkdownEditorProps) {
   const isReadOnly = editorMode === 'view' || editorMode === 'review';
+  const { navigation } = useDockNavigation();
   const [activeState, setActiveState] = useState<ActiveState>(EMPTY_ACTIVE);
   const [selectionRect, setSelectionRect] = useState<SelectionRect | null>(null);
   const [linkPopup, setLinkPopup] = useState<LinkPopupState | null>(null);
   const [changeBox, setChangeBox] = useState<ChangeBoxState | null>(null);
+  const [tagPick, setTagPick] = useState<{ anchor: HTMLElement; tag: string; onPick: (tag: string) => void } | null>(null);
+  const [blockPick, setBlockPick] = useState<Omit<ComponentProps<typeof BlockSelector>, 'onClose'> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalEditorRef = useRef<Editor | null>(null);
   const editorRef = externalEditorRef ?? internalEditorRef;
@@ -1577,7 +1731,8 @@ export function MilkdownEditor({
   );
   const [findOpen, setFindOpen] = useState(false);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
-  useRememberedScroll(scrollEl, scrollKey);
+  useRememberedScroll(scrollEl, scrollKey, !!landAtTag);
+  useLandAtTag(scrollEl, landAtTag, onLanded);
   const handleFindKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!isFindShortcut(e)) return;
     e.preventDefault();
@@ -1613,7 +1768,7 @@ export function MilkdownEditor({
       // View mode is wiki-style: no hover popup, clicks open directly.
       if (editorMode === 'view') return;
       const anchor = (e.target as HTMLElement).closest('a') as HTMLElement | null;
-      if (anchor) {
+      if (anchor && !anchor.querySelector('.tag-mention')) {
         const href = anchor.getAttribute('href');
         if (!href || href.startsWith('#')) return;
         cancelHide();
@@ -1641,13 +1796,16 @@ export function MilkdownEditor({
       if (!href) return;
       e.preventDefault();
       e.stopPropagation();
-      if (/^https?:\/\//.test(href)) {
+      const tag = anchor.querySelector<HTMLElement>('.tag-mention')?.dataset.tag;
+      if (tag) {
+        navigation.openDock(DockPointer.forTagBrowser(tag).withOption('project', projectId));
+      } else if (/^https?:\/\//.test(href)) {
         window.open(href, '_blank', 'noopener,noreferrer');
       } else {
         onLinkClick?.(href);
       }
     },
-    [onLinkClick],
+    [onLinkClick, navigation, projectId],
   );
 
   const handleOpenLink = useCallback(
@@ -1876,7 +2034,17 @@ export function MilkdownEditor({
             direction={direction}
             changeMarks={changeMarks}
             commentLayer={commentLayer}
+            projectId={projectId}
             docTags={docTags}
+            onAskChat={onAskChat}
+            onPickTag={
+              onBlockTagChange &&
+              ((anchor, tag, onPick) =>
+                setTagPick((open) => (open?.anchor === anchor ? null : { anchor, tag, onPick })))
+            }
+            onPickBlock={(anchor, tag, chosen, onPick) =>
+              setBlockPick((open) => (open?.anchor === anchor ? null : { anchor, tag, chosen, onPick }))
+            }
           />
         </div>
       </div>
@@ -1892,6 +2060,31 @@ export function MilkdownEditor({
         />
       )}
       {changeBox && !isReadOnly && <ChangeBox state={changeBox} onAdd={handleAddChange} onClose={closeChangeBox} />}
+      {tagPick && !isReadOnly && (
+        <QuickTagAt
+          anchor={tagPick.anchor}
+          project={projectId}
+          value={tagPick.tag}
+          onPick={(tag) => {
+            tagPick.onPick(tag);
+            onBlockTagChange?.(tagPick.tag, tag);
+            markEditIntent();
+          }}
+          beforeRename={onBeforeTagRename}
+          onClose={() => setTagPick(null)}
+        />
+      )}
+      {blockPick && !isReadOnly && (
+        <BlockSelector
+          {...blockPick}
+          project={projectId}
+          onPick={(tag) => {
+            markEditIntent(); // before the edit: the menu is outside the document
+            blockPick.onPick(tag);
+          }}
+          onClose={() => setBlockPick(null)}
+        />
+      )}
       {linkPopup && (
         <LinkPopup
           state={linkPopup}

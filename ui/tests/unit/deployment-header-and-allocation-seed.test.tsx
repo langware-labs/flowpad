@@ -1,6 +1,6 @@
 /**
- * A deployment's header names the model its funding runs (not the agent's own size), and "Change allocation"
- * opens on the allocation the deployment HAS — read back from its endpoint chain — so saving it untouched
+ * A deployment's header names who answers there and on which channels, and changing its allocation
+ * opens on the one the deployment HAS — read back from its endpoint chain — so saving it untouched
  * keeps that allocation instead of sending `null` (which drops it).
  */
 import '@testing-library/jest-dom/vitest';
@@ -12,9 +12,16 @@ const ENTRY = '55555555-5555-4555-8555-555555555555';
 const PARENT = '66666666-6666-4666-8666-666666666666';
 const DEPLOYMENT_ID = '44444444-4444-4444-8444-444444444444';
 
-const h = vi.hoisted(() => ({ chain: vi.fn(), deployment: null as unknown, agent: null as unknown }));
+const h = vi.hoisted(() => ({
+  chain: vi.fn(),
+  openDock: vi.fn(),
+  deployment: null as unknown,
+  agent: null as unknown,
+}));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
-vi.mock('@src/navigation/useDockNavigation', async () => (await import('../utils/dock-nav-mocks')).inert);
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: { openDock: h.openDock }, currentDock: null }),
+}));
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpointChain: (id: string | undefined) => h.chain(id),
   useLlmEndpointModels: () => ({ data: [], isLoading: false }),
@@ -39,7 +46,7 @@ vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentProces
 vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentThreads', () => ({
   DeploymentThreads: () => null,
 }));
-vi.mock('@src/components/project-deployments/ProjectDeploymentCard', () => ({ ProjectDeploymentCard: () => null }));
+vi.mock('@src/components/project-deployments/DeploymentSettings', () => ({ DeploymentSettings: () => null }));
 
 const { Agent, Deployment, Project } = await import('@sdk');
 type DeploymentFunding = import('@sdk').DeploymentFunding;
@@ -139,15 +146,65 @@ describe('allocationFromChain', () => {
 });
 
 describe('deployment header', () => {
-  it('names the harness and the model its funding runs, not the agent size', async () => {
+  it('names its agent and the channels it is reached on', () => {
     h.chain.mockReturnValue({ data: undefined });
-    h.deployment = deployment(FUNDING);
+    h.deployment = Object.assign(deployment(FUNDING), { channels: ['email', 'slack'] });
     h.agent = agent;
     wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
-    const header = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement;
-    await waitFor(() =>
-      expect(header).toHaveTextContent('Procurement agent · Claude · sm → google/gemini-3.1-pro-preview'),
-    );
+    expect(screen.getByTestId('deployment-subtitle')).toHaveTextContent('Procurement agent · Email, Slack');
+  });
+
+  it('says which declared tools the machine lacks', () => {
+    h.chain.mockReturnValue({ data: undefined });
+    h.deployment = Object.assign(deployment(FUNDING), { tool_problems: { gcloud: 'gcloud is not installed' } });
+    h.agent = agent;
+    wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
+    expect(screen.getByTestId('deployment-tool-problems')).toHaveTextContent('gcloud is not installed');
+  });
+});
+
+describe('an update in progress', () => {
+  const upgrade = {
+    commit: 'bbbbbbbbbbbb',
+    version: { number: 4, commit: 'bbbbbbbbbbbb' },
+    now: false,
+    send_id: 'u1',
+    asked_at: '2026-12-16T08:00:00Z',
+    started_at: null,
+  };
+  const show = (pending: object) => {
+    h.chain.mockReturnValue({ data: undefined });
+    const row = Object.assign(deployment(FUNDING), { source_version: 3, pending_upgrade: pending });
+    h.deployment = row;
+    h.agent = agent;
+    wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
+  };
+
+  it('names the version that waits', () => {
+    show(upgrade);
+    expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('Version 4 (bbbbbbbb) runs once the agent');
+  });
+
+  it('links to the conversation its upgrades are told in', async () => {
+    vi.spyOn(agent, 'itOperations').mockResolvedValue([
+      { op_id: 'class-status', name: 'Class status', conversation_id: 'c0', message_count: 1, last_message_at: '' },
+      {
+        op_id: `upgrade-${DEPLOYMENT_ID}`,
+        name: 'Upgrade',
+        conversation_id: 'c1',
+        message_count: 2,
+        last_message_at: '',
+      },
+    ]);
+    show(upgrade);
+    fireEvent.keyDown(screen.getByTestId('project-deployment-menu'), { key: 'Enter' });
+    fireEvent.click(await screen.findByTestId('deployment-upgrades-link'));
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain('/conversation/c1');
+  });
+
+  it('says when it runs', () => {
+    show({ ...upgrade, started_at: '2026-12-16T08:10:00Z' });
+    expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('is being installed and checked');
   });
 });
 
@@ -171,6 +228,7 @@ describe('Change allocation', () => {
       model: 'google/gemini-3.1-pro-preview',
     });
     // The plan re-casts the named row: it keeps its own sign-in, never the hub's default.
-    expect(plan.mock.calls[0][0]?.identity).toBe('deployment');
+    // Unsent: the hub keeps the placement's own.
+    expect(plan.mock.calls[0][0]?.identity).toBeUndefined();
   });
 });

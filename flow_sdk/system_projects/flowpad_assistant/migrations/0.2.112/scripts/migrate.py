@@ -113,12 +113,12 @@ def _project_mounts() -> list[Path]:
     shape). The migration runner calls ``run()`` from inside an event loop, so an
     async query is not available here.
 
-    Mounts are filtered through ``is_valid_project_cwd`` — the same policy gate
+    Mounts are filtered through ``is_indexable_project_folder`` — the same policy gate
     the async ``load_project_mounts()`` applies — so this never rewrites files
     under a protected or temp path that the indexer itself would refuse to walk.
     """
     from flow_sdk.db.drivers.sqlite.connection import open_sqlite
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd
+    from flow_sdk.fs_store.path_utils import is_indexable_project_folder
     from flow_sdk.instance_settings import get_instance_settings
 
     db_path = get_instance_settings().db_path
@@ -138,7 +138,7 @@ def _project_mounts() -> list[Path]:
             except (json.JSONDecodeError, TypeError):
                 continue
             mount = data.get("fs_storage_mount_path") or data.get("cwd")
-            if mount and is_valid_project_cwd(mount) and Path(mount).is_dir():
+            if mount and is_indexable_project_folder(mount) and Path(mount).is_dir():
                 out.append(Path(mount))
     except sqlite3.Error:
         return out

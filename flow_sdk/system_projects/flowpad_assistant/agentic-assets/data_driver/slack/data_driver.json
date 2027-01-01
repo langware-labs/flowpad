@@ -4,15 +4,34 @@
   "title": "Slack",
   "icon_name": "Slack",
   "featured": true,
-  "description": "See your Slack messages in Flowpad.",
+  "description": "Your own Slack bot in a channel, answering the people you choose. Or your own Slack messages, in Flowpad.",
   "kind": "datasource.api.slack",
   "setup_wiki": "Slack channels",
-  "auth": {
-    "credential": "slack_channel",
-    "vars": {
-      "SLACK_BOT_TOKEN": "SLACK_BOT_TOKEN",
-      "SLACK_USER_TOKEN": "SLACK_USER_TOKEN",
-      "webhook_url": "SLACK_WEBHOOK_URL"
+  "dependencies": {
+    "slack_channel": {
+      "credential": "slack_channel",
+      "vars": {
+        "SLACK_BOT_TOKEN": "SLACK_BOT_TOKEN",
+        "SLACK_USER_TOKEN": "SLACK_USER_TOKEN",
+        "webhook_url": "SLACK_WEBHOOK_URL"
+      }
+    },
+    "slack-keys": {
+      "credential": {
+        "name": "slack-keys",
+        "title": "slack-keys",
+        "schema": 2,
+        "vars": {
+          "SLACK_USER_TOKEN": {}
+        }
+      },
+      "permissions": [
+        "permission.slack.channels.read",
+        "permission.slack.chat.write",
+        "permission.slack.files",
+        "permission.slack.reactions",
+        "permission.slack.conversations.read"
+      ]
     }
   },
   "permissions": {
@@ -52,9 +71,9 @@
     },
     "allowed_senders": {
       "type": "lines",
+      "choices": true,
       "label": "Allowed senders",
-      "placeholder": "U0123456789",
-      "hint": "Who may drive the owning agent from this channel — Slack member IDs, one per line. Empty allows nobody."
+      "hint": "Who may write to the agent from this channel. Empty allows nobody. Someone who is not in the list: paste their Slack member ID (their Slack profile › ⋮ › Copy member ID)."
     },
     "base_url": {
       "type": "text",
@@ -74,6 +93,50 @@
       "hint": "Your member ID in that workspace, learned by Connect."
     }
   },
+  "offers": [
+    {
+      "key": "bot",
+      "title": "Your own bot",
+      "description": "A Slack app you create. It replies as your bot.",
+      "fields": [
+        "channel",
+        "allowed_senders"
+      ],
+      "hints": {
+        "channel": "The channel your bot answers in. Pick it, or paste its ID (in Slack, open the channel's details: the ID is at the bottom).",
+        "allowed_senders": "Who may write to it from this channel. Someone who is not in the list: paste their Slack member ID (their Slack profile › ⋮ › Copy member ID)."
+      },
+      "dependencies": {
+        "slack_channel": {
+          "credential": "slack_bot",
+          "vars": {
+            "SLACK_BOT_TOKEN": "SLACK_AGENT_BOT_TOKEN"
+          }
+        }
+      }
+    },
+    {
+      "key": "me",
+      "title": "Me agent",
+      "description": "It replies as you, with your Slack login, in one channel.",
+      "fields": [
+        "channel",
+        "allowed_senders"
+      ],
+      "hints": {
+        "channel": "The channel it answers in, as you. Pick it, or paste its ID (in Slack, open the channel's details: the ID is at the bottom).",
+        "allowed_senders": "Who may write to it from this channel. Someone who is not in the list: paste their Slack member ID (their Slack profile › ⋮ › Copy member ID)."
+      },
+      "dependencies": {
+        "slack_channel": {
+          "credential": "slack_me",
+          "vars": {
+            "SLACK_ME_SIGNIN": "SLACK_ME_SIGNIN"
+          }
+        }
+      }
+    }
+  ],
   "webhook": {
     "url_var": "webhook_url",
     "methods": [

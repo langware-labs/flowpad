@@ -43,32 +43,18 @@ def _doc_body(doc: dict[str, Any]) -> str:
 
 
 async def _header(name: str) -> dict[str, Any]:
-    from flow_sdk.builtin.tag import resolve_tag  # noqa: PLC0415
+    from flow_sdk.tags.definitions import definitions, ontologies  # noqa: PLC0415
     from flow_sdk.tags.grammar import tag_ancestors  # noqa: PLC0415
 
-    blessed = await resolve_tag(name)
-    ancestors: list[dict[str, Any]] = []
-    for ancestor in tag_ancestors(name):
-        entity = await resolve_tag(ancestor)
-        if entity is not None:
-            ancestors.append(
-                {
-                    "name": entity.name,
-                    "title": entity.title,
-                    "description": entity.description,
-                }
-            )
-    header: dict[str, Any] = {"name": name, "blessed": blessed is not None, "ancestors": ancestors}
-    if blessed is not None:
-        header.update(
-            {
-                "id": blessed.id,
-                "title": blessed.title,
-                "description": blessed.description,
-                "system": blessed.system,
-                "deprecated": blessed.deprecated,
-            }
-        )
+    known = await definitions()
+    shown = known.everywhere(await ontologies())
+    now = known.canonical(name)  # an old name leads to the one it was renamed to
+    ancestors = [{"name": parent, **{key: row.get(key) for key in ("title", "description")}}
+                 for parent in tag_ancestors(now) if (row := shown.get(parent)) is not None]
+    header: dict[str, Any] = {"name": name, "blessed": now in shown, "ancestors": ancestors}
+    if (row := shown.get(now)) is not None:
+        header |= {"system": bool(row.get("system")),
+                   **{key: row.get(key) for key in ("id", "title", "description", "status")}}
     return header
 
 
@@ -168,11 +154,22 @@ async def tag_context(request: Request):
 
 
 @router.get("/api/v1/tags/names")
-async def tag_names_route():
-    """Every tag name worth suggesting where a person types one: blessed and in use."""
+async def tag_names_route(project: Optional[str] = None):
+    """Every tag name worth suggesting where a person types one: blessed and in use. With ``project``, the ones
+    ``[[name]]`` means in a doc of that project: a page with the same name wins, so it is left out."""
     from flow_sdk.tags.bindings import tag_names  # noqa: PLC0415
 
-    return ApiSuccessResponse(data={"names": await tag_names()})
+    return ApiSuccessResponse(data={"names": await tag_names(mentioned_in=project)})
+
+
+@router.get("/api/v1/tags/blocks")
+async def project_blocks_route(project: Optional[str] = None):
+    """Every ``statements`` block of a project (``PlacedBlockSpec``), and the links between them that lead nowhere:
+    the links on a block and the block browser. Without ``project``: the blocks of docs that belong to none."""
+    from flow_sdk.tags.bindings import project_blocks  # noqa: PLC0415
+
+    blocks, missing = await project_blocks(project)
+    return ApiSuccessResponse(data={"blocks": [block.model_dump() for block in blocks], "missing": missing})
 
 
 @router.post("/api/v1/tags/relay")

@@ -3,7 +3,7 @@ import React from 'react';
 import { FileText, Folder, Library, Network, Plus, RefreshCw, User as UserIcon } from 'lucide-react';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { documentsTreeType, isDocumentFilePath, isMarkdownDocumentPath } from '@src/lib/markdown-path';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import apiClient from '@sdk/client';
 import { isPathUnderRoot, RecordType, TypeId } from '@sdk';
 import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
@@ -58,6 +58,8 @@ export interface MarkdownFolderRootDeps {
    *  under one of these is listed, so the Documents tree shows the same documents
    *  its badge counts. */
   dependencyRoots?: ReadonlySet<string>;
+  /** Paths another section lists: a document with statements is under Statements, not here. */
+  shownElsewhere?: ReadonlyMap<string, string>;
 }
 
 export interface MarkdownDragItem extends BrowseableDragData {
@@ -117,24 +119,51 @@ function rootToolbar(type: AssetTypeInfo, deps: MarkdownFolderRootDeps): Toolbar
 const _vaultFilesCache = new Map<string, Promise<string[]>>();
 
 // The walk outlives any one tree (a remounted tree starts with no state but this
-// module keeps its cache), so a create or delete of a listed file drops it here,
-// once — otherwise the next expand serves a walk from before the change.
+// module keeps its cache), so a change to a listed file is applied here, once —
+// otherwise the next expand serves a walk from before the change. A change re-lists
+// the folder it touched, never the whole vault: a full walk takes seconds on a big
+// project, and an agent writing files would set one off per file.
 let _walksWatched = false;
 function forgetWalksOnFileChanges(): void {
   if (_walksWatched) return;
   _walksWatched = true;
-  subscribeToEntityOps([RecordType.MARKDOWN, RecordType.DOCUMENT_FILE], () => _vaultFilesCache.clear(), {
-    ops: ['create', 'delete'],
-  });
-  // A change made from another tree (Files) under a vault: re-walk that vault.
-  onFsFoldersChanged((paths) => {
-    for (const [vaultAbs, nodeId] of _vaultNodeIds) {
-      if (paths.some((p) => p === vaultAbs || p.startsWith(`${vaultAbs}/`))) {
-        _vaultFilesCache.delete(vaultAbs);
-        refreshNode(nodeId);
-      }
+  subscribeToEntityOps(
+    [RecordType.MARKDOWN, RecordType.DOCUMENT_FILE],
+    (_typeId, op, data) => {
+      // A delete names no path (the wire message carries none): only a full walk can answer.
+      const path = op === 'create' ? (data as { asset_ref?: string } | undefined)?.asset_ref : undefined;
+      if (!path) return _vaultFilesCache.clear();
+      relistFolder(path.replace(/\/[^/]*$/, ''));
+    },
+    { ops: ['create', 'delete'] },
+  );
+  // A change made from another tree (Files) under a vault.
+  onFsFoldersChanged((paths) => paths.forEach(relistFolder));
+}
+
+/**
+ * Re-list one folder of every walked vault holding it: ask the walk for that
+ * subtree only and put the answer in place of what the cached walk had there.
+ */
+function relistFolder(folderAbs: string): void {
+  for (const [vaultAbs, cached] of _vaultFilesCache) {
+    if (!isPathUnderRoot(folderAbs, vaultAbs)) continue;
+    const under = folderAbs.slice(vaultAbs.length + 1);
+    const nodeId = _vaultNodeIds.get(vaultAbs);
+    if (!under) {
+      _vaultFilesCache.delete(vaultAbs); // the vault itself: its own walk
+      if (nodeId) refreshNode(nodeId);
+      continue;
     }
-  });
+    const next = Promise.all([cached, walkVault(vaultAbs, under)])
+      .then(([files, fresh]) => [...files.filter((f) => !f.startsWith(`${under}/`)), ...fresh].sort())
+      .catch(() => {
+        if (_vaultFilesCache.get(vaultAbs) === next) _vaultFilesCache.delete(vaultAbs);
+        return [] as string[];
+      });
+    _vaultFilesCache.set(vaultAbs, next);
+    if (nodeId) void next.then(() => refreshNode(nodeId));
+  }
 }
 
 /** Vault root path → its tree node id, for the cross-tree refresh above. */
@@ -146,16 +175,20 @@ export function __resetVaultFilesCacheForTests(): void {
   _walksWatched = false;
 }
 
+/** The doc files of a vault, or of one folder (`under`, vault-relative) of it. */
+function walkVault(root: string, under?: string): Promise<string[]> {
+  const params = new URLSearchParams(under ? { root, under } : { root });
+  return apiClient
+    .get(`/assets/markdown-files?${params.toString()}`)
+    .then((d: unknown) => (d as { files?: string[] } | null)?.files ?? []);
+}
+
 function fetchVaultFiles(vaultAbsPath: string, refresh = false): Promise<string[]> {
   forgetWalksOnFileChanges();
   if (refresh) _vaultFilesCache.delete(vaultAbsPath);
   const cached = _vaultFilesCache.get(vaultAbsPath);
   if (cached) return cached;
-  const params = new URLSearchParams({ root: vaultAbsPath });
-  const p = apiClient
-    .get(`/assets/markdown-files?${params.toString()}`)
-    .then((d: unknown) => (d as { files?: string[] } | null)?.files ?? [])
-    .catch(() => [] as string[]);
+  const p = walkVault(vaultAbsPath).catch(() => [] as string[]);
   _vaultFilesCache.set(vaultAbsPath, p);
   return p;
 }
@@ -227,12 +260,11 @@ export function childrenForPrefix(args: {
       const childRel = norm ? `${norm}/${name}` : name;
       const childAbs = vaultAbsForPrefix(vaultAbsPath, childRel);
       const leafType = documentsTreeType(name);
-      const LeafIcon = iconForType(leafType);
       const leaf: Browseable = {
         id: `md-file:${typeid}:${childAbs}`,
         kind: 'asset',
         label: name,
-        icon: <LeafIcon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />,
+        icon: <ShownEntityIcon type={leafType} path={childAbs} density="compact" className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />,
         hasChildren: false as const,
         pointer: DockPointer.forAssetEditor(leafType, childAbs),
         dragData: {
@@ -270,6 +302,7 @@ function folderBrowseable(args: {
   files?: string[]; // present for descendants; the vault root fetches it
   onOpenKnowledgeBrowser?: (absPath: string) => void;
   ops?: FsOpsCtx;
+  shownElsewhere?: ReadonlyMap<string, string>;
 }): Browseable {
   const {
     typeName,
@@ -282,6 +315,7 @@ function folderBrowseable(args: {
     files,
     onOpenKnowledgeBrowser,
     ops,
+    shownElsewhere,
   } = args;
   // This folder's own paths derive from the vault root + its vault-relative prefix.
   const absPath = vaultAbsForPrefix(vaultAbsPath, prefixRel);
@@ -344,7 +378,11 @@ function folderBrowseable(args: {
       // The vault root owns the walk; `refresh` re-walks (deep-link freshness
       // when a leaf was missing from a cached listing). Descendants reuse the
       // already-fetched `files` array — no extra request.
-      const walk = files ?? (await fetchVaultFiles(vaultAbsPath, !!opts?.refresh));
+      const walk =
+        files ??
+        (await fetchVaultFiles(vaultAbsPath, !!opts?.refresh)).filter(
+          (f) => !shownElsewhere?.has(vaultAbsForPrefix(vaultAbsPath, f)),
+        );
       return childrenForPrefix({
         typeName,
         typeid,
@@ -494,6 +532,7 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
       kind: 'vault-root',
       onOpenKnowledgeBrowser: deps.onOpenKnowledgeBrowser,
       ops: vaultOps(v),
+      shownElsewhere: deps.shownElsewhere,
     }),
     icon: vaultIcon(v),
   });
@@ -523,6 +562,8 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
       // A canonical VFS resource is owned independently of the route used to
       // present it (editor, Assets Files, Explorer).
       const resourcePath = markdownResourcePath(p);
+      // A leaf this tree does not list is not its to claim (see `markdownResourcePath`).
+      if (resourcePath && deps.shownElsewhere?.has(resourcePath)) return false;
       if (resourcePath && findVaultForAbsPath(visibleVaults, resourcePath)) return true;
       if (p.viewType !== ViewType.ASSETS) return false;
       // Non-resource routes retain their semantic ownership.
@@ -554,6 +595,7 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
               label: seg,
               kind: 'folder',
               ops: vaultOps(vault),
+              shownElsewhere: deps.shownElsewhere,
             }),
           );
         }
@@ -584,6 +626,7 @@ export function markdownFolderRoot(type: AssetTypeInfo, deps: MarkdownFolderRoot
               label: seg,
               kind: 'folder',
               ops: vaultOps(vault),
+              shownElsewhere: deps.shownElsewhere,
             }),
           );
         }

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Lock, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, dataContext, type EntityMember, type SealedCard, type SealedSent } from '@sdk';
+import { cloudManager, credentialsService, dataContext, type EntityMember, type SealedCard, type SealedSent } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { useTestVerdict } from '@src/components/credentials/credential-test-verdict';
 import { errorMessage } from '@src/lib/error-message';
@@ -10,19 +10,18 @@ import { SealedTypedCard } from './SealedTypedCard';
 /**
  * Secured transfer in a conversation (flow_sdk/secrets/sealed_transfer.py): the receiver's card — "Eran sent you
  * values for Acme Gmail" with Fill in / Decline — and the sender's — waiting / filled in / declined. The sealed
- * messages live on the hub only; this re-reads them whenever the conversation changes (`version`). Names only:
- * a value is never fetched to the page.
+ * messages live on the hub only, and each read fetches the conversation's whole message list from it: they are read on
+ * open, when they changed (`onSealedChanged`) and when the hub is back — never for an ordinary message. Names only: a
+ * value is never fetched to the page.
  */
 export function SealedValuesPanel({
   conversationId,
-  version,
   members = [],
   projectId,
 }: {
   conversationId: string;
   /** The conversation's project — where a typed key is saved unless the receiver picks another place. */
   projectId?: string | null;
-  version?: string | null;
   /** The conversation's roster — a receiver's name by hub user id. */
   members?: readonly EntityMember[];
 }) {
@@ -32,6 +31,8 @@ export function SealedValuesPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const verdict = useTestVerdict();
+  const abortRef = useRef<AbortController | null>(null);
+  const reqSeqRef = useRef(0);
   const names = useMemo(
     () => Object.fromEntries(members.filter((m) => m.user_id).map((m) => [String(m.user_id), m.name || m.email || ''])),
     [members],
@@ -39,16 +40,39 @@ export function SealedValuesPanel({
 
   const load = useCallback(async () => {
     if (!conversationId || !dataContext.caps.localFiles) return; // sealed values live in this machine's store
-    const { incoming, sent: mine } = await credentialsService
-      .sealedState(conversationId)
-      .catch(() => ({ incoming: [] as SealedCard[], sent: [] as SealedSent[] }));
-    setCards(incoming);
-    setSent(mine);
+    // Cancel any superseded read and pass an AbortSignal so it cannot be
+    // shared with a post-mutation / post-arrival reload.
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++reqSeqRef.current;
+    try {
+      const { incoming, sent: mine } = await credentialsService.sealedState(conversationId, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || seq !== reqSeqRef.current) return;
+      setCards(incoming);
+      setSent(mine);
+    } catch {
+      if (controller.signal.aborted || seq !== reqSeqRef.current) return;
+    }
+  }, [conversationId]);
+
+  useEffect(() => {
+    setCards([]);
+    setSent([]);
   }, [conversationId]);
 
   useEffect(() => {
     void load();
-  }, [load, version]);
+    const offChanged = credentialsService.onSealedChanged(conversationId, () => void load());
+    const offHubBack = cloudManager.onHubBack(() => void load());
+    return () => {
+      offChanged();
+      offHubBack();
+      abortRef.current?.abort();
+    };
+  }, [conversationId, load]);
 
   const act = async (card: SealedCard, what: 'fill' | 'decline' | 'get') => {
     setBusy(card.message_id);

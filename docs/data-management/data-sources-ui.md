@@ -29,6 +29,7 @@ one, and shows whether each is actually alive. Everything lives under
 | `DataSourceDialog.tsx` | Add/edit form driven entirely by the installed `DataDriver`s. Writes `name`, `provider`, `account_key`, `config`, `status`, `poll_interval_seconds`, `window_days`; never `kind` or `channel` (the driver sets those on first poll). |
 | `SourceMenu.tsx` | The "more" menu: pause/resume, edit, replay, open a spec-shipped editor app, Events, Runs, delete. |
 | `ReplayDialog.tsx` | Optional `since` date, then `source.replay(since)`. |
+| `use-owned-sources.ts` | `useOwnedSources(owner, accepts)`: one owner's sources of one sort, by name. The stream inbox's channel line and the Calendar page both read it. Call it once per screen (one subscription per mount), with a stable `accepts`. |
 | `use-source-specs.ts` | `sourcesQuery` (shared with the stream inbox) and `useSourceSpecs()` → `{ specs, specFor(provider) }`. |
 | `source-form.ts` | Pure draft/validation helpers (`emptyDraft`, `specFields`, `validateDraft`, `buildConfig`, `accountKeyFor`); unit-tested in `ui/tests/unit/data-source-form.test.ts`. |
 | `status-style.ts`, `health-style.ts` | Chip label/colour tables keyed by `SourceStatus` and `SourceHealth`. |
@@ -62,6 +63,7 @@ each `this.post('<action>')` → `dataManager.callAction(ActionInfo)` →
 | `verify()` | `verify` | card **Verify** (setup panel) |
 | `replay(since?)` | `replay` | `ReplayDialog` |
 | `requestPoll()` | `request_poll` | `useAttentionPolling` |
+| `answerItem(itemId, answer, wholeSeries?)` | `answer_item` | the Calendar page's **Yes / No / Maybe** (`CalendarEntryPanel`); on a repeating meeting each asks **This event / All events** |
 | `reset()`, `purgeItems()` | `reset`, `purge_items` | not wired to this screen |
 
 Pause/resume is not an action: the card sets `status` to `'disabled'` or back to
@@ -69,7 +71,16 @@ Pause/resume is not an action: the card sets `status` to `'disabled'` or back to
 spec's `config` map (`specFields(spec)` → `Object.entries(spec.config)`). There is no reflect verb in the UI — `reflect` is a
 field on the source ROW (`DataSource.reflect`, one of its driver's manifest modes; `ReflectMode`,
 `flow_sdk/ingest/reflect.py`) consumed by the ingest pipeline, not something the user triggers here.
-The drivers page shows each driver's **Family** (`DataDriver.family`: files, records or messages).
+The drivers page shows each driver's **Family** (`DataDriver.family`: files, records, calendar or messages).
+
+Calendar sources have a page of their own, **Calendar** (`/dock/calendar`, an open entry at
+`/dock/calendar/<entry id>`, the past at `?view=past`): every entry of the person's calendar sources by day. Its add
+dialog is the same `DataSourceDialog` with `variant="calendar"`, offering calendar drivers only; a `featured` one is
+also the empty page's Connect button. "Saved for" is asked only when the driver `supports_projects`.
+An open invitation has Yes / No / Maybe when its driver's `capabilities` say `answers` (`DataDriver.answers_entries`) and the
+source is not read-only. The rail's Calendar lists and counts the meetings on
+now and every invitation the person has not answered ([the "needs you" list](../needs-you.md)).
+The page's bar has the same ones as a button (`PendingEventsMenu`): it lists them, and a line opens its entry.
 
 ## URL-first navigation
 
@@ -110,5 +121,6 @@ A message channel has three states on the stream inbox's channel line (errors as
 - "Not set up" is the ABSENCE of a source, never a placeholder row: `channelOffers(specs, rows, forAgent)` (`ui/src/components/data-sources/use-source-specs.ts`) derives it from the installed drivers.
 - A driver opts in with `"featured": true` in its `data_driver.json` (`DataDriverSpec.featured`); any member of a group declares it for the group, which is offered as one choice. No provider is named in the UI.
 - A driver that carries several channels (the `agent` transport) may offer one of them as a choice of its own: an entry in `offers` in its `data_driver.json` (`DriverOfferSpec`: `key`, `title`, `channel`, `preset`, `fields`, `featured`). The picker draws it as a tile like any other (`<driver>:<key>`); picking it opens the driver's form already set to `preset`, named for the channel, asking only for `fields` (each required). LinkedIn, WhatsApp Web and Telegram Web are offered this way and ask for the browser alone. Its glyph is the driver's own for that `channel` (`channel_icon_names`), with the corner badge the driver gives it (`channel_badge_icon_names`: a globe, for a channel reached through a browser) — the same pair `sourceGlyphs` draws on the source's row and mark.
+- An offer with no `preset` is not a tile but a way to connect the driver's own channel: a card in an agent's "How should it connect to Slack?" (`waysOf`). Slack offers two, "Your own bot" and "Me agent". `hints` replaces a field's hint in that choice, and `dependencies` gives the new source its own sign-in in place of the driver's entry of the same name (`sign_in_of`), so connecting one agent never changes who another source of the project acts as. That sign-in is asked first (`SignInStep`, `POST data_source/sign_in`) and kept in the agent's project, so the form's channels and people are picked by name; one the provider refuses is asked again.
 - The offers fold away once the owner has a source of ANY featured channel, whatever its status — from then on the `+` button is the way to more.
 - The same offers are the empty list's call to action (`ConnectChannelPrompt`). Both open `DataSourceDialog` with `initial`, which lands where pressing that provider's tile would.

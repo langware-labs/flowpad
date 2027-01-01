@@ -1,11 +1,11 @@
 import { APIEntity, dataManager, registerEntity, type AnyEntity } from '../APIEntity';
-import { IEntity, EntityMerge } from '../IEntity';
+import type { IEntity } from '../IEntity';
 import { ActionInfo } from '../models';
 import { IDockPointer } from '../models/DockPointer';
 import { editorForType } from '../models/asset-editor';
 import { dataContext } from '../FlowSync/context';
 import { ViewType } from '../utils/ui/view-types';
-import { isValidEntityId, TypeId } from '../models/TypeId';
+import { isValidEntityId, isValidUName, TypeId } from '../models/TypeId';
 import { EntityTypes } from '../schema/types';
 import { parseScopeFilterKey, pinnedProjectId } from '../utils/scope-filter';
 import { isHubOnly } from '../utils/hub-runtime';
@@ -149,6 +149,11 @@ export interface ITab extends IEntity {
   /** Advisory grouping edge to the opener tab (see backend Tab.parent_tab_id).
    *  Never affects ordering/close/recency; children stay ordinary global tabs. */
   parent_tab_id?: string | null;
+  /** A session tab's Vibe mode (backend `Tab.vibe_mode`): `on` in Vibe, `off` left by the
+   *  user, `auto` a plain tab that becomes Vibe on its first child. Read-only here. */
+  vibe_mode?: VibeMode;
+  workspace_revision?: number;
+  session_mode?: string | null;
   /** Visibility = membership. Non-null; a close broadcasts ``visible=false``. */
   visible?: boolean;
   /**
@@ -163,9 +168,10 @@ export interface ITab extends IEntity {
   status?: string | null;
   is_disabled?: boolean;
   target_remote?: boolean;
+  project_id?: string | null;
   /** The content target's own project (API-only); differs from `project_id` on a guest tab. */
   target_project_id?: string | null;
-  /** name / project_id / tab_order / last_active_at come from IEntity. */
+  /** name / tab_order / last_active_at come from IEntity. */
 }
 
 export interface IEnsureTabOpts {
@@ -195,10 +201,28 @@ function applyPingCaller(info: ActionInfo, pingCaller: boolean | undefined): voi
 }
 
 export interface INewTabOpts extends IEnsureTabOpts {
+  /** Initial presentation only. Existing sessions transition explicitly. */
+  sessionMode?: string | null;
   /** The opener (current active tab id): a fresh tab lands right after it. */
   afterTabId?: string | null;
   /** False: this caller re-reads the list itself (`applyPingCaller`). */
   pingCaller?: boolean;
+}
+
+export type VibeMode = 'auto' | 'on' | 'off';
+
+export interface TabRuntime {
+  tab_id: string;
+  name: string;
+  generation: string;
+  /** Real work is happening now; false means alive but idle. */
+  working: boolean;
+}
+
+export type ConfirmedStops = Record<string, string>;
+
+function closeDisposition(confirmed?: ConfirmedStops) {
+  return confirmed ? { disposition: 'stop', confirmed } : { disposition: 'hide' };
 }
 
 /** Backward-compatible name for older call sites/tests during the Tab migration. */
@@ -219,14 +243,9 @@ export interface TabRow extends ITab {
   target_remote?: boolean;
 }
 
-// `implements ITab` only checks the class; it contributes no members, so every
-// field declared solely on ITab read as "does not exist". deepAssign populates
-// them from the wire — this merge makes them part of the class type.
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface Tab extends EntityMerge<ITab> {}
-
 /** The fields `resolveTabProject` reads off a dock's resolved target entity. */
 export type TabProjectTarget = {
+  id?: string | null;
   typeId?: TypeId | null;
   project_id?: string | null;
   effective_project_id?: string | null;
@@ -245,8 +264,19 @@ export function isContentSubPointer(pointer: string | null | undefined): boolean
  * a scope-keyed row (`assets|<scopeFilterKey>`, optionally `|@<host>`) belongs to the
  * project its scope pins; every other scope is Global.
  */
+/** A tab hash without the workspace it is nested in (`<hash>|@<host>`). */
+function unhosted(tabHash: string): string {
+  return tabHash.split('|@', 1)[0];
+}
+
+/** `Tab.getKey` over an already-read tab hash (reading `dockPointer` parses it). */
+export function contentKey(tab: { id: string; parent_tab_id?: string | null }, tabHash: string | null | undefined): string {
+  const hash = tabHash ?? tab.id;
+  return tab.parent_tab_id ? hash : unhosted(hash);
+}
+
 function tabHashScopeProject(tabHash: string | null | undefined): [boolean, string | null] {
-  const hash = (tabHash ?? '').split('|@', 1)[0];
+  const hash = unhosted(tabHash ?? '');
   if (!hash.includes('|')) return [false, null];
   const scope = parseScopeFilterKey(hash.slice(hash.lastIndexOf('|') + 1));
   if (!scope) return [false, null];
@@ -262,13 +292,32 @@ async function cachedProjectIds(): Promise<Set<string> | null> {
   return projects ? new Set(projects.map((p) => p.id)) : null;
 }
 
+/** The canonical id behind an `@uname` project ref, or null when it resolves to nothing. */
+async function aliasedProjectId(typeId: TypeId): Promise<string | null> {
+  const project = await dataManager.getByTypeId<Project>(typeId).catch(() => null);
+  return project?.id ?? null;
+}
+
 /** A project id named by a URL/pointer (steps 1, 3), or null when it cannot be one:
  *  checked against the cached project list like the backend's existence check, and
- *  by shape alone while that list isn't loaded. */
+ *  by shape alone while that list isn't loaded. Resolves `@uname` refs via getByTypeId. */
 async function namedProject(id: string | null | undefined): Promise<string | null> {
-  if (!id || !isValidEntityId(id)) return null;
+  if (id === null || id === undefined || id === '') return null;
+  if (isValidUName(id)) return aliasedProjectId(new TypeId(EntityTypes.Project, id));
+  if (!isValidEntityId(id)) return null;
   const live = await cachedProjectIds();
   return !live || live.has(id) ? id : null;
+}
+
+/** Resolve a Project target's canonical UUID (unwrapping `@uname` aliases). */
+async function resolvedProjectTargetId(
+  targetTypeId: TypeId | null,
+  target: TabProjectTarget,
+): Promise<string | null> {
+  if (targetTypeId?.type !== EntityTypes.Project) return null;
+  if (target?.id !== null && target?.id !== undefined && target.id !== '') return target.id;
+  if (isValidUName(targetTypeId.id)) return aliasedProjectId(targetTypeId);
+  return targetTypeId.id;
 }
 
 /** A project id stamped on the target (step 5), or null when no such project exists: an asset
@@ -289,7 +338,7 @@ async function existingProject(id: string | null | undefined): Promise<string | 
 export async function tabOwnerProject(dock: IDockPointer, target: TabProjectTarget): Promise<string | null> {
   const targetTypeId = dock.targetTypeId ?? target?.typeId ?? null;
   // 2
-  if (targetTypeId?.type === EntityTypes.Project) return targetTypeId.id;
+  if (targetTypeId?.type === EntityTypes.Project) return resolvedProjectTargetId(targetTypeId, target);
   // 5 — a stamp naming no project (a non-project folder's derived id) falls through to the path.
   const own = await existingProject(target?.project_id ?? target?.effective_project_id);
   if (own) return own;
@@ -306,6 +355,8 @@ export async function tabOwnerProject(dock: IDockPointer, target: TabProjectTarg
  * The project a dock's tab belongs to — THE rule order, mirrored by the backend's
  * `resolve_tab_project` (docs/tab-management.md §tab project):
  *
+ *   0. nested in a session's tab    → the session's project (`TabManager.resolveDockTarget`,
+ *                                     which knows the open tabs; a guest tab when ≠ the asset's)
  *   1. dependency home              → its consumer project
  *   2. Project target / landing     → that project
  *   3. presenting project in URL    → `/dock/project/<P>/…` (set only by `flow show`
@@ -327,7 +378,7 @@ export async function resolveTabProject(dock: IDockPointer, target: TabProjectTa
   const consumer = dock.options?.providerProject ? await namedProject(dock.options.consumerProject) : null;
   if (consumer) return consumer;
   // 2
-  if (targetTypeId?.type === EntityTypes.Project) return targetTypeId.id;
+  if (targetTypeId?.type === EntityTypes.Project) return resolvedProjectTargetId(targetTypeId, target);
   // 3
   const named = dock.viewType === ViewType.PROJECT && dock.pointer ? dock.pointer.split('/', 1)[0] : dock.presentedIn;
   const presenting = named ? await namedProject(named) : null;
@@ -351,6 +402,9 @@ export class Tab extends APIEntity<Tab> implements ITab {
   target_type: string | null = null;
   target_id: string | null = null;
   parent_tab_id: string | null = null;
+  vibe_mode: VibeMode = 'auto';
+  workspace_revision = 0;
+  session_mode: string | null = null;
   visible: boolean = true;
   icon_key: string | null = null;
   worktree: boolean = false;
@@ -362,6 +416,37 @@ export class Tab extends APIEntity<Tab> implements ITab {
   is_disabled: boolean = false;
   target_remote?: boolean;
   target_project_id?: string | null;
+  // `implements ITab` adds no members: these are the wire fields APIEntity does not declare,
+  // which deepAssign fills. `declare` types them without emitting a property.
+  declare created_at?: string | null;
+  declare modified_at?: string;
+  declare vfs_record?: string;
+  declare vfs_orphan?: boolean;
+  declare shared_context_entities?: string[];
+  declare private_context_entities?: string[];
+  declare shared_context_entity_data?: Record<string, Record<string, unknown>>;
+  declare private_context_entity_data?: Record<string, Record<string, unknown>>;
+  declare tabbed?: boolean;
+
+  protected onEntityUpdate(data: Partial<ITab>): void {
+    // Resolved for the list only (`fromResponse`). One row's own update, which every click
+    // sends, carries what is stored: these empty, and maybe a stale project.
+    delete data.project_id;
+    delete data.target_project_id;
+    delete data.target_remote;
+    delete data.session_mode;
+    this.dropStaleLayout(data);
+  }
+
+  /** A list started before a switch can arrive after its acknowledgement. */
+  private dropStaleLayout(data: Partial<ITab>): void {
+    if (data.workspace_revision != null && data.workspace_revision < this.workspace_revision) {
+      delete data.pointer;
+      delete data.workspace_revision;
+      delete data.vibe_mode;
+      delete data.session_mode;
+    }
+  }
 
   /** Computed DockPointer from the stored pointer. Parsed directly (SDK layer, no UI dependency). */
   get dockPointer(): IDockPointer | null {
@@ -384,9 +469,12 @@ export class Tab extends APIEntity<Tab> implements ITab {
     }
   }
 
-  /** Get the key used for chip identity (tabHash or fallback to id). */
+  /** Get the key used for chip identity (tabHash or fallback to id). A tab that came
+   *  out of a workspace keeps the row it was minted with (`<hash>|@<host>`); top-level,
+   *  it is the content's own tab, so its key is the content's — the backend's
+   *  `_carried_out_tab` answers the same way. */
   getKey(): string {
-    return this.dockPointer?.tabHash ?? this.id;
+    return contentKey(this, this.dockPointer?.tabHash);
   }
 
   // ── Backend-owned ordered list (the single render source) ───────────────────
@@ -414,6 +502,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
     const info = new ActionInfo('new_tab', Tab.type, null, 'POST');
     info.bodyParameters = {
       pointer,
+      ...(opts.sessionMode && { session_mode: opts.sessionMode }),
       target_type: opts.targetType ?? null,
       target_id: opts.targetId ?? null,
       project_id: opts.projectId ?? null,
@@ -478,7 +567,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
 
   static async getFromDockPointer(
     dock: IDockPointer,
-    opts: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean } = {},
+    opts: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean; viewMode?: string | null } = {},
   ): Promise<TabEnsureResult> {
     const pointerJson = dock.toJSON?.();
     if (!pointerJson) return { tabs: [], created: false };
@@ -488,8 +577,9 @@ export class Tab extends APIEntity<Tab> implements ITab {
     const { iconKey, worktree } = displayForTarget(targetTypeId?.type ?? null, target);
 
     return Tab.ensure(pointerJson, {
+      sessionMode: targetTypeId?.type === EntityTypes.AgenticProcess ? opts.viewMode : null,
       targetType: targetTypeId?.type ?? null,
-      targetId: targetTypeId?.id ?? null,
+      targetId: target?.id ?? targetTypeId?.id ?? null,
       projectId,
       name: dataManager.getTabName(dock),
       iconKey,
@@ -518,6 +608,17 @@ export class Tab extends APIEntity<Tab> implements ITab {
     return Tab.fromResponse(res?.tabs ?? []);
   }
 
+  /** GET /graph/tab/history?limit=<n> — the top-level tabs last used, newest first, open and
+   *  closed alike (a closed tab keeps its row). Not a render list for the strip. */
+  static async history(limit: number): Promise<Tab[]> {
+    // The hub backend has no `tab` entity (see `listAll`).
+    if (isHubOnly()) return [];
+    const info = new ActionInfo('history', Tab.type, null, 'GET');
+    info.queryParameters = { limit: String(limit) };
+    const res = await dataManager.callAction<undefined, { tabs: ITab[] }>(info);
+    return Tab.fromResponse(res?.tabs ?? []);
+  }
+
   /** POST /graph/tab/order — drag-drop commit. Splices `reorderId` into the
    *  drop-gap (after `afterId` / before `beforeId`) within the global order and
    *  returns the updated project-filtered list. No-op ⇒ unchanged list. */
@@ -538,16 +639,45 @@ export class Tab extends APIEntity<Tab> implements ITab {
     return Tab.fromResponse(res?.tabs ?? []);
   }
 
+  /** A switch is acknowledged by the server before navigation. Never emulate one by opening a tab. */
+  static async transition(id: string, mode: string, intent: 'auto' | 'switch', revision: number): Promise<void> {
+    const info = new ActionInfo('transition', Tab.type, id, 'POST');
+    info.bodyParameters = { mode, intent, expected_revision: revision };
+    const result = await dataManager.callAction<unknown, { tabs: ITab[] }>(info);
+    if (!result?.tabs?.some((row) => row.id === id && row.session_mode === mode)) {
+      throw new Error('Session switch was not confirmed');
+    }
+  }
+
+  /** POST /graph/tab/<id>/move_out — a nested tab becomes a top-level tab in the
+   *  drop-gap. Returns that tab's id: another row than `id`, since a workspace's tab
+   *  and the content's own tab are two identities. */
+  static async moveOutById(id: string, afterId: string | null, beforeId: string | null): Promise<string | null> {
+    const info = new ActionInfo('move_out', Tab.type, id, 'POST');
+    // The caller re-reads the list itself (`TabManager.moveOut`).
+    info.bodyParameters = { after_tab_id: afterId, before_tab_id: beforeId, ping_caller: false };
+    const res = await dataManager.callAction<unknown, { tab_id: string }>(info);
+    return res?.tab_id ?? null;
+  }
+
   // Action-by-id helpers — invoke a backend Tab action WITHOUT constructing a
   // throwaway `new Tab({id})`. The strip renders from plain Tab data (not
   // entities), so a fresh `Tab` with an already-cached id collides in the entity
   // store ("already registered with different entity"). These call the action by
   // id directly and return the canonical list.
 
-  /** POST /graph/tab/<id>/close — soft-close (backend flips visible + dispatches
-   *  target teardown). Returns the updated list. */
-  static async closeById(id: string): Promise<Tab[]> {
+  static async previewClose(ids: string[]): Promise<TabRuntime[]> {
+    const info = new ActionInfo('close_preview', Tab.type, null, 'POST');
+    info.bodyParameters = { tab_ids: ids };
+    const result = await dataManager.callAction<unknown, { running: TabRuntime[] }>(info);
+    if (!result?.running) throw new Error('No session preview returned');
+    return result.running;
+  }
+
+  /** Closing only hides a tab. A stop names the exact confirmed runtime generations. */
+  static async closeById(id: string, confirmed?: ConfirmedStops): Promise<Tab[]> {
     const info = new ActionInfo('close', Tab.type, id, 'POST');
+    info.bodyParameters = closeDisposition(confirmed);
     // Optimistic close: see ActionInfo.keepalive.
     info.keepalive = true;
     const res = await dataManager.callAction<unknown, { tabs: ITab[] }>(info);
@@ -557,11 +687,12 @@ export class Tab extends APIEntity<Tab> implements ITab {
   /** POST /graph/tab/close_many — durably hide all requested tabs in one
    * acknowledgement. Used by close-all so a reload cannot abort a fan-out of
    * independent requests after the chips have disappeared. */
-  static async closeManyByIds(ids: string[], projectId: string | null = null): Promise<Tab[]> {
+  static async closeManyByIds(ids: string[], projectId: string | null = null, confirmed?: ConfirmedStops): Promise<Tab[]> {
     const info = new ActionInfo('close_many', Tab.type, null, 'POST');
     info.bodyParameters = {
       tab_ids: ids,
       project: projectId ?? '',
+      ...closeDisposition(confirmed),
     };
     const res = await dataManager.callAction<unknown, { tabs: ITab[] }>(info);
     return Tab.fromResponse(res?.tabs ?? []);
@@ -612,14 +743,11 @@ export class Tab extends APIEntity<Tab> implements ITab {
    *  to reuse instances by id, preventing duplicate-registration warnings. */
   static fromResponse(data: ITab[]): Tab[] {
     return data.map((t) => {
-      const targetRemote =
-        typeof t.target_remote === 'boolean' ? t.target_remote : undefined;
-      const cached = Tab.getByIdFromCache<Tab>(t.id ?? '');
-      const tab = cached ?? new Tab(t);
-      Object.assign(tab, t);
-      tab.target_remote = targetRemote;
-      tab.target_project_id = t.target_project_id ?? null;
-      return tab;
+      const tab = Tab.getByIdFromCache<Tab>(t.id ?? '') ?? new Tab(t);
+      // The wire drops nulls: a field it does not carry clears the cached one.
+      const wire: ITab = { project_id: null, target_project_id: null, target_remote: undefined, ...t };
+      tab.dropStaleLayout(wire);
+      return Object.assign(tab, wire);
     });
   }
 

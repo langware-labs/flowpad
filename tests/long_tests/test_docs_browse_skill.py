@@ -35,6 +35,7 @@ from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.llm_index import LLMIndexer
 from flow_sdk.transcript_analyzer import EntryKind
+from tests.long_tests._llm_default import defaults_for
 from tests.long_tests._transcript_helpers import (
     assert_prompt_ok,
     await_transcript,
@@ -45,7 +46,7 @@ from tests.test_settings import test_service_config
 
 SKILL_NAME = "docs-browse"
 
-# Model tier is per test — see the TIER POLICY in tests/long_tests/_model_tier.py.
+# Model tier is per test — see the TIER POLICY in tests/long_tests/_llm_default.py.
 #   deep_chain[sm] — NUDGED (the prompt names the index and says to walk it): a
 #                    mechanical walk, passes cheaply at sm.
 #   ambient[md]    — UN-NUDGED: the model must reach for docs-browse on its own.
@@ -157,7 +158,7 @@ async def browse_setup(
     process = await AgenticProcess(
         worker_type=WorkerType.CLAUDE_CODE,
         workdir=str(vault),
-        cli_config={"model": request.param.value},
+        cli_config=defaults_for("claude").cli_config(model=request.param.value),
         visible=False,
     ).save()
     try:
@@ -201,6 +202,17 @@ def _answer_text(transcript) -> str:
     )
 
 
+def _api_error_text(transcript) -> str:
+    """Synthetic API-error text emitted when the worker's LLM call failed."""
+    return "\n".join(
+        e.text
+        for e in transcript.filter(kind=EntryKind.ASSISTANT_MESSAGE)
+        if getattr(e, "model", None) == "<synthetic>"
+        and getattr(e, "text", "")
+        and "API Error" in e.text
+    )
+
+
 async def _await(process, predicate):
     # Fill the approved 120s test budget (leave margin for asserts/cleanup);
     # the pytest timeout cap itself is untouched.
@@ -228,11 +240,16 @@ async def test_docs_browse_deep_chain(browse_setup):
     assert_prompt_ok(result)
 
     def done(tf) -> bool:
-        return bool(_file_reads(tf, lambda p: p == deep)) and nonce in _answer_text(tf)
+        return bool(_api_error_text(tf)) or (
+            bool(_file_reads(tf, lambda p: p == deep)) and nonce in _answer_text(tf)
+        )
 
     transcript = await _await(process, done)
     if transcript is None:
         fail_no_transcript(_DEADLINE_S)
+
+    api_error = _api_error_text(transcript)
+    assert not api_error, f"worker LLM call failed before answering: {api_error}"
 
     index_reads = _file_reads(transcript, lambda p: p.name == "index.md")
     vault_resolved = vault.resolve()
@@ -249,7 +266,7 @@ async def test_docs_browse_deep_chain(browse_setup):
     )
     answer = _answer_text(transcript)
     assert f"RGP-{nonce}" in answer and "47" in answer, (
-        "final answer missing the canary fact — retrieval broke"
+        f"final answer missing the canary fact — retrieval broke; answer: {answer!r}"
     )
 
 
@@ -268,11 +285,19 @@ async def test_docs_browse_ambient_discovery(browse_setup):
     assert_prompt_ok(result)
 
     def done(tf) -> bool:
-        return nonce in _answer_text(tf)
+        return bool(_api_error_text(tf)) or nonce in _answer_text(tf)
 
     transcript = await _await(process, done)
     if transcript is None:
         fail_no_transcript(_DEADLINE_S)
+
+    api_error = _api_error_text(transcript)
+    assert not api_error, f"worker LLM call failed before answering: {api_error}"
+
+    answer = _answer_text(transcript)
+    assert f"RGP-{nonce}" in answer, (
+        f"worker did not surface the canary — retrieval broke; answer: {answer!r}"
+    )
 
     used_skill = bool(_skill_calls(transcript))
     used_index = bool(_file_reads(transcript, lambda p: p.name == "index.md"))
@@ -284,7 +309,4 @@ async def test_docs_browse_ambient_discovery(browse_setup):
     assert used_skill or used_index, (
         "agent answered without reading the docs index or invoking the "
         "docs-browse skill — ambient discovery did not happen"
-    )
-    assert f"RGP-{nonce}" in _answer_text(transcript), (
-        "index-driven run failed to surface the canary — retrieval broke"
     )

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canCloseTicket,
   replyPickedUp,
   ticketAffordances,
   ticketStatusSteps,
 } from '../../src/components/conversation/ticket-affordances';
 
-const base = { helpdesk: true, cloudUserId: 'u1', isOwner: false, isParticipant: false };
+const base = { helpdesk: true, cloudUserId: 'u1', isOwner: false, isParticipant: false, pickedByOther: false };
 
 describe('ticketAffordances', () => {
   it('staff not in a ticket may pick it up and settle it', () => {
@@ -18,12 +19,27 @@ describe('ticketAffordances', () => {
     expect(ticketAffordances({ ...base, isOwner: true })).toEqual({ canPickup: false, canSettle: false });
   });
 
+  it('a ticket another staffer picked up is theirs: no pick up, its status button takes it over', () => {
+    expect(ticketAffordances({ ...base, pickedByOther: true })).toEqual({ canPickup: false, canSettle: true });
+  });
+
   it('a conversation that is not a ticket has neither button', () => {
     expect(ticketAffordances({ ...base, helpdesk: false })).toEqual({ canPickup: false, canSettle: false });
   });
 
   it('logged out of the hub there is no one to pick it up as', () => {
     expect(ticketAffordances({ ...base, cloudUserId: null })).toEqual({ canPickup: false, canSettle: false });
+  });
+});
+
+describe('canCloseTicket', () => {
+  it('a ticket nobody else holds is closed by whoever has it open: its holder, or staff on an unpicked one', () => {
+    expect(canCloseTicket({ pickedByOther: false, deskOwner: false })).toBe(true);
+  });
+
+  it('a ticket another staffer holds is taken over first; only the desk owner closes it as it is', () => {
+    expect(canCloseTicket({ pickedByOther: true, deskOwner: false })).toBe(false);
+    expect(canCloseTicket({ pickedByOther: true, deskOwner: true })).toBe(true);
   });
 });
 

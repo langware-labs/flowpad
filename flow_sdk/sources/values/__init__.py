@@ -3,6 +3,10 @@
 from flow_sdk.sources.values.call import CallEvent, IncomingCall, VoiceTurnData
 from flow_sdk.sources.values.event import ChangeHandler, DataSourceEvent, EventKind
 from flow_sdk.sources.values.items import (
+    CalendarAnswer,
+    CalendarAttendeeSpec,
+    CalendarEntryData,
+    CalendarStatus,
     EmailMessageData,
     FeedItemData,
     FileData,
@@ -16,6 +20,8 @@ from flow_sdk.sources.values.items import (
     ReactionData,
     ReactionItem,
     ReactionMode,
+    ArchiveData,
+    ArchiveItem,
     ReadData,
     ReadItem,
     RecordData,
@@ -29,6 +35,8 @@ from flow_sdk.sources.values.query import DataQuery, MessageQuery, ObjectQuery, 
 
 __all__ = [
     "ReactionMode",
+    "ArchiveData",
+    "ArchiveItem",
     "ReadData",
     "ReadItem",
     "ReactionItem",
@@ -48,6 +56,10 @@ __all__ = [
     "DataQuery",
     "DataSourceEvent",
     "EmailMessageData",
+    "CalendarAnswer",
+    "CalendarAttendeeSpec",
+    "CalendarEntryData",
+    "CalendarStatus",
     "FeedItemData",
     "EventKind",
     "FileData",

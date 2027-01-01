@@ -24,7 +24,8 @@ import time
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.naming.state import SessionNameState
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
@@ -66,7 +67,7 @@ def _transcript(sid: str):
 async def _open_running_process(sid: str) -> AgenticProcess:
     """Persist a running process and reconcile its name, as resume/open does."""
     process = AgenticProcess(
-        id=mint_uuid(), worker_type=WorkerType.CLAUDE_CODE_CLI, status=ProcessStatus.RUNNING,
+        id=mint_uuid(), worker_type=WorkerType.CLAUDE_CODE_CLI, status=ss.READY,
         session_id=sid, workdir="/repo",
         naming_state=SessionNameState(session_id=sid, fallback="keep working"),
     )

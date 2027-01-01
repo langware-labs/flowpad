@@ -7,6 +7,7 @@ stops serving or its agent is switched off. The process itself is faked here
 (``deployment_process.start/alive/stop``); ``tests/long_tests/test_local_deployment_process.py``
 runs real ones.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -116,7 +117,9 @@ async def test_a_running_deployment_gets_its_process_once(mail_db, processes):
     await server.reconcile()  # alive: kept, never a twin
 
     assert started == [str(deployment.id)] and server.running() == {str(deployment.id)}
-    assert deployment_process.shell_id_of(await Deployment.get_by_id(deployment.id)) == "shell-1", "its terminal is recorded"
+    assert deployment_process.shell_id_of(await Deployment.get_by_id(deployment.id)) == "shell-1", (
+        "its terminal is recorded"
+    )
 
 
 async def test_a_process_left_by_a_previous_app_is_adopted_not_doubled(mail_db, processes):
@@ -142,6 +145,36 @@ async def test_a_process_that_died_is_started_again(mail_db, processes):
     await server.reconcile()
 
     assert started == [str(deployment.id), str(deployment.id)]
+
+
+async def test_a_deployment_in_standby_is_neither_cut_off_nor_started_until_it_is_over(
+    mail_db, processes, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(deployment_process, "_home", lambda: tmp_path)
+    running, started = processes
+    agent = await _agent()
+    deployment = await agent.run_locally()
+    own, server = str(deployment.id), AgentServer()
+    await server.reconcile()
+
+    deployment_process.enter_standby(own)
+    await server.reconcile()
+    assert own in running, "the answer it is giving is let finish"
+    running.clear()  # its loop ended by itself
+    await server.reconcile()
+    assert started == [own]
+
+    deployment_process.leave_standby(own)
+    await server.reconcile()
+    assert started == [own, own]
+
+
+async def test_a_standby_nobody_ended_is_over_by_itself(tmp_path, monkeypatch):
+    monkeypatch.setattr(deployment_process, "_home", lambda: tmp_path)
+    deployment_process.enter_standby("d")
+    assert deployment_process.in_standby("d")
+    monkeypatch.setattr(deployment_process, "STANDBY_SECONDS", 0)
+    assert not deployment_process.in_standby("d")
 
 
 async def test_stopping_serving_or_switching_the_agent_off_stops_the_process(mail_db, processes):
@@ -231,10 +264,10 @@ async def test_a_deployment_process_polls_the_channels_the_app_leaves_to_it(mail
     assert await polled_by_a_deployment([mine]) == set()
     spawned = []
     try:
-        dispatched = await poller.dispatch_due_sources(spawn=lambda poll: spawned.append(poll.close()), only={str(mine.id)})
+        dispatched = await poller.dispatch_due_sources(
+            spawn=lambda poll: spawned.append(poll.close()), only={str(mine.id)}
+        )
     finally:
         for source_id in (str(mine.id), str(other.id)):
             poller._inflight.discard(source_id)
     assert dispatched == [str(mine.id)], "its own channel is polled there, and nothing else"
-
-

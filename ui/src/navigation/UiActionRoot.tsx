@@ -5,15 +5,15 @@
  * menu -- so a request for one opens over whatever page is showing. Mounted once, in `App`.
  */
 
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTheme } from 'next-themes';
 
-import { notify } from '@src/notifications';
-import { useProjectOpener } from '@src/components/open-project-component/use-open-project';
-import { useQuickCreatePick } from '@src/components/quick-create/QuickCreatePanel';
-import { QuickCreateModal } from '@src/components/quick-create/QuickCreateModal';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { setUiActionHost, useUiActionRequest } from '@src/navigation/ui-actions';
+
+const UiActionDialogsHost = lazy(() =>
+  import('./UiActionDialogsHost').then((m) => ({ default: m.UiActionDialogsHost })),
+);
 
 /** The asset types a `quick-create-<type>` action opens the create dialog for (`dynamic-workflow`
  *  in the id is `dynamic_workflow` here). */
@@ -34,32 +34,29 @@ const HOSTED = [
 export function UiActionRoot() {
   const { navigation } = useDockNavigation();
   const { resolvedTheme, setTheme } = useTheme();
-  const { panelProps, dialogs, openSource } = useQuickCreatePick();
-  const { openProjectFolder } = useProjectOpener({ onError: (message) => notify.error({ title: message }) });
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [activated, setActivated] = useState(false);
+  const [pendingAction, setPendingAction] = useState<{ id: string; seq: number } | null>(null);
+  const seqRef = useRef(0);
 
   useEffect(() => {
     setUiActionHost({ navigation, toggleTheme: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark') });
     return () => setUiActionHost(null);
   }, [navigation, resolvedTheme, setTheme]);
 
-  // What each action this root hosts does.
-  const handlers: Record<string, () => unknown> = {
-    ...Object.fromEntries(QUICK_CREATE_TYPES.map((type) => [quickCreateId(type), () => panelProps.onPick(type)])),
-    'quick-create-modal': () => setMenuOpen(true),
-    'new-project-dialog': panelProps.onNewProject,
-    'new-project-from-git': panelProps.onNewProjectFromGit,
-    'open-folder': () => openProjectFolder(),
-    'add-dependency': openSource,
-    'new-conversation-dialog': panelProps.onNewMessage,
-    'add-help-desk': panelProps.onAddHelpdesk,
-  };
-  useUiActionRequest(HOSTED, (id) => handlers[id]?.());
+  useUiActionRequest(HOSTED, (id) => {
+    setActivated(true);
+    setPendingAction({ id, seq: ++seqRef.current });
+  });
+
+  const handleConsumed = useCallback((seq: number) => {
+    setPendingAction((cur) => (cur?.seq === seq ? null : cur));
+  }, []);
+
+  if (!activated) return null;
 
   return (
-    <>
-      {dialogs}
-      <QuickCreateModal open={menuOpen} onOpenChange={setMenuOpen} panelProps={panelProps} />
-    </>
+    <Suspense fallback={null}>
+      <UiActionDialogsHost pendingAction={pendingAction} onConsumed={handleConsumed} />
+    </Suspense>
   );
 }

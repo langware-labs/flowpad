@@ -26,19 +26,11 @@ from flow_sdk.schema.data_spec import FrontMatter, to_authoring_form
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec._form import compile_form
 from flow_sdk.schema.data_spec.io.native import Text
-from flow_sdk.schema.data_spec.dataset_spec import (
-    DEFAULT_DATASET_SPEC,
-    DataLayoutEnum,
-    DatasetSpec,
-    RowKind,
-    FileRef,
-)
 from tests.unit.test_data_spec._roundtrip import (
-    COMPARE,
     NOT_ON_DISK,
-    OVERRIDES,
     assert_roundtrip,
     populate,
+    spec_fields,
 )
 
 pytestmark = pytest.mark.timeout(5)  # do not increase without approval
@@ -98,32 +90,6 @@ class _Root(BaseModel):
 
 NOT_ON_DISK[_Leaf] = {"db_only"}
 NOT_ON_DISK[_Root] = {"db_only"}
-# Entity plumbing that never reaches the .md — DB-side only.
-def _spec_fields(cls: type) -> set[str]:
-    return set(SchemaRegistry.get(cls.model_fields["type"].default).asset_spec.model_fields)
-
-
-NOT_ON_DISK[SubAgent] = set(SubAgent.model_fields) - _spec_fields(SubAgent) - {"id"}
-NOT_ON_DISK[Agent] = set(Agent.model_fields) - _spec_fields(Agent) - {"id", "name"}
-NOT_ON_DISK[Dataset] = set(Dataset.model_fields) - _spec_fields(Dataset) - {"id", "rows"}
-_Row = DEFAULT_DATASET_SPEC.row_type()
-OVERRIDES[Dataset] = {
-    "data_layout": DataLayoutEnum.IO_FOLDER,
-    "data_source": None,
-    "path": None,
-    "spec": DatasetSpec.parse({"rows": [{"input": "file_ref", "output": "file_ref"}]}),
-    "rows": [_Row(
-        kind=RowKind.EVAL,
-        input=FileRef(path="input.txt"),
-        output=[FileRef(path="output-1.txt"), FileRef(path="output-2.txt")],
-        # `kind` rides in row.json.metadata and is lifted-but-preserved on read
-        # (the grammar's reserved-keys rule), so an authored row carries it too.
-        metadata={"note": 1, "kind": "eval", "input.json": {"metadata": {"pages": 3}, "data": {}}},
-        data={"x": 1},
-    )],
-}
-# the written dir is named 0001, which re-mints the row id and sets its key — compare rows without them
-COMPARE[Dataset] = {"rows": lambda rows: [r.model_dump(mode="json", exclude={"id", "key", "version"}) for r in rows]}
 
 
 def _register_probe_types() -> None:
@@ -171,7 +137,7 @@ def test_a_real_claude_agents_file_round_trips_byte_for_byte_in_meaning(tmp_path
     o = LocalOrigin(base=str(tmp_path), rel_path="copy.md")
     ser.store(a, o)
     b = ser.load(SubAgent, o)
-    for f in _spec_fields(SubAgent) - {"prompt"}:
+    for f in spec_fields(SubAgent) - {"prompt"}:
         assert getattr(b, f) == getattr(a, f), f
     assert b.prompt == a.prompt and b.id == a.id
 
@@ -267,7 +233,7 @@ def test_the_shipped_agent_md_round_trips(tmp_path: Path) -> None:
     o = LocalOrigin(base=str(tmp_path), rel_path="q")
     ser.store(a, o)
     b = ser.load(Agent, o)
-    for f in _spec_fields(Agent) - {"system_prompt"}:
+    for f in spec_fields(Agent) - {"system_prompt"}:
         assert getattr(b, f) == getattr(a, f), f
     assert (b.name, b.system_prompt, b.id) == (a.name, a.system_prompt, a.id)
 

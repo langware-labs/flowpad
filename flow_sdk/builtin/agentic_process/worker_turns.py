@@ -6,7 +6,8 @@ watcher, a build), ``claude -p`` instead stays alive until that work ends — an
 process that exits kills the work and the report the agent owes the user. While it
 is alive but idle between turns the worker is *parked*: no turn is open, ``busy`` is
 false, and a message the user sends is written to the SAME process and answered in
-about a second, instead of waiting for the background work to finish.
+about a second, instead of waiting for the background work to finish. A first turn's
+worker is parked the same way until the CLI has made the session's title.
 
 This module is the bookkeeping that makes that one process look like what the rest
 of the app expects — a series of turns, each with a start, an end and a listener:
@@ -15,7 +16,7 @@ of the app expects — a series of turns, each with a start, an end and a listen
   starts one on its own (the report of a background command that finished, or a
   scheduled job — a CronCreate job, a ScheduleWakeup — firing);
 * it **ends** when the CLI reports ``idle`` and keeps the process for its background
-  work. When the process is about to exit instead, the turn is left open: the runner's
+  work or the title. When the process is about to exit instead, the turn is left open: the runner's
   own ``finally`` ends it, exactly as a one-turn worker always has;
 * the **listener** is the HTTP response of the request that delivered the message, if
   any. A turn nobody sent (the CLI's own report) has none: the transcript carries it
@@ -30,6 +31,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Protocol
+
+from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+from flow_sdk.builtin.agentic_process.subagent_substreams import observe_subagent_frame
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -77,6 +81,11 @@ class WorkerTurns:
         #: The listener of the open turn, or None (a turn nobody sent, or no turn).
         self.sink: TurnSink | None = None
 
+    @property
+    def between_turns(self) -> bool:
+        """The last turn ended and none has begun: the worker is parked, exiting, or already gone."""
+        return not self.open and getattr(self.worker, "session_state", None) == "idle"
+
     # ── registry ──────────────────────────────────────────────────────────────
 
     def register(self) -> None:
@@ -103,6 +112,10 @@ class WorkerTurns:
             await self.lock.acquire()
             self._holds_lock = True
         object.__setattr__(self.process, "_turn_in_flight", True)
+        try:
+            await self.process.transition(StatusEvent.TURN_STARTED, notify=False)
+        except Exception:
+            logger.exception("%s: turn-start status write failed", self.log_prefix)
         if announce:
             try:
                 await self.process.notify_updated()
@@ -110,13 +123,27 @@ class WorkerTurns:
                 logger.exception("%s: start-of-turn notify_updated failed", self.log_prefix)
 
     async def end(self) -> None:
-        """The turn is over and the process stays: close its listener, release the slot, run the tail."""
+        """The turn is over and the process stays: release the slot, run the tail, close its listener.
+
+        The listener closes LAST: its response ending is what tells the sender the turn is over, so the
+        status must already read idle by then — a read right after the response must not say busy."""
         if not self.open:
             return
         self.open = False
-        await self._close_sink()
         self.release_lock()
         await self.process.end_headless_turn(self.log_prefix)
+        await self._close_sink()
+
+    async def finish(self) -> None:
+        """The worker is gone: run the turn-end tail and forget it.
+
+        The tail of a turn that ended while the process stayed ran then. It runs again here for what came
+        since (the session's title), on the stored row: this copy dates from before the turn ended."""
+        try:
+            row = self.process if self.open else await type(self.process).get_by_id(self.process.id)
+            await (row or self.process).end_headless_turn(self.log_prefix)
+        finally:
+            self.discard()
 
     def release_lock(self) -> None:
         if self.lock is not None and self._holds_lock:
@@ -144,6 +171,7 @@ class WorkerTurns:
         ended by the previous turn's ``idle``.
         """
         if fd.attributes.get("subtype") != SESSION_STATE_SUBTYPE:
+            await observe_subagent_frame(self.process, fd)
             return fd
         state = self.worker.session_state
         if state == "idle":

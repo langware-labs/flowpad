@@ -6,7 +6,10 @@
  * `URL`'s static members are restored generically: any key a file added is deleted,
  * any it changed is put back. (A leaked `URL.createObjectURL` made
  * `prepareAvatarImage` await an Image load jsdom never fires — RCA a281275c2.)
- * `Image` is listed by name; the window has too many keys to diff wholesale.
+ * `Image` and React Router's hydration data (left behind, the next file's router skips its
+ * loaders on a cold load) are listed by name; the window has too many keys to diff wholesale.
+ * What a file put on the page by hand goes too: React Testing Library's `cleanup` takes only what it
+ * rendered, and the next file's "no textbox here" found the last one's.
  *
  * Snapshot at file start = after the previous file's restore, so always pristine.
  */
@@ -35,10 +38,11 @@ function restore(owner: object, before: Snapshot, addedSince: readonly string[] 
 }
 
 const urlBefore = snapshot(URL, Object.getOwnPropertyNames(URL));
-const windowBefore = snapshot(globalThis, ['Image']);
+const windowBefore = snapshot(globalThis, ['Image', '__staticRouterHydrationData']);
 
 afterAll(() => {
   const known = new Set(urlBefore.map(([key]) => key));
   restore(URL, urlBefore, Object.getOwnPropertyNames(URL).filter((key) => !known.has(key)));
   restore(globalThis, windowBefore);
+  globalThis.document?.body?.replaceChildren();
 });

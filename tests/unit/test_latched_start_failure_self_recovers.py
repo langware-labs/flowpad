@@ -37,11 +37,11 @@ import uuid
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import (
     LOCAL_COMPUTE_NODE_MISSING_FAILURE as _LOCAL_NODE_LATCH,
 )
 from flow_sdk.builtin.faas.compute_node import ComputeNode
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.responses.response import ApiFailResponse
 
 
@@ -93,7 +93,7 @@ async def test_non_retry_start_self_recovers_resolved_latch() -> None:
         id=str(uuid.uuid4()),
         workdir="/tmp",
         tab_order=1,
-        status=ProcessStatus.FAILED.value,
+        status=ss.ERROR_CRASHED,
         start_failure=_LOCAL_NODE_LATCH,
     )
     await ap.save()
@@ -141,7 +141,7 @@ async def test_instant_exit_latch_stays_paused_on_refresh() -> None:
         id=str(uuid.uuid4()),
         workdir="/tmp",
         tab_order=1,
-        status=ProcessStatus.FAILED.value,
+        status=ss.ERROR_CRASHED,
         start_failure="Worker exited 0.9s after launch (exit code 1).",
     )
     await ap.save()

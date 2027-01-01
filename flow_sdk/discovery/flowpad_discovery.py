@@ -254,6 +254,21 @@ def resolve_cli_port() -> int:
     raise InstanceNotRunningError(settings.instance_name, settings.server_json_path)
 
 
+def local_headers() -> dict[str, str]:
+    """What a machine caller sends this machine's backend: the cookie-gate token, and the agentic process
+    it runs in. For a loopback URL only."""
+    from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
+    from flow_sdk.utils.environment import get_execution_scope  # noqa: PLC0415
+
+    gate = cookie_gate.get_header()
+    headers = dict([gate] if gate else [])
+    for scope in get_execution_scope():
+        if isinstance(scope, dict) and scope.get("type") == "agentic_process" and scope.get("id"):
+            headers["X-Flow-Process-Id"] = str(scope["id"])
+            break
+    return headers
+
+
 def check_server_health(server_info: FlowpadServerInfo, timeout: float = 2.0) -> bool:
     """Check if server is running via health endpoint.
 

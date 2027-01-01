@@ -23,6 +23,7 @@ async with await source.open() as live:              # a DataSource: its driver 
     reply = await s.reply(origin, MessageData(...))   # Messaging
     await s.react(origin, "👍"); await s.unreact(origin)   # Reacting
     await s.mark_read(origin, True)                   # ReadMarking — only while s.writes_read_state()
+    entry = await s.answer_entry(origin, CalendarAnswer.ACCEPTED)   # EntryAnswering — a calendar invitation
     await s.notify(DataSourceEvent(...))              # every source; one on_change handler per session
 ```
 
@@ -34,18 +35,27 @@ message — a change of state reported as `SET`, `ADD` or `REMOVE`, never a mess
 message; the state at fetch time rides the message itself as `MessageData.read`, `None` when the provider
 does not say), `DataPage`,
 the `DataQuery` family, `DataSourceEvent`. A source class extends one
-**family** — `ObjectSource` (files), `RecordSource` (records) or `MessageSource` (a record source of
-messages) — which is declared, because it is what the items ARE and where the application lands them;
+**family** — `ObjectSource` (files), `RecordSource` (records), `EventChannel` (a record source of calendar
+entries) or `MessageSource` (a record source of messages) — which is declared, because it is what the items
+ARE and where the application lands them;
 the conformance kit checks the listed items match it. A family also carries the facts only its kind has,
 declared on the class: a `MessageSource` says which files `send` takes (`files: FileSupport` — kinds,
 sizes, files per provider message, captions), whether a reply `quotes` the message it answers, and how many
 reactions one person keeps on a message (`reactions_per_actor`). Capabilities are protocols discovered by
-`isinstance` (`Readable`, `Listable`, `Mutable`, `Openable`, `ByteStore`, `Messaging`, `Drafting`, `Reacting`, `ReadMarking`),
-never declared. Failures are one `SourceError` family (`AccessDenied`, `SourceUnavailable`,
+`isinstance` (`Readable`, `Listable`, `Mutable`, `Openable`, `ByteStore`, `Messaging`, `Drafting`, `Reacting`,
+`ReadMarking`, `InviteAnswering`, `EntryAnswering`), never declared. Failures are one `SourceError` family
+(`AccessDenied`, `SourceUnavailable`,
 `NotFound`, `Unsupported`, `InvalidCursor`, `Rejected`, `OutcomeUnknown`), each also subclassing the
 closest built-in. A source class is the same object whether it ships in `flow_sdk`, is authored as an
 asset and runs in a source host, or is reached over REST from a worker — the conformance kit
 (`flow_sdk/sources/testing/`) is what makes that a gate rather than a claim.
+
+A source never times itself. It may not hold a read- or send-level deadline or semaphore — the
+engine's limit and Stop are the one clock — and a per-request transport timeout stays a transport
+detail. What it does is cooperate: code blocked in a `_blocking` thread registers how to free it with
+`on_stop(fn)` (the gmail driver closes its socket), and a long read may say where it is with
+`report_progress(page=…, checked=…, worker_id=…)`. Both read a context the engine sets; neither
+imports it.
 
 The contract package imports `flow_sdk.schema` and the standard library. It never imports
 `flow_sdk.builtin`, `ingest`, `stream_inbox`, `blocks` or `server`; `tests/unit/assets/test_runtime_boundary.py`
@@ -59,6 +69,7 @@ Everything the contract deliberately refuses is an **application** concern, and 
 |---|---|---|
 | Polling and the attention fast lane | `ingest/poller.py`, the heartbeat | Scheduling is policy; the contract answers "what is there now" |
 | `_inflight` exclusion | `ingest/poller.py`, `ingest/sync.py` | Concurrency across sources is the runtime's |
+| Read and send limits, the one Stop, per-driver slots, read progress | `ingest/read_run.py`, `ingest/sync.py`, `ingest/driver_runtime.py` | A driver declares `limits` in its manifest; the clock, the stop and the pool are the runtime's |
 | The source's position (`DataSource.cursor`, row-only) | `builtin/data_source.py`, `ingest/session.py` | Durable resumption is the runtime's; a source only hands back an opaque token where it documents durability |
 | Idempotent writes: natural key + content digest | `ingest/ingestor.py`, `fs_store/serializer/db.py` | The contract returns values and writes nothing |
 | Health and parking (`config_error` stops, `transient` retries) | `ingest/health.py` | The contract raises; classifying a raise into a verdict is policy |
@@ -94,6 +105,11 @@ No timestamps: the rule compares states, so duplicate reports, retries and resta
 first driver on it: `\Seen` at fetch, flag changes since the last read through CONDSTORE (the cursor
 carries the mailbox's change counter), and `mark_read_in_gmail` on the source for writing back.
 
+A channel states its side in its capabilities value: `read_state` (`none`, `arrival`: each message says so as it
+arrives, `followed`: later changes come too) and `keeps_unread` — **a pull leaves unread at the provider what the owner
+has not read**. `capabilities_for(config)` answers for one source where a driver serves several services (`agent`).
+The shared suite holds a polling channel that states both to it.
+
 ## Two words that are easy to confuse
 
 - **`origin_kind`** is what a source *type* claims (`slack`, `gmail`); it must be unique across
@@ -102,4 +118,5 @@ carries the mailbox's change counter), and `mark_read_in_gmail` on the source fo
   computes it from the row's config. Together with `key` they make the origin triple.
 
 Related: [data-sources.md](data-sources.md) (the runtime in detail), [data-source-asset.md](data-source-asset.md)
-(a source type as a folder asset), [items_origins.md](items_origins.md) (origins).
+(a source type as a folder asset), [items_origins.md](items_origins.md) (origins),
+[data-source-layers.md](data-source-layers.md) (the layers around both).

@@ -8,6 +8,7 @@ does merge-writes in ``flow_sdk/server/routes/bootstrap.py`` (`_read_pref` /
 import-light reader for backend components that must not import the routes
 package (e.g. the indexer factory).
 """
+
 from __future__ import annotations
 
 import json
@@ -15,15 +16,19 @@ from typing import Any
 
 PREF_SHARE_MESSAGE_STATUS = "preferences.notifications.share_message_status"
 DEFAULT_SHARE_MESSAGE_STATUS = True
+#: How many hours a live-session invitation we send waits for the host's Approve.
+PREF_LIVE_SESSION_INVITE_HOURS = "preferences.notifications.live_session_invite_hours"
+DEFAULT_LIVE_SESSION_INVITE_HOURS = 24
 #: SmartNavigationLog: append every smart-navigation decision to a dataset in Flowpad's temp folder.
 PREF_SMART_NAVIGATION_LOG = "preferences.advanced.smart_navigation_log"
 #: Secured transfer: this install publishes a device key so members can send it credential values (on unless turned off).
 PREF_SECURE_RECEIVING = "preferences.sharing.secure_receiving"
 DEFAULT_SECURE_RECEIVING = True
 DEFAULT_SMART_NAVIGATION_LOG = False
-#: The model size (sm/md/lg) a worker runs when nobody named one; the endpoint says which model that is.
+#: Device-login policy. "na" leaves model selection entirely to the worker.
 PREF_LLM_DEFAULT_SIZE = "preferences.llm.default_size"
-DEFAULT_LLM_SIZE = "md"
+NATIVE_MODEL = "na"
+DEFAULT_LLM_SIZE = NATIVE_MODEL
 #: The order token sources are tried in when nothing pins one (``llm_source`` rung 4). Stored by the UI
 #: as a comma-separated string (``"endpoint,device,api_key"``); a list is accepted too.
 PREF_LLM_SOURCE_ORDER = "preferences.llm.source_order"
@@ -73,6 +78,15 @@ def read_instance_prefs(defaults: dict[str, Any]) -> dict[str, Any]:
 def message_status_sharing_enabled() -> bool:
     """Whether this instance reports delivered/read status to other users."""
     return bool(read_instance_pref(PREF_SHARE_MESSAGE_STATUS, DEFAULT_SHARE_MESSAGE_STATUS))
+
+
+def live_session_invite_hours() -> int:
+    """Hours a live-session invitation stays valid; the default for a missing or non-positive value."""
+    try:
+        hours = int(read_instance_pref(PREF_LIVE_SESSION_INVITE_HOURS, DEFAULT_LIVE_SESSION_INVITE_HOURS))
+    except (TypeError, ValueError):
+        return DEFAULT_LIVE_SESSION_INVITE_HOURS
+    return hours if hours > 0 else DEFAULT_LIVE_SESSION_INVITE_HOURS
 
 
 def secure_receiving_enabled() -> bool:

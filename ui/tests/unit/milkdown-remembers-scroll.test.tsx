@@ -31,9 +31,43 @@ describe('useRememberedScroll', () => {
     expect(second.scrollTop).toBe(640);
   });
 
+  it('puts it back on the element that scrolls: Milkdown makes its own, inside the box, after the box', async () => {
+    const left = document.createElement('div');
+    left.appendChild(Object.assign(scroller(2000), { className: 'milkdown' }));
+    const run1 = renderHook(() => useRememberedScroll(left, 'doc-c'));
+    const inner = left.firstElementChild as HTMLElement;
+    inner.scrollTop = 640;
+    inner.dispatchEvent(new Event('scroll')); // does not bubble, as in a browser
+    run1.unmount();
+
+    const box = document.createElement('div');
+    renderHook(() => useRememberedScroll(box, 'doc-c'));
+    const late = box.appendChild(Object.assign(scroller(2000), { className: 'milkdown' }));
+    const drawn = () => new Promise((r) => setTimeout(r));
+    await drawn();
+    expect(late.scrollTop).toBe(640);
+
+    // A block above is drawn and moves the text: held, until the person scrolls.
+    late.scrollTop = 980;
+    late.appendChild(document.createElement('div'));
+    await drawn();
+    expect(late.scrollTop).toBe(640);
+    window.dispatchEvent(new Event('wheel'));
+    late.scrollTop = 980;
+    late.appendChild(document.createElement('div'));
+    await drawn();
+    expect(late.scrollTop).toBe(980);
+  });
+
   it('keeps documents apart', () => {
     const other = scroller(2000);
     renderHook(() => useRememberedScroll(other, 'doc-b'));
     expect(other.scrollTop).toBe(0);
+  });
+
+  it('puts nothing back when the visit opens at a block instead', () => {
+    const el = scroller(2000);
+    renderHook(() => useRememberedScroll(el, 'doc-a', true));
+    expect(el.scrollTop).toBe(0);
   });
 });

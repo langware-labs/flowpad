@@ -63,6 +63,12 @@ def extract_claude_session(ref: FSRef, resolved_id: str) -> list[FSRecord]:
     return [extract_claude_session_from_path(ref._path, include_content=True, resolved_id=resolved_id)]
 
 
+def list_claude_session(ref: FSRef, resolved_id: str) -> list[FSRecord]:
+    """A session as a listing shows it: no ``content`` -- that parses the whole transcript, and a
+    listing reads every session on the machine (the index's skip-fresh gate does not guard it)."""
+    return [extract_claude_session_from_path(ref._path, resolved_id=resolved_id)]
+
+
 def extract_claude_session_from_path(
     path: str | Path,
     *,

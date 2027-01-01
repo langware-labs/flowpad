@@ -28,13 +28,14 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.transcript_analyzer.counters import ProcessStatusReport
 from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -81,7 +82,7 @@ def _new_session() -> tuple[str, Path]:
 async def _running_ap(session_id: str, monkeypatch) -> AgenticProcess:
     """A RUNNING row, re-hydrated the way the subscriber hydrates one per event."""
     ap = AgenticProcess(id=str(uuid.uuid4()), session_id=session_id, worker_type=WorkerType.CLAUDE_CODE)
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     ap.pty_mode = True
     await ap.save(notify=False)
 
@@ -99,7 +100,7 @@ def _fresh_parse_report(path: Path) -> dict:
     return ProcessStatusReport.from_transcript(
         AgentTranscriptFile("claude", path),
         worker_status=WorkerStatus.THINKING.value,
-        process_status=ProcessStatus.RUNNING.value,
+        process_status=ss.READY,
         busy=True,
     ).model_dump()
 

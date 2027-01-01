@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from flow_sdk.sources.binding import ActingAgent
+from flow_sdk.sources.families import channel_class
 
 #: Resolved names, for this process: an agent's identity and a desk's naming of it change only by setting up again,
 #: and a name the hub no longer honours is refused there.
@@ -20,7 +21,8 @@ async def acting_agent_for(row: Any, driver_cls: Any) -> Optional[ActingAgent]:
     """The agent *row*'s requests are made as, or ``None``: the driver speaks as the login, the machine is signed in
     as the agent itself, the source is a person's, or the desk does not name its owner. Raises the source contract's
     error when the hub cannot say -- never a silent fall back to the person."""
-    if not getattr(driver_cls, "speaks_as_agent", False):
+    owner = await _agent_owner(row, driver_cls)
+    if owner is None:
         return None
     from flow_sdk.builtin.desk_agents import HUB_FIELD_OF_SIDE  # noqa: PLC0415
     from flow_sdk.cli.app_config import get_principal  # noqa: PLC0415
@@ -29,14 +31,8 @@ async def acting_agent_for(row: Any, driver_cls: Any) -> Optional[ActingAgent]:
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
     from flow_sdk.sources.hub_conversations import hub_refusal  # noqa: PLC0415
-    from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
 
     principal = get_principal() or {}
-    if principal.get("type") != "user":
-        return None
-    owner = await owner_of(row)
-    if owner is None or owner.type != EntityType.AGENT.value:
-        return None
     entry = (getattr(row, "config", None) or {}).get(driver_cls.identity_config_key)
     desk = str((entry.get("id") if isinstance(entry, dict) else entry) or "")
     key = (str(principal.get("id") or ""), str(owner.id), desk)
@@ -57,12 +53,32 @@ async def acting_agent_for(row: Any, driver_cls: Any) -> Optional[ActingAgent]:
     return _RESOLVED[key]
 
 
+async def speaks_as_agent_later(row: Any, driver_cls: Any) -> bool:
+    """*row* is an agent's source that will speak as its agent, but reads as the signed-in person for now: the desk
+    does not name the agent yet. Who it reads as then is not the account it reads."""
+    return await _agent_owner(row, driver_cls) is not None and await acting_agent_for(row, driver_cls) is None
+
+
+async def _agent_owner(row: Any, driver_cls: Any) -> Any:
+    """The agent owning *row*, when its driver speaks as the agent and this machine is signed in as a person."""
+    channel = channel_class(driver_cls)
+    if channel is None or not channel.speaks_as_agent:
+        return None
+    from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import is_agent_owner, owner_of  # noqa: PLC0415
+
+    if get_user() is None:
+        return None
+    owner = await owner_of(row)
+    return owner if is_agent_owner(owner) else None
+
+
 async def acting_agent_of_process(process_id: str) -> str:
     """The agent the requests of agentic process *process_id* are made as, or ``""``: the process of a deployed agent
     whose source speaks as it."""
     from flow_sdk.builtin.agent_serve import deployed_agent_of  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-    from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
     agent = await deployed_agent_of(process_id)
     if agent is None:

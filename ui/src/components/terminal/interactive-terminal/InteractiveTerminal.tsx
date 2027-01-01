@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { registerJoinedCopy, registerTerminalLinks, selectionText } from './terminal-links';
 import { useLinks } from '@src/components/links/LinkMenu';
 // InteractiveTerminal.tsx
@@ -11,8 +12,8 @@ import {
   dataContext,
   FlowDataSource,
   fsStore,
-  isProcessEnded,
-  isProcessRunning,
+  hasWorker,
+  isEnded,
   PrefKey,
   Shell,
   shellQuote,
@@ -26,7 +27,6 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { historyEntryDock } from '@src/pages/flow-page/display-stack';
 import { PtySyncSession } from '@sdk/pty-sync/PtySyncSession.js';
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import { useScrollSync } from '@sdk/pty-sync/ui/useScrollSync.js';
 import { XTermHarness } from '@sdk/pty-sync/ui/XTermHarness.js';
 import { useContext } from '@src/hooks/useContext';
 import { useEntity } from '@src/hooks/entity-hooks';
@@ -43,10 +43,10 @@ import { releaseLaunchWatch } from '@src/components/agents/launch-watch';
 import { SearchAddon } from '@xterm/addon-search';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { useTheme } from 'next-themes';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationGutter } from './AnnotationGutter';
 import { SurfaceSwitchWaitNotice } from './SurfaceSwitchWaitNotice';
-import { useSurfaceSwitchWait } from './use-process-surface';
+import { useSessionPane } from './use-session-pane';
 import { ColumnHeaderBar } from './ColumnHeaderBar';
 import { PaneBar } from './PaneBar';
 import { PaneSelectorBar } from './PaneSelectorBar';
@@ -54,46 +54,52 @@ import { PaneView } from './PaneView';
 import { ProcessToolbar } from './ProcessToolbar';
 import { ChatComposerBar } from './ChatComposerBar';
 import { type CompactExecutionInputHandle } from '@src/components/entity-execution-panel/CompactExecutionInput';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { ChatPlanModeProvider } from './chat-plan-mode-context';
 import { FrozenWhenHidden } from './FrozenWhenHidden';
-import { SimpleChatPane } from './SimpleChatPane';
 
 import { useIsAdvanced } from '@src/components/view-mode';
-import { useSessionSurface } from '@src/contexts/view-mode-context';
-import { PtySyncProvider, usePtySyncSession } from './PtySyncContext';
+import { GutterSlot, PtySyncProvider, usePtySyncSession } from './PtySyncContext';
+import { TryPluginBar } from '@src/components/project-plugins/TryPluginBar';
 import { TerminalRuntimeErrorBanner } from './TerminalRuntimeErrorBanner';
-import {
-  AnalysisPanel,
-  GitPanel,
-  InputFilesPanel,
-  PromptIndexPanel,
-  QueuePanel,
-  SIDE_TABS,
-  SideTabId,
-  SimpleDirTree,
-  SkillsAgentsPanel,
-  parseSideTabId,
-  usePromptsForProcess,
-  type PromptEntry,
-} from './side-windows';
+import { SIDE_TABS, SideTabId, parseSideTabId } from './side-windows/SideWindowTypes';
+import { usePromptsForProcess } from './side-windows/usePromptsForProcess';
+import type { PromptEntry } from './side-windows/PromptIndexPanel';
 import { SideTabTooltipContent } from './LastPromptTooltip';
 import { TabbedSideDrawer, type TabDescriptor } from '@src/components/ui/side-drawer';
 import { ShellTerminal } from './ShellTerminal';
 import { TerminalBottomRibbon } from './TerminalBottomRibbon';
+import { bracketedPaste, sendPromptToShell } from '@src/terminal/send-prompt';
 import { TerminalSearchBar } from './TerminalSearchBar';
 import { calcTimeGutterWidth, TIME_FIELDS, TimeGutter } from './TimeGutter';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { TraceGutter } from './TraceGutter';
 import { getAnchors, useAnnotationGutter } from './use-annotation-gutter';
-import { useTimeGutter } from './use-time-gutter';
 import { useTraceGutter } from './use-trace-gutter';
-import { EntityContextPanel } from '@src/components/entity-context';
 import {
   clipboardDataHasImage,
   imageFilesFromClipboardItems,
   textFromClipboardItems,
 } from '@src/utils/clipboard-image';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
+
+const SimpleChatPane = lazy(() => import('./SimpleChatPane').then((m) => ({ default: m.SimpleChatPane })));
+const AnalysisPanel = lazy(() => import('./side-windows/AnalysisPanel').then((m) => ({ default: m.AnalysisPanel })));
+const GitPanel = lazy(() => import('./side-windows/GitPanel').then((m) => ({ default: m.GitPanel })));
+const InputFilesPanel = lazy(() =>
+  import('./side-windows/InputFilesPanel').then((m) => ({ default: m.InputFilesPanel })),
+);
+const PromptIndexPanel = lazy(() =>
+  import('./side-windows/PromptIndexPanel').then((m) => ({ default: m.PromptIndexPanel })),
+);
+const QueuePanel = lazy(() => import('./side-windows/QueuePanel').then((m) => ({ default: m.QueuePanel })));
+const SimpleDirTree = lazy(() => import('./side-windows/SimpleDirTree').then((m) => ({ default: m.SimpleDirTree })));
+const SkillsAgentsPanel = lazy(() =>
+  import('./side-windows/SkillsAgentsPanel').then((m) => ({ default: m.SkillsAgentsPanel })),
+);
+const EntityContextPanel = lazy(() =>
+  import('@src/components/entity-context').then((m) => ({ default: m.EntityContextPanel })),
+);
 
 export interface TraceFilters {
   events: boolean;
@@ -118,11 +124,26 @@ import { DARK_THEME, LIGHT_THEME } from './terminalThemes';
 // An empty bracketed paste (RFC 6093 start+end markers, no payload) — the exact
 // signal an image paste delivers to the PTY, which the CLI reads the system
 // clipboard on. Re-emitted after annotation so the CLI inlines the annotated image.
-const bracketedPaste = (text: string) => `\x1b[200~${text}\x1b[201~`;
-import { XTERM_BASE_OPTIONS, applyRtlGridContract, registerOsc52ClipboardWrite } from './terminalConfig';
+import {
+  XTERM_BASE_OPTIONS,
+  applyRtlGridContract,
+  registerOsc52ClipboardWrite,
+} from './terminalConfig';
+import { terminalScrollback } from './terminalScrollback';
 import { retireXterm } from './retire-xterm';
+import { trackXterm } from '@src/lib/page-health';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';
+
+/**
+ * Stamp the RTL/bidi contract for the CLI in this session and the machine its PTY runs on — the
+ * OS its compute node reports (see applyRtlGridContract).
+ */
+function applySessionRtlContract(container: HTMLElement, process: AgenticProcess | null | undefined): void {
+  const nodeId = process?.compute_node_id;
+  const node = [dataContext.sandboxComputeNode, dataContext.computeNode].find((n) => nodeId && n?.id === nodeId);
+  applyRtlGridContract(container, workerCliVendor(process?.worker_type), node?.runtime?.os_type);
+}
 
 // Focus the terminal WITHOUT yanking focus from a text field the user is editing
 // OUTSIDE it (e.g. the tab-strip rename input — an automatic blur auto-commits
@@ -146,6 +167,13 @@ interface InteractiveTerminalProps {
   embedded?: boolean;
   /** Called by the close button shown in ProcessToolbar when embedded=true. */
   onClose?: () => void;
+  /** Shown as a workspace's session pane (the pool's adopt slot): the terminal only. Always the
+   *  xterm — the workspace picks chat or terminal one level up — with no toolbar; the bottom bar
+   *  (quick prompts) and its side drawer stay. The error banner and the switch-wait notice stay. */
+  bare?: boolean;
+  /** Take the automatic focus on init and on activation. False for a panel that is on screen
+   *  beside the one the URL names (`panelTakesFocus`); a click focuses it as always. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -164,16 +192,22 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   process: propProcess,
   embedded,
   onClose,
+  bare = false,
+  autoFocus = true,
 }) => {
   // _flow is used only in the React.memo comparator below
   void _flow;
+  // Read through a ref: the init effect below outlives the render that created it.
+  const autoFocusRef = useRef(autoFocus);
+  autoFocusRef.current = autoFocus;
 
   const { t } = useLingui();
-  const { agenticProcessTypeId, agenticProcess: contextProcess } = useContext();
-  // Prop takes precedence (e.g. WorkflowsPage passes an explicit process).
-  // For TabbedTerminal, no prop is passed — fall back to the context process
-  // set by the loader, which is always authoritative for the active tab.
-  const suppliedProcess = propProcess ?? contextProcess ?? undefined;
+  const { agenticProcessTypeId } = useContext();
+  // Use only the explicitly supplied process prop — never fall back to global
+  // dataContext.agenticProcess. TerminalPanel passes `process={undefined}` for
+  // plain-shell tabs kept mounted in TerminalPool, and falling back to global
+  // context causes those panels to mount a rogue SimpleChatPane when loadProcess
+  // writes CurrentProcessTypeId before React Router commits the new URL.
   // Lifecycle reconciliation lives in the always-mounted TerminalPanel, but
   // this memoized renderer still needs its own entity subscription. Process
   // instances mutate in place, so a parent re-render with the same process id
@@ -181,56 +215,23 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // what updates every render-driving field (transport, shell, status, plan,
   // start failure, and transcript metadata) without moving lifecycle ownership
   // back under the startup gate.
-  const { data: subscribedProcess } = useEntity<AgenticProcess>(suppliedProcess?.typeId ?? null);
-  const process = subscribedProcess ?? suppliedProcess;
+  const { data: subscribedProcess } = useEntity<AgenticProcess>(propProcess?.typeId ?? null);
+  const process = subscribedProcess ?? propProcess;
+  // A status that lands while the person is looking at this session is reported as looked at, the
+  // same call opening it makes. What that takes off "Needs you" is the backend's to decide.
+  useEffect(() => {
+    if (active && process?.needs_you && document.visibilityState === 'visible') void process.activate().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one look per status, not per new entity object
+  }, [active, process?.id, process?.status, process?.needs_you]);
   const { navigation, currentDock } = useDockNavigation();
   const { resolvedTheme } = useTheme();
-  // Skin layer: the view mode's SURFACE decides which pane shows (the session's
-  // own switch is the selector). The xterm stays mounted underneath the chat
-  // overlay (same session, same PTY — see SimpleChatPane), so switching is
-  // instant and never resets the terminal. Embedded terminals (chat side panel)
-  // and shell-only tabs (no AgenticProcess) always keep the xterm.
+  // Which pane shows is decided in `useSessionPane`. Embedded terminals (chat side
+  // panel) and shell-only tabs (no AgenticProcess) always keep the xterm.
   const isAdvanced = useIsAdvanced();
-  // Only the `chat` surface forces the pane. `vibe` renders VibeWorkspace, not
-  // this component, so reaching here in vibe means the surfaces disagree (a
-  // popped-out window, a mode-less process URL) — fall through to the process's
-  // own transport via `isHeadless` below rather than pinning the pane, which
-  // would put a chat over the live PTY of any task-runner process.
-  const surface = useSessionSurface();
-  const wantChat = surface === 'chat';
-  // Headless (`pty_mode === false`): there is no PTY/xterm to skin — the chat
-  // pane is the ONLY view. Force it on regardless of the surface, and (in the
-  // render) skip mounting the xterm container entirely so no PtySync attach is
-  // attempted for a process that has no shell.
-  const isHeadless = !embedded && !!process && process.isHeadless;
-  // Chat and the terminal are mutually exclusive: a chat surface over a live PTY
-  // is only ever a switch on its way. When that switch has to WAIT (the agent is
-  // mid-turn, or background work still runs in the PTY) the terminal stays on
-  // screen with a line saying why, instead of a chat whose questions and
-  // prompts would land in a terminal nobody sees.
-  const switchWait = useSurfaceSwitchWait(process?.id);
-  const showSimpleChat = wantChat ? !embedded && !!process && !switchWait : isHeadless;
-  // The chat pane is a full render of the transcript (a 600-row chat ≈ 4 s). The surface
-  // is GLOBAL — one view mode for the whole app — so every pooled panel, shown or not,
-  // used to mount its pane when the mode flipped to chat and unmount it on the way back:
-  // 11 s with three long chats pooled, on every switch between a chat tab and a terminal
-  // tab (FLOWPAD-2193). A panel now mounts its pane the first time it is SHOWN as chat and
-  // keeps it: when the surface moves on the pane is hidden, not rebuilt, so a flip is a
-  // visibility change. `chatMounted` only ever goes true.
-  //
-  // Also not for a panel that is merely LEFT: on a switch the surface follows the NEW url
-  // at once while the pool still lists the OLD panel as shown, and that panel's own mode
-  // reconcile can flap its transport for a commit — either looked like "active in chat"
-  // and mounted a 1373-row pane on the wrong tab. `active` drops on the next commit, which
-  // cancels this frame.
-  const [chatMounted, setChatMounted] = useState(false);
-  const wantsChatMount = !chatMounted && showSimpleChat && active && !!process;
-  useEffect(() => {
-    if (!wantsChatMount) return;
-    const frame = requestAnimationFrame(() => setChatMounted(true));
-    return () => cancelAnimationFrame(frame);
-  }, [wantsChatMount]);
-  const mountChatPane = chatMounted && !!process;
+  const { isHeadless, showSimpleChat, mountChatPane } = useSessionPane(process, {
+    embedded: !!embedded || bare,
+    active,
+  });
   const targetTimestamp = currentDock?.transcriptTimestamp ?? undefined;
 
   const canUseDOM = typeof window !== 'undefined' && typeof document !== 'undefined';
@@ -245,8 +246,9 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // `pty` toplog: only the first keystroke of a run dropped while disconnected is logged.
   const inputDropRunRef = useRef(false);
   const harnessRef = useRef<XTermHarness | null>(null);
-  // Reactive snapshot — subscribes to ptySyncRef without needing PtySyncProvider context
-  const ptySyncSnapshot = usePtySyncSession(ptySyncRef.current);
+  // Only the adapter (mount / dispose): output must not re-render this view. What is drawn from the
+  // output subscribes for itself (GutterSlot).
+  const ptyAdapter = usePtySyncSession(ptySyncRef.current, (s) => s.adapter);
 
   const shellRef = useRef<Shell | null>(null);
   const terminalLinks = useLinks(shellRef, process);
@@ -259,8 +261,8 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [terminalReady, setTerminalReady] = useState(false);
-  const [bufferFlushCount, setBufferFlushCount] = useState(0);
   const anchorsResolvedRef = useRef(false);
+  const scrollWaitsRef = useRef(false);
 
   const { preferences } = useInstancePreferences();
   const { shell } = useShell(sessionId);
@@ -274,6 +276,18 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Only the view on screen sizes the PTY — its one winsize is shared by every
   // client attached to it, and a hidden view's grid is stale.
   const onScreen = () => activeRef.current && document.visibilityState !== 'hidden';
+  /** Prompt marks, or a line to scroll to, whose text the buffer does not hold yet. */
+  const waitsForText = () => !anchorsResolvedRef.current || scrollWaitsRef.current;
+  // The buffer's text while something waits for it; stands still otherwise, so output re-renders nothing here.
+  const textVersionRef = useRef(0);
+  const textVersion = usePtySyncSession(
+    ptySyncRef.current,
+    (s) => {
+      if (waitsForText()) textVersionRef.current = s.contentVersion;
+      return textVersionRef.current;
+    },
+    active,
+  );
   const shellReadyRef = useRef(false);
   shellReadyRef.current = shellReady;
   // With the chat pane over the xterm, the chat is what the user sees — its
@@ -282,7 +296,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   showSimpleChatRef.current = showSimpleChat;
   // Keep shellRef in sync so callbacks and hooks that capture shellRef still work.
   shellRef.current = shell;
-  const processIsActive = process?.status ? isProcessRunning(process.status) : false;
+  const processIsActive = process ? hasWorker(process) : false;
   // The process ended (stopped / failed): no PTY to follow until it runs again, so the view gives
   // back what a live session holds — its watch, its output subscription, the shell's chunk window.
   // A plain shell (no process) and a process that has not started are not "ended".
@@ -290,7 +304,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // watched after it ends, by design: "stopped" is a chat's resting state, and the watch is what
   // carries another window's status change and the watcher-only progress stream. A watch on an
   // ended process costs nothing — pushes are event-driven and nothing flows for it.
-  const processEnded = !!process?.status && isProcessEnded(process.status);
+  const processEnded = !!process?.status && isEnded(process.status);
 
   // Live failed-to-start latch → banner. The loader only classifies a latched
   // process on navigation; when the worker dies instantly while this tab is
@@ -352,6 +366,8 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, []);
   const [traceFilters, setTraceFilters] = usePreference<TraceFilters>(PrefKey.TRACE_FILTERS);
   const [gutterExpanded, setGutterExpanded] = useState(false);
+  const openTrace = useCallback(() => setGutterExpanded(true), []);
+  const closeTrace = useCallback(() => setGutterExpanded(false), []);
   const [colVis, setColVis] = usePreference<ColVisibility>(PrefKey.COLUMN_VISIBILITY);
   const isMobile = useIsMobile();
   // Open side windows + active are dock state (URL: ?sideWindows&activeSideWindow),
@@ -484,7 +500,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // The caption rides as a note after the file line — bracketed, so a
         // multi-line note is typed into the prompt, never submitted line by line.
         if (caption) await shellRef.current?.sendInput(bracketedPaste(`User note: ${caption}`));
-        openSideTab(SideTabId.Files);
+        if (!bare) openSideTab(SideTabId.Files);
         // Opening the Files drawer (and the annotate dialog before it) drops
         // focus to <body> — hand it back to the terminal so typing continues.
         requestAnimationFrame(() => terminalRef.current?.focus());
@@ -492,14 +508,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // clipboard read failed — fall through to default xterm behavior
       }
     };
-  }, [inputDirInfo, openSideTab]);
+  }, [inputDirInfo, openSideTab, bare]);
 
-  // Scroll metrics from pty-sync library (firstVisibleRow, cellHeight, etc.)
-  const metrics = useScrollSync(terminalRef.current, ptySyncSnapshot.adapter, []);
-  const viewportY = metrics?.firstVisibleRow ?? 0;
-  const metricsCellHeight = metrics?.cellHeight ?? cellHeight;
-  const rows = metrics?.visibleRows ?? terminalRef.current?.rows ?? 24;
-
+  // A phone has no width to spare for the trace column.
+  const traceColumn = colVis.trace && !isMobile;
+  const showGutter = !!process && traceFilters.events && traceColumn;
+  const refLines = usePtySyncSession(ptySyncRef.current, (s) => s.refLines, active && showGutter);
   const {
     entries: gutterEntries,
     totalTraceEvents,
@@ -507,7 +521,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     liveCount,
     sessionStartTime,
     allEvents: allTraceEvents,
-  } = useTraceGutter(process ?? null, terminalReady, ptySyncRef.current, shellReady, ptySyncSnapshot.version);
+  } = useTraceGutter(process ?? null, terminalReady, ptySyncRef.current, shellReady, refLines);
   const lastMessageTime = useMemo(() => {
     // Latest history event timestamp — used to anchor the "time since last
     // message" indicator.
@@ -516,9 +530,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       .reduce<string | null>((max, e) => (max === null || e.timestamp > max ? e.timestamp : max), null);
     return last;
   }, [allTraceEvents]);
-  // A phone has no width to spare for the trace column.
-  const traceColumn = colVis.trace && !isMobile;
-  const showGutter = !!process && traceFilters.events && traceColumn;
   // Reserve gutter space based on user settings even before process resolves,
   // so xterm fits at the correct width from the start (avoids layout shift).
   const reserveGutterSpace = traceFilters.events && traceColumn;
@@ -536,11 +547,11 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   } = useAnnotationGutter(
     process?.session_id,
     terminalReady,
-    ptySyncSnapshot.adapter,
+    ptyAdapter,
     ptySyncRef.current,
     targetTimestamp,
     shellReady,
-    ptySyncSnapshot.version,
+    active,
     process?.workdir ?? undefined,
   );
   const annotationElements = useMemo(
@@ -650,7 +661,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     (text: string) => {
       const shell = shellRef.current;
       if (!shell || !text.trim()) return;
-      void shell.sendInput(bracketedPaste(text)).then(() => shell.sendInput('\r'));
+      void sendPromptToShell(shell, text);
       scheduleEnterRefetch();
     },
     [scheduleEnterRefetch],
@@ -695,8 +706,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Prompts-icon hover card on both the ribbon and the side window.
   const lastPromptText = mergedPrompts.length ? mergedPrompts[mergedPrompts.length - 1].text : null;
 
-  const timeGutterRows = useTimeGutter(ptySyncSnapshot.vt, viewportY, rows, ptySyncSnapshot.version);
-
   const scrollAnnotationToLine = useCallback((absoluteLine: number) => {
     ptySyncRef.current.getSnapshot().adapter?.scrollToRow(absoluteLine);
   }, []);
@@ -711,26 +720,45 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // Wait until the buffer actually contains the target row — during replay
   // the buffer grows progressively and the row may not exist yet.
   useEffect(() => {
+    scrollWaitsRef.current = false;
     if (pendingScrollLine === null) return;
     const adapter = ptySyncRef.current.getSnapshot().adapter;
     if (!adapter) return;
     const maxRow = adapter.getEvictionOffset() + adapter.getBufferLength();
     if (pendingScrollLine <= maxRow) {
       scrollAnnotationToLine(pendingScrollLine);
+    } else {
+      scrollWaitsRef.current = true;
     }
-  }, [pendingScrollLine, scrollAnnotationToLine, bufferFlushCount]);
+  }, [pendingScrollLine, scrollAnnotationToLine, textVersion]);
+
+  // Recalibrate Phase-1 segment when the real session start time becomes known.
+  // Before the effect below, which closes the segment it makes.
+  // sessionStartTime now comes from the earliest FlowData timestamp on
+  // process.flowDataStream (vendor-agnostic), not a Claude-specific record.
+  useEffect(() => {
+    if (!sessionStartTime || !ptyAdapter) return;
+    const startMs = new Date(sessionStartTime).getTime();
+    const term = terminalRef.current;
+    const rows = term ? Math.max(3, term.rows - 4) : 3;
+    ptySyncRef.current.initSegments(startMs, rows, ptyAdapter.getEvictionOffset());
+  }, [sessionStartTime, ptyAdapter]);
 
   // Rebuild anchor-based segments after replay is complete and annotations are loaded.
   // If no annotations, fall back to a default segment: [sessionStartTime → last transcript event].
-  // bufferFlushCount is bumped by the output handler on each write until anchors resolve,
-  // re-triggering this effect as content streams in (e.g. after page refresh).
+  // textVersion moves with the output until anchors resolve, re-triggering this effect as
+  // content streams in (e.g. after page refresh).
   useEffect(() => {
-    if (!terminalReady || !shellReady || !bufferFlushCount || !ptySyncSnapshot.adapter) return;
+    if (!terminalReady || !shellReady || !ptyAdapter) return;
     const anchors = getAnchors(sessionAnnotations);
     if (anchors.length > 0) {
       ptySyncRef.current.buildSegmentsFromAnchors(anchors);
       anchorsResolvedRef.current = ptySyncRef.current.hasAnchorSegments();
-    } else if (sessionStartTime) {
+      return;
+    }
+    // No prompt marks, so no text to wait for. One that arrives later runs this again.
+    anchorsResolvedRef.current = true;
+    if (sessionStartTime) {
       const lastEventMs = allTraceEvents
         .filter((e) => e.source === FlowDataSource.History)
         .reduce((max, e) => Math.max(max, new Date(e.timestamp).getTime()), 0);
@@ -742,10 +770,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     sessionAnnotations,
     terminalReady,
     shellReady,
-    ptySyncSnapshot.adapter,
+    ptyAdapter,
     sessionStartTime,
     allTraceEvents,
-    bufferFlushCount,
+    textVersion,
   ]);
 
   // The size this view last delivered to the PTY. Output drawn while the xterm is at another size
@@ -833,7 +861,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
     // Reset VT state on session switch
     ptySyncRef.current.resetSession();
-    setBufferFlushCount(0);
     anchorsResolvedRef.current = false;
 
     const t = setTimeout(() => {
@@ -848,17 +875,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, [sessionId, fitAndSync]);
 
   // Shell entity is resolved reactively by useShell(sessionId) above.
-
-  // Recalibrate Phase-1 segment when the real session start time becomes known.
-  // sessionStartTime now comes from the earliest FlowData timestamp on
-  // process.flowDataStream (vendor-agnostic), not a Claude-specific record.
-  useEffect(() => {
-    if (!sessionStartTime || !ptySyncSnapshot.adapter) return;
-    const startMs = new Date(sessionStartTime).getTime();
-    const term = terminalRef.current;
-    const rows = term ? Math.max(3, term.rows - 4) : 3;
-    ptySyncRef.current.initSegments(startMs, rows, ptySyncSnapshot.adapter.getEvictionOffset());
-  }, [sessionStartTime, ptySyncSnapshot.adapter]);
 
   /**
    * Terminal init/dispose
@@ -907,7 +923,8 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         perfLog('xterm initializeTerminal (active)');
       }
 
-      const term = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: 50000 });
+      const term = new XTerm({ ...XTERM_BASE_OPTIONS, scrollback: terminalScrollback() });
+      trackXterm(term);
 
       const fit = new FitAddon();
       term.loadAddon(fit);
@@ -948,7 +965,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // (`!isHeadless`), so a chat⇄terminal round trip mounts a fresh div
         // while worker_type never changes — leaving it bare, and every
         // pre-reversed Hebrew row reordered a second time by the browser.
-        applyRtlGridContract(container, workerCliVendor(process?.worker_type));
+        applySessionRtlContract(container, process);
         terminalRef.current = term;
         fitAddonRef.current = fit;
         container.addEventListener('paste', onDomPaste, true);
@@ -1008,7 +1025,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               perfLog('setTerminalReady(true) (active)');
             }
             setTerminalReady(true);
-            focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
+            if (autoFocusRef.current) focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
 
             requestAnimationFrame(() => {
               if (!disposed) {
@@ -1066,14 +1083,14 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, [sessionId, isHeadless]);
 
   // Which RTL/bidi contract a terminal follows depends on the CLI running in
-  // it, and worker_type arrives with the subscribed process — i.e. after
+  // it and on the machine it runs on; both arrive with the subscribed process — i.e. after
   // term.open() has already run. Deciding in its own layout effect re-applies
   // the contract the moment the vendor resolves, so a codex session never
   // paints a frame under Claude Code's contract (and back, if it ever swaps).
   useLayoutEffect(() => {
     const container = xtermContainerRef.current;
-    if (container) applyRtlGridContract(container, workerCliVendor(process?.worker_type));
-  }, [process?.worker_type]);
+    if (container) applySessionRtlContract(container, process);
+  }, [process?.worker_type, process?.compute_node_id]);
 
   // Intercept Cmd+F / Ctrl+F at the native DOM level so we can call preventDefault()
   // before the browser opens its own find bar. xterm's attachCustomKeyEventHandler
@@ -1126,10 +1143,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     if (!term) return;
     try {
       term.write(data, () => {
-        if (!anchorsResolvedRef.current) {
-          ptySyncRef.current.notifyBufferReady();
-          setBufferFlushCount((c) => c + 1);
-        }
+        if (waitsForText()) ptySyncRef.current.notifyBufferReady();
       });
     } catch (e) {
       console.error('[InteractiveTerminal] write failed:', e);
@@ -1209,7 +1223,6 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         terminalRef.current?.write('', () => {
           anchorsResolvedRef.current = false;
           ptySyncRef.current.notifyBufferReady();
-          setBufferFlushCount((c) => c + 1);
         });
       }
       setShellReady(true);
@@ -1227,10 +1240,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   });
 
   // The chunk window only feeds a live view (re-attach backlog, VT rebuild on resize); the
-  // backend recording is untouched and a restart fills a fresh window.
+  // backend recording is untouched and a restart fills a fresh window. A session at rest has no
+  // worker to write to it either.
+  const resting = process?.resting;
   useEffect(() => {
-    if (processEnded) shell?.releaseOutput();
-  }, [processEnded, shell]);
+    if (processEnded || resting) shell?.releaseOutput();
+  }, [processEnded, resting, shell]);
 
   // ── The dock's command, typed once the PTY is actually at a prompt ─────────
   //
@@ -1485,7 +1500,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         fitAndSync();
         if (!targetTimestamp) term.scrollToBottom();
         term.refresh(0, Math.max(0, term.rows - 1));
-        focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
+        if (autoFocusRef.current) focusTerminalUnlessEditingElsewhere(term, xtermContainerRef.current);
         // Warm = this panel already replayed its history; the refresh above is
         // the whole switch. A panel still attaching logs its cold `ready` later.
         if (shellReadyRef.current && !showSimpleChatRef.current && toplog.isOn('tab_switch') && claimTabSwitchReady()) {
@@ -1496,6 +1511,21 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       }
     });
   }, [active, terminalReady, sessionId, fitAndSync, targetTimestamp]);
+
+  // Placed in another layout (its tab ⇄ a workspace pane) while it stays the
+  // terminal on screen: the control that moved it went with the layout it was in,
+  // which would leave the keyboard on nothing. Focus only — the scroll position
+  // is the reader's, and the size follows the container by itself.
+  const placedBareRef = useRef(bare);
+  useEffect(() => {
+    if (placedBareRef.current === bare) return; // an activation is the effect above's
+    placedBareRef.current = bare;
+    if (!active || !terminalReady || !autoFocusRef.current) return;
+    const frame = requestAnimationFrame(() =>
+      focusTerminalUnlessEditingElsewhere(terminalRef.current, xtermContainerRef.current),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [bare, active, terminalReady]);
 
   // Re-assert this view's geometry to the backend PTY. Needed because the same
   // PTY can be attached in another tab with a different container size; whoever
@@ -1557,10 +1587,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         const fullPath = `${inputDirInfo.absPath}/${file.name}`;
         await shellRef.current?.sendInput(`\nFile ${file.name} is available here: ${shellQuote(fullPath)}\n`);
       }
-      openSideTab(SideTabId.Files);
+      if (!bare) openSideTab(SideTabId.Files);
       requestAnimationFrame(() => terminalRef.current?.focus());
     },
-    [inputDirInfo, openSideTab],
+    [inputDirInfo, openSideTab, bare],
   );
 
   // "Paste path" from the Files tab: into the chat composer at its caret when
@@ -1576,25 +1606,20 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     requestAnimationFrame(() => terminalRef.current?.focus());
   }, []);
 
-  // Simple-chat composer image paste — same upload + Files-tab-open behaviour as
+  // Simple-chat composer image paste and file drop — same upload + Files-tab-open behaviour as
   // the PTY paste/drop handlers, but returns the reference line(s) so the chat
   // composer can splice them into the next prompt (instead of sending to a PTY).
-  const handleChatPasteImages = useCallback(
-    async (incoming: File[], { initialCaption }: { initialCaption?: string } = {}): Promise<string[]> => {
-      if (!inputDirInfo || !incoming.length) return [];
-      // Offer markup before the pasted image(s) are attached. Cancel aborts.
-      const { files, caption } = await annotateImageFiles(incoming, { initialCaption });
-      if (!files.length) return [];
+  const handleChatAttachFiles = useCallback(
+    async (files: File[]): Promise<string[]> => {
+      if (!inputDirInfo) return [];
       const uploads = await fsStore.getState().uploadFiles(inputDirInfo.computeNodeTypeId, inputDirInfo.absPath, files);
       await Promise.all(uploads.map((u) => u.waitForCompletion()));
-      openSideTab(SideTabId.Files);
-      const refs = files.map(
+      if (!bare) openSideTab(SideTabId.Files);
+      return files.map(
         (file) => `File ${file.name} is available here: ${shellQuote(`${inputDirInfo.absPath}/${file.name}`)}`,
       );
-      // The caption is the user's own prompt text — it follows the refs as-is.
-      return caption ? [...refs, caption] : refs;
     },
-    [inputDirInfo, openSideTab],
+    [inputDirInfo, openSideTab, bare],
   );
 
   // Compute synthetic shell-pane active state for the ribbon
@@ -1685,9 +1710,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
   return (
     <ChatPlanModeProvider process={process}>
-      <div className={`relative flex h-full flex-col ${className}`} onDragOver={(e) => e.preventDefault()}>
+      <FileDropZone className={`relative flex h-full flex-col ${className}`}>
+        {process && <TryPluginBar process={process} />}
         {/* Top bar — ProcessToolbar (Claude pane) or PaneBar (Shell pane) */}
-        {process && activePane === 'claude' && (
+        {process && activePane === 'claude' && !bare && (
           <FrozenWhenHidden active={active}>
             <ProcessToolbar
               process={process}
@@ -1799,47 +1825,47 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                     className="absolute bottom-0 left-0 top-0"
                     style={{ width: 48, zIndex: gutterExpanded ? 50 : 1 }}
                   >
-                    <FrozenWhenHidden active={active}>
-                      <TraceGutter
-                        entries={gutterEntries}
-                        viewportY={viewportY}
-                        rows={rows}
-                        cellHeight={metricsCellHeight}
-                        expanded={gutterExpanded}
-                        onOpen={() => setGutterExpanded(true)}
-                        onClose={() => setGutterExpanded(false)}
-                      />
-                    </FrozenWhenHidden>
+                    <GutterSlot active={active} term={terminalRef.current} cellHeight={cellHeight}>
+                      {(view) => (
+                        <TraceGutter
+                          {...view}
+                          entries={gutterEntries}
+                          expanded={gutterExpanded}
+                          onOpen={openTrace}
+                          onClose={closeTrace}
+                        />
+                      )}
+                    </GutterSlot>
                   </div>
                 )}
                 {showTimeGutter && (
                   <div className="absolute bottom-0 top-0" style={{ left: 48, width: timeGutterWidth, zIndex: 1 }}>
-                    <FrozenWhenHidden active={active}>
-                      <TimeGutter
-                        rows={timeGutterRows}
-                        cellHeight={metricsCellHeight}
-                        filters={traceFilters}
-                        ptySyncSession={ptySyncRef.current}
-                        viewportY={viewportY}
-                        refLines={ptySyncSnapshot.refLines}
-                      />
-                    </FrozenWhenHidden>
+                    <GutterSlot active={active} term={terminalRef.current} cellHeight={cellHeight}>
+                      {(view, snapshot) => (
+                        <TimeGutter
+                          {...view}
+                          filters={traceFilters}
+                          ptySyncSession={ptySyncRef.current}
+                          snapshot={snapshot}
+                        />
+                      )}
+                    </GutterSlot>
                   </div>
                 )}
                 {showAnnotationGutter && (
                   <div className="absolute bottom-0 right-0 top-0" style={{ width: 24, zIndex: 1 }}>
-                    <FrozenWhenHidden active={active}>
-                      <AnnotationGutter
-                        elements={annotationElements}
-                        viewportY={viewportY}
-                        rows={rows}
-                        cellHeight={metricsCellHeight}
-                        createBookmark={createBookmark}
-                        createComment={createComment}
-                        deleteBookmark={deleteBookmark}
-                        onHoverRow={onAnnotationHoverRow}
-                      />
-                    </FrozenWhenHidden>
+                    <GutterSlot active={active} term={terminalRef.current} cellHeight={cellHeight}>
+                      {(view) => (
+                        <AnnotationGutter
+                          {...view}
+                          elements={annotationElements}
+                          createBookmark={createBookmark}
+                          createComment={createComment}
+                          deleteBookmark={deleteBookmark}
+                          onHoverRow={onAnnotationHoverRow}
+                        />
+                      )}
+                    </GutterSlot>
                   </div>
                 )}
                 {/* A held-back switch, either direction: says why the pane has
@@ -1861,7 +1887,9 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                     data-shown={showSimpleChat ? 'true' : 'false'}
                   >
                     <FrozenWhenHidden active={active && showSimpleChat}>
-                      <SimpleChatPane process={process} />
+                      <Suspense fallback={<ScreenLoading />}>
+                        <SimpleChatPane process={process} />
+                      </Suspense>
                     </FrozenWhenHidden>
                   </div>
                 )}
@@ -1869,21 +1897,23 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
               {/* Side window (non-Shell tabs) */}
               {sideWindowTabs.length > 0 && activeSideTab && (
-                <TabbedSideDrawer<SideTabId>
-                  open
-                  width="w-80"
-                  tabs={sideTabs}
-                  activeTab={activeSideTab}
-                  onActiveTabChange={selectSideTab}
-                  onCloseTab={closeSideTab}
-                  onOpenChange={sideWindows.closeAll}
-                  closeLabel={t`Close all side tabs`}
-                  closeText={t`Close all`}
-                  truncateLabels
-                  scrollableTabs
-                >
-                  {sidePanels}
-                </TabbedSideDrawer>
+                <Suspense fallback={null}>
+                  <TabbedSideDrawer<SideTabId>
+                    open
+                    width="w-80"
+                    tabs={sideTabs}
+                    activeTab={activeSideTab}
+                    onActiveTabChange={selectSideTab}
+                    onCloseTab={closeSideTab}
+                    onOpenChange={sideWindows.closeAll}
+                    closeLabel={t`Close all side tabs`}
+                    closeText={t`Close all`}
+                    truncateLabels
+                    scrollableTabs
+                  >
+                    {sidePanels}
+                  </TabbedSideDrawer>
+                </Suspense>
               )}
             </div>
 
@@ -1922,13 +1952,17 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               onSendPrompt={handleSendQuickPrompt}
               composer={
                 showSimpleChat && process ? (
-                  <ChatComposerBar process={process} onPasteImages={handleChatPasteImages} composerRef={composerRef} />
+                  <ChatComposerBar
+                    process={process}
+                    onAttachFiles={inputDirInfo ? handleChatAttachFiles : undefined}
+                    composerRef={composerRef}
+                  />
                 ) : undefined
               }
             />
           </FrozenWhenHidden>
         )}
-      </div>
+      </FileDropZone>
     </ChatPlanModeProvider>
   );
 };
@@ -1942,6 +1976,8 @@ export default React.memo(InteractiveTerminal, (prevProps, nextProps) => {
     processIdSame &&
     prevProps.className === nextProps.className &&
     prevProps.active === nextProps.active &&
+    prevProps.bare === nextProps.bare &&
+    prevProps.autoFocus === nextProps.autoFocus &&
     prevProps.process?.id === nextProps.process?.id
   );
 });

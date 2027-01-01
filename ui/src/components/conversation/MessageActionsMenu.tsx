@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Forward, MoreVertical, Pencil, SmilePlus, Star, Trash2, Zap, type LucideIcon } from 'lucide-react';
+import { Download, Forward, MoreVertical, Pencil, SmilePlus, Star, Trash2, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AgenticProcess, Conversation, TypeId, type ICloudOrigin } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
@@ -7,6 +7,7 @@ import { workerIcon } from '@src/components/lens-viewer/shared/transcript-featur
 import { useFavorites } from '@src/hooks/use-favorites';
 import { messageFavoriteRef } from '@src/components/favorites/favorite-target';
 import { useIsAdvanced } from '@src/components/view-mode';
+import { MODE_ICONS } from '@src/components/view-mode/mode-vocabulary';
 import { InputDialog } from '@src/components/ui/input-dialog';
 import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
 import {
@@ -20,6 +21,7 @@ import {
 import { Popover, PopoverAnchor } from '@src/components/ui/popover';
 import { localBundleUrl } from './flow-message-drafts';
 import { ChannelBadge } from './ChannelBadge';
+import { AutomationBlockedLabel } from './trust-marks';
 import { EmojiPickerContent } from './EmojiPicker';
 import { TaskItIcon, taskItHint } from './task-it';
 import type { WorkerType } from './conversation-session-constants';
@@ -56,6 +58,8 @@ interface MessageActionsMenuProps {
   deleteLocalCopyOnly?: boolean;
   /** Start a worker on this message — the header's launch bar, message-pinned prompt. */
   onLaunchWorker?: (worker: WorkerType) => void;
+  /** The message is held because its sender is not trusted: run it once, or trust the sender. */
+  blocked?: { onRunOnce: () => void; onRunAlways: () => void };
 }
 
 /** The conversation's current worker: the most-recently-linked AgenticProcess in its shared context. */
@@ -160,7 +164,9 @@ function MessageMenuItems({
   onOpenNote,
   onLaunchWorker,
   extraItems,
+  blocked,
 }: MessageActionsMenuProps & { onOpenPicker: () => void; onOpenNote: () => void }) {
+  const { t } = useLingui();
   const isAdvanced = useIsAdvanced();
   const { isFavorited, toggleFavorite } = useFavorites();
   const worker = useCurrentWorker(conversationId);
@@ -187,6 +193,28 @@ function MessageMenuItems({
           <DropdownMenuSeparator />
         </>
       )}
+      {blocked && (
+        <>
+          <DropdownMenuLabel className="py-1">
+            <AutomationBlockedLabel />
+          </DropdownMenuLabel>
+          <DropdownMenuItem
+            onSelect={blocked.onRunOnce}
+            title={t`Run on this message only; the sender stays untrusted`}
+            data-testid="message-run-once"
+          >
+            <Trans>Run once</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={blocked.onRunAlways}
+            title={t`Run, and trust this sender from now on`}
+            data-testid="message-run-always"
+          >
+            <Trans>Run always</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
       {extraItems?.map(({ key, label, icon: Icon, onSelect }) => (
         <DropdownMenuItem key={key} onSelect={onSelect} data-testid={`message-extra-${key}`}>
           <Icon className={ITEM_ICON} />
@@ -209,7 +237,7 @@ function MessageMenuItems({
       )}
       {onAutomate && (
         <DropdownMenuItem onSelect={onAutomate} data-testid="message-automate">
-          <Zap className={ITEM_ICON} />
+          <MODE_ICONS.vibe className={ITEM_ICON} />
           <Trans>Automate messages like this…</Trans>
         </DropdownMenuItem>
       )}

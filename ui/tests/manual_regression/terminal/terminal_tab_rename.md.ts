@@ -1,10 +1,15 @@
 import { test, expect } from '@playwright/test';
-import { dismissSetupModal, gotoShell, addTerminalTab } from './helpers';
+import { dismissSetupModal, gotoShell, addTerminalTab, closeAllOpenTabs } from './helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 test.describe('Terminal Tab Rename', () => {
   test.beforeEach(async ({ page }) => {
+    await closeAllOpenTabs();
     await dismissSetupModal(page);
+  });
+
+  test.afterEach(async () => {
+    await closeAllOpenTabs().catch(() => {});
   });
 
   test('double-click to rename a terminal tab', async ({ page }) => {

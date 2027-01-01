@@ -7,10 +7,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Conversation, ConversationKind, FlowMessage, FlowMessageKind, Invitation } from '@sdk';
+import type { EntityMember } from '@sdk/APIEntity';
 import { ConversationStatus } from '@sdk/entities/conversation';
 import {
   chipsFor,
   conversationFacets,
+  conversationSenderId,
   deskChipLabel,
   isDeskTicket,
   ticketChip,
@@ -58,6 +60,21 @@ describe('conversationFacets', () => {
   it('hub runtime (no is_unread on the row): an unread latest message → unread', () => {
     const f = conversationFacets(makeInputs({ latestRead: false }));
     expect(f.isUnread).toBe(true);
+  });
+
+  it('hub runtime: the read receipt counts when nobody but the viewer could have read the message', () => {
+    const inputs = makeInputs({ latestRead: false });
+    const me = { user_id: inputs.viewer.cloudUserId ?? inputs.viewer.localUserId } as EntityMember;
+    const unread = (members: EntityMember[], delivery_status: string) =>
+      conversationFacets({
+        ...inputs,
+        members,
+        latestMessage: { ...inputs.latestMessage, delivery_status } as unknown as FlowMessage,
+      }).isUnread;
+    expect(unread([me], 'received')).toBe(false);
+    expect(unread([me], 'delivered')).toBe(true);
+    expect(unread([me, { user_id: 'dana' } as EntityMember], 'received')).toBe(true);
+    expect(unread([], 'received')).toBe(true);
   });
 
   it("the backend's is_unread wins over the latest message", () => {
@@ -243,6 +260,19 @@ describe('ticket chip labels', () => {
       ),
     ).toBe('Closed');
   });
+  it('my own ticket whose customer has waited a day says so in the list, and only there', () => {
+    const chip = (viewerId: string, hours: number, status?: ConversationStatus) => {
+      const inp = ticketInputs({ viewerId, members: [requesterMember, staffMember], status });
+      inp.conv.waiting_since = new Date(Date.now() - hours * 3_600_000).toISOString();
+      const f = conversationFacets(inp);
+      expect(ticketChip(f.ticket!)?.label).not.toContain('Waiting');
+      return chipsFor(f).find((c) => c.key.startsWith('ticket-'))?.label;
+    };
+    expect(chip(STAFF, 23)).toBe('Picked up by you');
+    expect(chip(STAFF, 49)).toBe('Waiting for you · 2 d');
+    expect(chip('u-other', 49)).toBe('Picked up by Dana');
+    expect(chip(STAFF, 49, ConversationStatus.CLOSED)).toBe('Closed');
+  });
   it('staffView forces the desk side (a source-delivered row)', () => {
     expect(stateLabel(ticketInputs({ viewerId: REQUESTER, staffView: true }))).toBe('Not picked up');
   });
@@ -277,4 +307,11 @@ describe('deskChipLabel', () => {
     expect(deskChipLabel('Flowpad Support')).toBe('Flowpad help desk');
     expect(deskChipLabel('Flowpad help desk')).toBe('Flowpad help desk');
   });
+});
+
+it('uses the verified graph identity for its own ticket, never a same-id person', () => {
+  expect(conversationSenderId('g', { type: 'context_graph', id: 'g' })).toBe('context_graph-g');
+  expect(conversationSenderId('g', { type: 'user', id: 'g' })).toBe('g');
+  expect(conversationSenderId('u', { type: 'context_graph', id: 'g' })).toBe('u');
+  expect(conversationSenderId(undefined)).toBeNull();
 });

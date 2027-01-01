@@ -21,6 +21,7 @@ SUBAGENT = TypeInfo(
     creatable=True,
     api_visible=True,
     icon="Bot",
+    icon_field="icon",
     index_fields=["description"],
     asset_class="shared",
     family="agents",

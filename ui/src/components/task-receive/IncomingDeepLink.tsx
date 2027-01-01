@@ -1,10 +1,12 @@
-import { canSetUpProjects, dataContext, isCompleteGitOrigin, Project } from '@sdk';
+import { canSetUpProjects, dataContext, isCompleteGitOrigin, isTypeId, Project, TypeId } from '@sdk';
 import { isGitOrigin, type ProjectOrigin, projectOriginOf } from '@sdk/models/FSOrigin';
 import { t } from '@lingui/core/macro';
 import { useAuth } from '@sdk/react/hooks';
 import { DockPointer, STATE_KEY_PARAM } from '@src/navigation/DockPointer';
+import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { consumeInboundParams, DeepLinkAction, inboundParams } from '@src/navigation/inbound-link';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications/notify';
 import { withHomePage } from '@src/project-home-page/home-page-state';
 import { isSetupDeclined, useIncomingProjectStore } from '@src/store/use-incoming-project-store';
@@ -15,7 +17,7 @@ import { linkDoes, linkVouchedFor } from '@src/components/page-allow/link-consen
 import { IncomingProjectDialog } from './IncomingProjectDialog';
 import { IncomingTaskDialog } from './IncomingTaskDialog';
 import { LaunchDialog } from './LaunchDialog';
-import { useOfferSharedProjectSetUpOnOpen } from './use-shared-project-set-up';
+import { bringSharedAsset, useOfferSharedProjectSetUpOnOpen } from './use-shared-project-set-up';
 import { LAUNCH_ACTION, LAUNCH_PARAMS, launchPlanFromParams } from '@src/pages/entry/launch-plan';
 import { closeLaunch, openLaunch, useLaunchStore } from './launch-store';
 
@@ -36,7 +38,8 @@ import { closeLaunch, openLaunch, useLaunchStore } from './launch-store';
  * pull/clone flow; `conversation_id` → open that conversation; `task_id` alone
  * → the tasks dock. From the desktop's `project/<id>/open` (which hydrates
  * the project first): `project_id` alone → it is installed here, open it;
- * `project_error=unavailable|unreachable` → say which, open nothing.
+ * `project_error=unavailable|unreachable` → say which, open nothing. `opens`
+ * (with `project_id`) → what was shared is that asset of it, an agent: open it there.
  */
 /** The whole inbound payload — read together, scrubbed together, so no key can
  *  be left behind to replay on the next refresh. */
@@ -48,6 +51,7 @@ const DEEP_LINK_PARAMS = [
   'setup_git',
   'project_id',
   'project_error',
+  'opens',
   'title',
   'sender_name',
   'git_origin',
@@ -144,6 +148,8 @@ export function IncomingDeepLink() {
     const isGitSetup = params.get('setup_git') === '1';
     const projectId = params.get('project_id') || undefined;
     const projectError = params.get('project_error');
+    const opensParam = params.get('opens');
+    const opens = opensParam && isTypeId(opensParam) ? new TypeId(opensParam) : undefined;
     const title = params.get('title') || 'Shared';
     const senderName = params.get('sender_name') || undefined;
     const gitOriginParam = params.get('git_origin');
@@ -166,7 +172,7 @@ export function IncomingDeepLink() {
     // git-setup link also carries a git_origin (but no task_id).
     if (isGitSetup && gitOrigin) {
       if (isSetupDeclined(projectId)) return;
-      const pending = { gitOrigin, projectName: title, senderName, projectId };
+      const pending = { gitOrigin, projectName: title, senderName, projectId, opens };
       if (projectId && claimHydrateHop(projectId)) {
         // Backward compatibility (FLOWPAD-2199; remove in FLOWPAD-2200): the hub's
         // email link may name a project this box holds no row for. With no row,
@@ -199,17 +205,22 @@ export function IncomingDeepLink() {
       });
       return;
     }
-    if (projectId && projectError) {
+    const couldNotLoad = (error?: unknown) =>
       notify.warning({
         title: t`Couldn't open the project`,
-        message: t`Couldn't reach FlowPad to load this project. Open the link again to retry.`,
+        message: errorMessage(error, t`Couldn't reach FlowPad to load this project. Open the link again to retry.`),
         forceToast: true,
         durationMs: null,
       });
+    if (projectId && projectError) {
+      couldNotLoad();
       return;
     }
     if (projectId && !isGitSetup) {
-      openFromLink(withHomePage(DockPointer.forProject(projectId)));
+      const open = () =>
+        openFromLink((opens && buildDockPointer(opens, undefined)) ?? withHomePage(DockPointer.forProject(projectId)));
+      if (opens) void bringSharedAsset(projectId, opens).then(open, couldNotLoad);
+      else open();
       return;
     }
 
@@ -293,6 +304,7 @@ export function IncomingDeepLink() {
           senderName={pendingProject.senderName}
           projectId={pendingProject.projectId}
           nameTaken={pendingProject.nameTaken}
+          opens={pendingProject.opens}
           onClose={() => setPendingProject(null)}
         />
       )}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AgenticProcess, ProcessStatus, Shell, WorkerMode, dataManager, type IAgenticProcess } from '@sdk';
+import { AgenticProcess, SessionStatus, Shell, WorkerMode, dataManager, type IAgenticProcess } from '@sdk';
 
 interface SwitchModeInternals {
   _pendingTransport?: { pty_mode?: boolean; visible?: boolean };
@@ -129,7 +129,7 @@ describe('AgenticProcess.switchMode', () => {
     callActionSpy.mockRejectedValueOnce(error);
     const p = new AgenticProcess({
       id: '00000000-0000-4000-8000-000000000001',
-      status: ProcessStatus.RUNNING,
+      status: SessionStatus.READY,
       visible: true,
       pty_mode: true,
     } satisfies Partial<IAgenticProcess>);
@@ -187,7 +187,7 @@ describe('AgenticProcess.switchMode', () => {
     callActionSpy.mockRejectedValueOnce(error);
     const p = new AgenticProcess({
       id: '00000000-0000-4000-8000-000000000001',
-      status: ProcessStatus.STOPPED,
+      status: SessionStatus.CLOSED,
       visible: false,
       pty_mode: false,
       session_id: 'worker-session-xyz',
@@ -212,7 +212,7 @@ describe('AgenticProcess.switchMode', () => {
     callActionSpy.mockRejectedValueOnce(error).mockResolvedValueOnce(fakeOpenResult as never);
     const p = new AgenticProcess({
       id: '00000000-0000-4000-8000-000000000001',
-      status: ProcessStatus.STOPPED,
+      status: SessionStatus.CLOSED,
       visible: false,
       pty_mode: false,
       session_id: 'worker-session-xyz',

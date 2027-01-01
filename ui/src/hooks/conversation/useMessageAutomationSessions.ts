@@ -11,12 +11,17 @@ import {
   FlowMessage,
   QueryFilter,
   QueryRequest,
+  SessionStatus,
+  Trigger,
   TypeId,
-  isProcessFailed,
-  isProcessLive,
+  WorkerStatus,
+  isSessionError,
+  isTurnError,
+  isWorking,
+  statusFamily,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
-import { SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
+import { AUTOMATE_ROLE, SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
 
 const NONE: AgenticProcess[] = [];
 
@@ -41,8 +46,8 @@ export type AutomationState = 'working' | 'done' | 'failed';
 
 export function automationState(process: AgenticProcess): AutomationState {
   const status = String(process.status ?? '');
-  if (isProcessFailed(status)) return 'failed';
-  return isProcessLive(status) && process.busy ? 'working' : 'done';
+  if (isSessionError(status)) return 'failed';
+  return isWorking(status) ? 'working' : 'done';
 }
 
 /** What the session handed back — its declared output, kept as `<output>/<kind>.value.json` (`output_value`,
@@ -61,11 +66,40 @@ export function latestSession(sessions: ReadonlyMap<string, AgenticProcess>): Ag
   return newestBy([...sessions.values()], latestKey).get('latest') ?? null;
 }
 
-/** The messages a session was started on — its `flow_message-` context chips, minus the messages it sent. */
-export function sessionMessageIds(process: AgenticProcess): string[] {
-  return (process.sharedContextEntities ?? [])
-    .filter((tid) => tid.type === FlowMessage.type && process.getContextEntryData(tid)?.role !== SENT_ROLE.role)
+const messageIdsWhere = (process: AgenticProcess, keep: (role: unknown) => boolean): string[] =>
+  (process.sharedContextEntities ?? [])
+    .filter((tid) => tid.type === FlowMessage.type && keep(process.getContextEntryData(tid)?.role))
     .map((tid) => String(tid.id));
+
+/** The messages a session was started on — its `flow_message-` context chips, minus the messages it sent and
+ *  the one it was asked to automate. */
+export function sessionMessageIds(process: AgenticProcess): string[] {
+  return messageIdsWhere(process, (role) => role !== SENT_ROLE.role && role !== AUTOMATE_ROLE.role);
+}
+
+/** The message a session was asked to automate ("Automate messages like this"). */
+export function automateMessageIds(process: AgenticProcess): string[] {
+  return messageIdsWhere(process, (role) => role === AUTOMATE_ROLE.role);
+}
+
+/** Where an "Automate messages like this" session stands. `ready` only once it linked the automation it made
+ *  (the auto-stream-inbox skill does, on create): a turn that ended without one stopped to ask — `needs_you`. */
+type AutomateState = 'working' | 'ready' | 'needs_you' | 'failed';
+
+/** The session built an automation: one is linked in its context. */
+const madeAutomation = (process: AgenticProcess): boolean =>
+  (process.sharedContextEntities ?? []).some((tid) => tid.type === Trigger.type);
+
+/** Opened, and nobody has written in it yet: `ready` with a worker that has said nothing. */
+const notBegun = (process: AgenticProcess): boolean =>
+  String(process.status ?? '') === SessionStatus.READY &&
+  (!process.worker_status || process.worker_status === WorkerStatus.INITIALIZING);
+
+export function automateState(process: AgenticProcess): AutomateState {
+  const status = String(process.status ?? '');
+  if (isWorking(status) || statusFamily(status) === 'starting') return 'working';
+  if (madeAutomation(process)) return 'ready';
+  return isSessionError(status) || isTurnError(status) ? 'failed' : 'needs_you';
 }
 
 /** The conversation a session is keyed to (`target_typeid_str`) — zero or one key. */
@@ -76,6 +110,8 @@ function sessionConversationIds(process: AgenticProcess): string[] {
 
 const byRule = (p: AgenticProcess) => !!automationLineage(p);
 const byHand = (p: AgenticProcess) => !automationLineage(p);
+/** A chat automating a message like one of its own. One nobody wrote in yet says nothing on the message. */
+export const asksToAutomate = (p: AgenticProcess) => byHand(p) && automateMessageIds(p).length > 0 && !notBegun(p);
 
 /** The newest session per key among those `keep` admits (newest wins: a rule run twice on one message shows its latest). */
 export function newestBy(
@@ -93,7 +129,7 @@ export function newestBy(
 /** What a chip and the lifecycle line read of a session — the map is the same while this is. */
 const signature = (sessions: ReadonlyMap<string, AgenticProcess>): string =>
   [...sessions]
-    .map(([key, p]) => `${key}=${p.id}:${String(p.status ?? '')}:${p.name ?? ''}:${p.busy ? 1 : 0}:${String(p.context_data?.output_value ?? '')}`)
+    .map(([key, p]) => `${key}=${p.id}:${madeAutomation(p) ? 1 : 0}:${String(p.status ?? '')}:${p.name ?? ''}:${p.busy ? 1 : 0}:${String(p.context_data?.output_value ?? '')}`)
     .join('|');
 
 /** The newest sessions per key, as ONE map for as long as nothing a reader shows has changed: the live query
@@ -164,6 +200,8 @@ export function useLinkedSessions(
 export function useMessageSessions(conversationId: string | null | undefined): {
   automation: ReadonlyMap<string, AgenticProcess>;
   manual: ReadonlyMap<string, AgenticProcess>;
+  /** Asked to automate messages like it ("Automate messages like this"). */
+  automate: ReadonlyMap<string, AgenticProcess>;
 } {
   const targeted = useConversationProcesses(conversationId);
   // Only the ids of the conversation's own sessions are needed — read from its context, no query.
@@ -179,7 +217,8 @@ export function useMessageSessions(conversationId: string | null | undefined): {
   }, [targeted, ownKey]);
   const automation = useNewestBy(processes, sessionMessageIds);
   const manual = useNewestBy(processes, sessionMessageIds, byHand);
-  return { automation, manual };
+  const automate = useNewestBy(processes, automateMessageIds, asksToAutomate);
+  return { automation, manual, automate };
 }
 
 export function useMessageAutomationSessions(
@@ -188,11 +227,27 @@ export function useMessageAutomationSessions(
   return useNewestBy(useConversationProcesses(conversationId), sessionMessageIds);
 }
 
+const runIds = (p: AgenticProcess): string[] => {
+  const run = automationLineage(p)?.run_id;
+  return run ? [run] : [];
+};
+
+/** The session of each automation run in this conversation, by the run's id (its newest, when a run started
+ *  several): the tag menu shows a run by its session. No conversation id → no query. */
+export function useRunSessions(conversationId: string | null | undefined): ReadonlyMap<string, AgenticProcess> {
+  const processes = useConversationProcesses(conversationId);
+  return useMemo(() => newestBy(processes, runIds), [processes]);
+}
+
 const NO_IDS: readonly string[] = [];
 
-/** The newest automation session per conversation, for a list of conversations (the stream inbox rows) — ONE
- *  `$IN` query over `target_typeid_str`, the way the rows' messages are batched. */
-export function useConversationAutomationMarks(conversationIds: readonly string[]): ReadonlyMap<string, AgenticProcess> {
+/** What the rows of a list of conversations say about automations, per conversation: the newest session a rule
+ *  started (`runs`) and the newest one asked to automate a message (`automate`) — ONE `$IN` query over
+ *  `target_typeid_str`, the way the rows' messages are batched. */
+export function useConversationAutomationMarks(conversationIds: readonly string[]): {
+  runs: ReadonlyMap<string, AgenticProcess>;
+  automate: ReadonlyMap<string, AgenticProcess>;
+} {
   const key = [...new Set(conversationIds)].sort().join(',');
   const request = useMemo(() => {
     const ids = key ? key.split(',').map((id) => `conversation-${id}`) : NO_IDS;
@@ -205,5 +260,7 @@ export function useConversationAutomationMarks(conversationIds: readonly string[
     });
   }, [key]);
   const { data: processes = NONE } = useEntitiesQuery<AgenticProcess>(request, { enabled: !!key });
-  return useNewestBy(processes, sessionConversationIds);
+  const runs = useNewestBy(processes, sessionConversationIds);
+  const automate = useNewestBy(processes, sessionConversationIds, asksToAutomate);
+  return { runs, automate };
 }

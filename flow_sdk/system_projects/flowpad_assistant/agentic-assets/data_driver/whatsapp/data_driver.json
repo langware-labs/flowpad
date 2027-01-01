@@ -10,12 +10,14 @@
   "group_order": 1,
   "group_icon_name": "WhatsApp",
   "default_name": "WhatsApp bot",
-  "auth": {
-    "credential": "whatsapp",
-    "vars": {
-      "access_token": "FLOW_WHATSAPP_TOKEN",
-      "app_secret": "FLOW_WHATSAPP_SECRET",
-      "webhook_url": "FLOW_WHATSAPP_WEBHOOK_URL"
+  "dependencies": {
+    "whatsapp": {
+      "credential": "whatsapp",
+      "vars": {
+        "access_token": "FLOW_WHATSAPP_TOKEN",
+        "app_secret": "FLOW_WHATSAPP_SECRET",
+        "webhook_url": "FLOW_WHATSAPP_WEBHOOK_URL"
+      }
     }
   },
   "setup_wiki": "WhatsApp business number",

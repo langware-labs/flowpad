@@ -270,3 +270,54 @@ async def test_recover_project_action_fails_when_recovery_returns_none():
 
     assert isinstance(result, ApiFailResponse)
     assert "/any/path" in result.message
+
+
+@pytest.mark.asyncio
+async def test_startup_removes_a_temp_project_whose_folder_is_gone(bootstrapped_client, tmp_path, monkeypatch):
+    """A session in a temp folder gets a project. Once the folder is deleted, the next boot
+    removes the project with its wiki and its Claude folder, and nothing else."""
+    import json
+
+    import flow_sdk.fs_store.path_utils as path_utils
+    from flow_sdk.builtin.wiki import Wiki
+    from flow_sdk.fs_store.path_utils import canonical_posix_path
+    from flow_sdk.instance_settings import get_instance_settings
+    from flow_sdk.server.routes.bootstrap import _tidy_project_rows
+
+    # Every folder of a test is a temp one; ``real`` stands for the user's own folders.
+    monkeypatch.setattr(path_utils, "is_indexable_project_folder", lambda path: "/real/" in str(path))
+    claude_home = get_instance_settings().claude_projects_dir
+    assert Path.home() not in claude_home.parents, "this test deletes Claude folders"
+
+    def claude_folder(cwd: Path) -> Path:
+        folder = claude_home / str(cwd).replace("/", "-")
+        folder.mkdir(parents=True)
+        (folder / f"{uuid.uuid4()}.jsonl").write_text(json.dumps({"type": "user", "cwd": str(cwd)}) + "\n")
+        return folder
+
+    folders = {name: tmp_path / name for name in ("dead", "live", "real/gone")}
+    projects, claude = {}, {}
+    for name, folder in folders.items():
+        folder.mkdir(parents=True)
+        projects[name] = await Project.recover_by_path(str(folder))
+        claude[name] = claude_folder(Path(canonical_posix_path(folder)))
+    dead_wikis = await Wiki.get_all({"project_id": projects["dead"].id})
+    folders["dead"].rmdir()
+    folders["real/gone"].rmdir()
+
+    # A row older than the rule that a mount is stored resolved.
+    (tmp_path / "plain").mkdir()
+    legacy = Project(name=unique_project_name("plain"), fs_storage_mount_path=str(tmp_path / "plain"))
+    object.__setattr__(legacy, "fs_storage_mount_path", f"{tmp_path}/detour/../plain")
+    legacy.id = Project.allocate_id(legacy.model_dump())
+    await super(Project, legacy).save()
+
+    await _tidy_project_rows()
+
+    assert await Project.get_by_id(projects["dead"].id) is None
+    assert dead_wikis and not await Wiki.get_all({"project_id": projects["dead"].id})
+    assert not claude["dead"].exists()
+    for kept in ("live", "real/gone"):
+        assert await Project.get_by_id(projects[kept].id) is not None, kept
+        assert claude[kept].exists(), kept
+    assert (await Project.find_by_cwd(str(tmp_path / "plain"))).id == legacy.id

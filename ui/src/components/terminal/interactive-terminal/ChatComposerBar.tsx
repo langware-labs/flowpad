@@ -1,4 +1,4 @@
-import { AgenticProcess, isBusy, TypeId, WorkerStatus, type StatusBearingProcess } from '@sdk';
+import { AgenticProcess, isWorking, SessionStatus, TypeId, type StatusBearingProcess } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ProcessStatusIndicator, getStatusLabel } from '@src/components/agentic-progress/shared/status-indicator';
 import {
@@ -7,7 +7,6 @@ import {
 } from '@src/components/entity-execution-panel/CompactExecutionInput';
 import { BackgroundWorkChip } from '@src/components/entity-execution-panel/BackgroundWorkChip';
 import { QueueChip } from '@src/components/entity-execution-panel/QueueChip';
-import { isTerminalStatus } from '@src/components/entity-execution-panel/ChatActivityLine';
 import { useTurnActivity } from '@src/components/entity-execution-panel/hooks/useTurnActivity';
 import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications/notify';
@@ -22,11 +21,11 @@ interface ChatComposerBarProps {
   /** The interactive tab's live PTY AgenticProcess. */
   process: AgenticProcess;
   /**
-   * Handle images pasted into the composer — upload to the process input dir
-   * and open the Files side tab, returning a reference line per image. Supplied
-   * by InteractiveTerminal so chat paste reuses the exact PTY paste behaviour.
+   * Handle images pasted and files dropped into the chat — upload to the process
+   * input dir and open the Files side tab, returning a reference line per file.
+   * Supplied by InteractiveTerminal so chat paste reuses the exact PTY paste behaviour.
    */
-  onPasteImages?: (files: File[]) => Promise<string[] | void> | string[] | void;
+  onAttachFiles?: (files: File[]) => Promise<string[] | void> | string[] | void;
   /** Forwarded to the composer so the owner can insert text at its caret. */
   composerRef?: Ref<CompactExecutionInputHandle>;
 }
@@ -39,7 +38,7 @@ interface ChatComposerBarProps {
  * queue, and interrupts the in-flight turn via `interruptTurn()`. Status + busy
  * come from the gold entity, reflected live.
  */
-export function ChatComposerBar({ process, onPasteImages, composerRef }: ChatComposerBarProps) {
+export function ChatComposerBar({ process, onAttachFiles, composerRef }: ChatComposerBarProps) {
   const { t } = useLingui();
   const plan = useChatPlanMode();
 
@@ -51,30 +50,16 @@ export function ChatComposerBar({ process, onPasteImages, composerRef }: ChatCom
   const { data: liveProcess } = useEntity<AgenticProcess>(processTypeId, { watch: true });
   const reflected = liveProcess ?? process;
 
-  // Headless and PTY turns both broadcast status live now, so the reactive
-  // entity is the single source. The backend's turn-in-flight `busy` boolean
-  // (serialized alongside `status`; read via `isBusy`) drives the Stop button.
-  // Routing mid-turn sends to the queue is `promptOrEnqueue`'s job (called
-  // below), so the composer stays USABLE while busy instead of being locked
-  // out. A dead PTY reads ¬busy and is relaunched by prompt(), so it stays
-  // sendable.
-  const indicatorProcess = reflected;
-  const busy = isBusy(indicatorProcess);
+  // The saved status says whether a turn is in flight; it drives the Stop button. Routing mid-turn
+  // sends to the queue is `promptOrEnqueue`'s job (called below), so the composer stays usable.
+  const busy = isWorking(reflected.status);
 
-  // Gate the pill's "turn in flight" collapse on the same optimistic signal
-  // ChatActivityLine uses (`isPrompting` OR `busy`, see useTurnActivity), not
-  // on raw server-confirmed `busy` alone. `getDisplayStatus` already collapses
-  // a non-busy workerStatus to WORKING once `busy` flips true, but that flip
-  // only lands after the backend's websocket broadcast — until then this pill
-  // rendered the stale terminal workerStatus (e.g. INACTIVE) verbatim, for the
-  // whole round trip during which the activity line — gated on `active` —
-  // already read "Working" (FLOWPAD-2095).
+  // The pill reads "working" from the moment a send is admitted (`turn.active`, the same optimistic
+  // signal the activity line uses), before the backend's status write arrives over the socket.
   const turn = useTurnActivity(reflected);
-  const workerStatus = turn.status ?? reflected.workerStatus;
-  const displayStatusSource: StatusBearingProcess =
-    turn.active && isTerminalStatus(workerStatus)
-      ? { status: reflected.status, workerStatus: WorkerStatus.WORKING, busy: reflected.busy }
-      : indicatorProcess;
+  const displayStatusSource: StatusBearingProcess & { dismissed?: boolean | null } = turn.active
+    ? { status: SessionStatus.WORKING }
+    : reflected;
 
   const handleSend = useCallback(
     async (text: string) => {
@@ -106,7 +91,7 @@ export function ChatComposerBar({ process, onPasteImages, composerRef }: ChatCom
       onSend={handleSend}
       running={busy}
       onStop={handleStop}
-      onPasteImages={onPasteImages}
+      onAttachFiles={onAttachFiles}
       handleRef={composerRef}
       animateEnqueue
       draftScope={process.id}

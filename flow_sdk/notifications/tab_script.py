@@ -1,10 +1,6 @@
 """Run a script in an open Flowpad tab and get its answer back.
 
-Every other ``ui_command`` is one-way: the server tells a tab to do something and
-never hears how it went. A script is a question, so this is the one request/response
-on that channel: ``run_script`` goes out with a ``request_id``, the tab runs the code
-with the SDK in scope, and answers with a ``ui_command_result`` frame carrying
-``{ok, value}`` or ``{ok: false, error}``.
+Scripts and session shows share the request_id → ui_command_result channel.
 
 A script that throws is an ANSWER (``ok: false``). ``NoTab`` is the one failure: there
 is no tab to run it in.
@@ -13,6 +9,7 @@ is no tab to run it in.
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from typing import Any, Optional
 from uuid import uuid4
 
@@ -39,32 +36,42 @@ async def run_script_in_tab(code: str, *, connection_id: Optional[str] = None) -
     if isinstance(picked, NavigateResult):
         raise NoTab("No Flowpad tab is open on this machine to run the script in.")
     tab_id, ws = picked
+    with tab_request(tab_id) as (request_id, waiter):
+        await send_ui_command(ws, "run_script", request_id=request_id, code=code)
+        try:
+            return await asyncio.wait_for(waiter, SCRIPT_SECONDS) or {
+                "ok": False, "error": "the Flowpad tab closed before the script answered"
+            }
+        except asyncio.TimeoutError:
+            return {"ok": False, "error": f"the script did not finish within {SCRIPT_SECONDS:.0f}s"}
+
+
+@contextmanager
+def tab_request(tab_id: str):
+    """Register before sending. Only the selected tab can answer this request."""
     request_id = str(uuid4())
-    waiter: asyncio.Future = asyncio.get_running_loop().create_future()
+    waiter = asyncio.get_running_loop().create_future()
     _waiting[request_id] = (tab_id, waiter)
     try:
-        await send_ui_command(ws, "run_script", request_id=request_id, code=code)
-        return await asyncio.wait_for(waiter, SCRIPT_SECONDS)
-    except asyncio.TimeoutError:
-        return {"ok": False, "error": f"the script did not finish within {SCRIPT_SECONDS:.0f}s"}
+        yield request_id, waiter
     finally:
         _waiting.pop(request_id, None)
 
 
-def script_answered(frame: dict[str, Any]) -> None:
+def script_answered(frame: dict[str, Any], connection_id: Optional[str] = None) -> None:
     """A tab's ``ui_command_result`` frame: hand it to whoever waits for it. A late or
     unknown answer is dropped."""
     held = _waiting.get(str(frame.get("request_id") or ""))
-    if held is None or held[1].done():
+    if held is None or held[1].done() or (connection_id is not None and held[0] != connection_id):
         return
     if frame.get("ok"):
         held[1].set_result({"ok": True, "value": frame.get("value")})
     else:
-        held[1].set_result({"ok": False, "error": str(frame.get("error") or "the script failed")})
+        held[1].set_result({"ok": False, "error": str(frame.get("error") or "the tab reported a failure")})
 
 
 def tab_closed(connection_id: str) -> None:
-    """The tab is gone: every script it was running is answered now, not at its time cap."""
+    """Wake every caller now. None means the tab closed without a reply."""
     for tab_id, waiter in list(_waiting.values()):
         if tab_id == connection_id and not waiter.done():
-            waiter.set_result({"ok": False, "error": "the Flowpad tab closed before the script answered"})
+            waiter.set_result(None)

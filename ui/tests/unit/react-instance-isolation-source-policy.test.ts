@@ -73,11 +73,13 @@ describe('React launched-instance isolation source policy', () => {
       'dock-dead-scope-tab-setup.test.tsx',
       'home-customization-path-home-page.test.tsx',
       'hub-records-paging.test.tsx',
+      'new-conversation-dialog-repeat-create.test.tsx',
       'project-context-locale-follows.test.ts',
       'project-locale-memory.test.ts',
       'pty_corruption.test.ts',
       'reactivity.test.ts',
       'shell_stress.test.ts',
+      'ticket-page-settles.test.tsx',
       'unit/hooks/useClaudeHistory.test.tsx',
       'unit/hooks/useEntityByPath.test.tsx',
       'unit/useFS.test.tsx',
@@ -95,7 +97,9 @@ describe('React launched-instance isolation source policy', () => {
   });
 
   it('materializes and removes the asset-loader fixture in a per-run temp dir, outside the instance state', () => {
-    expect(ASSET_LOADER).toMatch(/path\.join\(tmpdir\(\),\s*'flowpad-react-fixtures',\s*`asset-loader-\$\{randomUUID\(\)\}`/s);
+    expect(ASSET_LOADER).toMatch(
+      /path\.join\(tmpdir\(\),\s*'flowpad-react-fixtures',\s*`asset-loader-\$\{randomUUID\(\)\}`/s,
+    );
     expect(ASSET_LOADER).toContain('rmSync(PROJECT_ROOT, { recursive: true, force: true })');
     expect(ASSET_LOADER).not.toContain("const PROJECT_ROOT = '/private/tmp'");
     expect(ASSET_LOADER).not.toContain("const SKILL_PATH = '/private/tmp");

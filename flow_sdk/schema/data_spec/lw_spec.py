@@ -14,7 +14,8 @@ A project's lw is its statement docs: plain markdown docs holding fenced YAML bl
     ```
 
 * A **statement** is architecture: one sentence that is true by design. ``issues`` are the
-  violations found in today's code; none means it passes. It has no id.
+  violations found in today's code; none means it passes. ``exceptions`` are the cases its owner
+  allows. It has no id.
 * A **requirement** is implementation: one sentence of what must be built. Requirements are a
   list of the statements block they implement.
 * A ``test_debug`` block is what tagit writes in a rules doc: the tests the rules are bound to
@@ -30,9 +31,9 @@ Stdlib + pydantic only, like the rest of ``data_spec``.
 from __future__ import annotations
 
 import re
-from typing import Any, ClassVar, Literal, Optional
+from typing import Any, ClassVar, Literal, Optional, Union
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, JsonValue, field_validator, model_validator
 
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.tags.grammar import normalize_tag
@@ -72,6 +73,15 @@ def split_about(value: str) -> tuple[str, Optional[int]]:
     return (found.group(1), int(found.group(2))) if found else (value, None)
 
 
+def _files(value: list[str]) -> list[str]:
+    for item in value:
+        path, line = split_about(item)
+        _inside_the_project(path)
+        if line == 0:
+            raise ValueError("a line starts at 1")
+    return value
+
+
 class LwSiteSpec(DataSpec):
     """A test the rules are bound to, relative to the project root."""
 
@@ -84,18 +94,36 @@ class LwSiteSpec(DataSpec):
     _rel_path = field_validator("rel_path")(classmethod(lambda cls, v: _inside_the_project(v)))
 
 
+class ExceptionSpec(DataSpec):
+    """A case the statement's owner allows although it breaks the statement. Not an issue: nothing is to be fixed."""
+
+    spec_kind: ClassVar[str] = "lw.exception"
+
+    #: What is allowed, and when.
+    text: str
+    why: Optional[str] = None
+    #: The files it is about, as a statement's ``about``.
+    about: list[str] = []
+
+    _text = field_validator("text")(classmethod(lambda cls, v: _sentence(v)))
+    _why = field_validator("why")(classmethod(lambda cls, v: v if v is None else _sentence(v)))
+    _about = field_validator("about")(classmethod(lambda cls, v: _files(v)))
+
+
 class StatementSpec(DataSpec):
     """One sentence of architecture."""
 
     spec_kind: ClassVar[str] = "lw.statement"
 
     text: str
-    #: ``stated`` by the owner, or ``proven`` by a test or a root cause.
-    basis: Optional[Literal["stated", "proven"]] = None
+    #: ``stated`` by the owner, ``proven`` by a test or a root cause, or ``proposed`` — offered for the owner to accept.
+    basis: Optional[Literal["stated", "proven", "proposed"]] = None
     #: What in today's code violates the statement. Empty means it passes.
     issues: list[str] = []
     #: The files the statement is about: ``path`` or ``path:line``, from the project root.
     about: list[str] = []
+    #: The cases its owner allows. A statement with exceptions still passes.
+    exceptions: list[ExceptionSpec] = []
 
     @model_validator(mode="before")
     @classmethod
@@ -109,16 +137,7 @@ class StatementSpec(DataSpec):
 
     _text = field_validator("text")(classmethod(lambda cls, v: _sentence(v)))
     _issues = field_validator("issues")(classmethod(lambda cls, v: [_sentence(i) for i in v]))
-
-    @field_validator("about")
-    @classmethod
-    def _about(cls, value: list[str]) -> list[str]:
-        for item in value:
-            path, line = split_about(item)
-            _inside_the_project(path)
-            if line == 0:
-                raise ValueError("a line starts at 1")
-        return value
+    _about = field_validator("about")(classmethod(lambda cls, v: _files(v)))
 
 
 class RequirementSpec(DataSpec):
@@ -138,6 +157,8 @@ class _BlockSpec(DataSpec):
     kind: ClassVar[str]
     #: The fields as they are written, in order.
     fields: ClassVar[tuple[str, ...]]
+    #: The basis ``lw.put`` gives a new statement that names none. Loading never fills one in.
+    new_basis: ClassVar[Optional[str]] = None
 
     tag: str
     depends_on: list[str] = []
@@ -163,6 +184,7 @@ class StatementsBlockSpec(_BlockSpec):
     spec_kind: ClassVar[str] = "lw.statements"
     kind: ClassVar[str] = STATEMENTS
     fields: ClassVar[tuple[str, ...]] = ("tag", "depends_on", "statements", "requirements")
+    new_basis: ClassVar[Optional[str]] = "proposed"
 
     statements: list[StatementSpec] = Field(min_length=1)
     requirements: list[RequirementSpec] = []
@@ -185,3 +207,49 @@ class TestDebugBlockSpec(_BlockSpec):
 #: The fence languages lw owns, each with its shape.
 BLOCK_SPECS: dict[str, type[_BlockSpec]] = {spec.kind: spec for spec in (StatementsBlockSpec, TestDebugBlockSpec)}
 BLOCK_KINDS = tuple(BLOCK_SPECS)
+
+
+class TagPutSpec(DataSpec):
+    """The body of the ``tag`` entity's ``put`` action: ``flow tag put``, naming a project and no doc."""
+
+    spec_kind: ClassVar[str] = "lw.tag_put"
+
+    project_id: str
+    kind: Literal["statements", "test_debug"] = STATEMENTS
+    #: The whole block, as the command's ``--json``. JSON and not a block spec: ``put`` checks it, so its
+    #: problems are the command's.
+    block: dict[str, JsonValue]
+    #: The revision of the doc the caller read; None when it read that there is no doc.
+    expected_revision: Optional[str] = None
+
+
+class TagDropSpec(DataSpec):
+    """The body of the ``tag`` entity's ``drop`` action: ``flow tag drop``, naming a project and no doc."""
+
+    spec_kind: ClassVar[str] = "lw.tag_drop"
+
+    project_id: str
+    #: The revision of the doc the caller read.
+    expected_revision: str
+
+
+class TagWriteResultSpec(DataSpec):
+    """What a put or a drop wrote: the doc, its new revision, and the exceptions a put took away."""
+
+    spec_kind: ClassVar[str] = "lw.tag_write_result"
+
+    path: str
+    revision: str
+    removed_exceptions: list[ExceptionSpec] = []
+
+
+class TagStatementsSpec(DataSpec):
+    """A tag's block in a project and the doc it is in. No doc: all None. The doc holds no valid block for
+    the tag: ``kind`` and ``block`` are None."""
+
+    spec_kind: ClassVar[str] = "lw.tag_statements"
+
+    kind: Optional[Literal["statements", "test_debug"]] = None
+    block: Optional[Union[StatementsBlockSpec, TestDebugBlockSpec]] = None
+    path: Optional[str] = None
+    revision: Optional[str] = None

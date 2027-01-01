@@ -1,5 +1,5 @@
 import { AgenticProcess, parentOfTab, tabForDockKey, Tab, TypeId, type ShowTarget } from '@sdk';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAllTabs } from '@src/tabs/use-tab-manager';
@@ -163,4 +163,20 @@ export function useSessionShowState(processId: string | null) {
     setLatestShown(null);
   }, [processId]);
   return { latestShown, setLatestShown, hasPushedDisplayRef };
+}
+
+/** How often each session's display was told that what it shows may have changed. Kept here, not in the workspace:
+ *  one that is built again (Back does that) and counts from 0 would read as a change, and reload a page the person
+ *  only came back to. */
+const epochs = new Map<string, number>();
+
+/** A session's `contentEpoch` (content-panel.tsx), and what raises it. */
+export function useContentEpoch(processId: string | null): [epoch: number, changed: () => void] {
+  const [, render] = useReducer((n: number) => n + 1, 0);
+  const key = processId ?? '';
+  const changed = useCallback(() => {
+    epochs.set(key, (epochs.get(key) ?? 0) + 1);
+    render();
+  }, [key]);
+  return [epochs.get(key) ?? 0, changed];
 }

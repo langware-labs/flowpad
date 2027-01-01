@@ -2,12 +2,13 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { RemoteWorkerSession, RemoteWorkerSessionStatus } from '@sdk';
 import { sessionRole } from '@src/hooks/useConversationSessions';
 import { useAuth } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { byWorkerSessionActivityDesc, sessionsQuery } from '@src/hooks/useRemoteWorkerSessions';
 import { isLiveSessionOpen } from '@src/components/conversation/session-card-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@src/lib/utils';
 
@@ -49,15 +50,18 @@ function usePulse(latest: RemoteWorkerSession | undefined, myUserId: string | un
  *  is received and blue when one is sent. */
 export function LiveSessionsChip() {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const [open, setOpen] = useState(false);
-  const { data: sessions = [] } = useEntitiesQuery<RemoteWorkerSession>(sessionsQuery);
+  const started = useAfterPrimaryContent();
+  const { data: sessions = [] } = useEntitiesQuery<RemoteWorkerSession>(sessionsQuery, { enabled: started });
 
   // Not memoized: Date.now() must be read each render for the expiry check.
   const now = Date.now();
-  const live = sessions.filter((s) => isLiveSessionOpen(s, now)).sort(byWorkerSessionActivityDesc);
-
   const { cloudUser } = useAuth();
+  // Only sessions the viewer is in: a shared ticket also stores other members' sessions here.
+  const live = sessions
+    .filter((s) => isLiveSessionOpen(s, now) && sessionRole(s, cloudUser?.id) !== 'observer')
+    .sort(byWorkerSessionActivityDesc);
   // `live` is sorted newest activity first.
   const pulse = usePulse(live[0], cloudUser?.id);
 

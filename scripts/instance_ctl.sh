@@ -15,7 +15,7 @@
 # uses 5000 (macOS AirPlay).
 #
 # Usage:
-#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL]
+#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep]
 #   scripts/instance_ctl.sh kill   <name> [--keep-env | --purge]
 #   scripts/instance_ctl.sh status [<name>]
 #   scripts/instance_ctl.sh list
@@ -25,6 +25,10 @@
 # commands run against that instance target it: `FLOW_INSTANCE=<name> flow ...`
 # (reads ~/.flow/instances/<name>/server.json). Spawned agentic workers inherit
 # FLOW_INSTANCE from the backend automatically.
+#
+# An instance that a Flowpad session launches ends itself once that session is over and nobody used
+# it for hours (flow_sdk/instances/unused.py); its data stays, and `launch` brings it back. One that
+# a person launches, or any with --keep, runs until `kill`: use --keep for an instance you hand over.
 #
 set -euo pipefail
 
@@ -102,18 +106,16 @@ name_index() {
 require_uv()  { command -v uv  >/dev/null 2>&1 || die "uv not found on PATH"; }
 require_npm() { command -v npm >/dev/null 2>&1 || die "npm not found on PATH"; }
 
-# Detached background spawn that works on both Linux (setsid) and macOS (no
-# setsid). Detaching from the controlling terminal so the child survives this
-# shell. With MINIHUB_RELOAD=False the backend is a single process (no uvicorn
-# reloader fork), so PID + port-based kill is enough — we don't need a process
-# group. Echoes the child PID.
+# Detached background spawn, in a session of its own: `setsid`, or Perl's where there is none (macOS). A caller
+# that ends its command's whole process group (Codex does; `nohup` does not help) then leaves the
+# instance alone. With MINIHUB_RELOAD=False the backend is a single process (no uvicorn reloader fork), so
+# PID + port-based kill is enough. Echoes the child PID.
+# What it starts is no worker of the session that launches it, nor is anyone in a terminal there.
 spawn_detached() {
   local logfile="$1"; shift
-  if command -v setsid >/dev/null 2>&1; then
-    setsid "$@" >"$logfile" 2>&1 < /dev/null &
-  else
-    nohup "$@" >"$logfile" 2>&1 < /dev/null &
-  fi
+  local own_session=(setsid)
+  command -v setsid >/dev/null 2>&1 || own_session=(perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV')
+  "${own_session[@]}" env -u FLOWPAD_WORKER -u FLOWPAD_WORKER_OF "$@" >"$logfile" 2>&1 < /dev/null &
   echo $!
 }
 
@@ -124,7 +126,8 @@ spawn_detached() {
 #   * it is not on the protected list (long-lived instances),
 #   * no live process carries FLOW_INSTANCE=<name> in its environment
 #     (ownership check — port checks lie once the 500X/600X band is recycled),
-#   * no file under its data dir was touched within the age window (1 day),
+#   * no file under its data dir was touched within the age window (1 day; 7 for
+#     one that ended itself: nobody said it was finished),
 #   * no git repo in its workspace has uncommitted changes (kept, and said so).
 # The instance dir holds everything: DB, records, its projects (workspace/),
 # workspaces/ and user-scope assets (home/). Pre-move instances also left
@@ -135,11 +138,11 @@ spawn_detached() {
 PROTECTED_INSTANCES="${PROTECTED_INSTANCES:-prod oss dev-1 dev-2}"
 
 cmd_gc() {
-  local yes=0 age_days=1
+  local yes=0 age_days=1 ended_days=7
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=1; shift;;
-      --age) age_days="$2"; shift 2;;
+      --age) age_days="$2"; ended_days="$2"; shift 2;;
       *) die "unknown gc flag: $1";;
     esac
   done
@@ -160,7 +163,7 @@ cmd_gc() {
   # delete loop split it on spaces and `rm -rf`'d the FIRST word — the real
   # `prod` instance, database included. `launch` runs `cmd_gc --yes`, so it
   # happened with no prompt.
-  local candidates=() count=0 d name
+  local candidates=() count=0 d name days
   for d in "$root"/*/; do
     [ -d "$d" ] || continue
     name="$(basename "$d")"
@@ -172,7 +175,9 @@ cmd_gc() {
     esac
     in_list "$name" "$PROTECTED_INSTANCES" && continue
     [[ "$ps_env_dump" =~ (^|[[:space:]])FLOW_INSTANCE=$name([[:space:]]|$) ]] && continue
-    [ -n "$(find "$d" -type f -mtime "-$age_days" -print -quit 2>/dev/null)" ] && continue
+    days="$age_days"
+    grep -q '"ended_at": *"' "$(registry "$name")" 2>/dev/null && days="$ended_days"
+    [ -n "$(find "$d" -type f -mtime "-$days" -print -quit 2>/dev/null)" ] && continue
     if has_dirty_repo "$d/workspace" || has_dirty_repo "$(legacy_workspace "$name")"; then
       log "gc: keeping '$name' — a repo in its workspace has uncommitted changes"
       continue
@@ -260,17 +265,24 @@ cmd_launch() {
   local name="${1:-}"; shift || true
   [ -n "$name" ] || die "launch needs an instance name, e.g. 'launch dev-1'"
 
-  local email="" password="" hub="$HUB_URL_DEFAULT"
+  local email="" password="" hub="$HUB_URL_DEFAULT" own_signin=0 keep=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --email)    email="$2"; shift 2;;
       --password) password="$2"; shift 2;;
       --hub)      hub="$2"; shift 2;;
+      --no-signup) own_signin=1; shift;;
+      --keep)     keep=1; shift;;
       *) die "unknown flag: $1";;
     esac
   done
   email="${email:-$name@local.test}"
   password="${password:-$name-pw-1234}"
+  # A relaunch stays on the hub the instance was launched against, not the caller's env hub.
+  if [ "$hub" = "$HUB_URL_DEFAULT" ] && [ -f "$(env_file "$name")" ]; then
+    local kept; kept="$(sed -n 's/^FLOWPAD_HUB_URL=//p' "$(env_file "$name")" | tail -1)"
+    [ -n "$kept" ] && hub="$kept"
+  fi
 
   require_uv; require_npm
 
@@ -291,6 +303,13 @@ cmd_launch() {
   # tab) must still reach it. Scanning from the name's preferred port again moved a relaunched
   # instance down to any lower port a sibling had freed in the meantime.
   local prev_fe="" prev_be=""
+  # The session whose end lets this instance end itself; "" = none, it runs until `kill`. An agent that
+  # relaunches such an instance does not take it over.
+  local owner=""
+  if [ "$keep" = 0 ] && [ "${FLOWPAD_WORKER:-}" = 1 ] && ! in_list "$name" "$PROTECTED_INSTANCES" \
+    && ! grep -q '"owner_session": *""' "$(registry "$name")" 2>/dev/null; then
+    owner="${FLOWPAD_WORKER_OF:-}"
+  fi
   if [ -f "$(registry "$name")" ]; then
     prev_fe="$(registry_port "$name" frontend)"
     prev_be="$(registry_port "$name" backend)"
@@ -320,6 +339,12 @@ cmd_launch() {
   log "env file   : $ef"
 
   # ---- 1. create the hub user (idempotent: 'Email already exists' is fine) ----
+  if [ "$own_signin" = 1 ]; then
+    # A hub where the person signs in themselves (staging): no test user is created there, and no
+    # password login is tried -- the instance opens signed out and they sign in on its page.
+    log "no sign-up on $hub: sign in on the instance's own page"
+    email=""; password=""
+  else
   log "creating hub user on $hub ..."
   local signup
   signup="$(curl -s -m 8 -X POST "$hub/api/v1/signup" \
@@ -331,6 +356,7 @@ cmd_launch() {
     log "hub user created"
   else
     warn "signup response was unexpected (continuing): ${signup:0:160}"
+  fi
   fi
 
   # ---- 2. write the single per-instance env file (vite + backend both read it) ----
@@ -361,7 +387,7 @@ FLOWPAD_CLOUD_USER_EMAIL=$email
 FLOWPAD_CLOUD_USER_PASSWORD=$password
 MINIHUB_RELOAD=False
 FLOWPAD_SKIP_DOTENV=true
-FLOWPAD_SKIP_FIRST_RUN_SETUP=true
+FLOWPAD_SKIP_FIRST_RUN_SETUP=${FLOWPAD_SKIP_FIRST_RUN_SETUP:-true}
 # The UI is a Vite dev server on another port: no local cookie-gate token (docs/cookie-gate.md).
 FLOWPAD_COOKIE_GATE=off
 EOF
@@ -389,18 +415,21 @@ EOF
   # ---- 4. launch frontend (vite), detached ----
   # --mode '$name' makes vite loadEnv pick up .env.$name.local with HIGHER
   # precedence than the repo's .env.local, so our VITE_PORT/VITE_API_URL win.
+  # Its live heap is about 400 MB. With no limit node lets the garbage of days pile up to 3 GB before it collects.
+  # Not through npm, which would stay above it.
   log "starting frontend -> $fe_log"
   local fe_pid
   fe_pid=$(spawn_detached "$fe_log" bash -c "
     set -a; source '$ef'; set +a
     cd '$REPO_ROOT/ui'
-    exec npm run dev -- --mode '$name' --port $fe_port
+    exec node --max-old-space-size=768 ./node_modules/vite/bin/vite.js --mode '$name' --port $fe_port
   ")
 
   # ---- 5. record registry ----
   cat > "$(registry "$name")" <<EOF
 {
   "name": "$name",
+  "owner_session": "$owner",
   "frontend_port": $fe_port,
   "backend_port": $be_port,
   "hub_url": "$hub",
@@ -422,7 +451,9 @@ EOF
     fi
     sleep 1
   done
-  if [ "$up" = 1 ]; then
+  if [ "$up" = 1 ] && [ "$own_signin" = 1 ]; then
+    log "backend is up — signed out; sign in at http://localhost:$fe_port"
+  elif [ "$up" = 1 ]; then
     log "backend is up — triggering cloud login"
     # No body: the backend logs in with FLOWPAD_CLOUD_USER_EMAIL/PASSWORD from the env file above
     # (env mode). A body is the browser-mode {browser, profile} choice -- credentials there are a 422.
@@ -440,6 +471,7 @@ EOF
   echo "    Frontend : http://localhost:$fe_port"
   echo "    Backend  : http://localhost:$be_port  (instance=$name, user=$email)"
   echo "    Stop with: scripts/instance_ctl.sh kill $name"
+  [ -z "$owner" ] || echo "    Ends itself when this session is over and nobody used it for hours (launch --keep: never)"
 }
 
 # ---------------------------------------------------------------------------
@@ -469,11 +501,32 @@ cmd_kill() {
   # etc.); fall back to a plain PID kill where group-kill isn't available. With
   # MINIHUB_RELOAD=False the backend is a single process, so the port-based
   # fallback below covers any stray regardless.
+  _pid_alive() {
+    local pid="$1"
+    kill -0 "$pid" 2>/dev/null || return 1
+    if [ -r "/proc/$pid/stat" ]; then
+      local st; st=$(sed -nE 's/.*\) ([A-Za-z]).*/\1/p' "/proc/$pid/stat" 2>/dev/null || true)
+      [ "$st" = "Z" ] && return 1
+    fi
+    return 0
+  }
+
+  # The lock holder: on macOS backend_pid is only the `uv` wrapper, so killing it misses this child.
+  # Trusted only while it has server.lock open, so a stale server.pid never KILLs a reused pid.
+  local inst_dir; inst_dir="$(instance_dir "$name")"
+  local lock_pid; lock_pid=$(grep -xE '[0-9]+' "$inst_dir/server.pid" 2>/dev/null || true)
+  if [ -n "$lock_pid" ]; then
+    local holders; holders=$(lsof -t "$inst_dir/server.lock" 2>/dev/null || true)
+    grep -qx "$lock_pid" <<<"$holders" || lock_pid=""
+  fi
+
+  local wait_pids=()
   local p
-  for p in "$be_pid" "$fe_pid"; do
+  for p in "$be_pid" "$fe_pid" "$lock_pid"; do
     [ -n "$p" ] || continue
     kill -TERM -- "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null || true
     log "sent TERM to pid $p"
+    wait_pids+=("$p")
   done
   sleep 1
   # Port-based fallback (handles re-parented strays not under the recorded PIDs).
@@ -490,8 +543,42 @@ cmd_kill() {
       log "killing leftover PIDs on port $p: $pids"
       # shellcheck disable=SC2086
       kill -TERM $pids 2>/dev/null || true
+      local lp
+      for lp in $pids; do wait_pids+=("$lp"); done
     fi
   done
+
+  # Wait up to 4s for every targeted pid to exit, then KILL survivors: a live old
+  # backend keeps the singleton lock and the relaunch exits "already running".
+  if [ "${#wait_pids[@]}" -gt 0 ]; then
+    local tick alive_any
+    for tick in $(seq 1 40); do
+      alive_any=0
+      for p in "${wait_pids[@]}"; do
+        if _pid_alive "$p"; then alive_any=1; break; fi
+      done
+      [ "$alive_any" = 0 ] && break
+      sleep 0.1
+    done
+    local killed_any=0
+    for p in "${wait_pids[@]}"; do
+      if _pid_alive "$p"; then
+        warn "pid $p still alive after TERM — sending KILL"
+        kill -KILL -- "-$p" 2>/dev/null || kill -KILL "$p" 2>/dev/null || true
+        killed_any=1
+      fi
+    done
+    if [ "$killed_any" = 1 ]; then
+      for tick in $(seq 1 20); do
+        alive_any=0
+        for p in "${wait_pids[@]}"; do
+          if _pid_alive "$p"; then alive_any=1; break; fi
+        done
+        [ "$alive_any" = 0 ] && break
+        sleep 0.1
+      done
+    fi
+  fi
 
   rm -f "$reg"
   # The backend deletes its own server.json on graceful shutdown, but the
@@ -551,17 +638,23 @@ cmd_restart_backend() {
   ef=$(grep -oE '"env_file": *"[^"]+"' "$reg" | sed -E 's/.*"env_file": *"([^"]+)".*/\1/' || true)
   [ -n "$be_port" ] && [ -f "$ef" ] || die "registry for '$name' lacks backend_port/env_file"
   dir="$(instance_dir "$name")"
-  if [ -n "$be_pid" ]; then
-    kill -TERM -- "-$be_pid" 2>/dev/null || kill -TERM "$be_pid" 2>/dev/null || true
-    local i
-    for i in $(seq 1 30); do kill -0 "$be_pid" 2>/dev/null || break; sleep 1; done
-  fi
+  # The registry pid is the launcher's wrapper; the server is whoever listens on the port. Wait for
+  # BOTH to exit: a new backend started while the old one still holds the singleton lock is refused.
   local pids; pids=$(lsof -nP -tiTCP:"$be_port" -sTCP:LISTEN 2>/dev/null || true)
+  [ -n "$be_pid" ] && { kill -TERM -- "-$be_pid" 2>/dev/null || kill -TERM "$be_pid" 2>/dev/null || true; }
   # shellcheck disable=SC2086
   [ -n "$pids" ] && kill -TERM $pids 2>/dev/null || true
+  local i p alive
+  for i in $(seq 1 30); do
+    alive=0
+    for p in $be_pid $pids; do kill -0 "$p" 2>/dev/null && alive=1; done
+    [ "$alive" = 0 ] && break
+    sleep 1
+  done
   local be_log="$dir/launcher-backend.log" new_pid
   new_pid=$(spawn_detached "$be_log" bash -c "
     set -a; source '$ef'; set +a
+    export FLOWPAD_COOKIE_GATE=\"\${FLOWPAD_COOKIE_GATE:-off}\"
     cd '$REPO_ROOT'
     exec uv run -m flow_sdk.server.run
   ")
@@ -589,7 +682,7 @@ main() {
     gc)     cmd_gc     "$@";;
     *) cat >&2 <<EOF
 usage:
-  scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL]
+  scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep]
   scripts/instance_ctl.sh kill   <name> [--keep-env | --purge]
   scripts/instance_ctl.sh restart-backend <name>
   scripts/instance_ctl.sh status [<name>]

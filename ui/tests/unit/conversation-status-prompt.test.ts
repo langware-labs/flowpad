@@ -32,6 +32,9 @@ describe('buildMessageStartPrompt', () => {
     expect(prompt).toContain(`flow conversation message ${msg.toUrlString()}`);
     expect(prompt).toContain(`flow conversation show ${conv.toUrlString()}`);
     expect(prompt.indexOf('flow conversation message')).toBeLessThan(prompt.indexOf('flow conversation show'));
+    // It does not end with a task left open on the user: the send's own answer lists them.
+    expect(prompt).toContain('open_tasks');
+    expect(prompt).toContain('--task-id');
   });
 });
 

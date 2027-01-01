@@ -23,10 +23,11 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.naming.runtime import refresh_process_name
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -40,7 +41,7 @@ async def _make_ap(monkeypatch) -> AgenticProcess:
         session_id="00000000-0000-0000-0000-0000000000c1",
         worker_type=WorkerType.CLAUDE_CODE,
     )
-    ap.status = ProcessStatus.RUNNING.value
+    set_status(ap, ss.READY)
     await ap.save(notify=False)
     await refresh_process_name(ap)
     monkeypatch.setattr(

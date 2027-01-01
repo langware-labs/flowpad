@@ -1,11 +1,20 @@
 import { Layout } from '@sdk';
 import { defineGlobal } from '@sdk/utils';
-import { useLayoutEffect, useMemo } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useContext as useReactContext, useLayoutEffect, useMemo } from 'react';
+import {
+  UNSAFE_NavigationContext,
+  useLocation,
+  useNavigate,
+  useParams,
+  type NavigateFunction,
+  type NavigateOptions,
+  type To,
+} from 'react-router';
 import { ViewType } from '@src/types/ViewType';
-import { DockPointer } from './DockPointer';
+import { dockFromUrl } from './dock-from-url';
+import type { DockPointer } from './DockPointer';
 import { NavigationActions } from './NavigationActions';
-import { detectLayout, ROOT_PATH } from './url-builder';
+import { detectLayout } from './url-builder';
 import { isHomeSurface } from './dock-layout';
 
 export interface UseDockNavigationReturn {
@@ -25,6 +34,56 @@ export interface UseDockNavigationReturn {
    * mode; you navigate into it (deep-link and refresh work for free).
    */
   windowMode: boolean;
+}
+
+/**
+ * Read-only selector for the current dock pointer parsed from the URL. Prefer this
+ * over the full {@link useDockNavigation} when a component only needs to know *what*
+ * is shown (e.g. which view type) and never navigates — it skips building a
+ * NavigationActions instance and rewriting the `navigation` global on every URL change.
+ */
+export function useCurrentDock(): DockPointer | null {
+  const location = useLocation();
+  const params = useParams<{ viewType?: string }>();
+
+  return useMemo(
+    () => dockFromUrl(Boolean(params.viewType), location.pathname, `${location.pathname}${location.search}`),
+    [location.pathname, location.search, params.viewType],
+  );
+}
+
+/**
+ * True when the current URL is a *home* surface in ANY view mode — the bare
+ * home (no dock URL) or the HOME view (incl. the vibe `vibeNoProcess` landing)
+ * — as opposed to a workspace or any other dock. This is the single predicate
+ * for "is there no active session here worth preserving": consumed by
+ * `flow-page` to pick the home hero and by the project-open flow to decide
+ * whether switching a project should resume its last tab/build process (it
+ * shouldn't, on home — home stays home, on the new project).
+ */
+export function useIsHomeSurface(): boolean {
+  return isHomeSurface(useCurrentDock());
+}
+
+/**
+ * Navigation-only handle for chrome widgets (footer chips, menus, buttons) that
+ * only navigate on click and never render location-derived state. Reads the
+ * stable `UNSAFE_NavigationContext` so route changes never re-render its callers.
+ */
+export function useNavigationActions(): NavigationActions {
+  const { navigator } = useReactContext(UNSAFE_NavigationContext);
+  return useMemo(() => {
+    const navigate: NavigateFunction = ((to: To | number, options?: NavigateOptions) => {
+      if (typeof to === 'number') {
+        navigator.go(to);
+      } else if (options?.replace) {
+        navigator.replace(to, options.state);
+      } else {
+        navigator.push(to, options?.state);
+      }
+    }) as NavigateFunction;
+    return new NavigationActions(navigate);
+  }, [navigator]);
 }
 
 /**
@@ -48,61 +107,12 @@ export interface UseDockNavigationReturn {
  * }
  * ```
  */
-/**
- * Read-only selector for the current dock pointer parsed from the URL. Prefer this
- * over the full {@link useDockNavigation} when a component only needs to know *what*
- * is shown (e.g. which view type) and never navigates — it skips building a
- * NavigationActions instance and rewriting the `navigation` global on every URL change.
- */
-export function useCurrentDock(): DockPointer | null {
-  const location = useLocation();
-  const params = useParams<{ viewType?: string }>();
-
-  return useMemo(() => {
-    const url = `${location.pathname}${location.search}`;
-    if (params.viewType) {
-      try {
-        return DockPointer.fromUrl(url);
-      } catch (error) {
-        console.warn('[useDockNavigation] Invalid URL, returning default dock:', error);
-        // Return default dock pointer for invalid URLs
-        return new DockPointer();
-      }
-    }
-    // The app root is an ordinary location, not the absence of one — so `/` and
-    // its options (`?journeyId=`, `?highlight=`, `?scope-…`) are readable
-    // through the pointer like anywhere else. This is what lets the param hooks
-    // stop reaching for `useSearchParams` behind the pointer's back.
-    if (location.pathname === ROOT_PATH) return DockPointer.root().withOptionsFromUrl(url);
-    // Another top-level route (discover, an invite landing): genuinely not a
-    // dock, and not the home either. Still null.
-    return null;
-  }, [location.pathname, location.search, params.viewType]);
-}
-
-/**
- * True when the current URL is a *home* surface in ANY view mode — the bare
- * home (no dock URL) or the HOME view (incl. the vibe `vibeNoProcess` landing)
- * — as opposed to a workspace or any other dock. This is the single predicate
- * for "is there no active session here worth preserving": consumed by
- * `flow-page` to pick the home hero and by the project-open flow to decide
- * whether switching a project should resume its last tab/build process (it
- * shouldn't, on home — home stays home, on the new project).
- */
-export function useIsHomeSurface(): boolean {
-  return isHomeSurface(useCurrentDock());
-}
-
 export function useDockNavigation(): UseDockNavigationReturn {
   const navigate = useNavigate();
   const location = useLocation();
   const currentDock = useCurrentDock();
 
-  // Create navigation instance with currentDock so openDock() can deduplicate
-  const navigation = useMemo(
-    () => new NavigationActions(navigate, currentDock),
-    [navigate, currentDock],
-  );
+  const navigation = useMemo(() => new NavigationActions(navigate), [navigate]);
 
   // Publish window.navigation only after commit: React Router's useNavigate()
   // activates its internal activeRef in a useLayoutEffect registered above, so

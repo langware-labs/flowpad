@@ -721,14 +721,25 @@ class FolderLayout(DatasetLayout):
             })
         return out
 
-    def row_dir(self, folder, row_id_: str, *, dataset_id: str) -> Optional[Path]:
+    def row_dir(self, folder, row_id_: str, *, dataset_id: str, ids: Optional[dict[str, Path]] = None) -> Optional[Path]:
         """The directory behind a row id OR key, or None. A key is the directory itself; an id
-        is a scan of the rows' stored ids (``row_id``), never a lookup table."""
+        is a scan of the rows' stored ids (``row_id``), never a lookup table. The scan opens every
+        ``row.json``, so a name that cannot be an id (a new row's key) never starts one. ``ids``: one dict
+        for all the lookups of a batch that has written nothing yet, so its UUID keys share one scan."""
+        from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
+
         if isinstance(row_id_, str) and ROW_KEY.match(row_id_):
             direct = Path(folder) / ROWS_DIR / row_id_
             if direct.is_dir():
                 return direct
-        return next((p for p in _row_dirs(folder) if row_id(p, dataset_id) == row_id_), None)
+        if not is_valid_entity_id(row_id_):
+            return None
+        if ids is None:
+            return next((p for p in _row_dirs(folder) if row_id(p, dataset_id) == row_id_), None)
+        if not ids:
+            for p in _row_dirs(folder):
+                ids.setdefault(row_id(p, dataset_id), p)
+        return ids.get(row_id_)
 
     def put_row(self, folder, key: str, ex: RowSpec, *, dataset_id: str,
                     contents: Optional[dict[str, Any]] = None) -> str:

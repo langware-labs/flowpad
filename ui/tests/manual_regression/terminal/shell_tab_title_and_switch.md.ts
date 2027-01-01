@@ -1,6 +1,6 @@
 import { adjusted } from '../../adjustableTimeout';
 import { test, expect, type Page } from '@playwright/test';
-import { activePanel, dismissSetupModal, gotoShell, openTabViaMenu } from './helpers';
+import { activePanel, closeAllOpenTabs, dismissSetupModal, gotoShell, openTabViaMenu } from './helpers';
 
 /**
  * Shell Tab Title & Switch Regression
@@ -78,15 +78,19 @@ async function waitForTabName(page: Page, name: string, timeout = 15_000) {
 
 test.describe('Shell Tab Title and Switching', () => {
   test.beforeEach(async ({ page }) => {
+    // Tabs left by earlier specs shrink every chip to its icon, and an icon chip renders no title.
+    await closeAllOpenTabs();
     await dismissSetupModal(page);
+  });
+
+  test.afterEach(async () => {
+    await closeAllOpenTabs().catch(() => {});
   });
 
   test('rename tabs, refresh, and switch between them', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
 
     // Use timestamps so these tabs are findable even if other tabs exist.
-    // Do NOT close all existing tabs — with many accumulated sessions that
-    // takes minutes and the test times out.
     const ts = Date.now();
     const name1 = `t1-${ts}`;
     const name2 = `t2-${ts}`;

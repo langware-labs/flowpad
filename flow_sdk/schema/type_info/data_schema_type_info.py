@@ -15,6 +15,7 @@ from flow_sdk.schema.view_mode import ViewMode
 DATA_SCHEMA = TypeInfo(
     type_name=EntityType.DATA_SCHEMA,
     icon="Braces",
+    icon_field="icon",
     display_name="Data schemas",
     api_visible=True,
     indexed_by_default=True,

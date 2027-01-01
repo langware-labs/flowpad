@@ -10,6 +10,8 @@ agent's worker as the agent. The ledger then refuses whatever that principal may
 * ``GET  /api/v1/tasks/<id>``                  one task and its log
 * ``POST /api/v1/tasks/<id>/<event>``          start · note · ask · reply · done · fail · cancel
 * ``POST /api/v1/tasks/<id>/keep``             promote a delegated task into its project (a ``task.md``, in git)
+* ``POST /api/v1/task-status``                 a person task's status by hand (``flow task status``)
+* ``POST /api/v1/task-edit``                   a person task's title / description by hand (``flow task edit``)
 * ``POST /api/v1/conversations/<id>/reply``    say something to the person, on their channel
 """
 
@@ -53,16 +55,16 @@ async def create_task(request: Request):
     body = await _body(request)
     caller = await caller_of(body.get("caller"))
     thread = str(body.get("thread") or "")
-    origin_conversation = caller.conversation_id if thread in ("", "current") else thread
-    origin_session = str(getattr(caller.process, "target_typeid_str", "") or "") if caller.process is not None else ""
+    conversation_id = caller.conversation_id if thread in ("", "current") else thread
+    reporter_session = str(getattr(caller.process, "target_typeid_str", "") or "") if caller.process is not None else ""
     try:
         task = await ledger.create(
             title=str(body.get("title") or ""),
             brief=str(body.get("brief") or ""),
             creator=caller.principal,
             owner=str(body.get("owner") or ""),
-            origin_conversation=origin_conversation,
-            origin_session=origin_session if thread in ("", "current") else "",
+            conversation_id=conversation_id,
+            reporter_session=reporter_session if thread in ("", "current") else "",
             project_id=caller.project_id,
             budget_usd=body.get("budget_usd"),
             budget_turns=body.get("budget_turns"),
@@ -81,7 +83,7 @@ async def list_tasks(request: Request, caller: str = "", mine: bool = False, thr
     who = await caller_of(caller)
     conversation = who.conversation_id if thread == "current" else thread
     rows = await ledger.open_tasks(
-        principal=who.principal if (mine or not all) else "", origin_conversation=conversation
+        principal=who.principal if (mine or not all) else "", conversation_id=conversation
     )
     return ApiSuccessResponse(data={"principal": who.principal, "tasks": [ledger.summary(t) for t in rows]})
 
@@ -121,6 +123,42 @@ async def keep_task(task_id: str, request: Request):
     except ledger.TaskLedgerError as exc:
         return ApiFailResponse(message=str(exc))
     return ApiSuccessResponse(data={**ledger.summary(task), "asset_ref": task.asset_ref or ""})
+
+
+@router.post("/task-status")
+async def set_task_status(request: Request):
+    """A person task's (a help request's) status, set by hand: ``{status, task_id | conversation_id}``."""
+    from flow_sdk.app.actions.help_task_status import HelpTaskStatusError, set_status  # noqa: PLC0415
+
+    body = await _body(request)
+    try:
+        task = await set_status(
+            status=str(body.get("status") or ""),
+            task_id=str(body.get("task_id") or ""),
+            conversation_id=str(body.get("conversation_id") or ""),
+        )
+    except HelpTaskStatusError as exc:
+        return ApiFailResponse(message=str(exc))
+    from flow_sdk.app.actions.help_task_status import summary  # noqa: PLC0415
+
+    return ApiSuccessResponse(data=await summary(task))
+
+
+@router.post("/task-edit")
+async def edit_task(request: Request):
+    """A person task's title or description, changed by hand: ``{task_id, title?, description?}``."""
+    from flow_sdk.app.actions.help_task_status import HelpTaskStatusError, edit, summary  # noqa: PLC0415
+
+    body = await _body(request)
+    try:
+        task = await edit(
+            task_id=str(body.get("task_id") or ""),
+            title=body.get("title"),
+            description=body.get("description"),
+        )
+    except HelpTaskStatusError as exc:
+        return ApiFailResponse(message=str(exc))
+    return ApiSuccessResponse(data=await summary(task))
 
 
 @router.post("/tasks/{task_id}/{verb}")
@@ -166,7 +204,10 @@ async def conversation_reply(conversation_id: str, request: Request):
     origin_process = str(body.get("origin_process") or "").strip()
     # An agent a deployment runs speaks under its reply mode here too, not only through its turn's text.
     agent = await deployed_agent_of(origin_process)
-    response = await dispatch_channel_reply(conversation_id, text=text, reply_to=reply_to, files=files, agent=agent)
+    # ``wait``: answer with what the channel did (sent / drafted / its refusal), not with "accepted".
+    response = await dispatch_channel_reply(
+        conversation_id, text=text, reply_to=reply_to, files=files, agent=agent, wait=bool(body.get("wait"))
+    )
     if agent is not None and isinstance(response, ApiSuccessResponse):
         note_agent_said(conversation_id)
     # The send runs in the background (no message id yet): only the conversation learns its session.

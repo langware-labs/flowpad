@@ -15,7 +15,7 @@ import { formatUsd, ratioTone } from '@src/components/llm-endpoints/usage-math';
 
 import { CreateTeamInline, SpendBar, TabTitle } from './shared';
 
-const TEAM_GRID = 'grid grid-cols-[minmax(0,1fr)_7rem_7rem_9rem_1.5rem] items-center gap-3 px-4';
+const TEAM_GRID = 'org-columns grid grid-cols-[minmax(0,1fr)_7rem_7rem_9rem_1.5rem] items-center gap-3 px-4';
 
 export function TeamsTab({
   data,

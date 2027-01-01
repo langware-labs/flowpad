@@ -88,7 +88,7 @@ function shellTab(shellId: string, projectId: string, lastActive: number, name: 
     worktree: false,
     tab_order: 0,
     last_active_at: lastActive,
-    status: 'running',
+    status: 'ready',
     is_disabled: false,
   };
 }
@@ -119,6 +119,7 @@ describe('closing the last tab in a project', () => {
     h.currentDock = DockPointer.fromTabHash(tabA.pointer);
 
     // Keep the post-navigation backend calls quiet (fire-and-forget in handleClose).
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([]);
     vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
     vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
 

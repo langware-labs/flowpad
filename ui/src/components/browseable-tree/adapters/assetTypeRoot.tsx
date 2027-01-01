@@ -20,6 +20,7 @@ import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal'
 import { CountChip } from '@src/components/browseable-tree/CountChip';
 import { refreshNode } from '@src/components/browseable-tree/refresh-store';
 import { EntityIcon } from '@src/components/graph-view/ui/EntityIcon';
+import { ShownEntityIcon } from '@src/components/graph-view/ui/ShownEntityIcon';
 import { skillCreateActions, skillFolderListChildren } from './skillFolder';
 import { diagnosisRequestListChildren } from './diagnosisRequestRoot';
 import { llmEndpointListChildren } from './llmEndpointRoot';
@@ -239,7 +240,7 @@ export function buildAssetChild(
     entity: typeId ? { type: typeId.type, id: typeId.id } : undefined,
     kind: 'asset',
     label,
-    icon: <EntityIcon type={typeName} remote={result.remote} density="compact" className="h-3.5 w-3.5 flex-shrink-0" />,
+    icon: <ShownEntityIcon type={result.shown_as ?? typeName} id={typeId?.id} remote={result.remote} density="compact" className="h-3.5 w-3.5 flex-shrink-0" />,
     hasChildren: false,
     ...open,
     // Stable typeid (`<type>-<uuid>`) so a typeid-form active pointer selects this
@@ -394,7 +395,7 @@ function buildRootToolbar(type: AssetTypeInfo, deps: AssetTypeRootDeps): Toolbar
       run: async () => {
         // Reindex this type; the resulting data_ops flow back to the tree via
         // the useAssetTreeRefresh subscription, which re-fetches this root.
-        await deps.indexType(type.type_name, deps.filter?.scope);
+        await deps.indexType(type.view_of ?? type.type_name, deps.filter?.scope);
       },
     },
   ];
@@ -465,7 +466,7 @@ export function assetTypeRoot(type: AssetTypeInfo, deps: AssetTypeRootDeps): Bro
     const seen = new Set<string>();
     const children: Browseable[] = [];
     for (const r of results) {
-      const child = buildAssetChild(type.type_name, r, isFolderShape(type.shape), rootId, onAfterDelete);
+      const child = buildAssetChild(r.record_type, r, isFolderShape(type.shape), rootId, onAfterDelete);
       if (seen.has(child.id)) continue;
       seen.add(child.id);
       children.push(child);

@@ -88,3 +88,61 @@ def test_an_offline_card_runs_in_the_snippet_viewer_as_shown(card_id, tmp_path):
     path.write_text(_as_viewer_snippet(build.program(TABLE[card_id])))
     result = asyncio.run(run_snippet(path, timeout_seconds=30, env_path=os.environ["PATH"]))
     assert result.returncode == 0, result.stderr
+
+
+GUIDE = build.GUIDE.read_text()
+
+
+def _fences(lang: str) -> list[str]:
+    return re.findall(rf"```{lang}\n(.*?)\n```", GUIDE, re.DOTALL)
+
+
+def test_each_json_card_is_a_value_of_the_schema_its_label_names():
+    """The page says "validated as <Spec> at every build" under each JSON card: this is that build."""
+    import json
+
+    from flow_sdk.schema.data_spec.agent_spec import AgentSpec
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
+    from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
+
+    seen = set()
+    for body in map(json.loads, _fences("json")):
+        if "vars" in body:
+            spec = CredentialSpec.model_validate(body)
+        elif body.get("type") == "agent":
+            spec = AgentSpec.model_validate(body)
+        else:  # a driver manifest's fragment: the part a driver author writes
+            spec = DataDriverSpec.model_validate({"name": "example", "schema": 1, **body})
+            assert spec.dependencies, "the driver card declares nothing"
+        seen.add(type(spec).__name__)
+        assert f"validated as {type(spec).__name__} at every build" in PAGE
+    assert seen == {"CredentialSpec", "AgentSpec", "DataDriverSpec"}
+
+
+def test_each_flow_command_on_the_page_is_a_command_with_those_options():
+    import shlex
+
+    import click
+    import typer.main
+
+    from flow_sdk.cli.flow_cli import app
+
+    root = typer.main.get_command(app)
+    lines = {line for block in _fences("bash") for line in block.split("\n") if line.startswith("flow ")}
+    assert lines, "the guide's shell fences moved"
+    for line in sorted(lines):
+        words, command, ctx = shlex.split(line, comments=True)[1:], root, click.Context(root)
+        while words and isinstance(command, click.Group):
+            command, words = command.get_command(ctx, words[0]), words[1:]
+            assert command is not None, f"no such command: {line}"
+        assert not isinstance(command, click.Group) or not words, f"not a command: {line}"
+        known = {opt for param in command.params for opt in param.opts}
+        unknown = [word for word in words if word.startswith("--") and word not in known]
+        assert not unknown, f"{line}: {unknown} is not an option of `{command.name}`"
+
+
+def test_the_console_card_is_the_docs_session_a_test_runs():
+    """``test_connections`` runs that session line by line; the page shows the same text."""
+    from tests.utils.snippets import doc, fence_under
+
+    assert _fences("console") == [fence_under(doc("connections.md"), "Connect from a Python REPL", lang="console")]

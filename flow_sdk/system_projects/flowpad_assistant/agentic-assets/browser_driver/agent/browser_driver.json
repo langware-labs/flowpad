@@ -3,16 +3,18 @@
   "title": "Flowpad integrated browser",
   "icon": "globe",
   "description": "Flowpad's own browser window, on a profile of its own. It opens on the first browser call.",
+  "about": "It is Flowpad's own browser window, shared by this Flowpad's sessions, on a profile of its own with none of the user's sign-ins (a sign-in made there is kept).",
   "workers": {
     "*": {"attach": "mcp_server", "setup": "Nothing to set up: Flowpad starts the window on the first browser call."}
   },
-  "mcp": {"name": "agent_browser", "command": "{python}", "args": ["-m", "flow_sdk.core.agent_browser", "mcp", "--driver", "{driver}"]},
+  "mcp": {"name": "agent_browser", "command": "{python}", "args": ["-m", "flow_sdk.core.agent_browser", "mcp", "--browser", "{browser}"]},
   "managed": true,
+  "listed": false,
+  "setup_in_flowpad": true,
   "apps": ["chrome", "edge", "brave", "chromium"],
   "probe": "cdp",
   "config_fields": [
-    {"name": "app", "label": "Browser app"},
-    {"name": "profile", "label": "Profile (Flowpad's own)"}
+    {"name": "app", "label": "Browser app"}
   ],
   "defaults": {"app": "", "profile": "default", "port": ""},
   "tool_prefixes": ["mcp__agent_browser__"]

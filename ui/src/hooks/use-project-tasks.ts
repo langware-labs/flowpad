@@ -3,7 +3,9 @@ import { useEntitiesQuery, useProject } from '@sdk/react/hooks';
 import { useCallback, useMemo, useState } from 'react';
 
 /**
- * Hook to fetch the tasks of the currently active project.
+ * Hook to fetch the tasks of the currently active project — for per-project surfaces only (the
+ * rail, the assistance viewer). A surface that belongs to no project (the Stream Inbox's Tasks
+ * button) queries every task and opens the list on the All scope instead.
  *
  * Matches on the `project_id` field rather than graph scope (`scope: []`): a
  * task is not graph-scoped under its project, it carries the project as a

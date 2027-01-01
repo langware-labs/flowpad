@@ -6,6 +6,7 @@ import { ActionType, JSONSchemaParser } from './FlowSync/schema';
 import { ExpansionType } from './FlowSync/expand';
 import { EntityExpansion } from './FlowSync/store';
 import { EntityTypes } from './schema/types';
+import type { KeepVersion } from './entities/project';
 import type { IWorkspace, Workspace } from './entities/workspace';
 // Aliased: a bare `Record` import shadows the global `Record<K,V>` utility for
 // this entire file, so every `Record<string, unknown>` in it resolved to the
@@ -14,10 +15,10 @@ import { Record as FsRecord, RecordRefs } from './fs/Record';
 import { EntityFactory, type EntityConstructor } from './schema/factory';
 import { ExpansionRequest, QueryRequest } from './FlowSync/query';
 import { DataManager, Manageable } from './FlowSync/store';
-import { FlowData, FlowDataStream } from './flow_processing';
+import { FlowData, FlowDataStream, FlowElementTypes } from './flow_processing';
 import { defaultEntityType, IEntity } from './IEntity';
 import { DockPointerData, type IDockPointer } from './models/DockPointer';
-import type { ShowTarget } from './models/ShowTarget';
+import type { FileChoices, ShowTarget } from './models/ShowTarget';
 import { editorForType } from './models/asset-editor';
 import { TypeId } from './models/TypeId';
 import { ViewType } from './utils/ui/view-types';
@@ -52,7 +53,18 @@ export interface EntityMember {
   name?: string | null;
   roles?: string[] | null;
   status?: string | null;
+  /** The principal's type: ``user`` (a person), ``team``, ``organization``, ``identity`` (an agent), ``agent``. */
+  type?: string | null;
+  /** The principal's own id (a person's equals ``user_id``). */
+  id?: string | null;
+  /** An ``identity`` row only: what the agent acts for, ``agent-<id>`` or ``deployment-<id>``. */
+  subject_typeid?: string | null;
   [key: string]: unknown;
+}
+
+/** Whether a member is an agent, not a person or a group of them. */
+export function isAgentMember(member: { type?: unknown; kind?: unknown }): boolean {
+  return member.type === 'identity' || member.type === 'agent' || member.kind === 'deployment';
 }
 
 /**
@@ -73,7 +85,7 @@ export function normalizeMember(m: EntityMember): EntityMember {
 export type AssetOccurrenceOrigin = 'installed_package' | 'dependency' | 'local';
 
 /** Which signal separated the primary from the runner-up. Primary row only. */
-export type AssetRankBasis = 'git' | 'created' | 'first_seen' | 'path';
+export type AssetRankBasis = 'running' | 'git' | 'created' | 'first_seen' | 'path';
 
 /**
  * One backend-ranked on-disk occurrence of an asset identity, with the
@@ -99,6 +111,7 @@ import { WikiLink } from './types/wiki';
 import type { ContextRelation } from './types/context-relation';
 import type { HttpMethod } from './models/ApiUrl';
 import { deepEqual } from './utils/deep-equal';
+import { isHubOnly } from './utils/hub-runtime';
 
 /**
  * True when ``v`` is a string with at least one non-whitespace character.
@@ -143,6 +156,25 @@ function sameAsReplaced(target: object, property: PropertyKey, value: unknown): 
   return deepEqual(old, value);
 }
 
+/** Entities kept out of the cache (`buildDetached`): nothing hears their writes. */
+const detachedEntities = new WeakSet<object>();
+let buildingDetached = false;
+
+/**
+ * Build an entity WITHOUT putting it in the cache, for a row that is not this server's: one the hub answered to a
+ * desktop. The cache is keyed by id and holds this computer's row, so a cached hub row would replace it, and would
+ * answer for a row this computer does not have.
+ */
+export function buildDetached<T extends object>(build: () => T): T {
+  const outer = buildingDetached;
+  buildingDetached = true;
+  try {
+    return build();
+  } finally {
+    buildingDetached = outer;
+  }
+}
+
 export function getProxy<T extends Manageable & { [key: string | symbol]: any }>(target: T) {
   return new Proxy(target, {
     get(target, property, receiver) {
@@ -166,7 +198,7 @@ export function getProxy<T extends Manageable & { [key: string | symbol]: any }>
         // A constructor writing the same data the replaced cached instance already held is not a change:
         // re-notifying it re-rendered every subscriber, and a component that built an entity while
         // rendering re-rendered itself forever (the 2026-10-23 freeze). Real changes still notify.
-        if (!isInternal && property !== 'dirty' && !sameAsReplaced(target, property, value)) {
+        if (!isInternal && property !== 'dirty' && !detachedEntities.has(target) && !sameAsReplaced(target, property, value)) {
           target.dirty = true;
           dataManager.notifyPropertyChanged(target.typeId, property as string);
         }
@@ -213,6 +245,12 @@ const BASE_WIRE_FIELDS = new Set<string>([
 ]);
 
 /** Backend-owned fields that hydrate into the cache but never ride a full save. */
+/** Ticks that replace the one before them. Kept in a stream, they pile up on an entity that lives as long as the page. */
+const PROGRESS_TICKS = new Set<string>([
+  FlowElementTypes.PROGRESS_REPORT,
+  FlowElementTypes.UPLOAD_PROGRESS,
+  FlowElementTypes.DOWNLOAD_PROGRESS,
+]);
 const SERVER_MANAGED_SAVE_FIELDS = new Set<string>(['last_edited_at']);
 
 /**
@@ -264,6 +302,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   /** Number of non-primary live paths. The frontend displays, but never derives, it. */
   duplicate_count?: number;
   created_by?: string;
+  /** Who created it, as a typeid: a hub row only (`created_by` is a bare id, and ids are unique per type). */
+  created_by_principal?: string | null;
   created_date?: Date;
   updated_by?: string;
   updated_date?: Date;
@@ -359,7 +399,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * The pair is what the two-level fallback needed all along.
    */
   get icon(): string | null | undefined {
-    return this._icon ?? (this.constructor as typeof APIEntity).icon;
+    return this._icon || (this.constructor as typeof APIEntity).icon;
   }
 
   set icon(value: string | null | undefined) {
@@ -629,6 +669,10 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     delete (this as any).private_context_entity_data;
 
     const proxy = getProxy(this);
+    if (buildingDetached) {
+      detachedEntities.add(this);
+      return proxy;
+    }
     const replaced = dataManager.getByTypeIdFromCache(this.typeId) as Record<PropertyKey, unknown> | null;
     if (replaced && replaced !== proxy) {
       replacedByConstruction.set(this, replaced);
@@ -834,8 +878,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     // bytes per entity — on the hottest constructor in the app — and it needed
     // a prototype-chain guard so it would not shadow a subclass override.
     if (baseObject.icon === undefined && (!this.schema || this.isDbField('icon'))) {
-      const icon = this.icon;
-      if (icon !== undefined) baseObject.icon = icon;
+      // Only the row's OWN icon: the type's glyph written back would make it this row's choice.
+      if (this._icon !== undefined) baseObject.icon = this._icon;
     }
 
     // delete baseObject.expand?.roles;
@@ -1015,11 +1059,13 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    *
    * On the wire, ``recipients`` mirrors ``users`` exactly (bare string or
    * ``{idOrEmail, role}``) — the local backend's ``share`` action validates it.
+   *
+   * ``keep`` answers a share refused as ``asset_conflict``: whose version of the lines two people changed stays.
    */
-  public async share(users: ShareInvitee[] = []): Promise<T> {
+  public async share(users: ShareInvitee[] = [], keep?: KeepVersion): Promise<T> {
     const recipients = shareRecipients(users);
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
-    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : {};
+    info.bodyParameters = recipients.length ? { ...this.toJSON(), recipients } : { keep };
     // Not one fixed shape — a full entity or a bare receipt, depending on entity type — hence a guarded dict, not a named response type.
     const response = await dataManager.callAction<unknown, Record<string, unknown>>(info);
     return this.adoptShareResponse(response);
@@ -1138,6 +1184,8 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
        * from `is_notification_required`, which is the recipient's preference.
        */
       notifyByEmail?: boolean;
+      /** The asset of this project that is being shared (an agent): the message and the email name and open it. */
+      opens?: TypeId;
     },
   ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
@@ -1150,6 +1198,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
       ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
       ...(opts?.transfer ? { transfer: true, roles_to_keep: normalizeRetainedRoles(opts.rolesToKeep) } : {}),
       ...(opts?.notifyByEmail === false ? { notify_by_email: false } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;
@@ -1169,12 +1218,19 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * Direction, since it is easy to get backwards: this makes `principal` a MEMBER
    * OF this entity (a class inside a school), not the other way round.
    */
-  public async addGroupMember(principal: TypeId, roles: string[] | string = ['reader']): Promise<void> {
+  public async addGroupMember(
+    principal: TypeId,
+    roles: string[] | string = ['reader'],
+    /** As on {@link inviteMember}. */
+    opts?: { callbackOverride?: string; opens?: TypeId },
+  ): Promise<void> {
     const info = new ActionInfo('members', this.typeId.type, this.typeId.id, 'POST');
     info.hubReflect = true; // membership change is hub-owned — reflect to the hub
     info.bodyParameters = {
       principal: `${principal.type}-${principal.id}`,
       invitation_targets: [{ typeid: `${this.typeId.type}-${this.typeId.id}`, roles: normalizeMembershipRoles(roles) }],
+      ...(opts?.callbackOverride ? { callback_override: opts.callbackOverride } : {}),
+      ...(opts?.opens ? { opens: opts.opens.toString() } : {}),
     };
     const res = await dataManager.callAction<unknown, EntityMember[]>(info);
     this._membersCache = Array.isArray(res) ? res : undefined;
@@ -1266,10 +1322,10 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
   }
 
   /** Resolve a reference relative to this entity through the shared backend resolver. */
-  public async resolveDisplayTarget(link: string): Promise<ShowTarget | null> {
+  public async resolveDisplayTarget(link: string): Promise<ShowTarget | FileChoices | null> {
     const info = new ActionInfo('resolve-display-target', this.typeId.type, this.typeId.id, 'POST');
     info.bodyParameters = { link };
-    return (await dataManager.callAction<unknown, ShowTarget>(info)) ?? null;
+    return (await dataManager.callAction<unknown, ShowTarget | FileChoices>(info)) ?? null;
   }
 
   /**
@@ -1359,12 +1415,28 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
 
   /**
    * This entity's context in both directions — what it holds and who holds it —
-   * one row per peer, newest first. Hits
-   * `GET /api/v1/graph/{type}/{id}/context-relations`.
+   * one row per peer, newest first, without the types in `exclude`. Hits
+   * `GET /api/v1/graph/{type}/{id}/context-relations`; the hub has no such lookup, so there it is what this
+   * entity itself names in its shared context.
    */
-  public async getContextRelations(): Promise<ContextRelation[]> {
+  public async getContextRelations({ exclude = [] }: { exclude?: readonly string[] } = {}): Promise<ContextRelation[]> {
+    if (isHubOnly()) return this._namedContextRelations(exclude);
     const info = new ActionInfo('context-relations', this.typeId.type, this.typeId.id, 'GET');
+    if (exclude.length) info.queryParameters = { exclude: exclude.join(',') };
     return (await dataManager.callAction<undefined, ContextRelation[]>(info)) ?? [];
+  }
+
+  private async _namedContextRelations(exclude: readonly string[]): Promise<ContextRelation[]> {
+    const named = this.sharedContextEntities.filter((typeId) => !exclude.includes(typeId.type));
+    const peers = await Promise.all(named.map((typeId) => dataManager.getByTypeId<APIEntity<any>>(typeId).catch(() => null)));
+    return named.flatMap((typeId, i): ContextRelation[] => {
+      const peer = peers[i];
+      if (!peer) return [];
+      const updated = peer.updated_date ? new Date(peer.updated_date).toISOString() : '';
+      return [
+        { direction: 'out', typeid: typeId.toString(), type: typeId.type, name: peer.displayName, kind: 'shared', role: '', via: ['user'], time: '', updated, worker_type: '' },
+      ];
+    });
   }
 
   /**
@@ -1476,10 +1548,16 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * Use this when rendering a chip that may navigate to an entity that
    * hasn't been indexed yet — pass ``data.path`` as ``?hint_path=...`` to
    * the entity GET so the BE can self-heal the 404 by single-file-indexing.
+   *
+   * `private` leaves out what others shared: for a mark that decides something on this computer.
    */
-  public getContextEntryData(typeid: TypeId | string): Record<string, unknown> | undefined {
+  public getContextEntryData(
+    typeid: TypeId | string,
+    bucket: 'private' | 'both' = 'both',
+  ): Record<string, unknown> | undefined {
     const key = typeid instanceof TypeId ? typeid.toString() : typeid;
-    return this._private_context_entity_data[key] ?? this._shared_context_entity_data[key];
+    const own = this._private_context_entity_data[key];
+    return bucket === 'private' ? own : (own ?? this._shared_context_entity_data[key]);
   }
 
   // NOTE: ``addContextEntities`` / ``removeContextEntities`` lived here as
@@ -1600,19 +1678,25 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     return [...parsed];
   }
 
-  /** Add a tag to this entity; `tags` becomes the list the backend returns. */
-  public async addTag(name: string): Promise<void> {
-    await this.callTagAction(name, 'POST');
+  /** Add tags to this entity, all in one write; `tags` becomes the list the backend returns. */
+  public async addTag(...names: string[]): Promise<void> {
+    await this.callTagAction(names.join(','), 'POST');
   }
 
-  /** Remove a tag from this entity; `tags` becomes the list the backend returns. */
-  public async removeTag(name: string): Promise<void> {
-    await this.callTagAction(name, 'DELETE');
+  /** Remove tags from this entity, all in one write; `tags` becomes the list the backend returns. */
+  public async removeTag(...names: string[]): Promise<void> {
+    await this.callTagAction(names.join(','), 'DELETE');
   }
 
-  private async callTagAction(name: string, method: 'POST' | 'DELETE'): Promise<void> {
+  /** Put `next` in the place of `old`, in one write; a name nobody defined is defined by this. */
+  public async replaceTag(old: string, next: string): Promise<void> {
+    await this.callTagAction(next, 'POST', { replaces: old });
+  }
+
+  private async callTagAction(name: string, method: 'POST' | 'DELETE', body?: { replaces: string }): Promise<void> {
     const actionInfo = new ActionInfo('tags', this.typeId.type, this.typeId.id, method);
     actionInfo.subpath = name;
+    if (body) actionInfo.bodyParameters = body;
     const result = await dataManager.callAction<undefined, { tags: string[] }>(actionInfo);
     if (!Array.isArray(result?.tags)) return;
     // The backend already stored it: assigning notifies subscribers, and must not leave the entity dirty.
@@ -1867,7 +1951,7 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
    * @param flowData - The FlowData to handle
    */
   handleFlowData(flowData: FlowData): void {
-    this.flowDataStream.ingest(flowData);
+    if (!PROGRESS_TICKS.has(flowData.elementType)) this.flowDataStream.ingest(flowData);
     this.emit('flow_data', flowData);
   }
 

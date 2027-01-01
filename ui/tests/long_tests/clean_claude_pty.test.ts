@@ -26,7 +26,8 @@ import {
   dataContext,
   dataManager,
 } from '@sdk';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { seedClaudeLaunchAnswers } from './_claude_launch_seed';
 import { stressDescribe } from './_stress_gate';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
@@ -252,6 +253,8 @@ stressDescribe('clean_claude_pty', () => {
     const workdir = rawHome
       ? rawHome.startsWith('/') ? rawHome : `/${rawHome}`
       : '/tmp';
+    // Every launch opens in the home folder: answer Claude's trust prompt there as the person would.
+    onTestFinished(seedClaudeLaunchAnswers({ trustFolders: [workdir] }));
 
     // ── Reference (iteration 0) ────────────────────────────────────────────
     const { inv: refInv, process: refProcess } = await runIteration(workdir);

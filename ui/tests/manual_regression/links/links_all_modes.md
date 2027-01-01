@@ -7,7 +7,7 @@ One link layer serves every surface that shows text:
 
 - **detection** — `lib/link-matches.ts` (plain text), `lib/remark-link-refs.ts` (markdown), `lib/link-kind.ts` (what a link is)
 - **actions** — `components/links/link-actions.ts`: the click's primary action and the right-click menu, as data
-- **handlers** — `components/links/link-handlers.ts` → `NavigationActions` (`openLink`, `showLinkInDisplay`, `openLinkInVibe`, `openLinkInBrowser`, `openLinkInBrowserProfile`)
+- **handlers** — `components/links/link-handlers.ts` → `NavigationActions` (`openLink`, `showLinkInDisplay`, `enterVibe({ link })`, `openLinkInBrowser`, `openLinkInBrowserProfile`)
 
 ## Surfaces
 
@@ -25,6 +25,10 @@ Web URL, this app's URL, absolute file, relative file, `file:line:col`, `file#L7
 plain folder (opens Files), skill folder (opens the skill), entity id (`project-<id>` opens the
 project page), image (lightbox), markdown `[a](rel)` and `[a](/abs)`, backticked `` `file:3` ``,
 a path glued to Hebrew prose, and a `` `/dock/...` `` placeholder that must NOT be a link.
+
+A relative file that is not where the source looks is searched by name below its folders. One match
+opens; several open a list at the click, newest first, ten rows and then "More…". The same on every
+action (`tests/unit/test_display_links.py`, `ui/tests/unit/link-menu.test.tsx`).
 
 ## Menu
 

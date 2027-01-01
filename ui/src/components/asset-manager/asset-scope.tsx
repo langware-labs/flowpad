@@ -1,7 +1,7 @@
 import { Box, ExternalLink, FolderOpen, FolderTree, User, type LucideIcon } from 'lucide-react';
 import { assetSourceLabel, dataManager, isReadOnlySource, TypeId, type AssetDescriptor, type AssetSource } from '@sdk';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { ProjectIcon } from '@src/components/project/ProjectIcon';
 import { cn } from '@src/lib/utils';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
 import { basename } from './asset-row-helpers';
@@ -29,6 +29,8 @@ export type AssetScopeKind = 'agent' | 'user' | 'project' | 'context' | 'folder'
 
 export interface AssetScope {
   kind: AssetScopeKind;
+  /** The project it is in, for its icon; only when `kind` is 'project'. */
+  projectId?: string | null;
   /** Short chip text: 'this agent' | 'user' | <project name> | <folder> | 'system' | 'external'. */
   label: string;
   /** File to reveal in the OS file browser; null when there is nothing on disk. */
@@ -100,6 +102,7 @@ export function assetScope(descriptor: AssetDescriptor): AssetScope {
   const reason = isReadOnlySource(descriptor.source) ? READONLY_REASON[kind] : null;
   return {
     kind,
+    projectId: descriptor.project_id,
     label,
     revealPath: descriptor.posix_path ?? null,
     tooltip: scopeTooltip(label, descriptor.source_dir, descriptor.posix_path ?? '(no file — inline persona)', reason),
@@ -144,8 +147,8 @@ function ScopeGlyph({ scope }: { scope: AssetScope }) {
   if (scope.kind === 'system') {
     return <img src={flowpadIcon} alt="" className={cn(className, 'rounded-[2px] object-contain')} />;
   }
-  // Per the type-icon rule the project glyph is backend-owned, never hardcoded.
-  const Icon = scope.kind === 'project' ? iconForType('project') : LUCIDE_BY_KIND[scope.kind];
+  if (scope.kind === 'project') return <ProjectIcon projectId={scope.projectId} />;
+  const Icon = LUCIDE_BY_KIND[scope.kind];
   return <Icon className={cn(className, 'text-muted-foreground')} />;
 }
 

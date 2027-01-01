@@ -73,6 +73,33 @@ describe('OAuthService terminal completion', () => {
     );
   });
 
+  it('says which of the provider’s sign-ins finished, as the backend resolved it, and who asked', async () => {
+    vi.spyOn(dataManager, 'callAction').mockResolvedValue({
+      status: OAuthStatus.SUCCESS,
+      oauth_request_id: 'adopted-grant',
+      group: 'drive',
+    });
+    const test = vi.spyOn(service, 'test').mockResolvedValue({ ok: true });
+    const emitted = vi.spyOn(dataManager, 'emit');
+    await service.connect('google', undefined, undefined, {
+      source: 'a-drive-source',
+      account: 'work',
+      requester: 'screen-1',
+    });
+    expect(test).toHaveBeenCalledWith('google', undefined, 'drive', 'work');
+    expect(emitted).toHaveBeenCalledWith(
+      OAuthEventType.OAUTH_FLOW_COMPLETE,
+      expect.objectContaining({ provider: 'google', group: 'drive', account: 'work', requester: 'screen-1' }),
+    );
+  });
+
+  it('sends the scopes a caller names, so a held grant that lacks one is not taken as it is', async () => {
+    const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue({ status: OAuthStatus.SUCCESS });
+    vi.spyOn(service, 'test').mockResolvedValue({ ok: true });
+    await service.connect('slack', undefined, undefined, { scopes: ['im:read', 'users:read'] });
+    expect(call.mock.calls[0][0]).toMatchObject({ queryParameters: { scopes: 'im:read users:read' } });
+  });
+
   it('presents a provider code handoff and submits it in the request body', async () => {
     const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue({
       kind: 'manual',
@@ -137,7 +164,7 @@ describe('OAuthService terminal completion', () => {
       status: OAuthStatus.SUCCESS,
       attachSuccess: true,
     });
-    expect(test).toHaveBeenCalledWith('slack', undefined, undefined);
+    expect(test).toHaveBeenCalledWith('slack', undefined, undefined, undefined);
     expect(attach).toHaveBeenCalledWith('slack', TARGET, 'SLACK_TOKEN');
     expect(test.mock.invocationCallOrder[0]).toBeLessThan(attach.mock.invocationCallOrder[0]);
   });
@@ -210,7 +237,7 @@ describe('OAuthService terminal completion', () => {
 
   it.each(['code', undefined])('completes a Hub grant with kind %s from its addressed oauth_msg', async (kind) => {
     vi.spyOn(service, 'createOAuthPopupWindow').mockResolvedValue(new TestWindow());
-    vi.spyOn(service, 'test').mockResolvedValue({ ok: true });
+    const probe = vi.spyOn(service, 'test').mockResolvedValue({ ok: true });
     const emitted = vi.spyOn(dataManager, 'emit');
     const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue({
       ...(kind ? { kind } : {}),
@@ -218,8 +245,13 @@ describe('OAuthService terminal completion', () => {
       oauth_request_id: 'hub-request',
     });
 
-    await service.connect('slack');
-    await service.onOAuthMessage({ oauth_request_id: 'hub-request', status: OAuthStatus.SUCCESS } as never);
+    await service.connect('slack', undefined, undefined, { addAccount: true });
+    await service.onOAuthMessage({
+      oauth_request_id: 'hub-request',
+      status: OAuthStatus.SUCCESS,
+      account_key: 'second',
+    });
+    expect(probe).toHaveBeenCalledWith('slack', undefined, undefined, 'second');
 
     expect(call.mock.calls[0][0].carriesInitiator).toBe(true);
     expect(call).toHaveBeenCalledTimes(1);

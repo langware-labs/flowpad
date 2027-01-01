@@ -26,6 +26,7 @@ export {
   isFilelessEditor,
   isPreviewEditor,
   primaryTypeForEditor,
+  rereadsItsFile,
 } from '@sdk';
 
 /** How `<value>` identifies the asset — the `<method>` URL segment (editor mode only). */
@@ -57,6 +58,10 @@ export enum AssetMode {
   // The project's deployments (Project Home ☰ → Deployments, an agent's "Deploy"): every placement of the
   // project, New deployment, and one deployment's page (`?deployment=<id>`). Value = `PROJECT_DEPLOYMENTS_PAGE`.
   PROJECT_DEPLOYMENTS = 'project-deployments',
+  // Project Home's People tab: the project's members beside its stakeholders (rooms and people attached to it).
+  PROJECT_PEOPLE = 'project-people',
+  // The plugins the project makes, and one plugin's page (`?plugin=<id>`). Value = `PROJECT_PLUGINS_PAGE`.
+  PROJECT_PLUGINS = 'project-plugins',
 }
 
 /** Default wiki space (the local compute node). */
@@ -68,6 +73,12 @@ export const DEFAULT_WIKI_SPACE = '@local';
  * wiki link can deep-link into a section without changing the path grammar.
  */
 export const WIKI_FRAGMENT_PARAM = 'wikiFragment';
+
+/**
+ * Query-param key naming a tag to open a document AT: its first block tagged with it, or under it. A one-shot: the
+ * editor drops it from the URL once it has landed, so Back, a reload or a tab click keeps the reading place.
+ */
+export const BLOCK_TAG_PARAM = 'at';
 
 /** The local compute node's TypeId — the always-available `@local` filesystem
  *  root. Single source for `new TypeId('compute_node', '@local')`. */
@@ -108,7 +119,9 @@ export interface ProjectLandingPage {
 export const PROJECT_LANDING_PAGES: Record<string, ProjectLandingPage> = {
   [AssetMode.PROJECT_HOME]: { label: msg`Home`, underProjectDock: false },
   [AssetMode.PROJECT_SETUP]: { label: msg`Project setup`, underProjectDock: true },
-  [AssetMode.PROJECT_DEPLOYMENTS]: { label: msg`Deployments`, underProjectDock: true },
+  [AssetMode.PROJECT_DEPLOYMENTS]: { label: msg`Published`, underProjectDock: true },
+  [AssetMode.PROJECT_PEOPLE]: { label: msg`People`, underProjectDock: true },
+  [AssetMode.PROJECT_PLUGINS]: { label: msg`Plugins`, underProjectDock: true },
 };
 
 /** The Project Home page `pointer` addresses under the given dock, else null. */

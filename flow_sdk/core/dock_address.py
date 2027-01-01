@@ -124,7 +124,7 @@ class ViewType(StrEnum):
     # People-and-teams admin. The org WORLDVIEW is the same data drawn as a graph
     # and stays the advanced view; this is the plain screen.
     ORGANIZATION = "organization"  # /dock/hub/organization
-    TAG = "tag"  # Tag taxonomy - /dock/tag/graph[/<dot.name>]?view=tree
+    TAG = "tag"  # /dock/tag/browse[/<dot.name>], /dock/tag/blocks[/<dot.name>] or /dock/tag/graph[/<dot.name>]
     SUBGRAPH = "subgraph"  # /dock/subgraph/<projection>[/<focusKey>]
     K_BROWSER = "k-browser"  # Docs knowledge browser - /dock/k-browser/<vfs|typeid>/<value>
     LENS = "lens"  # Lens viewer for specialized content (e.g. transcripts)
@@ -147,12 +147,14 @@ class ViewType(StrEnum):
     SCHEMA_TREE = "schema-tree"  # A project's data schemas, top to bottom — [<kind>…], scoped to a project
     ASSET_LIST = "asset-list"  # One home counter's assets as a table — ?group=<g>&counter=<c>
     PROCESS_RUNS = "process-runs"  # AgenticProcess execution history
+    ICON_BUILDER = "icon-builder"  # The page beside an Icon Builder chat — ?for=<typeid>[&tab=1]
     PLAN = "plan"  # Plan viewer with Milkdown editor
     CRON = "cron"  # Retired → automations
     ASSETS = "assets"  # Unified docs/skills/workflows tree
     PROJECT = "project"  # Collaboration on a project
     AGENT = "agent"  # Agent-owned surfaces — /dock/agent/<agent-id>/stream_inbox
     STREAM_INBOX = "stream_inbox"  # Stream Inbox — every owned message source, merged into conversations
+    CALENDAR = "calendar"  # Calendar — the entries of the person's calendar sources - /dock/calendar[/<entry id>]
     CONVERSATION = "conversation"  # Single Conversation viewer
     SPEC = "spec"  # Single Spec viewer
     GRAPH_CONTEXT = "graph_context"  # Frozen-context viewer
@@ -195,6 +197,8 @@ class ViewType(StrEnum):
     INBOUND = "inbound"  # /dock/<hub|desk>/inbound
     # The hub's machines: cloud sandboxes and connected computers, with + Add machine.
     MACHINES = "machines"  # /dock/hub/machines
+    # What waits on me and what I track (the help button's two lists), full size, one row per task.
+    MY_TASKS = "my-tasks"  # /dock/<hub|desk>/my-tasks[/open]
 
 
 # ── pointer vocabularies for the views whose pointer is a closed set ───────
@@ -273,7 +277,7 @@ class RetiredTarget:
 #: pointer that is itself retired, leaving anything that reads `dock.pointer`
 #: without a second hop on a blank pane. One hop, one table.
 RETIRED_DOCK_VIEWS: Mapping[ViewType, RetiredTarget] = {
-    ViewType.ENVIRONMENT: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.CONNECTIONS.value),
+    ViewType.ENVIRONMENT: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.ENVIRONMENT.value),
     ViewType.CONNECTIONS: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.CONNECTIONS.value),
     ViewType.API_KEYS: RetiredTarget(ViewType.CREDENTIALS, CredentialsSubview.CONNECTIONS.value),
     # Skills folded into the Assets browser (`/dock/assets/list/skill`).
@@ -410,20 +414,40 @@ class ViewMeta:
 #: (``ts_sdk/src/preferences/prefLayout.ts``; ``test_navigation_map`` checks they agree), named by
 #: what is in them, plus what a person calls the tab when that is not its name.
 PREFERENCE_TABS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("general/appearance", "General > Appearance: view mode (vibe, standard, advanced), language, system projects and skills", ()),
+    (
+        "general/appearance",
+        "General > Appearance: view mode (vibe, standard, advanced), language, system projects and skills",
+        (),
+    ),
     ("general/notifications", "General > Notifications: turn the sound on or off when an agent waits, which sound", ()),
     ("terminal/behavior", "Terminal > Behavior: external OS terminal, ask before running a command link", ()),
     ("terminal/display", "Terminal > Display: buffer sync updates, scrollback lines", ()),
     ("ai/models", "AI & chat > Models: default model size, token source order", ()),
     ("ai/chat", "AI & chat > Chat: show tool calls", ()),
-    ("indexing/auto-index", "Indexing > Auto index: index a project on selection, depth, when, where the walk runs", ()),
+    (
+        "indexing/auto-index",
+        "Indexing > Auto index: index a project on selection, depth, when, where the walk runs",
+        (),
+    ),
     ("indexing/engine", "Indexing > Engine: disk I/O backend (Python or Rust)", ()),
-    ("sharing/sharing", "Sharing & privacy > Sharing: message status, cloud link prompt, sign-in prompt", ()),
+    (
+        "sharing/sharing",
+        "Sharing & privacy > Sharing: message status, cloud link prompt, sign-in prompt, live session invitation validity",
+        (),
+    ),
     ("sharing/this-machine", "Sharing & privacy > This machine: IT messages", ()),
     (
         "developer/trace-logging",
         "Developer > Trace logging: toplog tags, debug log on or off, keep after restart",
-        ("toplog", "toplog settings", "toplog preferences", "trace logging", "tracing", "tracing settings", "debug logging"),
+        (
+            "toplog",
+            "toplog settings",
+            "toplog preferences",
+            "trace logging",
+            "tracing",
+            "tracing settings",
+            "debug logging",
+        ),
     ),
     ("developer/hook-sniffer", "Developer > Hook sniffer: max sniffer events", ()),
     ("developer/errors", "Developer > Errors: de-duplicate errors", ()),
@@ -508,7 +532,10 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         default_tab="llm-apis",
         subplaces=(
             ("llm-apis", "AI Configuration > LLM APIs tab"),
-            ("clis", "AI Configuration > CLIs tab: the coding CLIs / harnesses (Claude Code, Codex, Copilot, OpenCode)"),
+            (
+                "clis",
+                "AI Configuration > CLIs tab: the coding CLIs / harnesses (Claude Code, Codex, Copilot, OpenCode)",
+            ),
         ),
     ),
     ViewType.SHOW: _m(_REQ, label="Show"),
@@ -543,9 +570,19 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
     ViewType.TAG: _m(
         _REQ,
         folds_pointer=True,
-        label="Tag Graph",
-        aliases=("tags", "taxonomy"),
-        subplaces=(("graph", "Tag Graph: the whole tag taxonomy"),),
+        label="Tags",
+        aliases=("tag browser", "block browser", "tag graph", "taxonomy"),
+        pointer_form="browse[/<name>], blocks[/<name>] or graph[/<name>]",
+        subplaces=(
+            ("browse", "Tag browser"),
+            ("blocks", "Block browser: the statements blocks of the open project, and what depends on what"),
+            ("graph", "Tag graph"),
+        ),
+        subplace_names=(
+            ("browse", ("tags", "tag browser", "taxonomy")),
+            ("blocks", ("blocks", "block browser")),
+            ("graph", ("tag graph",)),
+        ),
     ),
     ViewType.SUBGRAPH: _m(_REQ, folds_pointer=True, label="Subgraph"),
     # Bare, it has no docs root to show: it opens on a folder (``vfs/<path>``).
@@ -594,7 +631,17 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         folds_pointer=True,
         label="Automations",
         # "new automation" names this screen: its New buttons are where a kind is chosen.
-        aliases=("events", "triggers", "rules", "schedules", "scheduled jobs", "cron", "cron jobs", "trigger history", "new automation"),
+        aliases=(
+            "events",
+            "triggers",
+            "rules",
+            "schedules",
+            "scheduled jobs",
+            "cron",
+            "cron jobs",
+            "trigger history",
+            "new automation",
+        ),
         provides=("entity",),
         subplaces=(
             ("runs", "Automations > Runs (every time one fired, with errors)"),
@@ -650,6 +697,8 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
     # Labelled apart from `assets` (the tree): this is one counter's table.
     ViewType.ASSET_LIST: _m(_NONE, label="Asset list", aliases=("counter assets",)),
     ViewType.PROCESS_RUNS: _m(_OPT, label="Runs", aliases=("history",)),
+    # What the icon is for is a query pair (?for=&tab=), not a pointer: one page per chat.
+    ViewType.ICON_BUILDER: _m(_NONE, label="Icon Builder", aliases=("make an icon", "icon maker")),
     ViewType.PLAN: _m(_REQ, label="Plan", open_forms=(("agentic_process", "vfs/<plan_path>", "plan"),)),
     ViewType.CRON: _m(_NONE, addressable=False),
     # OPTIONAL, not REQUIRED: `/dock/assets` already renders — `AssetsPage` takes no
@@ -686,7 +735,17 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         open_forms=(("agent", "<id>/stream_inbox", "stream inbox"),),
     ),
     ViewType.STREAM_INBOX: _m(_NONE, label="Stream Inbox", aliases=("messages",), pages=("desk", "hub")),
-    ViewType.CONVERSATION: _m(_REQ, folds_sub_pointer=True, label="Conversation", pages=("desk", "hub"), provides=("entity",)),
+    # Pointer `[<entry id>]`: the entry open beside the list, so both fold into one tab chip.
+    ViewType.CALENDAR: _m(
+        _OPT,
+        folds_pointer=True,
+        pointer_form="<entry id>",
+        label="Calendar",
+        aliases=("my calendar", "agenda", "meetings", "upcoming events"),
+    ),
+    ViewType.CONVERSATION: _m(
+        _REQ, folds_sub_pointer=True, label="Conversation", pages=("desk", "hub"), provides=("entity",)
+    ),
     ViewType.SPEC: _m(_REQ, label="Spec"),
     ViewType.GRAPH_CONTEXT: _m(_REQ, label="Context", aliases=("frozen context",)),
     ViewType.DIAGNOSIS: _m(_REQ, label="Diagnosis"),
@@ -754,7 +813,12 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         aliases=("llm sources", "harness funding"),
         subplaces=tuple(
             (h, f"Token sources > how {name} is funded (its key, plan or allowance)")
-            for h, name in (("claude", "Claude Code"), ("codex", "Codex"), ("copilot", "Copilot"), ("opencode", "OpenCode"))
+            for h, name in (
+                ("claude", "Claude Code"),
+                ("codex", "Codex"),
+                ("copilot", "Copilot"),
+                ("opencode", "OpenCode"),
+            )
         )
         + (
             ("logins", "Token sources > each assistant's device login and what it runs on now"),
@@ -767,7 +831,9 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
     # the words someone stuck at that moment actually says.
     ViewType.LLM_SETUP: _m(_NONE, label="Set up LLM", aliases=("llm setup", "choose llm", "connect llm")),
     # The chat IS the window: no workspace frame, never a tab (ASK precedent).
-    ViewType.ASSISTANT: _m(_NONE, chrome="fullbleed", label="Flowpad Assistant", aliases=("assistant chat", "help chat")),
+    ViewType.ASSISTANT: _m(
+        _NONE, chrome="fullbleed", label="Flowpad Assistant", aliases=("assistant chat", "help chat")
+    ),
     # Pointer REQUIRED: the host is a process; a bare /dock/vibe addresses nothing.
     ViewType.VIBE: _m(_REQ, label="Vibe", aliases=("vibe workspace", "vibe session"), provides=("process",)),
     ViewType.INBOUND: _m(
@@ -777,6 +843,13 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         pages=("hub", "desk"),
     ),
     ViewType.MACHINES: _m(_NONE, label="Machines", aliases=("sandboxes", "computers"), pages=("hub",)),
+    ViewType.MY_TASKS: _m(
+        _OPT,
+        folds_pointer=True,
+        label="My tasks",
+        aliases=("needs you", "open tasks", "my requests"),
+        pages=("hub", "desk"),
+    ),
 }
 
 
@@ -1005,5 +1078,10 @@ def canonical_address(path: str) -> str:
     if pointer and pointer == VIEW_META[parsed.view_type].default_tab:
         pointer = None
     return dock_url(
-        parsed.view_type, pointer, dict(sorted(parsed.options.items())), layout=parsed.layout, page=parsed.page, base=parsed.base
+        parsed.view_type,
+        pointer,
+        dict(sorted(parsed.options.items())),
+        layout=parsed.layout,
+        page=parsed.page,
+        base=parsed.base,
     )

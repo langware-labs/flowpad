@@ -4,10 +4,11 @@
  * read in the order they happened.
  */
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DeploymentThread } from '@sdk';
+import type { Deployment, DeploymentThread } from '@sdk';
 
+vi.mock('@sdk/react/hooks', () => ({ useOnTag: () => undefined }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
 vi.mock('@src/components/data-sources/use-source-specs', () => ({
   sourcesQuery: {},
@@ -15,6 +16,7 @@ vi.mock('@src/components/data-sources/use-source-specs', () => ({
 }));
 
 import { DeploymentThreads } from '@src/components/assets/editor/agent-profile/deployment/DeploymentThreads';
+import { useDeploymentThreads } from '@src/components/assets/editor/agent-profile/deployment/use-deployment-threads';
 
 function thread(id: string, extra: Partial<DeploymentThread> = {}): DeploymentThread {
   return {
@@ -40,7 +42,11 @@ describe('deployment threads', () => {
   it('lists one row per thread and says what is happening in the active ones', () => {
     render(
       <DeploymentThreads
-        threads={[thread('call', { status: 'live', title: 'Call with +97250' }), thread('chat', { status: 'working' }), thread('old', { status: 'ended' })]}
+        threads={[
+          thread('call', { status: 'live', title: 'Call with +97250' }),
+          thread('chat', { status: 'working' }),
+          thread('old', { status: 'ended' }),
+        ]}
         selected="call"
         onSelect={() => undefined}
       />,
@@ -66,3 +72,23 @@ describe('deployment threads', () => {
   });
 });
 
+describe('useDeploymentThreads', () => {
+  it('reads again by itself when the row gets its machine, clearing the "not deployed yet" answer', async () => {
+    const threads = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('not deployed yet'))
+      .mockResolvedValue([thread('a')]);
+    const row = { id: 'd-1', computeNodeTypeId: null as string | null, status: { provider_state: 'planned' }, threads };
+    const { result, rerender } = renderHook(() => useDeploymentThreads(row as unknown as Deployment));
+    await waitFor(() => expect(result.current.error).toBe('not deployed yet'));
+
+    // The entity cache updates the same object in place and re-renders.
+    row.computeNodeTypeId = 'compute_node-1';
+    row.status = { provider_state: 'running' };
+    rerender();
+
+    await waitFor(() => expect(result.current.threads).toHaveLength(1));
+    expect(result.current.error).toBeNull();
+    expect(threads).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,7 +67,7 @@ async def test_get_worker_history_shares_identical_in_flight_scan(monkeypatch):
         return [_entry(WorkerType.CLAUDE, "shared", "2026-05-06T12:00:00")]
 
     monkeypatch.setattr(wh, "WORKER_HISTORY_PROVIDERS", {WorkerType.CLAUDE: _claude})
-    monkeypatch.setattr(wh, "_cwd_to_project_id", _no_projects)
+    monkeypatch.setattr(wh, "load_project_mounts", _no_projects)
     monkeypatch.setattr(wh, "_load_agentic_processes", _noop_processes)
     monkeypatch.setattr(wh, "_agentic_process_only_entries", lambda procs, seen, pids=None, cwd_map=None: [])
 
@@ -79,6 +80,42 @@ async def test_get_worker_history_shares_identical_in_flight_scan(monkeypatch):
     release.set()
     assert await first == await second
     assert calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_everyone_who_joins_a_scan_shares_one_fresh_read_of_the_processes(monkeypatch):
+    """One title change reloads the history in every open page: ten pages read every process ten times."""
+    started, release = asyncio.Event(), asyncio.Event()
+    process = SimpleNamespace(id="ap", session_id="shared", name=None, last_active_at=1)
+    reads = 0
+
+    async def _claude(_limit, _idx, _pids=None, _cwd_map=None):
+        started.set()
+        await release.wait()
+        return [_entry(WorkerType.CLAUDE, "shared", "2026-05-06T12:00:00")]
+
+    async def _processes():
+        nonlocal reads
+        reads += 1
+        return [SimpleNamespace(**vars(process))]
+
+    monkeypatch.setattr(wh, "WORKER_HISTORY_PROVIDERS", {WorkerType.CLAUDE: _claude})
+    monkeypatch.setattr(wh, "load_project_mounts", _no_projects)
+    monkeypatch.setattr(wh, "_load_agentic_processes", _processes)
+    monkeypatch.setattr(wh, "_agentic_process_only_entries", lambda *_: [])
+    monkeypatch.setattr(wh, "_load_processes_by_id", lambda _ids: _noop_processes())
+
+    pages = [asyncio.create_task(wh.get_worker_history(limit=10))]
+    await started.wait()
+    process.last_active_at = 2  # opened after the scan read the processes, before the others ask
+    pages += [asyncio.create_task(wh.get_worker_history(limit=10)) for _ in range(9)]
+    await asyncio.sleep(0)
+    release.set()
+    answers = await asyncio.gather(*pages)
+
+    assert reads == 2
+    assert {answer[0].last_active_at for answer in answers[1:]} == {2}
 
 
 @pytest.mark.asyncio
@@ -96,7 +133,7 @@ async def test_get_worker_history_waiter_cancellation_does_not_cancel_scan(monke
         return [_entry(WorkerType.CLAUDE, "survivor", "2026-05-06T12:00:00")]
 
     monkeypatch.setattr(wh, "WORKER_HISTORY_PROVIDERS", {WorkerType.CLAUDE: _claude})
-    monkeypatch.setattr(wh, "_cwd_to_project_id", _no_projects)
+    monkeypatch.setattr(wh, "load_project_mounts", _no_projects)
     monkeypatch.setattr(wh, "_load_agentic_processes", _noop_processes)
     monkeypatch.setattr(wh, "_agentic_process_only_entries", lambda procs, seen, pids=None, cwd_map=None: [])
 
@@ -357,3 +394,25 @@ def test_agentic_process_only_entries_skips_scratch_workdir():
     )
     ids = {e.worker_id for e in entries}
     assert ids == {"sid-real"}
+
+
+def _line(sid: str, disp: str) -> str:
+    return json.dumps({"sessionId": sid, "display": disp}) + "\n"
+
+
+def test_history_prompt_index_reads_only_what_was_appended(worker_session_stores):
+    """history.jsonl is append-only: each call folds in only the new lines (a half-written one waits), and a
+    replaced file is read from the start."""
+    path = worker_session_stores.settings.claude_history_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_line("a", "first") + _line("b", "bee"))
+    assert wh._build_history_latest_prompt_index() == {"a": "first", "b": "bee"}
+    with path.open("a") as f:
+        f.write(_line("a", "newer") + '{"sessionId": "c", "disp')
+    assert wh._build_history_latest_prompt_index() == {"a": "newer", "b": "bee"}
+    with path.open("a") as f:
+        f.write('lay": "sea"}\n')
+    assert wh._build_history_latest_prompt_index()["c"] == "sea"
+    path.unlink()
+    path.write_text(_line("z", "fresh"))
+    assert wh._build_history_latest_prompt_index() == {"z": "fresh"}

@@ -1251,6 +1251,20 @@ async def test_a_public_endpoint_funds_a_box_that_never_logged_in(env, monkeypat
     assert auth.env["ANTHROPIC_BASE_URL"] == f"https://open.hub.test/api/v1/graph/{EP1.replace('-', '/', 1)}/invoke"
 
 
+async def test_a_worker_on_another_hubs_public_endpoint_never_gets_the_login_key(env, monkeypatch) -> None:
+    """Signed in to one hub, bound to a public budget on another: the spawn carries the placeholder."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth
+    from flow_sdk.builtin.llm_endpoint import PUBLIC_ENDPOINT_TOKEN
+
+    _hub_key(monkeypatch)
+    _bind_public(monkeypatch)
+
+    auth = await resolve_worker_api_auth(_process())
+    assert auth is not None
+    assert auth.env["ANTHROPIC_BASE_URL"].startswith("https://open.hub.test/")
+    assert auth.env["ANTHROPIC_AUTH_TOKEN"] == PUBLIC_ENDPOINT_TOKEN
+
+
 async def test_a_private_endpoint_still_needs_a_login(env, monkeypatch) -> None:
     """``public`` is the ONLY thing that lifts the login gate -- the same binding without it is
     refused in the same words as before."""

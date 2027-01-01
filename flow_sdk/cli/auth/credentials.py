@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 # SUFFIX in the per-user scoped form (``user::<user_id>::<field>``) and as
 # the LEGACY flat key names that pre-per-user instances still carry.
 SOD_API_KEY = "api_key"
+SOD_HUB = "hub"
 SOD_REFRESH_TOKEN = "refresh_token"
 SOD_EXPIRES_AT = "expires_at"
 SOD_USER = "user"
@@ -55,6 +56,14 @@ def _scoped_key(field: str, user_id: str) -> str:
     return f"{SOD_USER_PREFIX}::{user_id}::{field}"
 
 
+def credential_id(record: dict | None) -> str | None:
+    if not record or not record.get("id"):
+        return None
+    uid = str(record["id"])
+    # Graph ids share the UUID space with users. Never borrow a personal login.
+    return f"context_graph-{uid}" if record.get("type") == "context_graph" else uid
+
+
 def _active_user_id() -> str | None:
     """Resolve the signed-in hub principal's id (a person or an agent's Identity) from config.json.
 
@@ -63,9 +72,7 @@ def _active_user_id() -> str | None:
     Returns None when nobody is signed in (then callers fall back to the
     legacy flat keys)."""
     from flow_sdk.cli.app_config import get_principal  # noqa: PLC0415
-    user = get_principal()
-    uid = user.get("id") if user else None
-    return str(uid) if uid else None
+    return credential_id(get_principal())
 
 
 def _sod():
@@ -81,6 +88,15 @@ class UserHubCredentials(BaseModel):
     expires_at: float | None = None
     refresh_token: str | None = None
     user: dict[str, Any] = Field(default_factory=dict)
+    #: The hub that issued this sign-in (its API base URL). None on a sign-in stored before this
+    #: was recorded: such a sign-in is sent wherever the instance points, as it always was.
+    hub: str | None = None
+
+    def issued_by(self, url: str) -> bool:
+        """False only when this sign-in is known to come from a different hub than ``url``'s."""
+        from urllib.parse import urlsplit  # noqa: PLC0415
+
+        return not self.hub or urlsplit(self.hub).netloc == urlsplit(url).netloc
 
     @classmethod
     def from_login_payload(cls, payload: Any) -> "UserHubCredentials":
@@ -135,8 +151,7 @@ def save_credentials(creds: UserHubCredentials) -> None:
     """
     sod = _sod()
 
-    uid = creds.user.get("id") if creds.user else None
-    uid = str(uid) if uid else None
+    uid = credential_id(creds.user)
 
     def key(field: str) -> str:
         return _scoped_key(field, uid) if uid else field
@@ -151,6 +166,10 @@ def save_credentials(creds: UserHubCredentials) -> None:
     else:
         sod.delete(key(SOD_EXPIRES_AT))
     sod.write(key(SOD_USER), json.dumps(creds.user))
+    if creds.hub:
+        sod.write(key(SOD_HUB), creds.hub)
+    else:
+        sod.delete(key(SOD_HUB))
 
 
 def load_credentials(user_id: str | None = None) -> UserHubCredentials | None:
@@ -194,7 +213,7 @@ def load_credentials(user_id: str | None = None) -> UserHubCredentials | None:
         try:
             if uid:
                 scoped = sod.read(_scoped_key(field, uid))
-                if scoped:
+                if scoped or uid.startswith("context_graph-"):
                     return scoped
             return sod.read(field)
         except Exception:
@@ -235,7 +254,24 @@ def load_credentials(user_id: str | None = None) -> UserHubCredentials | None:
         refresh_token=read(SOD_REFRESH_TOKEN),
         expires_at=expires_at,
         user=user,
+        hub=read(SOD_HUB),
     )
+
+
+def record_issuing_hub(url: str, credential: str) -> None:
+    """Stamp the stored sign-in with the hub that just accepted it, when it carries none.
+
+    A sign-in stored before the hub was recorded is sent wherever the instance points. The hub
+    at ``url`` accepted ``credential``: if that is the stored sign-in, this is its hub. Only the
+    one entry is written; nothing else about the sign-in changes."""
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    creds = load_credentials()
+    if creds is None or creds.hub or creds.api_key != credential:
+        return
+    parts = urlsplit(url)
+    uid = creds.user.get("id") if creds.user else None
+    _sod().write(_scoped_key(SOD_HUB, str(uid)) if uid else SOD_HUB, f"{parts.scheme}://{parts.netloc}")
 
 
 def clear_credentials(user_id: str | None = None) -> None:
@@ -252,7 +288,7 @@ def clear_credentials(user_id: str | None = None) -> None:
     except SecretsNotEnabledError:
         return
     uid = user_id or _active_user_id()
-    for field in (SOD_API_KEY, SOD_REFRESH_TOKEN, SOD_EXPIRES_AT, SOD_USER):
+    for field in (SOD_API_KEY, SOD_REFRESH_TOKEN, SOD_EXPIRES_AT, SOD_USER, SOD_HUB):
         # Clear this user's scoped entries AND the legacy flat slot. The flat
         # slot is a single pre-per-user (or headless set_api_key) slot, not a
         # per-user one, so clearing it on logout never touches another user's

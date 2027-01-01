@@ -40,7 +40,7 @@ from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.instance_settings.api_endpoint import endpoints_serving
 from flow_sdk.schema.data_spec.compute_op_spec import ComputeOpSpec, EndpointOp, OpSubkind
 from flow_sdk.schema.data_spec.decision_spec import DecisionResult, DecisionSpec
-from flow_sdk.schema.data_spec.media_spec import FILE_UPLOAD
+from flow_sdk.schema.data_spec.media_spec import FILE_UPLOAD, IMAGE_EDIT, ImageEditRequest, ImageEditResult
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from tests.utils import decision_double
 
@@ -50,6 +50,14 @@ MINE = "11111111-2222-4333-8444-555555555555"
 #: One allocation over two roots: it has no target of its own, so no host.
 ALLOCATION = {"id": MINE, "name": "my media", "kinds": [], "enabled": True, "target": {}}
 SERVES = {VIDEO_GENERATE: "api.kie.ai", IMAGE_GENERATE: "aiplatform.googleapis.com"}
+#: A second endpoint serving the same kinds, listed after ``MINE``.
+SHARED = "99999999-2222-4333-8444-555555555555"
+TWO_ENDPOINTS = [ALLOCATION, {**ALLOCATION, "id": SHARED, "name": "shared media"}]
+
+
+def hub_refusal(status: int, code: str, endpoint: str = MINE) -> httpx.Response:
+    """The hub's own refusal, made before the vendor is asked."""
+    return httpx.Response(status, json={"error": code, "message": f"{code} by endpoint", "endpoint": endpoint})
 
 
 def vertex_answer(*images: bytes, thought: bytes | None = None) -> dict[str, Any]:
@@ -72,14 +80,23 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """A signed-in box whose hub lists ONE endpoint serving both kinds. ``state`` steers the answers and
     records every ``invoke`` as ``(endpoint id, method, sub path, kind header, json, params)``."""
     decision_double.install(monkeypatch, tmp_path, instance="endpointcall")
-    from flow_sdk.instance_settings.api_endpoint import _serves_cache
+    from flow_sdk.instance_settings.api_endpoint import invalidate_api_endpoint_listing
 
-    _serves_cache.clear()
+    import flow_sdk.builtin.credential_resolver as credential_resolver
+
+    async def _no_placed_secrets(*_args, **_kwargs):
+        return {}
+
+    # A sealed endpoint is read from the env OR the machine's secret store: keep the real store out, or a
+    # budget another instance placed on this box answers first and the call goes out to a real hub.
+    monkeypatch.setattr(credential_resolver, "resolve_project_secrets", _no_placed_secrets)
+    invalidate_api_endpoint_listing()
     state: dict[str, Any] = {
         "rows": [ALLOCATION],
         "serves": dict(SERVES),
         "sent": [],
         "chains": 0,
+        "refuse": {},  # endpoint id, or (endpoint id, sub path) -> the hub's refusal for it
         "image": httpx.Response(200, json=vertex_answer(PNG)),
         "created": httpx.Response(200, json=kie_record("waiting")),
         "records": [
@@ -100,6 +117,9 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         tail = str(url).split("/api_endpoint/", 1)[1]
         entity_id, _, sub_path = tail.partition("/invoke/")
         state["sent"].append((entity_id, method, sub_path, (headers or {}).get(KIND_HEADER), json, params))
+        refused = state["refuse"].get((entity_id, sub_path)) or state["refuse"].get(entity_id)
+        if refused is not None:
+            return refused
         if sub_path.endswith(":generateContent"):
             return state["image"]
         if sub_path == kie.CREATE_PATH:
@@ -125,7 +145,7 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(kie, "POLL_SECONDS", 0.0)
     monkeypatch.setattr(veo, "POLL_SECONDS", 0.0)
     yield state
-    _serves_cache.clear()
+    invalidate_api_endpoint_listing()
     decision_double.release()
 
 
@@ -136,6 +156,7 @@ def test_every_capability_is_a_kind_with_registered_request_and_result_specs():
     assert CAPABILITIES == {
         DECISION: (DecisionSpec, DecisionResult),
         IMAGE_GENERATE: (ImageRequest, ImageResult),
+        IMAGE_EDIT: (ImageEditRequest, ImageEditResult),
         VIDEO_GENERATE: (VideoRequest, VideoResult),
     }
     for request_spec, result_spec in CAPABILITIES.values():
@@ -357,6 +378,10 @@ async def test_a_refusal_from_the_hub_or_the_vendor_is_one_closed_reason(hub, tm
     with pytest.raises(EndpointCallError) as unserved:
         await call(IMAGE_GENERATE, ImageRequest(prompt="x"), out_dir=tmp_path)
     assert unserved.value.reason == "no_endpoint" and unserved.value.status == 404
+    hub["image"] = hub_refusal(403, "path_not_allowed")
+    with pytest.raises(EndpointCallError) as narrowed:
+        await call(IMAGE_GENERATE, ImageRequest(prompt="x"), out_dir=tmp_path)
+    assert narrowed.value.reason == "not_allowed" and narrowed.value.hub_refusal == "path_not_allowed"
     hub["image"] = httpx.Response(429, json={"error": "rate_limited", "message": "slow down"})
     with pytest.raises(EndpointCallError) as limited:
         await call(IMAGE_GENERATE, ImageRequest(prompt="x"), out_dir=tmp_path)
@@ -366,6 +391,51 @@ async def test_a_refusal_from_the_hub_or_the_vendor_is_one_closed_reason(hub, tm
     with pytest.raises(EndpointCallError) as broke:
         await call(VIDEO_GENERATE, VideoRequest(prompt="x"), out_dir=tmp_path)
     assert broke.value.reason == "billing"
+
+
+async def test_an_endpoint_the_hub_refuses_gives_way_to_the_next_and_the_next_call_starts_there(hub, tmp_path: Path):
+    hub["rows"] = TWO_ENDPOINTS
+    hub["refuse"][MINE] = hub_refusal(403, "path_not_allowed")
+
+    image = await call(IMAGE_GENERATE, ImageRequest(prompt="x", model="m"), out_dir=tmp_path)
+
+    assert image.endpoint == f"api_endpoint-{SHARED}"
+    assert [row[0] for row in hub["sent"]] == [MINE, SHARED]
+    hub["sent"].clear()
+    await call(IMAGE_GENERATE, ImageRequest(prompt="x", model="m"), out_dir=tmp_path)
+    assert [row[0] for row in hub["sent"]] == [SHARED]  # the refused one is not asked again
+    hub["sent"].clear()
+    hub["refuse"] = {MINE: hub_refusal(403, "path_not_allowed"), SHARED: hub_refusal(503, "endpoint_disabled")}
+    with pytest.raises(EndpointCallError) as all_refused:
+        await call(IMAGE_GENERATE, ImageRequest(prompt="x", model="m"), out_dir=tmp_path)
+    assert [row[0] for row in hub["sent"]] == [SHARED, MINE]  # cyclic: from the last good one, round
+    assert all_refused.value.hub_refusal == "endpoint_disabled"
+
+
+async def test_a_spent_budget_gives_way_too_but_the_next_call_starts_at_the_preferred_endpoint_again(
+    hub, tmp_path: Path
+):
+    hub["rows"] = TWO_ENDPOINTS
+    hub["refuse"][MINE] = hub_refusal(429, "budget_used")
+
+    image = await call(IMAGE_GENERATE, ImageRequest(prompt="x", model="b"), out_dir=tmp_path)
+
+    assert image.endpoint == f"api_endpoint-{SHARED}"
+    hub["sent"].clear()
+    hub["refuse"].clear()  # the budget's window passed
+    again = await call(IMAGE_GENERATE, ImageRequest(prompt="x", model="b"), out_dir=tmp_path)
+    assert again.endpoint == f"api_endpoint-{MINE}" and [row[0] for row in hub["sent"]] == [MINE]
+
+
+async def test_a_refusal_after_the_vendor_took_the_job_never_starts_it_on_another_endpoint(hub, tmp_path: Path):
+    hub["rows"] = TWO_ENDPOINTS
+    hub["refuse"][(MINE, kie.RECORD_PATH)] = hub_refusal(403, "path_not_allowed")
+
+    with pytest.raises(EndpointCallError) as cut:
+        await call(VIDEO_GENERATE, VideoRequest(prompt="x", model="v"), out_dir=tmp_path)
+
+    assert cut.value.reason == "not_allowed"
+    assert {row[0] for row in hub["sent"]} == {MINE}  # one paid job, on one endpoint
 
 
 async def test_a_failed_job_names_the_job_so_it_can_be_looked_up(hub, tmp_path: Path):

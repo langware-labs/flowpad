@@ -7,6 +7,7 @@
  */
 
 import type { DecisionVerdict } from '../models/ReturnedValue';
+import type { ReportTo, TriggerThen } from './trigger';
 
 export type AutomationKind = 'schedule' | 'event' | 'file' | 'agent_hook';
 export type AutomationGroup = 'project' | 'mine' | 'builtin';
@@ -21,7 +22,28 @@ export type ReasonCode =
   | 'decision_no'
   | 'decision_unavailable';
 export type SchedulePreset = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'every' | 'once' | 'cron';
-export type ThenKind = 'run_agent' | 'run_process' | 'run_script' | 'open_wizard' | 'builtin_step' | 'notify' | 'workflow' | 'mark_read' | 'nothing';
+export type ThenKind = 'run_agent' | 'run_process' | 'run_script' | 'open_wizard' | 'builtin_step' | 'notify' | 'workflow' | 'mark_read' | 'archive' | 'find_pull_requests' | 'nothing';
+
+/** The message automation page's form, or the part of it a chat proposes: a field not given is not touched. */
+export interface AutomationForm {
+  name?: string | null;
+  message_tags?: string[] | null;
+  condition?: string | null;
+  /** `data_source:<id>` each; empty = any channel. */
+  channels?: string[] | null;
+  then?: TriggerThen | null;
+  report_to?: ReportTo | null;
+}
+
+/** What a chat proposed for the form beside it (`context_data.automation_form`). `at` is the
+ *  version each field was last proposed in: a page applies only what is newer than it applied. */
+export interface AutomationProposal {
+  /** Whose form it is for; null: a new automation's. */
+  automation?: string | null;
+  form?: AutomationForm;
+  at?: Partial<Record<keyof AutomationForm, number>>;
+  version?: number;
+}
 
 export interface ScheduleWhen {
   preset: SchedulePreset;
@@ -42,6 +64,10 @@ export interface EventWhen {
   target?: string | null;
   /** A message rule's tags: it runs when a message is given any of them (or a tag under one). */
   message_tags?: string[];
+  /** A message rule's condition, as the person typed it. Older backends omit it. */
+  condition?: string;
+  /** The channels a message rule listens on, `data_source:<id>` each; empty = any. */
+  channels?: string[];
 }
 
 export interface FileWhen {
@@ -71,6 +97,8 @@ export interface ThenPart {
   target?: string | null;
   target_name?: string | null;
   prompt?: string | null;
+  /** "Run a skill": the skill the prompt worker is told to use; `prompt` is then only what the person told it. */
+  skill?: string | null;
   /** What a built-in step does, in words. */
   detail?: string | null;
   /** The step cannot run as configured; says why. */
@@ -314,4 +342,27 @@ export interface BusEventType {
 export interface BusMap {
   event_types: BusEventType[];
   forwarded_patterns: string[];
+}
+
+/** One run of a schedule as a calendar row: a fire at its time, or — for a schedule that fires several times a day —
+ *  the whole day as one row (`all_day`, `runs` of them so far). Mirrors `AutomationOccurrence`. */
+export interface AutomationOccurrence {
+  /** The row's address on the Calendar page. */
+  id: string;
+  trigger_id: string;
+  name: string;
+  /** ISO. An all-day row: that date at UTC midnight, read in UTC. */
+  start: string;
+  all_day: boolean;
+  when?: ScheduleWhen | null;
+  /** `off`: when an automation that is switched off would run. */
+  status: 'upcoming' | 'running' | 'done' | 'failed' | 'off';
+  runs: number;
+  run_id?: string | null;
+  agentic_process_id?: string | null;
+  /** What went wrong, for a row that failed. */
+  error?: string | null;
+  /** A one-time callback a session set for itself: that session, and its name. */
+  session_type_id?: string | null;
+  session_name?: string | null;
 }

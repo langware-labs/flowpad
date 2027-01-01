@@ -29,6 +29,7 @@ WIZARD = TypeInfo(
     type_name=EntityType.WIZARD,
     # Not Compass — that is Journey's. A wand is the "it does it for you" glyph.
     icon="Wand2",
+    icon_field="icon",
     display_name="Wizards",
     browseable_by=ViewMode.STANDARD,
     creatable=True,

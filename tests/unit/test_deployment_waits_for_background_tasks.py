@@ -106,3 +106,15 @@ async def test_a_deployments_turn_keeps_its_agents_limits(turn_env):
 
     context = turn_env.captured["context"]
     assert (context.disallowed_tools, context.ignore_user_instructions) == (["Bash(rm -rf:*)"], True)
+
+
+@pytest.mark.parametrize(("made_from", "follows"), [({"agent_definition": "stamp"}, True), ({}, False)])
+async def test_an_agents_turn_follows_its_definition_on_both_launch_paths(turn_env, tmp_path, made_from, follows):
+    """An upgraded agent's open conversations get its new instructions, from a channel and from the prompt action."""
+    await turn_env(deployment_id=str(mint_uuid()), context_data=made_from)
+    process = AgenticProcess(
+        id=mint_uuid(), worker_type=WorkerType.CLAUDE_CODE, workdir=str(tmp_path), context_data=made_from
+    )
+    inline = await process._inline_turn_context()
+
+    assert (turn_env.captured["context"].follows_definition, inline.follows_definition) == (follows, follows)

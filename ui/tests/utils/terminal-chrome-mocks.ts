@@ -4,7 +4,6 @@
  *
  *   vi.mock('@src/navigation', async () => (await import('../utils/terminal-chrome-mocks')).navigation);
  */
-import type { ReactNode } from 'react';
 
 /** Inert pty-sync session: the terminal's lifecycle effect can call initialize / dispose with no live adapter. */
 const PTY_SNAPSHOT = { adapter: null, vt: null, refLines: [], version: 0 };
@@ -25,11 +24,6 @@ export const ptySyncSession = {
       return () => {};
     }
   },
-};
-
-export const ptySyncContext = {
-  PtySyncProvider: ({ children }: { children: ReactNode }) => children,
-  usePtySyncSession: () => PTY_SNAPSHOT,
 };
 
 export const traceGutter = {

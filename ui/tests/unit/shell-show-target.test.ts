@@ -37,18 +37,18 @@ describe('shellIdFromShowTarget', () => {
 describe('openDisplayTarget', () => {
   function navStub() {
     return {
-      openShell: vi.fn().mockResolvedValue(null),
+      openShellInVibe: vi.fn().mockResolvedValue(null),
       openDock: vi.fn(),
       openFile: vi.fn(),
       openShellProcess: vi.fn(),
-    } as unknown as NavigationActions & { openShell: ReturnType<typeof vi.fn> };
+    } as unknown as NavigationActions & { openShellInVibe: ReturnType<typeof vi.fn> };
   }
 
   it('opens a shell target as its own dock, in vibe', () => {
     const nav = navStub();
     openDisplayTarget({ kind: 'shell', type: 'shell', id: SHELL_ID }, nav);
 
-    expect(nav.openShell).toHaveBeenCalledWith(SHELL_ID, { viewMode: 'vibe' });
+    expect(nav.openShellInVibe).toHaveBeenCalledWith(SHELL_ID);
     // Not routed to an editor — `editorForType('shell')` is undefined, which is
     // exactly the dead end this kind exists to avoid.
     expect((nav as unknown as { openDock: ReturnType<typeof vi.fn> }).openDock).not.toHaveBeenCalled();
@@ -59,6 +59,6 @@ describe('openDisplayTarget', () => {
     openDisplayTarget({ kind: 'app', typeid: 'service_endpoint-e1', runtime: 'dev' }, nav);
 
     expect((nav as unknown as { openDock: ReturnType<typeof vi.fn> }).openDock).toHaveBeenCalledTimes(1);
-    expect(nav.openShell).not.toHaveBeenCalled();
+    expect(nav.openShellInVibe).not.toHaveBeenCalled();
   });
 });

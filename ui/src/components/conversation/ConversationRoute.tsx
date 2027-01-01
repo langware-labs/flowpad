@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, EllipsisVertical, FolderOpen, Loader2 } from 'lucide-react';
-import { Agent, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaffTicket } from '@sdk';
-import { useAuth, useProject } from '@sdk/react/hooks';
+import { ArrowLeft, EllipsisVertical } from 'lucide-react';
+import {
+  Agent,
+  ChannelTransport,
+  Conversation,
+  Project,
+  type Task,
+  TypeId,
+  isHelpdeskKind,
+  isPathUnderRoot,
+  isStaffTicket,
+} from '@sdk';
+import { conversationSenderId } from './conversation-category';
+import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { getHistoryPosition } from '@src/navigation/history-position-store';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
@@ -15,109 +27,93 @@ import {
   useEnsureProject,
 } from '@src/components/project-selector/use-ensure-project';
 import { useAllProjects } from '@src/hooks/use-all-projects';
+import { ProjectIconChip } from '@src/components/project/ProjectIconChip';
 import { notify } from '@src/notifications';
 import { Button } from '@src/components/ui/button';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
-import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { PhoneMenuButton, TOUCH } from '@src/components/phone-shell/PhoneTopBar';
 import { useIsMobile } from '@src/hooks/use-mobile';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@src/components/ui/dialog';
+import { ConversationAttachmentsButton } from '@src/components/stream-inbox-view/ConversationAttachmentsButton';
+import { ConversationTasksButton } from './ConversationTasksButton';
 import { initialsFromLabel } from './participant-display';
 import { ConversationPanel, EditableConversationTitle } from './ConversationPanel';
-import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { TicketHeaderChips } from './TicketHeaderChips';
-import { ConversationMembersLine } from './ConversationMembersLine';
+import { HelpTurnChip } from '@src/components/help/help-request';
+import { ParticipantsLine } from './ParticipantsLine';
 import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
-import { TicketHeaderSlot } from './ticket-header-slot';
 import { ConversationMarkChips } from './ChannelMessageExtras';
-import { applyProjectToConversation, applyProjectToTask, persistRemoteToLocalMapping } from './apply-project-choice';
+import { rememberProject } from './apply-project-choice';
 import { useConversation } from './useConversation';
+import { useConversationTasks } from './task-it';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
-function conversationHasPrivateProject(conversation: Conversation | null | undefined): boolean {
-  if (!conversation) return false;
-  if (conversation.project_id) return true;
-  return (conversation.privateContextEntities ?? []).some((typeId) => typeId.type === Project.type);
-}
-
-function ConversationSetProjectButton({ conversation, task }: { conversation: Conversation; task?: Task | null }) {
+/** The conversation's project in the header: its chip, or "Set project" while it has none. Both open the picker. */
+function ConversationProjectButton({
+  conversation,
+  task,
+  project,
+}: {
+  conversation: Conversation;
+  task?: Task | null;
+  project: Project | null;
+}) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const { projects, isLoading } = useAllProjects({ enabled: open });
   const projectItems = useMemo(() => projectListToSelectorItems(projects), [projects]);
   const ensureProject = useEnsureProject();
-  const { project: currentProject } = useProject();
+  // A task whose file is in the project's folder belongs to it: another pick is undone when the folder is next indexed.
+  const setByTask = !!task?.asset_ref && isPathUnderRoot(task.asset_ref, project?.fs_storage_mount_path ?? '');
+  const hint = !project
+    ? t`Set conversation project`
+    : setByTask
+      ? t`Project: ${project.displayName} (set by the conversation's task)`
+      : t`Project: ${project.displayName}`;
 
-  const selectedId = useMemo(() => {
-    const currentPath = currentProject?.fs_storage_mount_path || currentProject?.name || '';
-    return currentPath ? canonicalPath(currentPath) : null;
-  }, [currentProject?.fs_storage_mount_path, currentProject?.name]);
-
-  const handleSelect = useCallback(
-    async (id: string) => {
-      const picked = projectItems.find((item) => item.id === id);
-      if (!picked?.path || !conversation.id || saving) return;
-      setSaving(true);
-      try {
-        const project = await ensureProject(picked.path, { select: false });
-        const selectedProjectId = project.id ?? null;
-        const existingProjectId = task?.project_id ?? conversation.project_id ?? null;
-
-        const result = task?.id
-          ? await applyProjectToTask(task.id, project)
-          : await applyProjectToConversation(conversation.id, project);
-        if (!result.saved && (!selectedProjectId || existingProjectId !== selectedProjectId)) {
-          throw new Error('Project selection did not persist');
-        }
-
-        await persistRemoteToLocalMapping(conversation.remote_project_id, project.id);
-        await selectProjectContext(project);
-        notify.success({ title: t`Conversation project set`, message: project.displayName });
-      } catch (err) {
-        console.error('[conversation] set project failed', err);
-        notify.error({ title: t`Failed to set project` });
-      } finally {
-        setSaving(false);
+  const handleSelect = async (id: string) => {
+    const picked = projectItems.find((item) => item.id === id);
+    if (!picked?.path || !conversation.id || saving) return;
+    setSaving(true);
+    try {
+      const next = await ensureProject(picked.path, { select: false });
+      if (!(await rememberProject({ task, conversation }, next))) {
+        throw new Error('Project selection did not persist');
       }
-    },
-    [
-      conversation.id,
-      conversation.project_id,
-      conversation.remote_project_id,
-      ensureProject,
-      projectItems,
-      saving,
-      t,
-      task?.id,
-      task?.project_id,
-    ],
-  );
+      await selectProjectContext(next);
+      notify.success({ title: t`Conversation project set`, message: next.displayName });
+    } catch (err) {
+      console.error('[conversation] set project failed', err);
+      notify.error({ title: t`Failed to set project` });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <>
-      <button
-        type="button"
+      <ProjectIconChip
+        projectId={project?.id}
+        empty={<Trans>Set project</Trans>}
+        busy={saving}
+        chevron={!!project && !setByTask}
         onClick={() => setOpen(true)}
-        disabled={saving}
-        title={t`Set conversation project`}
-        className="inline-flex h-7 items-center gap-1.5 rounded border border-dashed border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
-        <span>
-          <Trans>Set project</Trans>
-        </span>
-      </button>
+        disabled={saving || setByTask}
+        title={hint}
+        data-testid="conversation-project"
+      />
       <ProjectSelectorModal
         open={open}
         onOpenChange={setOpen}
         projects={projectItems}
-        selectedId={selectedId}
+        selectedId={project?.fs_storage_mount_path ? canonicalPath(project.fs_storage_mount_path) : null}
         onSelect={(id) => void handleSelect(id)}
         isLoading={isLoading}
-        title={t`Set project`}
+        title={project ? t`Change project` : t`Set project`}
       />
     </>
   );
@@ -140,10 +136,11 @@ export function ConversationRoute() {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const { cloudUser } = useAuth();
+  const viewerId = conversationSenderId(cloudUser?.id, useCloudStatus().login.user);
   // Signed in as a person OR an agent Identity: `cloudUser` alone is empty on an agent's box.
   const signedIn = useCloudAuthed();
   const hub = isHubOnly();
-  const isMobile = useIsMobile();
+  const mobile = useIsMobile();
 
   // Hidden tabs are kept mounted by Radix Tabs (data-[state=inactive]:hidden),
   // so when the URL points at a different view this component still re-renders
@@ -166,9 +163,9 @@ export function ConversationRoute() {
   const agentId = currentDock?.viewType === ViewType.CONVERSATION ? currentDock.agentScopeId : null;
 
   const scopeKey = agentId && conversationId ? `${agentId}:${conversationId}` : null;
+  // The message the composer answers, said by the view below: on email it decides the To / Cc line above it.
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
   const [scopeDecision, setScopeDecision] = useState<{ key: string; allowed: boolean | null } | null>(null);
-  // Where a staff ticket's status is drawn in this header (before the title); the ticket page fills it.
-  const [ticketSlot, setTicketSlot] = useState<HTMLElement | null>(null);
   const scopeAllowed = !scopeKey ? true : scopeDecision?.key === scopeKey ? scopeDecision.allowed : null;
   useEffect(() => {
     let live = true;
@@ -191,7 +188,8 @@ export function ConversationRoute() {
     };
   }, [agentId, conversationId, scopeKey]);
 
-  const { conversation, task, senderName, taskMissing } = useConversation(scopeAllowed ? conversationId : null);
+  const { conversation, task, project, senderName, taskMissing } = useConversation(scopeAllowed ? conversationId : null);
+  const conversationTasks = useConversationTasks(conversationId);
 
   // Stable TypeId for the members stack — useMembers' fetch effect depends on
   // the typeid by reference, so an inline `new TypeId(...)` would re-arm it on
@@ -222,8 +220,12 @@ export function ConversationRoute() {
     [navigation, conversationId, agentId],
   );
 
-  const goBack = () =>
-    navigation.openDock(agentId ? DockPointer.forAgentStreamInbox(agentId) : DockPointer.forStreamInbox());
+  const goBack = () => {
+    if (mobile && getHistoryPosition().canGoBack) return navigation.goBack();
+    const streamInbox = agentId ? DockPointer.forAgentStreamInbox(agentId) : DockPointer.forStreamInbox();
+    if (mobile) navigation.openDockOnThisPage(streamInbox);
+    else navigation.openDock(streamInbox);
+  };
 
   if (!conversationId) {
     return (
@@ -258,7 +260,7 @@ export function ConversationRoute() {
   // the conversation's own click-to-rename title (same component as the panel
   // header) — a rename here saves with Hub-Reflect and fans out to every
   // member. Untitled conversations fall back to the generic "Conversation".
-  const staffTicket = isStaffTicket(conversation, cloudUser?.id);
+  const staffTicket = isStaffTicket(conversation, viewerId);
   const headerTools = (
     <>
       {/* Open-the-session / launch-a-worker — the conversation always shows
@@ -267,82 +269,120 @@ export function ConversationRoute() {
       {conversation?.id && <ConversationAutomationChip conversationId={String(conversation.id)} />}
       {/* Roster fetch is pointless under the logged-out overlay — skip it. */}
       {/* A channel's people are on the channel — no roster to fetch, nobody to invite. */}
-      {conversation?.isChannel ? (
-        <ChannelParticipants conversation={conversation} noChip={staffTicket} />
-      ) : (
-        // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
-        cloudUser && convTypeId && !isHelpdeskKind(conversation?.kind) && (
-          <MembersAvatarStack typeId={convTypeId} showInviteButton />
-        )
-      )}
+      {conversation?.isChannel
+        ? !staffTicket && <ChannelParticipants conversation={conversation} />
+        : // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
+          cloudUser &&
+          convTypeId &&
+          !isHelpdeskKind(conversation?.kind) && <MembersAvatarStack typeId={convTypeId} showInviteButton />}
+    </>
+  );
+  const contextChips = (
+    <>
+      {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
+      {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
+      {conversationId && <HelpTurnChip conversationId={conversationId} />}
+      <ConversationTasksButton
+        tasks={conversationTasks}
+        title={conversation?.title}
+        onShowMessage={handleMessageNavigate}
+      />
+      <ConversationMarkChips marks={conversation?.marks} />
     </>
   );
   const header = (
-    <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <div
+      className={
+        mobile
+          ? 'mobile-header border-b'
+          : 'flex shrink-0 items-center gap-2 border-b px-3 py-1.5 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
+      }
+    >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <button
           type="button"
           onClick={goBack}
-          className="touch-target rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={t`Back to stream inbox`}
+          className={
+            mobile ? TOUCH : 'touch-target rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground'
+          }
+          title={mobile ? t`Back` : t`Back to stream inbox`}
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
         <Avatar className="h-8 w-8 md:hidden">
           <AvatarFallback className="text-xs">{initialsFromLabel(conversation?.title, 1)}</AvatarFallback>
         </Avatar>
-        {/* A ticket, for its desk's staff: its status and its desk come first, then what it is about. */}
-        {staffTicket && (
-          <span className="flex shrink-0 items-center gap-1.5" data-testid="ticket-header-chips">
-            <span ref={setTicketSlot} className="flex items-center" />
-            {conversation?.isChannel && <ChannelParticipants conversation={conversation} chipOnly />}
-          </span>
-        )}
+        {/* A ticket, for its desk's staff: its desk comes first, then what it is about. Its status is managed
+            in the ticket page's Team header, not in this bar. */}
+        {staffTicket && conversation?.isChannel && <ChannelParticipants conversation={conversation} />}
         <EditableConversationTitle
           conv={conversation ?? null}
           fallback={t`Conversation`}
           className="min-w-0 flex-1 truncate text-sm font-semibold"
         />
-        {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
-        {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
-        <ItOperationChip conv={conversation ?? null} />
-        <ConversationMarkChips marks={conversation?.marks} />
+        {!mobile && contextChips}
       </div>
       <div className="flex justify-center max-md:hidden">
         {/* A local project and a local worker are the desktop's; the hub page offers neither. */}
-        {!hub && conversation && !conversationHasPrivateProject(conversation) && (
-          <ConversationSetProjectButton conversation={conversation} task={task} />
+        {!hub && !mobile && conversation && project !== undefined && (
+          <ConversationProjectButton conversation={conversation} task={task} project={project} />
         )}
       </div>
       {/* A phone has no room for the tools: they sit behind ⋮. Mounted in one place only — each tool fetches. */}
-      {isMobile ? (
-        <Popover>
-          <PopoverTrigger asChild>
+      {mobile ? (
+        <Dialog>
+          <DialogTrigger asChild>
             <button
               type="button"
               className={TOUCH}
-              title={t`More`}
-              aria-label={t`More`}
+              aria-label={t`Conversation tools`}
               data-testid="conversation-phone-menu"
             >
-              <EllipsisVertical className="h-5 w-5" />
+              <EllipsisVertical className="size-5" />
             </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="flex w-auto flex-col items-end gap-2 p-2">
-            {headerTools}
-          </PopoverContent>
-        </Popover>
+          </DialogTrigger>
+          <DialogContent aria-describedby={undefined} className="gap-3">
+            <DialogTitle>
+              <Trans>Conversation</Trans>
+            </DialogTitle>
+            {!hub && conversationTasks.length === 1 && conversationTasks[0].id && (
+              <DialogClose
+                className="min-h-11 truncate text-start font-medium"
+                onClick={() => navigation.openDock(DockPointer.forTasks(conversationTasks[0].id, { conversationId }))}
+              >
+                <Trans>Open task</Trans> · {conversationTasks[0].title}
+              </DialogClose>
+            )}
+            {!!conversation?.attachment_count && !hub && (
+              <ConversationAttachmentsButton
+                conversationId={conversationId}
+                count={conversation.attachment_count}
+                label={t`Shared files`}
+              />
+            )}
+            <div className="flex min-w-0 flex-wrap items-center gap-2 [&_button]:min-h-11">{contextChips}</div>
+            {conversation && (
+              <ParticipantsLine conversation={conversation} typeId={convTypeId} answeringId={answeringId} />
+            )}
+            <div className="flex min-w-0 flex-wrap items-center gap-3 [&_button]:min-h-11 [&_button]:min-w-11">
+              {headerTools}
+            </div>
+          </DialogContent>
+        </Dialog>
       ) : (
         <div className="flex min-w-0 items-center justify-end gap-2">{headerTools}</div>
       )}
-      <PhoneMenuButton />
+      {!mobile && <PhoneMenuButton />}
     </div>
   );
 
   // Signed out → don't get stuck on "Loading conversation…" (the hub fetch
   // 401s and never resolves). Show the standard chrome with a Login CTA
   // overlay instead, regardless of whether the conversation is cached locally.
-  if (!signedIn) {
+  // What Flowpad keeps on this computer (an automation's answer, a page asking for access) needs no sign-in.
+  const spec = conversation?.channel_spec;
+  const staysHere = spec?.transport === ChannelTransport.Flowpad && spec.needs_cloud_login === false;
+  if (!signedIn && !staysHere) {
     return (
       <div className="relative flex h-full flex-col">
         <LoginRequiredOverlay
@@ -373,25 +413,24 @@ export function ConversationRoute() {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={mobile ? 'mobile-page' : 'flex h-full flex-col'}>
       {header}
-      {!isMobile && !conversation.isChannel && convTypeId && <ConversationMembersLine typeId={convTypeId} />}
+      {!mobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} answeringId={answeringId} />}
       <div className="flex min-h-0 flex-1 flex-col">
-        <TicketHeaderSlot.Provider value={ticketSlot}>
-          <ConversationPanel
-            task={task}
-            conversationId={conversationId}
-            senderName={senderName}
-            // Title + members stack live in the route header above — suppress
-            // the panel's own header row so the subject isn't rendered twice.
-            headerLabel={null}
-            selectedMessageId={messageId}
-            onMessageNavigate={handleMessageNavigate}
-            threadId={threadId}
-            onThreadNavigate={handleThreadNavigate}
-            agentId={agentId}
-          />
-        </TicketHeaderSlot.Provider>
+        <ConversationPanel
+          task={task}
+          conversationId={conversationId}
+          senderName={senderName}
+          // Title + members stack live in the route header above — suppress
+          // the panel's own header row so the subject isn't rendered twice.
+          headerLabel={null}
+          selectedMessageId={messageId}
+          onMessageNavigate={handleMessageNavigate}
+          threadId={threadId}
+          onThreadNavigate={handleThreadNavigate}
+          agentId={agentId}
+          onAnsweringChange={setAnsweringId}
+        />
       </div>
     </div>
   );

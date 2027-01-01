@@ -16,7 +16,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { generateThemeColor, hexToHsl, inkFor } from '@src/hooks/useColorPalette';
-import { MIN_CONTRAST_TEXT, contrastRatio, hexToRgb, hslTripleToRgb } from '@src/lib/color-palette';
+import { MIN_CONTRAST_TEXT, contrastRatio, hexToRgb, hslTripleToRgb } from '@sdk/utils/color-palette';
 
 const ratio = (bgTriple: string, inkTriple: string) =>
   contrastRatio(hslTripleToRgb(bgTriple), hslTripleToRgb(inkTriple));

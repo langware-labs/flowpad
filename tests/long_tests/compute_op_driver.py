@@ -140,7 +140,14 @@ async def wizard(names: list[str]) -> None:
 
     seed_origin()
 
+    address = "wizard/rig"
+    seen: dict = {}
+
     async def resolve_op(name: str):
+        # The tree is read WHILE the run holds it: a finished root is evicted, and asking for it
+        # afterwards mints an empty one. Each step's node exists before its op is resolved.
+        node = Activity.get(address, subject_entity="rig").spec()
+        seen.update(children=[c.name for c in node.children], total=node.total)
         return Resolved(load(name), True) if (OPS / name).is_dir() else None
 
     spec = WizardSpec.model_validate({
@@ -151,20 +158,17 @@ async def wizard(names: list[str]) -> None:
         ],
     })
     started = time.monotonic()
-    address = "wizard/rig"
     result = await run_wizard(
         spec, subject_entity="rig", activity_path=address, trusted=True,
         workdir=Path("/work"), platform="linux", resolve_op=resolve_op,
     )
-    tree = Activity.get(address, subject_entity="rig")
-    node = tree.spec() if tree is not None else None
     print("WIZARD " + json.dumps({
         "exit_code": int(result.exit_code),
         "detail": result.detail,
         "steps": [{"id": step_id, "ok": step.ok, "ran": step.ran} for step_id, step in result.steps.items()],
         # ONE tree: a child per step, under one root, with the counters summed.
-        "children": [c.name for c in (node.children if node else [])],
-        "total": getattr(node, "total", None),
+        "children": seen.get("children", []),
+        "total": seen.get("total"),
         "seconds": round(time.monotonic() - started, 1),
     }), flush=True)
 

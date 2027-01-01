@@ -36,6 +36,7 @@ keychain prompt.
 
 from __future__ import annotations
 
+import os
 import re
 from functools import lru_cache
 from urllib.request import Request, urlopen
@@ -223,6 +224,22 @@ def set_assigned_node_size(size: str) -> str:
     return value
 
 
+_NODE_NAME_KEY = "node_name"
+
+
+def get_assigned_node_name() -> str | None:
+    """What the owner calls this machine on the hub ("Home machine"), or ``None`` on a local install. For display
+    only. It comes with the size, in ``FLOWPAD_NODE_NAME``: stored at sign-in, and in the env of an app the hub
+    restarted, which is how a machine that was signed in before learns it."""
+    raw = os.environ.get("FLOWPAD_NODE_NAME") or app_config.get_config(_NODE_NAME_KEY)
+    return raw if isinstance(raw, str) and raw else None
+
+
+def set_assigned_node_name(name: str) -> str:
+    app_config.set_config(_NODE_NAME_KEY, name.strip())
+    return name.strip()
+
+
 _INSTANCE_UID_KEY = "instance_uid"
 
 
@@ -257,4 +274,41 @@ def resolve_runtime(*, electron: bool = False) -> RuntimeInfo:
     """
     assigned = get_assigned_runtime()
     kind = assigned or (RuntimeKind.DESKTOP if electron else RuntimeKind.BROWSER)
-    return RuntimeInfo(kind=kind, assigned=assigned, electron=electron, host="local")
+    name = get_assigned_node_name() if assigned else None
+    return RuntimeInfo(kind=kind, assigned=assigned, electron=electron, host="local", name=name)
+
+
+#: The key of this machine's own hub principal (hub ``machine_principal``: runner on this node only).
+_NODE_KEY_FILENAME = ".node_key"
+#: The env var ``flow auth set-node-key`` reads the key from (never an argv word). Hub: ``NODE_KEY_VAR``.
+NODE_KEY_ENV = "FLOWPAD_NODE_KEY"
+
+
+def get_node_key() -> str | None:
+    """The key the hub gave this machine for its own principal, or ``None``.
+
+    Read by keep-alive alone. It is NOT a login: the box stays signed out, every other hub call goes out
+    as before, and nothing else may present it.
+    """
+    from flow_sdk.instance_settings import get_instance_settings
+
+    try:
+        value = (get_instance_settings().instance_dir / _NODE_KEY_FILENAME).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value or None
+
+
+def set_node_key(value: str) -> None:
+    """Store the machine's key (0600), replacing any earlier one. Raises ``ValueError`` on an empty value."""
+    import os
+
+    from flow_sdk.instance_settings import get_instance_settings
+
+    value = (value or "").strip()
+    if not value:
+        raise ValueError("node key must be non-empty")
+    path = get_instance_settings().instance_dir / _NODE_KEY_FILENAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(value)

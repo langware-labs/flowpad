@@ -14,7 +14,7 @@ from flow_sdk.schema.data_spec.connection_spec import (
     DeviceAuthorization,
 )
 
-from .orchestrator import AuthorizationPresenter, connect, test
+from .orchestrator import AuthorizationPresenter, connect, disconnect, test
 from .specs import (
     list_connection_specs,
     list_connections,
@@ -36,6 +36,7 @@ __all__ = [
     "ConnectionTokenStatus",
     "DeviceAuthorization",
     "connect",
+    "disconnect",
     "list_connection_specs",
     "list_connections",
     "resolve_connection_spec",

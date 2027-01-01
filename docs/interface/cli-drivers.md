@@ -72,7 +72,7 @@ The execution context handed to a worker for a single turn. camelCase aliases
 | `resume_session_id` | `str \| None` | Source session to `--resume` from |
 | `fork_session` | `bool` | Branch off `resume_session_id` into a new id (claude) |
 | `session_id` | `str \| None` | Pre-assigned id → `--session-id` on fresh runs (no resume) |
-| `effort` | `str \| None` | Reasoning-effort override (claude `--effort`, copilot `--effort`) |
+| `effort` | `str \| None` | Optional reasoning effort (Claude and Copilot `--effort`, Codex `-c model_reasoning_effort=…`) |
 | `add_dirs` | `list[str]` | Extra mounts via the worker's add-dir mechanism |
 
 - `set_defaults()` (`model_validator(mode="after")`) — fills `workdir` and mirrors
@@ -113,10 +113,9 @@ injection or subprocess spawn. Subclasses declare a vendor spec and override `_e
   deepagents `--system-prompt-file`; the composed system prompt — see
   `docs/agent/system-prompt-layers.md` — never rides the prompt body), `MODEL_TIERS`
   (tier→model/auto map; empty base = pass-through).
-- **Model-tier resolution lives here, once:** `model` preserves the raw persisted intent;
-  `resolved_model` runs it through `MODEL_TIERS` only when the command is emitted. A tier
-  may resolve to a concrete model or to vendor auto (`None`, so no model flag); a concrete
-  name passes through.
+- **Model selection:** `cli_config.model` preserves the caller's request. The source binding
+  resolves endpoint tiers at launch. The options builder resolves remaining native aliases
+  (Claude) and rejects unmapped explicit sizes. With no selection it omits the model flag.
 - **argv is the single source of truth.** `cli_cmd(instruction)` →
   argv; `stdin_text(...)` → the stdin string (or `None` for argv-channel vendors);
   `to_spawn(...)` → the one IO contract `(argv, env, stdin|None)`; `to_spawn_args(...)` →
@@ -179,9 +178,9 @@ a new vendor plugs in by implementing the Protocol, with no edits to `agentic_pr
 | --- | --- | --- |
 | `name` | `str` | Wire id: `"claude"` / `"codex"` / `"copilot"` |
 | `preassign_interactive_session_id` | `bool` | Reserve a session id before the interactive worker starts (claude/copilot = True; codex omits — it mints its own rollout) |
-| `pty_submits_on_paste` | `bool` | True iff the TUI submits a pasted prompt ending in `\r` (claude). False → needs a discrete Enter after the paste settles (codex, copilot) — see `Shell.write_then_submit` |
+| `pty_submits_on_paste` | `bool` | True iff the TUI submits a pasted prompt ending in `\r` (opencode). False → needs a discrete Enter after the paste settles (claude, codex, copilot) — see `Shell.paste_then_submit` |
 | `pty_composer_ready_pattern` | `re.Pattern[str] \| None` | Composer-ready marker in the ANSI-stripped PTY output. When a first prompt must be TYPED (`pty_submits_on_paste` False cold start, or a hot submit), delivery waits for this pattern via `pump_composer_ready` so a boot interstitial (directory trust, login, migration screen) can't eat the prompt. `None` → legacy settle-then-type |
-| `pty_interrupt_sequence` | `bytes` | Bytes that INTERRUPT an in-flight turn in this vendor's TUI, leaving the session alive. Read via `getattr(..., b"\x03")`, so a vendor that omits it keeps Ctrl-C. OpenCode declares `b"\x1b"` (Escape): a single Ctrl-C QUITS its TUI — measured on 1.18.16, the process exits and prints its `opencode -s <id>` resume hint — so the shared cancel path was destroying the session instead of stopping the turn |
+| `pty_interrupt_sequence` | `tuple[bytes, ...]` | Key presses that INTERRUPT an in-flight turn in this vendor's TUI, leaving the session alive, each sent as its own write. Read via `getattr(..., (b"\x03",))`, so a vendor that omits it keeps Ctrl-C. OpenCode declares Escape twice: a single Ctrl-C QUITS its TUI — measured on 1.18.16, the process exits and prints its `opencode -s <id>` resume hint — so the shared cancel path was destroying the session instead of stopping the turn |
 | `pins_resume_cwd` | `bool` | True iff, on resume/fork, the worker's launch cwd (`CLAUDE_PROJECT_DIR` + `workdir`) is pinned to the source session's recorded cwd (claude only) |
 | `device_login_spec` | `DeviceLoginSpec` | How this CLI runs its link(+code) login flow — consumed by the generic engine in `device_login.py`, so no orchestration code branches on vendor |
 
@@ -236,13 +235,13 @@ Package files (one line each — same layout in all three, claude adds `hook_to_
 | Process lifetime / when the answer is released | one process per turn, EXCEPT while the agent's background work runs (`claude -p` waits for it, then takes one more turn with the outcome). `TranscriptDurabilityGate.result_proves_durability = True`: the answer is released at `result` (measured: the row is already in the transcript, 9/9 turns) instead of at process exit, which can be minutes away | one process per turn (no durability gate) | one process per turn; released at process exit (the gate's default, `result_proves_durability = False`) |
 | Cancel (headless `close_session`) | `control_request/interrupt` on stdin — the CLI aborts the turn itself and records the interrupted tool calls in its JSONL; SIGTERM→SIGKILL escalation only if it ignores the grace | SIGINT to the root — codex reaps its tool child and records `turn_aborted` in the rollout; tree-kill escalation after the grace | SIGTERM→grace→SIGKILL tree kill (copilot ignores SIGINT); worker synthesizes `flowpad.interrupted` | 
 | System-instruction sink | generated `CLAUDE.md` passed with `--append-system-prompt-file` | `developer_instructions` config (`-c developer_instructions=...`) | `COPILOT_CUSTOM_INSTRUCTIONS_DIRS=<assets_dir>` with `.github/instructions/flowpad.instructions.md` |
-| Headless flags | `-p --input-format stream-json --output-format stream-json --verbose` | `exec --skip-git-repo-check --ephemeral --json -c model_reasoning_effort=low … -` | `--output-format=json --stream=on --no-ask-user --no-auto-update --no-custom-instructions` |
+| Headless flags | `-p --input-format stream-json --output-format stream-json --verbose` | `exec --skip-git-repo-check --json … -` | `--output-format=json --stream=on --no-ask-user --no-auto-update --no-custom-instructions` |
 | Bypass-permissions flag | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--allow-all` (gated on `bypassPermissions`) |
 | Session-id semantics | Honours preassigned `--session-id`; `--resume <id>` on multi-turn | Mints its **own** rollout id; ignores a preassigned id — captured from stream, persisted back | Accepts caller `--session-id` on fresh start; `--resume=<id>` when a session file exists |
 | Resume gate (`has_resumable_session`) | `get_claude_session(session_id) is not None` (`claude_sessions.py:430`) | `find_codex_session_jsonl(session_id) is not None` (`session_history.py:74`) | `_has_session` → `find_copilot_session_jsonl(session_id) is not None` (`session_history.py:67`) |
 | Plan mode (`supports_plan_mode`) | **Yes** — `--permission-mode plan` + `ExitPlanMode`/`AskUserQuestion` | No (follow-up) | No (follow-up) |
 | Fork | **Yes** — `--resume <src> --fork-session --session-id <new>`; gated by `pins_resume_cwd` | No | No |
-| `pty_submits_on_paste` | True | False | False |
+| `pty_submits_on_paste` | False | False | False |
 | `pty_composer_ready_pattern` | `❯ Try "` / `❯ ───` | `>_ OpenAI Codex` | `Session: <n> AIC used` |
 | `pins_resume_cwd` | True | False | False |
 | Login probe (`auth_probe`) | `claude auth status` → JSON `loggedIn` (exit code is 0 either way, so never read it); `verified` | `codex login status` → exit 0 = logged in; `verified` | no status subcommand — heuristic on `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN` then a past-login marker in `~/.copilot/config.json`; never `verified` |
@@ -250,6 +249,7 @@ Package files (one line each — same layout in all three, claude adds `hook_to_
 | Config dir | `claude_home` (`FLOWPAD_CLAUDE_HOME`/`CLAUDE_CONFIG_DIR`, default `~/.claude`) with `projects/`, `skills/`, `agents/`, `settings.json`, … | `codex_home` + `codex_sessions_dir`/`codex_config_path` (`CODEX_HOME`) | `copilot_home` + `copilot_session_state_dir`/`copilot_config_path` (`FLOWPAD_COPILOT_HOME` — copilot ships no home env var of its own) |
 | Skills root | `assets_dir/.claude/skills` (mounted via `--add-dir`) | `$CODEX_HOME/skills` for discovery; process-local skill attachment is refused | `assets_dir/.github/skills` (mounted via `--add-dir` — copilot reads `.github/skills`, not claude's dot-dir) |
 | Embedded sub-agents | materialized under `assets/.claude/agents/`; legacy `--agents <json>` still emitted when `cli_config.agents_json` exists | materialized into process instruction assets; names surfaced as `skill_names` for command visibility | materialized into process instruction assets; names surfaced as `skill_names` for command visibility |
+| Subagent output (`owned_by_agent`) | each frame is stamped with its event's `parent_tool_use_id`; `CLAUDE_CODE_FORWARD_SUBAGENT_TEXT=1` streams the subagent's text too. Its turn ends on its `task_notification` (`ClaudeSubagentTasks`), not the launch call's result: background and resumed subagents outlive the call | streams none of a subagent's output; `SubagentTurnEnds` ends its turn when the launch call's result arrives | each event's `agentId` is mapped to the `toolCallId` its `subagent.started` named, and its frames stamped with it; `SubagentTurnEnds` ends its turn on that call's result |
 | Transcript location | `~/.claude/projects/<encoded-cwd>/<session-id>.jsonl` | rollout `~/.codex/sessions/…rollout-*.jsonl`, else process-local stdout tee | session `~/.copilot/session-state/<id>/events.jsonl`, else process-local stdout tee |
 | Transcript format | `CLAUDE_JSONL` | `CODEX_ROLLOUT` (canonical) / `CODEX_STREAM` (tee) | `COPILOT_EVENTS` (canonical) / `COPILOT_STREAM` (tee) |
 | `external_session_dirs` probe | `~/.claude/projects/` entries containing `flow-records-agentic` | `~/.codex/sessions/**/rollout-*.jsonl` names | `~/.copilot/session-state/` dir names |
@@ -261,12 +261,34 @@ and config overrides. `resolve_worker_api_auth(process)` resolves the source and
 hands it to `binding_for_candidate(worker_type, candidate, tier=…)`, which is the
 half that does not care where the choice came from: it reads the driver's
 `ApiAuthSpec`, takes the key off the chosen endpoint (the hub login for a hub
-endpoint — or, for a **public** one on a box with no login, the `PUBLIC_ENDPOINT_TOKEN`
+endpoint, on the hub that issued it — or, for a **public** one with no login for its hub,
+the `PUBLIC_ENDPOINT_TOKEN`
 placeholder, since the hub admits whoever holds the id — the stored key otherwise — never the environment, so a spawn cannot be
 funded by something the picker never counted), folds the provider env into the
-spawn through `apply_worker_secret_env`, and resolves the slug from the spec's
-tier→slug map ⊕ the harness's `Capability.model_map`. A missing key raises
+spawn through `apply_worker_secret_env`, and resolves the slug from the endpoint's
+model declarations. API and Hub sources use their endpoint default when the
+request is omitted or `na`, falling back to `sm`. A missing key raises
 `WorkerSpawnError` rather than silently falling back to the device-login picker.
+
+#### Native model selection
+
+On device logins, an omitted request inherits the instance size. The initial
+size is `na` (Default). An explicit session `na` bypasses even a saved size.
+In both cases delegating to the worker means no model argument, generated
+model setting or model environment override. `flow llm size na` restores this
+policy without deleting mappings. Only `sm`, `md` and `lg` are model tiers.
+
+When a user changes models in the terminal, let the worker decide what
+survives a resume or a new session. Reapply only an edited request or a required
+agent model on resume. Opening a view or reading the current model must leave
+the session, worker files, saved request and restart state unchanged.
+
+Every driver implements `async get_current_model(process) -> str | None`.
+`await process.get_current_model()` and the SDK's `getCurrentModel()` read the
+effective model for this session. Use the worker's own session evidence and
+configuration precedence. If a change is only recorded at the next turn, the
+display can lag until then. Show `Default(<model>)` when known and `Default`
+otherwise. Never copy the observation into `cli_config.model` or a resume command.
 
 The same binding also has to reach a **person at a prompt**, which is what
 `flow llm` spends: `shell_binding` renders it for one terminal (exports, plus a
@@ -280,12 +302,32 @@ same `WorkerApiAuth`, and the per-harness facts they need — `prompt_model_env_
 `ApiAuthSpec` beside the rest, so a new harness is one spec literal rather than an
 edit in each renderer.
 
+### Worker defaults in long tests
+
+`tests/long_tests/_llm_default.py` owns the test provider, size and effort.
+The `worker_defaults` fixture selects them for the current worker. Provisioning
+happens when a test requests a process. The fixture passes ordinary endpoint
+fields and `cli_config` to `AgenticProcess`. Production drivers have no test mode.
+
+- `await make_process()` uses the test source, a small model where supported,
+  and low effort on workers that support it.
+- `await make_process(cli_config={"effort": "high"})` changes one field.
+  An explicit `None` clears that field. Passing `llm_endpoint_typeid` skips
+  default provisioning and uses the supplied endpoint's settings.
+- `await make_process(use_test_defaults=False)` exercises production selection.
+  This includes any configured endpoint mapping. To check native CLI defaults,
+  use an isolated device with no mapping.
+
+Tests that select their own worker can use `await process_kwargs(worker, **settings)`
+from the same module. Keep performance choices here so changing a test budget
+cannot change a user's launch.
+
 ### Vendor-specific notes
 
 - **Claude** resolves the real `claude` path via `shutil.which` (and wraps a win32
   `.cmd`/`.bat` through `COMSPEC`). Shell-form quirk: posix places `--add-dir` **after** the
-  instruction; win32 keeps it inline before `-p`. Headless parent defaults to `sonnet`
-  (opus's parent-side latency blows the long-test budget). Fork self-heals: once the forked
+  instruction; win32 keeps it inline before `-p`. Headless and PTY launches leave the
+  model to Claude when the process and source supply none. Fork self-heals: once the forked
   session materialises on disk, `fork_session_id` is stripped from `cli_config` so the next
   launch plain-`--resume`s instead of re-forking (which would error "Session ID is already in
   use").
@@ -294,8 +336,9 @@ edit in each renderer.
   actually exists (`codex exec resume <unknown-id>` errors otherwise), then captures the real
   rollout id from the stream. `transcript_descriptor` prefers the complete rollout over the
   stdout tee (the tee has assistant output but no user-message entry, so `prompts` came back
-  empty for headless). `DEFAULT_REASONING_EFFORT="low"` overrides the user's global
-  `~/.codex/config.toml` so turns stay inside the test budget.
+  empty for headless). Both transports forward explicit `cli_config.effort` once.
+  A device login otherwise inherits Codex's own effort. The Hub binding supplies
+  a compatibility fallback for endpoints requiring reasoning when effort is omitted.
 - **Copilot** mirrors codex's transport-intent argv toggle and rollout-vs-tee descriptor
   preference. Fresh start passes the caller-provided `--session-id` (copilot accepts it);
   resume uses `--resume=<id>` only when the exact vendor session file exists. A process-local
@@ -338,7 +381,7 @@ edit in each renderer.
   - **Redirected by XDG**, not by a vendor env var — there is no `OPENCODE_DATA_DIR`;
     `InstanceSettings.opencode_data_dir` / `opencode_config_dir` follow `XDG_DATA_HOME` /
     `XDG_CONFIG_HOME`.
-  - **`pty_submits_on_paste = True`** (claude's side of that split, verified from a real
+  - **`pty_submits_on_paste = True`** (unlike claude, codex and copilot; verified from a real
     PTY capture), and it paints **no** directory-trust or first-run interstitial, so its
     `Ask anything` composer marker has nothing to be confused with.
   - No session *entity* type: with no per-session file there is nothing for the filesystem
@@ -347,8 +390,10 @@ edit in each renderer.
     surfaces that need its glyph must read `PROVIDER_META` (see the Spotlight row builder,
     which used to fall through to `claude_session` and render Claude's mark).
   - **Ctrl-C QUITS its TUI** — measured on 1.18.16: a single `\x03` mid-turn exits the
-    process, which prints its `opencode -s <id>` resume hint. **Escape** interrupts the turn
-    and leaves the composer up. Hence `pty_interrupt_sequence = b"\x1b"`; the shared
+    process, which prints its `opencode -s <id>` resume hint. **Escape, pressed twice,**
+    interrupts the turn and leaves the composer up (1.19.6: the first press only arms it). Hence
+    `pty_interrupt_sequence = (b"\x1b[27u", b"\x1b[27u")`, the keyboard protocol's encoding,
+    because two raw ESC bytes in a row are read as one key; the shared
     `cancel-prompt` PTY branch used to send a hardcoded Ctrl-C and so destroyed the session
     instead of stopping the turn.
   - **Its store is SQLite in WAL mode** (`wal_autocheckpoint=1000`), so `opencode.db`'s own
@@ -383,6 +428,7 @@ a lookup keyed by the wire name, so "add the vendor" means "add a row", never "a
 | Session entity | `EntityType.<VENDOR>_SESSION` (`schema/types.py`), `schema/type_info/<vendor>_session_type_info.py` (this is where the entity's `icon` name lives), an indexer function under `fs_store/indexer/functions/`, its import in `indexer/registrations.py` and `add_function` call in `indexer/builtin.py` | vendor sessions expand under `USER_HOME_FOLDER`, not under a project (`indexer/roots.py`) |
 | Asset placement | `Vendor.harness` + `WORKER_PREFIX` in `assets/placement.py` (`coerce_harness` resolves through `VENDORS`) | which harness dir convention the vendor speaks (`.claude` / `.agents` / `.github`) |
 | Vendor dirs | `InstanceSettings` (`flow_sdk/instance_settings/base_settings.py`) | home + sessions/config paths, so tests can redirect them. Claude, Codex, and Copilot all resolve their roots here; new vendors should do the same |
+| Subagent ownership | `cli_drivers/subagent_envelope.py`, called from the vendor's `event_to_flowdata.py` | stamp every subagent frame with `stamp_owning_agent(<launch call's tool-use-id>, frames)` and end its turn with a `SubagentTurnEnds` (or `subagent_turn_end` when the CLI says so itself). A vendor that skips it leaks subagent output into the main chat, and its subagents never end in the composer list |
 
 ### Logo / icon
 

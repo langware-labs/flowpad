@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { ArrowLeft, Activity } from 'lucide-react';
 import { Conversation, Task, TypeId } from '@sdk';
 import { sendReply } from '@sdk/entities/notifications';
@@ -18,9 +19,6 @@ import { TaskAttachments } from '@src/components/assets/editor/task/TaskAttachme
 import { normalizeAttachments } from '@src/components/assets/editor/task/task-attachments-utils';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { personName } from '@src/components/conversation/participant-display';
-
-/** Read-only attachments never persist. */
-const NOOP_SAVE = async () => {};
 
 const STATUS_REQUEST_PROMPT_TEXT = 'Summarize the task and plan status in 5 lines';
 
@@ -94,7 +92,9 @@ export function SharedTaskView({ task, conversationId, onClose }: SharedTaskView
           <h2 className="truncate text-base font-semibold">{task.displayName}</h2>
           {senderName && (
             <p className="text-xs text-muted-foreground">
-              <Trans>From {senderName}</Trans>
+              <Trans>
+                From <ContactName contact={{ name: task.sender_name, user_id: task.shared_by_id }}>{senderName}</ContactName>
+              </Trans>
             </p>
           )}
         </div>
@@ -142,7 +142,7 @@ export function SharedTaskView({ task, conversationId, onClose }: SharedTaskView
         {/* What the sender attached (screenshots, files) — read-only here. */}
         {hasAttachments && (
           <section className="flex-shrink-0 border-b border-border" data-testid="shared-task-attachments">
-            <TaskAttachments task={task} save={NOOP_SAVE} readOnly />
+            <TaskAttachments task={task} />
           </section>
         )}
 

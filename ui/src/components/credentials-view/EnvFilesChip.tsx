@@ -8,14 +8,14 @@ import { cn } from '@src/lib/utils';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
-import { FileKey, X } from 'lucide-react';
-import React, { useState } from 'react';
+import { FileKey, Plus, X } from 'lucide-react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 
 import { envFilesOf, type EnvFileEntry } from './credential-rows';
 
 /** A file's name in the list: `~/` marks the home folder's, so two `.env.local` never read the same. */
 export function envFileLabel(entry: EnvFileEntry): string {
-  return entry.scope === 'user' && !entry.extraPath ? `~/${entry.name}` : entry.name;
+  return entry.inHome ? `~/${entry.name}` : entry.name;
 }
 
 /** The files in reading order: the project's (its `.env.local`, then the ones it declares),
@@ -29,29 +29,42 @@ export function envFileList(status: CredentialsStatus): EnvFileEntry[] {
 }
 
 /**
- * The env files the credentials table reads, as ONE chip: the first file and a count.
- * A lone file with nothing to manage opens on click; otherwise the chip opens the list —
- * name, full path, scope — where a project adds and removes the env files it declares
- * (rules: `ProjectManifestSpec.env_files`).
+ * The env files a project reads, on ONE line: "Env files:", a chip per file named by whose it is
+ * (`owner`). A chip opens its file. Only when some chips do not fit the line, a `…` follows them; it
+ * opens the whole list — name, owner, full path — where a project adds and removes the env files it
+ * declares (rules: `ProjectManifestSpec.env_files`). When every file has its chip, a project that
+ * can declare files gets a `+` to the same list instead.
  */
-export function EnvFilesChip({ status, project }: { status: CredentialsStatus; project: Project | undefined }) {
+export function EnvFilesLine({ status, project, owner }: {
+  status: CredentialsStatus;
+  project: Project | undefined;
+  owner: (entry: EnvFileEntry) => string;
+}) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const refresh = useRefreshCredentials();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const chips = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
 
   // A named environment never reads declared files, so it has none to manage.
   const declares = !!project && status.environment === DEFAULT_CREDENTIAL_ENVIRONMENT;
   const files = envFileList(status);
   const declared = files.flatMap((entry) => (entry.extraPath ? [entry.extraPath] : []));
+  const fileCount = files.length;
+  useLayoutEffect(() => {
+    const el = chips.current;
+    if (!el) return;
+    const measure = () => setCut(el.scrollWidth > el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fileCount]);
   if (!files.length && !declares) return null;
-
-  const first = files[0];
-  const lone = files.length === 1 && !declares;
-  const scopeLabel = (entry: EnvFileEntry) =>
-    entry.scope === 'user' ? t`User` : entry.extraPath ? t`Project · added` : t`Project`;
 
   const openFile = (entry: EnvFileEntry) => {
     setOpen(false);
@@ -78,32 +91,41 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
     if (path && (await save([...declared, path]))) setDraft('');
   };
 
-  const chip = (
-    <Button
-      variant="outline"
-      size="sm"
-      className="h-6 gap-1 rounded-full px-2 font-mono text-[11px] font-normal"
-      title={first?.path ?? undefined}
-      onClick={lone ? () => openFile(first) : undefined}
-      data-testid="credentials-env-files"
-    >
-      <FileKey className="h-3 w-3" />
-      {first ? envFileLabel(first) : t`Env files`}
-      {files.length > 1 && (
-        <span
-          className="ms-0.5 rounded-full bg-muted px-1.5 font-sans text-[10px] text-muted-foreground"
-          data-testid="credentials-env-files-count"
-        >
-          {files.length}
-        </span>
-      )}
-    </Button>
-  );
-  if (lone) return chip;
-
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{chip}</PopoverTrigger>
+    <div className="mb-3 flex max-w-5xl items-center gap-2" data-testid="credentials-env-files">
+      <span className="shrink-0 text-xs text-muted-foreground">
+        <Trans>Env files:</Trans>
+      </span>
+      <div ref={chips} className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+        {files.map((entry) => (
+          <Button
+            key={entry.path}
+            variant="outline"
+            size="sm"
+            className="h-6 shrink-0 gap-1 rounded-full px-2 font-mono text-[11px] font-normal"
+            title={entry.path ?? undefined}
+            disabled={!entry.exists}
+            onClick={() => openFile(entry)}
+          >
+            <FileKey className="h-3 w-3" />
+            {owner(entry)}
+          </Button>
+        ))}
+      </div>
+      {(cut || declares) && (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 shrink-0 rounded-full px-2 text-[11px]"
+            aria-label={cut ? t`All env files` : t`Add an env file`}
+            title={cut ? t`All env files` : t`Add an env file`}
+            data-testid="credentials-env-files-all"
+          >
+            {cut ? '…' : <Plus className="h-3 w-3" />}
+          </Button>
+        </PopoverTrigger>
       <PopoverContent className="w-[28rem] p-1" align="start" data-testid="credentials-env-files-list">
         <ul>
           {files.map((entry) => (
@@ -119,9 +141,7 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
                 <div className="flex items-center gap-2">
                   <FileKey className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate font-mono text-xs">{envFileLabel(entry)}</span>
-                  <span className="shrink-0 rounded border px-1 text-[10px] text-muted-foreground">
-                    {scopeLabel(entry)}
-                  </span>
+                  <span className="shrink-0 rounded border px-1 text-[10px] text-muted-foreground">{owner(entry)}</span>
                 </div>
                 <div className="truncate ps-5 font-mono text-[10px] text-muted-foreground">{entry.path}</div>
               </button>
@@ -170,6 +190,8 @@ export function EnvFilesChip({ status, project }: { status: CredentialsStatus; p
           </form>
         )}
       </PopoverContent>
-    </Popover>
+      </Popover>
+      )}
+    </div>
   );
 }

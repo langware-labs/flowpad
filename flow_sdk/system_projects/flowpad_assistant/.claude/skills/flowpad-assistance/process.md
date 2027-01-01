@@ -1,10 +1,28 @@
 # Action: process
 
 Lifecycle control for an **agentic-process session** — the Claude/Codex worker
-and its PTY behind a Flowpad terminal tab. Right now this exposes one verb:
-**restart**.
+and its PTY behind a Flowpad terminal tab: **open** a new one, or **restart** one.
 
-Use it when the user (or you, mid-session) needs the worker re-spawned so it
+## Open a new session in its own tab
+
+*"Open a session for each PR"*, *"start a new session on X"*:
+
+```bash
+flow process open "<prompt>" --title "<tab title>"
+```
+
+- One call per session. It returns at once; the session keeps running in a tab beside yours.
+- The new session knows nothing of this one: write a prompt that stands on its own.
+- `--workdir <folder>` runs it elsewhere (default: your current folder); `--worker codex` picks
+  the harness.
+- It prints `process_id` (`agentic_process-<uuid>`). `TAB_NOT_SHOWN` means the session IS running:
+  run the `flow show view` line it prints, never `open` again.
+- `flow process start` is not this: it runs one headless turn, with no tab. Already started one
+  that way? `flow show view shell/agentic_process-<uuid>` opens its tab.
+
+## When to restart
+
+Use restart when the user (or you, mid-session) needs the worker re-spawned so it
 re-reads its startup config. The headline case is **after installing an MCP
 server**: MCP servers are loaded when the worker boots, so a freshly-installed
 one is invisible until the worker restarts. Other triggers: *"restart this

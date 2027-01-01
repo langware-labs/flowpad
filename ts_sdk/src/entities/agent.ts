@@ -1,3 +1,4 @@
+import type { AgentMode } from './deployment';
 import { launchSurfaceField } from '../process/launch-surface';
 import { dataManager, registerEntity, EditorAssetEntity } from '../APIEntity';
 import { QueryFilter, QueryRequest } from '../FlowSync/query';
@@ -18,15 +19,24 @@ import { AGENT_AVATAR_FILE, AGENT_AVATAR_REF } from './agent-avatar';
 import type { ActivityProgressSpec } from '../activity';
 import type { ComputeNodeSize } from './compute-node/machine-status';
 import { Deployment, type IDeployment } from './deployment';
+import { listOnHub } from './hub-list';
 import type { SteerStatus } from './flow-message';
 
 /** A hub compute provider a cloud deployment lands on, by the hub's own name — sent to the hub as-is. */
 export type CloudDeployProvider = string;
+import type { DriverDependency } from './data-driver';
 import { DataSource, type IDataSource } from './data-source';
 import { AgentMailbox, type IAgentMailbox } from './agent-mailbox';
 import { Trigger } from './trigger';
 
 export { AGENT_AVATAR_FILE, AGENT_AVATAR_REF } from './agent-avatar';
+
+/** The harness settings an agent recommends or enforces — `HarnessField` in agent_spec.py. */
+export enum HarnessField {
+  Worker = 'worker_type',
+  Model = 'model',
+  Provider = 'provider',
+}
 
 /** Whether the text an agent's turn ends with goes back to the person: never, always, or only while no person attends. */
 export enum AgentReplyMode {
@@ -76,7 +86,7 @@ export interface AgentAutoLaunchState {
  */
 /** One thing an agent needs (`agent.requirement`). Never a value. */
 export interface AgentRequirement {
-  kind: 'credential' | 'permission' | 'connection' | 'variable' | 'funding';
+  kind: 'credential' | 'permission' | 'connection' | 'variable' | 'funding' | 'tool';
   name: string;
   vars: string[];
   scopes: string[];
@@ -84,6 +94,12 @@ export interface AgentRequirement {
   why: string;
   derived: boolean;
   used_by: string[];
+  /** The agent works without it: counted blue on the deploy screen, never red. */
+  optional: boolean;
+  /** The hub can make this value at Launch (a read-only cloud key): nothing needs typing. */
+  hub_made: boolean;
+  /** A connection's scope group (empty: the provider's default). */
+  group?: string;
 }
 
 /** One requirement at one deployment: `verified` (checked), `declared` (present, unverifiable) or `missing`. */
@@ -104,20 +120,34 @@ export type PublicDeploymentMode = 'link' | 'code';
 export interface PublicDeploymentSettings {
   allow_visitor_deployment: boolean;
   mode: PublicDeploymentMode;
+  /** The deployment people are let into (shared: its one machine; private: a machine each, copied from it); absent on a
+   *  setup made before one was named. */
+  deployment_id?: string | null;
   max_deployments: number | null;
   wrong_code_limit_per_hour: number;
   llm_source: string | null;
   cap_usd: number | null;
+  /** The project whose help desk answers the people it is shared with. */
+  helpdesk_project_id?: string | null;
+  /** The `api_endpoint` each person gets an allocation of, and its ceiling: together or not at all. */
+  api_source?: string | null;
+  api_limits?: Record<string, number | null> | null;
 }
 
-/** The body of `enable_public_deployments`: `llm_source` and `cap_usd` come together or not at all. */
-export interface PublicDeploymentSetup {
+/** The body of `enable_public_deployments`: `llm_source` and `cap_usd` come together or not at all. The hub stores it
+ *  whole: a setting left out is cleared. A shared deployment needs no limits: nobody gets a machine to pay for. */
+export interface PublicDeploymentSetup extends Pick<
+  PublicDeploymentSettings,
+  'helpdesk_project_id' | 'api_source' | 'api_limits'
+> {
   mode: PublicDeploymentMode;
-  max_deployments: number | null;
+  /** The deployment being shared. */
+  deployment_id?: string;
+  max_deployments?: number | null;
   wrong_code_limit_per_hour?: number;
-  /** Required: every public box is funded, so a visitor is never asked for a token source. */
-  llm_source: string;
-  cap_usd: number;
+  /** Required for a private deployment: every machine is funded, so a visitor is never asked for a token source. */
+  llm_source?: string;
+  cap_usd?: number;
 }
 
 /** One invite code, as the owner sees it: never the code itself, only its last four characters. */
@@ -258,6 +288,9 @@ export interface AgentReadinessItem {
   missing: string[];
   /** The connection that grants it — what a cloud deployment's owner authorizes for its machine. */
   connection: string;
+  /** That connection's scope group at its provider, and the scopes a sign-in must cover. */
+  group: string;
+  scopes: string[];
   fix: string;
   /** The fix as a verb: `use_mine` (copy this computer's value), `authorize` (grant `connection`), or empty. */
   remedy: '' | 'use_mine' | 'authorize';
@@ -289,6 +322,19 @@ export class Agent extends EditorAssetEntity<Agent> {
     return agent;
   }
 
+  /** The agents the caller reaches on the hub, read through a desktop (`listOnHub`). */
+  static listOnHub(): Promise<Agent[]> {
+    return listOnHub(Agent.type, (row: Partial<Agent>) => Agent.onHub(row));
+  }
+
+  /** An agent this computer does not hold, read on the hub (`GET agent/<id>`); null when it has none. */
+  static async fromHub(agentId: string): Promise<Agent | null> {
+    const info = new ActionInfo('', Agent.type, agentId, 'GET');
+    info.hubOnly = true;
+    const row = await dataManager.callAction<undefined, ConstructorParameters<typeof Agent>[0] | null>(info);
+    return row?.id ? Agent.onHub(row) : null;
+  }
+
   /** Its mailbox is answered by the hub: on the hub page, or when only the hub holds it. */
   private get mailboxOnHub(): boolean {
     return isHubOnly() || hubHeld.has(this);
@@ -317,6 +363,10 @@ export class Agent extends EditorAssetEntity<Agent> {
   worker_type?: string;
   /** A tier (`sm`/`md`/`lg`) or a concrete model id. */
   model?: string;
+  /** Whose models it runs on (`LMApiProvider`); unset = whatever funds the run. */
+  provider?: string | null;
+  /** Which of the harness fields that are set whoever runs it cannot change; the rest are recommendations. */
+  enforced?: HarnessField[] | null;
   permission_mode?: string;
   effort?: string;
   /** Cloud box size (`sm`/`md`/`lg`) the hub deploys this agent onto. */
@@ -359,7 +409,10 @@ export class Agent extends EditorAssetEntity<Agent> {
   shipped?: boolean;
   /** The project holding this agent; null for one in the user scope, which cannot be deployed to the cloud. */
   project_id?: string | null;
-  /** What the agent needs wherever it runs (`agent.json` → `requirements`): credentials by name, never a value. */
+  /** What the agent declares it needs, by handle (`agent.json` → `dependencies`). */
+  dependencies: Record<string, DriverDependency>;
+  /** What it needs wherever it runs, as of its last publish: credentials by name, never a value. What it needs now is
+   *  `currentRequirements()`. */
   requirements?: AgentRequirement[] | null;
   /** Where the hub keeps this agent's files. A published agent lives in its project's
    *  hub-hosted repository (`kind: 'hub_repo'`, the agent's folder as `rel_path`); an
@@ -393,8 +446,8 @@ export class Agent extends EditorAssetEntity<Agent> {
    *  (`{wizard}`). The first place is the session's active display. Opened and
    *  repaired by the backend (`Agent.use`); the frontend only renders them. */
   auto_open?: ({ viewType: string; pointer: string } | { op: string } | { wizard: string })[] | null;
-  /** The agent's own phone number (agent.json `phone`) — declaration only. */
-  phone?: PhoneNumberWire | null;
+  /** Comes with Flowpad and stands among a project's own agents (the home, the Apps menu). */
+  listed: boolean;
 
   constructor(entity: Partial<Agent> = {}) {
     super(entity);
@@ -406,6 +459,8 @@ export class Agent extends EditorAssetEntity<Agent> {
 
     this.worker_type = entity.worker_type;
     this.model = entity.model;
+    this.provider = entity.provider;
+    this.enforced = entity.enforced;
     this.permission_mode = entity.permission_mode;
     this.effort = entity.effort;
     this.machine_size = entity.machine_size;
@@ -431,6 +486,7 @@ export class Agent extends EditorAssetEntity<Agent> {
     this.asset_ref = entity.asset_ref;
     this.shipped = entity.shipped;
     this.project_id = entity.project_id ?? null;
+    this.dependencies = entity.dependencies ?? {};
     this.requirements = entity.requirements ?? null;
     this.git_origin = entity.git_origin;
 
@@ -441,7 +497,7 @@ export class Agent extends EditorAssetEntity<Agent> {
     this.vibe_only = entity.vibe_only ?? false;
     this.starter_prompts = entity.starter_prompts ?? [];
     this.auto_open = entity.auto_open ?? null;
-    this.phone = entity.phone ?? null;
+    this.listed = entity.listed ?? false;
   }
 
   /**
@@ -590,10 +646,19 @@ export class Agent extends EditorAssetEntity<Agent> {
    * queued, not sent: start it with `drainQueue()` (the UI's
    * `prepareAgentSession` does, after the vibe embed) BEFORE sending your own
    * prompt, or the auto prompt runs second.
+   *
+   * `start` is what the session starts with beyond the agent: the task a button gave it.
    */
-  async use(projectId?: string | null, autoPrompt = false): Promise<AgentUseResult> {
+  async use(
+    projectId?: string | null,
+    autoPrompt = false,
+    workerType?: string,
+    start?: SessionStart,
+  ): Promise<AgentUseResult> {
     return (await this.post('use', {
       project_id: projectId ?? null,
+      ...(start ? { start } : {}),
+      ...(workerType ? { worker_type: workerType } : {}),
       ...autoPromptBody(autoPrompt),
       ...launchSurfaceField(),
     })) as AgentUseResult;
@@ -601,7 +666,9 @@ export class Agent extends EditorAssetEntity<Agent> {
 
   /** This agent's opened chats in `projectId`, newest first (at most `limit`). */
   async recentChats(projectId: string, limit = 20): Promise<AgenticProcess[]> {
-    const rows = await dataManager.query<AgenticProcess>(lastChatQuery(projectId, this.typeId.toString()));
+    const rows = await dataManager.query<AgenticProcess>(
+      lastChatQuery(projectId, this.typeId.toString(), { keyed: false }),
+    );
     return [...rows].sort((a, b) => recencyOf(b) - recencyOf(a)).slice(0, limit);
   }
 
@@ -712,7 +779,7 @@ export class Agent extends EditorAssetEntity<Agent> {
     await this.publicDeploymentsCall('rename_public_code', 'POST', { code_id: codeId, name });
   }
 
-  /** Revoke a code: its sandbox is deleted and it stops working. */
+  /** Revoke a code: it stops working. Its sandbox is deleted; a shared deployment's machine stays, and they are out. */
   async revokePublicCode(codeId: string): Promise<void> {
     await this.publicDeploymentsCall('revoke_public_code', 'POST', { code_id: codeId });
   }
@@ -786,7 +853,7 @@ export class Agent extends EditorAssetEntity<Agent> {
     const info = new ActionInfo('channels', this.getType(), this.id, 'GET');
     info.hubReflect = true;
     // Only the hub knows this; an agent that was never published is answered by the desktop,
-    // which has no `channels` action and returns the agent row. Each list defaults to empty.
+    // whose `channels` action has every list empty. Each list defaults to empty.
     const data = (await dataManager.callAction<unknown, Partial<AgentChannels>>(info)) ?? {};
     const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
     return {
@@ -806,6 +873,11 @@ export class Agent extends EditorAssetEntity<Agent> {
   async assistantSkillCatalog(): Promise<AssistantSkillChoice[]> {
     const answer = await this.get<unknown>('assistant_skill_catalog');
     return Array.isArray(answer) ? (answer as AssistantSkillChoice[]) : [];
+  }
+
+  /** What this agent needs now, from what it declares and owns — before a publish too. A desktop action. */
+  async currentRequirements(): Promise<AgentRequirement[]> {
+    return (await this.get<AgentRequirement[] | null>('requirements')) ?? [];
   }
 
   /** Whether this agent already auto-launched in its project (the once-only mark is set). */
@@ -834,6 +906,14 @@ export class Agent extends EditorAssetEntity<Agent> {
     options: { force?: boolean } = {},
   ): Promise<{ agent_id: string; published: boolean; already_on_hub: boolean }> {
     return this.post('publish', { force: !!options.force });
+  }
+
+  /**
+   * Publish this agent's project as it is on this computer, for members to clone: what goes before sharing the agent.
+   * `commitChanges` commits and pushes a git project's changes first; without it they are refused (`not_committed`).
+   */
+  async publishForSharing({ commitChanges }: { commitChanges: boolean }): Promise<void> {
+    await this.post('publish_for_sharing', { commit_changes: commitChanges });
   }
 
   /**
@@ -1016,6 +1096,16 @@ export interface AgentDeployResult {
   deployment_id?: string;
 }
 
+/** What a session opened as an agent starts with beyond the agent itself (the backend's `SessionStartSpec`). */
+export interface SessionStart {
+  name?: string;
+  instructions?: string;
+  context_key?: string;
+  shared_context_entities?: string[];
+  shared_context_entity_data?: Record<string, Record<string, unknown>>;
+  context_data?: Record<string, unknown>;
+}
+
 /** What `POST /agent/<id>/use` hands back — the session opened as the agent.
  *  Not a call answer: opening a session runs nothing, so it names the process. */
 export interface AgentUseResult {
@@ -1047,18 +1137,12 @@ export interface AgentScheduleFields {
 }
 
 /** The launch settings a place may override — `PLACE_OVERRIDABLE_FIELDS` in agent_spec.py. */
-/** `PhoneNumberSpec` — digits only; the backend strips `+`, separators and one trunk `0`. */
-export interface PhoneNumberWire {
-  country_code: string;
-  number: string;
-}
-
 /** `agent/<id>/channels`: what an agent is wired to, names and states only. */
 export interface AgentChannels {
   deployments: {
     typeid: string;
     node_typeid: string | null;
-    agent_mode?: 'shared' | 'private';
+    agent_mode?: AgentMode;
     channels?: string[];
     idle_pause_seconds?: number | null;
     template_deployment_id?: string | null;
@@ -1097,5 +1181,7 @@ export interface AgentVersionState {
   /** That checkout has a remote of its own (then `unpushed` counts commits no remote holds). */
   has_remote?: boolean;
   uncommitted?: number;
+  /** Those changes by path (file by file; the first 200). */
+  uncommitted_paths?: string[];
   unpushed?: number;
 }

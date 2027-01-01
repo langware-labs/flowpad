@@ -34,8 +34,20 @@ from pydantic import StringConstraints
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.config import ChoiceEntry, SourceConfig
+from flow_sdk.sources.capabilities import (
+    Arrival,
+    Calls,
+    ChannelCapabilitiesSpec,
+    History,
+    Link,
+    People,
+    ReadState,
+    Seen,
+    Threads,
+)
+from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
 from flow_sdk.sources.errors import Rejected
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import (
     HubConversationSource,
     HubMessageData,
@@ -48,6 +60,7 @@ from flow_sdk.sources.hub_conversations import (
 )
 from flow_sdk.sources.values.items import MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
+from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG as ARRIVED_TAG
 
 #: The channel a ticket is: half the thread key, so it names what a ticket IS.
 CHANNEL = "helpdesk"
@@ -58,6 +71,8 @@ class HelpdeskMessageData(HubMessageData):
 
     #: Someone other than the ticket's requester wrote it: a person of the desk (or another of its agents).
     from_team: bool = False
+    #: A ``ticket_event`` line the hub writes (a pickup, a return, a close): the ticket's log, not a call to act.
+    quiet: bool = False
 
 
 #: A desk this login holds no role on: a source reading it would see no tickets and raise no error.
@@ -71,6 +86,11 @@ class HelpdeskConfig(SourceConfig):
     desk_project_id: Union[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)], ChoiceEntry]
 
 
+def _desks_in(projects: list[dict]) -> dict[str, dict]:
+    """The hub projects whose help desk is on, by id."""
+    return {str(p["id"]): p for p in projects if p.get("id") and (p.get("helpdesk") or {}).get("enabled")}
+
+
 class HelpdeskSource(HubConversationSource):
     Config = HelpdeskConfig
     provider = "helpdesk"
@@ -81,7 +101,33 @@ class HelpdeskSource(HubConversationSource):
     data_cls = HelpdeskMessageData
     #: Strangers are the point: an empty allowlist admits every requester.
     open_inbound = True
-    identity_config_key = "desk_project_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.BUS}),
+        history=History.BOTH,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        read_state=ReadState.NONE,
+        keeps_unread=True,
+        edits=Seen.POLL,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="desk_project_id",
+    )
     #: Every thread here is a help-desk ticket.
     conversation_kind = "helpdesk"
     #: A desk's agent answers while it is alone with the ticket; once a person picks it up it goes quiet.
@@ -92,6 +138,9 @@ class HelpdeskSource(HubConversationSource):
     answers_once = True
     #: The desk's support agent answers its tickets, the customer's side.
     desk_agent_side = HelpdeskAgentSide.CUSTOMER
+    #: A Flowpad conversation message arriving here (the hub sends a ticket's to the desk's staff and agents) says
+    #: "pull now".
+    bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
     #: The hub lets only the desk's support agent send a guest message, and an agent's pickup is no person attending.
     speaks_as_agent = True
     #: Who opened each ticket (``initiated_by``), as the last read of the desk's queue said.
@@ -99,8 +148,7 @@ class HelpdeskSource(HubConversationSource):
 
     @property
     def desk(self) -> str:
-        entry = self.config.get("desk_project_id") or ""
-        return str((entry.get("id") if isinstance(entry, dict) else entry) or "").strip()
+        return choice_id(self.config.get("desk_project_id"))
 
     @property
     def root(self) -> str:
@@ -144,7 +192,7 @@ class HelpdeskSource(HubConversationSource):
         if not known:
             return []
         walk = await HubProxy.walk("project")
-        reachable = {str(p.get("id") or "") for p in walk.rows if (p.get("helpdesk") or {}).get("enabled")}
+        reachable = _desks_in(walk.rows)
         return [
             Choice(id=key, name=name, detail=detail if not walk.complete or key in reachable else NOT_ON_DESK)
             for key, name, detail in known
@@ -159,37 +207,29 @@ class HelpdeskSource(HubConversationSource):
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth  # noqa: PLC0415
         from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
 
         if try_read_agent_login():
             # An agent's own box: the agent's source on its desk came with its deploy. The box is no staffer, and a
-            # source of its own here would read the same desk twice. That source may have been refused once, read
-            # before this sign-in was complete; the sign-in that just succeeded is the news it waited for.
-            for source in await DataSource.get_all({"match": {"provider": cls.provider}}):
-                if source.error_code == ACCESS_DENIED and source.health == SourceHealth.CONFIG_ERROR:
-                    await source.poll_now()
+            # source of its own here would read the same desk twice.
+            await DataSource.wake_refused(cls.provider)
             return 0
         walk = await HubProxy.walk("project")
         driver = DataDriver.loaded(cls.provider)
         if not walk.complete or driver is None:
             return 0
+        desks = _desks_in(walk.rows)
+        await DataSource.wake_refused(
+            cls.provider, reads=lambda source: choice_id(source.config.get(cls.identity_config_key)) in desks
+        )
         made = 0
-        for project in walk.rows:
-            desk = project.get("helpdesk") or {}
-            desk_id = str(project.get("id") or "").strip()
-            if not desk.get("enabled") or not desk_id:
-                continue
+        for desk_id, project in desks.items():
             # The staffer's own source: a desk agent's source on the same desk is the agent's, not theirs.
             owner = await default_owner()
             held = await DataSource.find_for_account(cls.provider, cls.identity_config_key, desk_id, owner=owner)
             if held is not None:
-                # This walk just succeeded with a login that holds a role on the desk, so a source parked by an
-                # earlier 401 (the hub restarted or the login lapsed) is no longer a configuration error.
-                if held.error_code == ACCESS_DENIED and held.health == SourceHealth.CONFIG_ERROR:
-                    await held.poll_now()
                 continue
-            name = str(desk.get("display_name") or project.get("name") or desk_id)
+            name = str(project["helpdesk"].get("display_name") or project.get("name") or desk_id)
             config = driver.create_config(**{cls.identity_config_key: desk_id})
             try:
                 await driver.create_source(config, name=name, owner=owner).save()
@@ -225,7 +265,12 @@ class HelpdeskSource(HubConversationSource):
         return newest_first(pool)
 
     def _item_of(self, conversation: str, fm: dict) -> MessageItem:
+        from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
+
         item = super()._item_of(conversation, fm)
+        if fm.get("kind") == FlowMessageKind.TICKET_EVENT.value:
+            # The desk's own pickup line answered as a message ran a second turn on the session still in use.
+            return MessageItem(origin=item.origin, data=item.data.model_copy(update={"quiet": True}))
         requester, sender = self._requesters.get(conversation), str(fm.get("sender_id") or "").strip()
         # An unknown requester leaves the author the customer: the less trusted of the two.
         if not requester or not sender or sender == requester:
@@ -233,30 +278,40 @@ class HelpdeskSource(HubConversationSource):
         return MessageItem(origin=item.origin, data=item.data.model_copy(update={"from_team": True}))
 
     @classmethod
+    def wants(cls, tag: str, data: dict) -> bool:
+        return tag == ARRIVED_TAG
+
+    @classmethod
     def team_author(cls, data: Any) -> bool:
         return bool(getattr(data, "from_team", False))
 
     # ── is a person on it ────────────────────────────────────────────────────
-    async def attended(self, conversation: str) -> bool:
-        """Whether a person handles the ticket now: someone picked it up (a person writes in a ticket only once they
-        have). The hub's ``picked_up_by`` lists people only -- an agent, signed in as its own Identity, never appears
-        there and its own pickup is no person -- so every entry is one, the desk's owner included. A live read of the
-        desk's queue, so a pickup made while a turn ran is seen. A closed ticket counts as handled: a turn that closed
-        it (its last act) sends nothing after the close."""
-        from flow_sdk.builtin.conversation import ConversationStatus  # noqa: PLC0415
-
+    async def _ticket_row(self, conversation: str) -> dict:
+        """The ticket as the desk's queue shows it now: a live read, so a pickup made while a turn ran is seen."""
         ticket = str(conversation or "").strip()
         if not ticket:
-            return False
+            return {}
         self.require_ready()
         rows = rows_of(
             await self.hub.get("project", self.desk, "helpdesk_conversations", params={"include_closed": "true"})
         )
-        return any(
-            row.get("picked_up_by") or row.get("status") == ConversationStatus.CLOSED
-            for row in rows
-            if str(row.get("conversation_id") or "").strip() == ticket
-        )
+        return next((row for row in rows if str(row.get("conversation_id") or "").strip() == ticket), {})
+
+    async def attended(self, conversation: str) -> bool:
+        """Whether the ticket is out of the agent's hands now: its assistant is disabled -- a person picked it up, or
+        switched it off -- and no one enabled it again (the hub's ``assistant_enabled``; on a hub without it, anyone in
+        ``picked_up_by``, which lists people only). A closed ticket counts as handled: a turn that closed it (its last
+        act) sends nothing after the close."""
+        from flow_sdk.builtin.conversation import ConversationStatus  # noqa: PLC0415
+
+        row = await self._ticket_row(conversation)
+        enabled = row.get("assistant_enabled")
+        handled = bool(row.get("picked_up_by")) if enabled is None else not enabled
+        return handled or row.get("status") == ConversationStatus.CLOSED
+
+    async def silenced(self, conversation: str) -> bool:
+        """The hub says the ticket's assistant is disabled (a hub without that field never says so)."""
+        return (await self._ticket_row(conversation)).get("assistant_enabled") is False
 
     # ── steers, pulled from the hub ─────────────────────────────────────────
     async def queued_steers(self) -> list[dict]:
@@ -270,6 +325,11 @@ class HelpdeskSource(HubConversationSource):
         if not agent:
             raise Rejected("only an agent's own source reports its steers")
         await self.hub.post("agent", {"status": status}, agent, "steers", sub_path=message_id)
+
+    async def hand_to_team(self, conversation: str, text: str) -> None:
+        """The reply goes to the ticket's team conversation as a draft guest message: screened like any, read only by
+        the team."""
+        await self.hub.post("conversation", {"text": text, "draft": True}, conversation, "guest_message")
 
     # ── send: pick up, then answer ──────────────────────────────────────────
     async def prepare_answer(self, conversation: str) -> None:

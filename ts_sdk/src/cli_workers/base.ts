@@ -44,6 +44,8 @@ export abstract class WorkerCliOptions {
     const self = this as Record<string, any>
     const json: Record<string, any> = { workdir: this.workdir, env_vars: this.envVars, worker_type: cls.WORKER_TYPE }
     for (const [key, , prop] of cls.FIELDS) json[key] = self[prop ?? key]
+    // An unset effort is left out, so the worker's own default applies.
+    if (!json.effort) delete json.effort
     return json
   }
 

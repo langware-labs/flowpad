@@ -13,6 +13,8 @@ import { createServer, type Server } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { apiBase, apiContext } from '../_shared/api';
+import { navigateInApp } from '../_shared/navigation';
+import { selectViewMode } from '../_shared/view-mode';
 import { clickPrintedLink, printLink, printedLinkPoint, sdkModule } from '../_shared/xterm';
 import { openVibe } from '../vibe/_helpers';
 import { adjusted } from '../../adjustableTimeout';
@@ -192,7 +194,7 @@ interface Surface {
 }
 
 /** A chat turn's list item of a kind — the last turn that has it, the agent's echo. */
-const listItem = (page: Page, kind: Kind) => page.locator('li', { hasText: kind.key }).last();
+const listItem = (page: Page, kind: Kind) => page.locator('li:visible', { hasText: kind.key }).last();
 /** A plain-text message has no list: the message bubble is the item. */
 const bubble = (page: Page) => page.locator('[data-testid^="message-bubble-"]').last();
 
@@ -320,7 +322,7 @@ function terminalSurface(mode: 'advanced' | 'dev'): Surface {
       await page.mouse.click(point.x, point.y, { button: 'right' });
     },
     reopen: async (page) => {
-      await page.goto(url);
+      await navigateInApp(page, url);
       await expect(page.locator('.xterm-rows:visible').first()).toContainText('abs.txt');
     },
   };
@@ -338,7 +340,7 @@ async function openAssistant(page: Page): Promise<void> {
   await expect(chat.locator('[data-testid="execution-message"][data-role="assistant"]').last()).toContainText('k01');
 }
 
-const assistantTurn = (page: Page) => page.locator('[data-testid="execution-message"][data-role="assistant"]').last();
+const assistantTurn = (page: Page) => page.locator('[data-testid="execution-message"][data-role="assistant"]:visible').last();
 
 const SURFACES: Surface[] = [
   terminalSurface('advanced'),
@@ -350,10 +352,16 @@ const SURFACES: Surface[] = [
     open: async (page, kinds) => {
       processId = await seedChat(turnFor(kinds));
       await page.goto(`/dock/shell/agentic_process-${processId}?viewMode=standard`);
+      await expect(page.getByTestId('simple-chat-pane')).toBeVisible();
       await expect(assistantTurn(page)).toContainText('k01');
     },
     reopen: async (page) => {
-      await page.goto(`/dock/shell/agentic_process-${processId}?viewMode=standard`);
+      await navigateInApp(page, `/dock/shell/agentic_process-${processId}?viewMode=standard`);
+      // A followed link can leave this session saved in Vibe, and the saved layout wins over the address:
+      // leave through the session's own switch.
+      await expect(page.locator('[data-testid="vibe-switch"]:visible').first()).toBeVisible();
+      await selectViewMode(page, 'standard');
+      await expect(page.getByTestId('simple-chat-pane')).toBeVisible();
       await expect(assistantTurn(page)).toContainText('k01');
     },
   }),
@@ -368,7 +376,7 @@ const SURFACES: Surface[] = [
       await expect(assistantTurn(page)).toContainText('k01');
     },
     reopen: async (page) => {
-      await openVibe(page, processId);
+      await navigateInApp(page, `/dock/vibe/agentic_process-${processId}`);
       await expect(assistantTurn(page)).toContainText('k01');
     },
   }),
@@ -395,7 +403,7 @@ const SURFACES: Surface[] = [
       await openAssistant(page);
     },
     reopen: async (page) => {
-      await page.goto('/dock/automations');
+      await navigateInApp(page, '/dock/automations');
       await openAssistant(page);
     },
   }),
@@ -421,7 +429,7 @@ const SURFACES: Surface[] = [
       await expect(bubble(page)).toContainText('k01');
     },
     reopen: async (page) => {
-      await page.goto(conversationUrl);
+      await navigateInApp(page, conversationUrl);
       await expect(bubble(page)).toContainText('k01');
     },
   }),
@@ -555,6 +563,9 @@ for (const surface of SURFACES) {
               await page.waitForTimeout(100);
             }
           }
+          // Hovering redraws the row (the underline), so the node under the pointer is replaced; a real
+          // pointer moves on over the new row before it leaves, and only then does the leave reach xterm.
+          await page.mouse.move(point.x + 1, point.y);
           // Off the text again, so the next hover starts from no link.
           await page.mouse.move(0, 0);
           await expect(screen).not.toHaveClass(/xterm-cursor-pointer/);

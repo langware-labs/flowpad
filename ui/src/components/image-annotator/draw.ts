@@ -1,10 +1,31 @@
 /** Pure canvas drawing for the annotator — shared by live redraw and Save flatten. */
-import type { Stroke, TextBox } from './types';
+import type { Point, Stroke, TextBox } from './types';
 
-function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke): void {
+/** Map a pointer's client coordinates to natural (canvas backing-store) coordinates of a CSS-scaled canvas. */
+export function clientToNatural(
+  rect: { left: number; top: number; width: number; height: number },
+  naturalWidth: number,
+  naturalHeight: number,
+  clientX: number,
+  clientY: number,
+): Point {
+  return {
+    x: ((clientX - rect.left) / rect.width) * naturalWidth,
+    y: ((clientY - rect.top) / rect.height) * naturalHeight,
+  };
+}
+
+/** Draw one stroke (pen polyline, arrow or rectangle) in natural coordinates. */
+export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke): void {
   if (s.points.length === 0) return;
   ctx.strokeStyle = s.color;
   ctx.lineWidth = s.width;
+  if (s.tool === 'rect') {
+    const a = s.points[0];
+    const b = s.points[s.points.length - 1];
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    return;
+  }
   if (s.tool === 'arrow') {
     const from = s.points[0];
     const to = s.points[s.points.length - 1];

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import { DockPointer } from './DockPointer';
@@ -22,5 +23,9 @@ export function NavigatorSlot() {
     return null;
   }
   const Navigator = NAVIGATOR_REGISTRY[viewType];
-  return Navigator ? <Navigator /> : null;
+  return Navigator ? (
+    <Suspense fallback={null}>
+      <Navigator />
+    </Suspense>
+  ) : null;
 }

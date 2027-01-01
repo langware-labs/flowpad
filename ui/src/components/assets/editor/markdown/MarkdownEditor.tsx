@@ -19,11 +19,13 @@ import { useAssetRevisionStatus } from '@src/hooks/use-asset-revision-status';
 import { AssetGitPill } from './AssetGitPill';
 import { RevisionsPanel } from '@src/components/assets/editor/revisions/RevisionsPanel';
 import { History } from 'lucide-react';
+import { BLOCK_TAG_PARAM } from '@src/navigation/asset-doc-types';
 import { DockPointer, HIGHLIGHT_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAssetReadOnly } from '../read-only';
+import { useAskDocChat } from '../use-ask-doc-chat';
 import { useSideWindows } from '@src/navigation/useSideWindows';
-import { FSRef, PageId, TypeId, PrefKey, looksBinaryText } from '@sdk';
+import { FSRef, PageId, TypeId, PrefKey, looksBinaryText, swapTag } from '@sdk';
 import { usePreference } from '@src/hooks/use-preference';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { downloadFile } from '@sdk/utils/utils';
@@ -104,8 +106,8 @@ export interface WikiLinkTarget {
 interface MarkdownEditorProps {
   /** FSRef to the .md file — carries path + typeId + read/write. */
   fsRef: FSRef;
-  /** Existing entity whose durable content is edited by this surface. */
-  editEntity?: { markEdit(): void } | null;
+  /** Existing entity whose content this surface shows; it may be of another project than the open one. */
+  editEntity?: { markEdit(): void; project_id?: string | null } | null;
   /**
    * Serialized TypeId of the entity this markdown belongs to (e.g. `"plan-<id>"`).
    * Keys Editor + Backlinks tabs. Null disables editor persistence on this file.
@@ -332,6 +334,7 @@ export function MarkdownEditor({
     currentDocument,
     inspectCurrent,
     recreate,
+    flush,
     reload,
     lastSync,
   } = useMarkdownContent(fsRef, { autoSave: !readOnly, autoSaveMs: 2000, reloadKey });
@@ -346,6 +349,10 @@ export function MarkdownEditor({
     },
     [markEntityEdited, setField, readOnly],
   );
+  const saveEdits = useCallback(async () => {
+    if (!(await flush())) throw new Error(t`This document has edits that could not be saved.`);
+  }, [flush, t]);
+  const askChat = useAskDocChat(fsRef.path, saveEdits);
 
   const [propsExpanded, setPropsExpanded] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -434,6 +441,12 @@ export function MarkdownEditor({
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [currentDock?.options]);
   const initialBodyLine = cursorLineRef.current != null ? cursorLineRef.current - bodyStartLine + 1 : initialLineParam;
+
+  // `?at=<tag>`: open at that tag's block, once. Dropping it replaces the entry, so Back keeps the reading place.
+  const landAtTag = nested ? undefined : currentDock?.options?.[BLOCK_TAG_PARAM];
+  const handleLanded = useCallback(() => {
+    if (currentDock) navigation.replaceDock(currentDock.withOption(BLOCK_TAG_PARAM, null));
+  }, [currentDock, navigation]);
 
   const setBodyRef = useRef(setBody);
   setBodyRef.current = setBody;
@@ -559,12 +572,13 @@ export function MarkdownEditor({
         return;
       }
       // Relative link: the path first, then a search by file name.
-      void resolveSmartLink(fsRef, href, assetType).then((answer) => {
+      const assetPath = (editEntity as { asset_ref?: string } | undefined)?.asset_ref;
+      void resolveSmartLink(fsRef, href, assetType, assetPath).then((answer) => {
         if (answer.kind === 'open') navigation.openDock(answer.pointer);
         else setLinkSuggest(answer);
       });
     },
-    [fsRef, currentDock, navigation, wikiLinkTarget, nested],
+    [fsRef, editEntity, currentDock, navigation, wikiLinkTarget, nested],
   );
 
   // Deep-link scroll: when opened with a `fragment` (wiki anchor), scroll to the
@@ -705,8 +719,15 @@ export function MarkdownEditor({
       onCursorLineChange={handleEditorLineChange}
       initialLine={initialBodyLine}
       scrollKey={sourcePath}
+      landAtTag={landAtTag}
+      onLanded={handleLanded}
       direction={normalizeDirection(fields.direction)}
+      projectId={editEntity?.project_id}
       docTags={docTags}
+      // The header names each block's tag, which is how the tag index finds the doc.
+      onBlockTagChange={(from, to) => setEditedField('tags', swapTag(typedFields.tags, from, to))}
+      onBeforeTagRename={saveEdits}
+      onAskChat={readOnly ? undefined : askChat}
       toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}
       toolbarRight={
         mode === 'editor' ? (
@@ -859,7 +880,6 @@ function CopyContentButton({ body }: { body: string }) {
       title={t`Copy content to clipboard`}
       testId="markdown-editor-copy-content"
       label={<Trans>Copy</Trans>}
-      copiedLabel={<Trans>Copied</Trans>}
       className="rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
     />
   );

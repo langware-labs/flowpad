@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -184,6 +185,7 @@ def resolve_live_e2e_instance() -> Callable[[str], LiveE2EInstance]:
 _REAL_HOME_TEST_MODULES = frozenset(
     {
         "test_agentic_process",
+        "test_worker_defaults_live",
         "test_gmail_agent_source",
         "test_slack_agent_source",
         "test_blocks_email_workflow",
@@ -197,6 +199,7 @@ _REAL_HOME_TEST_MODULES = frozenset(
         "test_clean_claude_pty_stress",
         "test_cli_driver_binary_smoke",
         "test_process_mcp_multi_vendor",
+        "test_opencode_worker_requirements",
         "test_process_typed_io_live",
         "test_transcript_cache_live_parity",
         "test_markdown_index",
@@ -272,6 +275,45 @@ async def _real_home_for_cli_subprocess_tests(request, _rebind_session_db_driver
             await _forget_login_verdicts()
     else:
         yield
+
+
+@pytest.fixture(autouse=True)
+def _seed_claude_launch_answers(request, monkeypatch) -> Iterator[None]:
+    """Answer Claude's launch prompts for the tests that spawn it, as the person would on the launch card,
+    and put the developer's Claude config back afterwards (these modules run Claude with the real home).
+
+    Flowpad leaves folder trust, first-run setup, the bypass-permissions warning and the auto-mode suggestion to the
+    person, so a fresh Claude home (``FLOWPAD_CLAUDE_HOME``) stops at the first one instead of reaching the composer.
+    Trust goes to ``tmp_path`` (for Claude spawned directly there) and to each launch's own workdir: a trusted parent
+    covers a plain subfolder but not a git repository inside it, and some tests launch outside ``tmp_path``.
+    """
+    if request.path.stem not in _REAL_HOME_TEST_MODULES:
+        yield
+        return
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+    from tests.utils.claude_launch_seed import ClaudeLaunchSeed
+
+    seed = ClaudeLaunchSeed()
+    prepare_launch = ClaudeAgentOptions.prepare_launch
+
+    def prepare_launch_in_trusted_workdir(
+        options: ClaudeAgentOptions, workdir: str | None, dependency_dirs: Sequence[str] = ()
+    ) -> None:
+        if workdir:
+            seed.seed(trust_folders=[workdir])
+        prepare_launch(options, workdir, dependency_dirs)
+
+    try:
+        seed.seed(
+            trust_folders=[str(request.getfixturevalue("tmp_path"))],
+            onboarding=True,
+            bypass=True,
+            dismiss_auto_mode_suggestions=True,
+        )
+        monkeypatch.setattr(ClaudeAgentOptions, "prepare_launch", prepare_launch_in_trusted_workdir)
+        yield
+    finally:
+        seed.restore()
 
 
 from tests.api.conftest import (  # noqa: F401, E402
@@ -554,75 +596,6 @@ def _worker_param(name: str) -> "pytest.param":
 _WORKER_PARAMS = [_worker_param(n) for n in ("claude", "codex", "copilot", "deepagents")]
 
 
-def _openrouter_key() -> str:
-    import re
-
-    key = os.environ.get("OPENROUTER_API_KEY", "")
-    for env_file in (
-        Path(__file__).resolve().parents[2] / ".env.local",
-        Path(os.environ.get("FLOWPAD_MAIN_CHECKOUT", "")) / ".env.local",
-    ):
-        if not key and env_file.is_file():
-            match = re.search(r"^OPENROUTER_API_KEY=(.+)$", env_file.read_text(), re.M)
-            key = match.group(1).strip().strip("'\"") if match else ""
-    return key
-
-
-@pytest.fixture(autouse=True)
-async def _fund_opencode_rows(request, _real_home_for_cli_subprocess_tests):
-    """Every row parametrized with ``opencode`` runs funded by key.
-
-    Depends on ``_real_home_for_cli_subprocess_tests`` so the key is written into the
-    store of the HOME the test then runs under. Without it pytest may fund first, into the
-    sandbox HOME's sodot, and a real-HOME module reads the other store ("no credential").
-
-    opencode's device login is always signed out under the test HOME, and since the
-    LLM-source gate (b866ddfee) an unfunded opencode is refused ("no usable LLM
-    source") before any subject under test runs. Funding is never the subject of an
-    opencode row, so it is funded here once, the way the login-less harnesses are,
-    rather than in each module that lists opencode.
-    """
-    callspec = getattr(request.node, "callspec", None)
-    if callspec is not None and "opencode" in (str(v) for v in callspec.params.values()):
-        await fund_worker_without_a_login("opencode", even_with_device_login=True)
-    yield
-
-
-async def fund_worker_without_a_login(worker: str, *, even_with_device_login: bool = False) -> None:
-    """A harness with no account of its own (``ApiAuthSpec.has_device_login`` False) cannot ride
-    this machine's vendor logins like the others do: give it a stored provider key through the
-    product's own store, or SKIP — an unfunded worker is an environment gap, not a failure."""
-    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec
-    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_capability_kind
-    from flow_sdk.builtin.capability import Capability
-    from flow_sdk.lm_api import LMApiProvider, set_lm_api
-
-    spec = driver_api_auth_spec(worker)
-    if spec is None or (spec.has_device_login and not even_with_device_login):
-        return
-    key = _openrouter_key()
-    if not key:
-        pytest.skip(f"{worker}: needs OPENROUTER_API_KEY (env or .env.local) — it has no vendor login to ride")
-    try:
-        set_lm_api(key, LMApiProvider.OPENROUTER)
-    except Exception as exc:  # noqa: BLE001 — ANY store failure is an environment gap here: skip, never fail
-        # The test process holds an in-memory keyring, so it can only write a store IT created.
-        # An existing store (a real instance picked up from a parent ``.env.local``) is not ours
-        # to write — say so rather than fail, and never touch it.
-        from flow_sdk.instance_settings import get_instance_settings
-
-        pytest.skip(
-            f"{worker}: cannot store a provider key in instance {get_instance_settings().instance_name!r} "
-            f"({type(exc).__name__}) — run with a throwaway FLOW_HOME + FLOW_INSTANCE"
-        )
-    cap = await Capability.get_by_kind(worker_capability_kind(worker))
-    if cap is None:
-        pytest.skip(f"{worker}: no harness capability row seeded in this test DB")
-    cap.auth_mode = "api"
-    cap.api_provider = LMApiProvider.OPENROUTER.value
-    await cap.save(notify=False)
-
-
 @pytest.fixture(params=_WORKER_PARAMS)
 def worker_id(request) -> str:
     """The driver name for this parameterised run.
@@ -635,41 +608,22 @@ def worker_id(request) -> str:
 
 
 @pytest.fixture()
-def make_process(worker_id) -> Callable[..., Awaitable]:
-    """Factory that builds an ``AgenticProcess`` wired to the parameterised worker.
+def worker_defaults(worker_id):
+    """Lazy policy. A caller may override or bypass it without funding anything."""
+    from tests.long_tests._llm_default import defaults_for
 
-    Tests call ``await make_process(**kwargs)`` instead of constructing
-    AgenticProcess directly so the worker stays invisible. Any extra
-    constructor kwargs the test needs (workdir, additional_dirs, …) are
-    passed through unchanged — they're vendor-neutral.
+    return defaults_for(worker_id)
 
-    Maps the driver short-id (``claude`` / ``codex``) to the corresponding
-    ``WorkerType`` enum value the entity stores on disk (``claude_code`` /
-    ``codex``). The mapping lives in the fixture, not test bodies.
-    """
+
+@pytest.fixture()
+def make_process(worker_id, worker_defaults) -> Callable[..., Awaitable]:
+    """Create a saved worker. Overrides win per field; opt out for native-default tests."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
-    from flow_sdk.flowpad_types.enums import WorkerType
-    from tests.long_tests._model_tier import small_model_for
+    from flow_sdk.flowpad_types.vendors import vendor_for
 
-    _DRIVER_TO_ENUM = {
-        "claude": WorkerType.CLAUDE_CODE,
-        "codex": WorkerType.CODEX,
-        "copilot": WorkerType.COPILOT,
-        "deepagents": WorkerType.DEEPAGENTS,
-    }
-    enum_value = _DRIVER_TO_ENUM[worker_id]
-
-    async def _make(**kwargs):
-        await fund_worker_without_a_login(worker_id)
-        # Default every agentic-process test to the portable small tier. Native
-        # Copilot resolves it to vendor auto and omits --model. Tests that need
-        # a specific model still win: their
-        # ``cli_config['model']`` is preserved, and only the key is defaulted.
-        cli_config = {**(kwargs.pop("cli_config", None) or {})}
-        model = small_model_for(enum_value)
-        if model:
-            cli_config.setdefault("model", model)
-        return await AgenticProcess(worker_type=enum_value, cli_config=cli_config, **kwargs).save()
+    async def _make(*, use_test_defaults=True, **kwargs):
+        fields = await worker_defaults.process_kwargs(use_test_defaults=use_test_defaults, **kwargs)
+        return await AgenticProcess(worker_type=vendor_for(worker_id).worker_type, **fields).save()
 
     return _make
 

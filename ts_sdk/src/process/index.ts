@@ -8,36 +8,39 @@
 
 // Shared types (canonical source - breaks circular dependency)
 export {
-  ProcessStatus,
   WorkerStatus,
   WorkerMode,
   WorkerModelTier,
-  isProcessRunning,
-  isProcessLive,
-  isProcessFailed,
-  isProcessActive,
-  isProcessStartable,
-  isProcessEnded,
-  isWorkerRunning,
-  isWorkerTerminal,
-  isWorkerTurnOver,
-  hasWorkerStarted,
-  isReadyForInput,
-  isBusy,
-  getDisplayStatus,
+  NATIVE_MODEL,
   getWorkerMode,
   ExecutionMode,
-  ERROR_WORKER_STATUSES,
-  WORKER_BUSY_STATUSES,
-  classifyExecutionMode,
   supportedExecutionModes,
 } from './agentic-types';
+export {
+  SessionStatus,
+  statusFamily,
+  forStatus,
+  isInterrupted,
+  isTurnError,
+  isSessionError,
+  isWorking,
+  needsYou,
+  isEnded,
+  workerUp,
+  hasWorker,
+  isStartable,
+  acceptsPrompt,
+  errorReason,
+} from './session-status';
+export type { SessionStatusFamily, StatusCarrier } from './session-status';
 export type { ParsedUIUri, ProcessIconKey, StatusBearingProcess, WorkerType } from './agentic-types';
 export { processIconTag } from './agentic-types';
 export { releaseWhenWatched } from './watch-lease';
-export { WORKER_STATUS_LABEL, PROCESS_STATUS_LABEL, workerStatusText } from './status-labels';
+export { WORKER_STATUS_LABEL, sessionStatusLabel, workerStatusText } from './status-labels';
+export type { StatusFlags } from './status-labels';
 
 export { AgenticProcess, AgenticProcessEventName } from './agentic-process';
+export type { SessionRecap, SessionRecapSuggestion, SessionBrowserTab, SessionBrowserTabs, SessionReminder, SpawnedSubagentState } from './agentic-process';
 export type {
   AgenticProcessReportEventResult,
   DisplayContextState,
@@ -51,7 +54,7 @@ export type {
 export type { AgentHookData, ProcessHookCallback } from './process-hooks';
 export { ProcessCounters, parseStatusReport } from './process-status-report';
 export type { ProcessStatusReport, ProcessCountersData, FocusedAsset } from './process-status-report';
-export { ProcessKind } from './process-types';
+export { ProcessKind, SessionRelation } from './process-types';
 export type {
   AssetScanIssue,
   AssetScanResult,

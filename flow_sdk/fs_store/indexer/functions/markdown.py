@@ -126,7 +126,7 @@ def document_files_in_folder_fn(
     nodes: list[FSRef],
     opts: IndexerOptions,
 ) -> list[FSRef]:
-    """For each walked FOLDER, emit its direct ``.docx`` / ``.txt`` children as
+    """For each walked FOLDER, emit its direct ``DOCUMENT_FILE_EXTS`` children as
     DOCUMENT_FILE — the same docs-folder and typed-ancestor rules as markdown."""
     from flow_sdk.assets.types.document_file import DOCUMENT_FILE_EXTS  # noqa: PLC0415
 
@@ -136,8 +136,8 @@ def document_files_in_folder_fn(
 def _doc_folder_files(nodes: list[FSRef], suffixes: tuple[str, ...], record_type: RecordType) -> list[FSRef]:
     out: list[FSRef] = []
     seen: set[str] = set()
-    typed_dirs = _typed_record_dirs()
-    mains = _walked_folder_mains()
+    typed_dirs: frozenset[str] | None = None
+    mains: frozenset[str] | None = None
     claimed: dict[Path, bool] = {}
     for node in nodes:
         if node.record_type != RecordType.FOLDER:
@@ -145,11 +145,16 @@ def _doc_folder_files(nodes: list[FSRef], suffixes: tuple[str, ...], record_type
         folder_path = Path(node.path)
         # The FOLDER's parent is the project root the walker started from.
         root = node._parent
-        if not is_in_doc_dir(folder_path, Path(root.path) if root is not None else None):
+        root_path = Path(root.path) if root is not None else None
+        if not is_in_doc_dir(folder_path, root_path):
             continue
+        if typed_dirs is None:
+            typed_dirs = _typed_record_dirs()
         if _has_typed_ancestor(folder_path, typed_dirs):
             continue
-        if _in_claimed_folder(folder_path, Path(root.path) if root is not None else None, mains, claimed):
+        if mains is None:
+            mains = _walked_folder_mains()
+        if _in_claimed_folder(folder_path, root_path, mains, claimed):
             continue
         try:
             entries = sorted(p for p in folder_path.iterdir() if p.suffix.lower() in suffixes)
@@ -208,25 +213,14 @@ def _resolve_system_project_id_for_path(path: Path) -> str | None:
 
 
 def _resolve_vault_root(path: Path) -> str | None:
-    """Canonical abs path of the docs scan root that owns `path`, if any.
-
-    Used by the extractor + by some tests. The doc search dirs themselves
-    are defined in ``flow_sdk.fs_store.operations.markdown_dirs`` to keep the
-    extractor module lean (avoids importing the legacy fs_records side).
-    """
-    from flow_sdk.fs_store.operations.markdown_dirs import doc_search_dirs  # noqa: PLC0415
+    """Canonical abs path of the docs folder that owns ``path``, if any."""
+    from flow_sdk.fs_store.operations.markdown_dirs import owning_doc_dir  # noqa: PLC0415
 
     try:
-        target = path.resolve()
+        owner = owning_doc_dir(path.resolve())
     except OSError:
         return None
-    for root in doc_search_dirs():
-        try:
-            target.relative_to(root)
-        except ValueError:
-            continue
-        return str(root)
-    return None
+    return str(owner) if owner else None
 
 
 def derive_markdown_context(data: dict, root: Path, header_raw: dict) -> None:

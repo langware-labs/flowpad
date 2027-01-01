@@ -2,9 +2,9 @@ import { registerEntity, EditorAssetEntity } from '../APIEntity';
 import { DockPointerData } from '../models/DockPointer';
 
 /**
- * DocumentFile entity — a read-only `.docx` / `.txt` file inside a docs folder,
- * listed with the markdown Documents. `asset_ref` is the file; the preview
- * reads it (`format` "docx" | "txt" picks the renderer). Never written.
+ * DocumentFile entity — an Office document or a text file inside a docs folder,
+ * listed with the markdown Documents. `asset_ref` is the file;
+ * `format` picks what opens it (`DocumentFileViewer`).
  */
 @registerEntity
 export class DocumentFile extends EditorAssetEntity<DocumentFile> {
@@ -13,7 +13,7 @@ export class DocumentFile extends EditorAssetEntity<DocumentFile> {
 
   title: string = '';
   asset_ref?: string;
-  /** "docx" | "txt" — the on-disk format. */
+  /** The file's extension, without the dot. */
   format?: string;
 
   constructor(entity: Partial<DocumentFile> = {}) {

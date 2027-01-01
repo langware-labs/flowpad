@@ -1,7 +1,7 @@
 import type { ShowTarget } from '@sdk';
-import { ViewMode } from '@src/contexts/view-mode-context';
+import { isAdoptableChildDock } from './adoptable-child-dock';
 import { DockPointer } from './DockPointer';
-import {dockForDisplayTarget} from './display-target-pointer';
+import { dockForDisplayTarget } from './display-target-pointer';
 
 import { shellIdFromShowTarget } from './shell-show-target';
 import type { NavigationActions } from './NavigationActions';
@@ -16,8 +16,13 @@ import type { NavigationActions } from './NavigationActions';
  * these four rules, kept in step by a comment; a fifth target kind would have made
  * a reload and a live show land in different places.
  *
- * Null for a SHELL target (an address, not content — it is hosted as its own child
- * tab, the same way a journey's `open_terminal` act reaches the workspace), and for
+ * Null for a WORKSPACE target — another session or a project ({@link opensOutsideWorkspace}):
+ * it has a workspace of its own, so restoring it would replace the host on every entry and
+ * lock the user out of the host's tab.
+ *
+ * Null for a session — a shell or another process, as any target kind (an
+ * address, not content — it is hosted as its own child tab, the same way a
+ * journey's `open_terminal` act reaches the workspace), and for
  * a target that addresses nothing openable (an entity type with no editor and no path — a real answer; the
  * target still lives in the display history).
  */
@@ -25,17 +30,20 @@ export function activeDisplayDock(
   target: ShowTarget | null | undefined,
   { host, projectId }: { host: string | null; projectId: string | null },
 ): DockPointer | null {
-  if (!target || shellIdFromShowTarget(target)) return null;
+  if (!target) return null;
   const dock = dockForDisplayTarget(target);
-  if (!dock) return null;
+  if (!dock || DockPointer.isSessionView(dock.viewType) || opensOutsideWorkspace(dock)) return null;
 
   // Rebase onto the host's project before anything else. A bare ASSETS dock is
   // SCOPE-KEYED — `tabHash` folds every sub-pointer of a scope into one tab — so an
   // un-rebased document would hijack that scope's existing Assets tab and rename it
   // instead of getting an identity of its own.
-  return DockPointer.rebaseAssetsOntoProject(dock, projectId)
-    .withHost(host)
-    .withViewMode(ViewMode.Vibe);
+  return DockPointer.rebaseAssetsOntoProject(dock, projectId).nestedInVibe(host);
+}
+
+/** Does a shown dock open as a tab of its own, never inside the workspace of the session that showed it? */
+export function opensOutsideWorkspace(dock: DockPointer): boolean {
+  return !isAdoptableChildDock(dock, { shown: true });
 }
 
 export interface OpenActiveDisplayArgs {
@@ -78,7 +86,7 @@ export function openActiveDisplay({
 }: OpenActiveDisplayArgs): boolean {
   const shellId = shellIdFromShowTarget(target);
   if (shellId) {
-    void navigation.openShell(shellId, { viewMode: ViewMode.Vibe, host: host ?? undefined });
+    void navigation.openShellInVibe(shellId, host);
     return true;
   }
 

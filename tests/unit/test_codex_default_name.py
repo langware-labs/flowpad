@@ -3,7 +3,8 @@ import json
 import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.tab import Tab
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
@@ -49,7 +50,7 @@ async def test_codex_session_stamps_initial_name_and_tab(entry_point):
     proc = AgenticProcess(
         id=mint_uuid(),
         worker_type=WorkerType.CODEX,
-        status=ProcessStatus.RUNNING,
+        status=ss.READY,
         session_id=sid if entry_point == "idle_flush" else None,
     )
     await proc.save()
@@ -88,7 +89,7 @@ async def test_codex_index_title_applies_on_the_next_transcript_event():
     from flow_sdk.transcript_streamer.registry import transcript_streamer_registry
 
     sid = mint_uuid()
-    proc = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.CODEX, status=ProcessStatus.RUNNING,
+    proc = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.CODEX, status=ss.READY,
                           session_id=sid, workdir="/repo", naming_state=SessionNameState())
     await proc.save()
     tab = Tab(id=mint_uuid(), target_type=proc.type, target_id=proc.id)
@@ -112,7 +113,7 @@ async def test_terminal_typed_codex_session_is_adopted_from_its_first_transcript
     from flow_sdk.transcript_streamer.registry import transcript_streamer_registry
 
     sid = mint_uuid()
-    proc = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.CODEX, status=ProcessStatus.RUNNING,
+    proc = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.CODEX, status=ss.READY,
                           workdir="/repo")
     await proc.save()
     assert not (await AgenticProcess.get_by_id(proc.id)).session_id

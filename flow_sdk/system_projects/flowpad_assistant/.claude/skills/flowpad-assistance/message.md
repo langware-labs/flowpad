@@ -82,12 +82,23 @@ to run".
 Write the text with the `message-formatter` skill before any send below (title = the subject in
 a few words; the text never repeats it).
 
+A channel the user names ("a Slack message", "email", "WhatsApp") is the `channels` skill, not this file.
+Add `--on-reply` only when the user asked to be told the answer, to act on it or to follow up (the
+"Waiting" rules of your instructions); asked only to send: send, report and stop.
+
 **Use the CLI first:** `flow conversation send <conv-id> "<text>"` takes `--file <path>` (repeat
 for several files — a report, a `git bundle`), `--prompt`, `--session`, `--reply-to`, `--form` and
 `--on-reply`, in any combination. `flow conversation attach <conv-id> <entity-TypeId> "<text>"`
 references an entity. The `curl` steps below are for what the CLI does not cover
 (`asset_references` beside files, `prompt_files`, `thread_root_id`) — the same `add_message`
 endpoint the UI uses.
+
+**A task for the person ("message X and open a task for them"):** add `--task "<task title>"` to
+`flow conversation send` or `flow conversation new`. The task goes to the person the message goes
+to, the message carries it, and the conversation becomes the task's conversation; the message text
+is the task's description. The person needs no email: a conversation's member is known by their hub
+user id. With several people in the conversation, name the owner: `--task-owner <name, email or user id>`. The answer carries `task_id`. Never `flow task create` for a
+person: that one hands work to an agent.
 
 ## Step 0 — resolve the backend port
 
@@ -101,28 +112,26 @@ GATE="X-Cookie-Gate: $(flow auth get-cookie-gate 2>/dev/null)"   # the backend r
 
 If `server.json` is missing, that instance's backend is not running — stop and tell the user.
 
-## Step 1 — resolve the conversation id
+## Step 1 — find the conversation
 
-If the user gave an explicit conversation id (or a `conversation-<uuid>` TypeId), use it.
-Otherwise resolve by participant or title from the local conversation list:
+1. **The conversation this session was started from** (named in your launch prompt or the user's first
+   message: a help request, a ticket, a message you were asked to answer). An answer, status or fix about it
+   goes THERE, as a reply to the message that raised it. `flow conversation new` from such a session is refused
+   (`ATTACHED`) and names this conversation; `--force` only when the user asked for a new one.
+   **A help-desk ticket is the one place its work happens.** This session is the user's own room: think and
+   decide here, and write in the ticket only what the user tells you to. Everything then goes through the
+   ticket: the customer is answered in it (`flow conversation send <ticket> …`), a live session is opened in it, and
+   the team is updated on its team side, which the customer never sees (`flow conversation team <ticket> "<text>"`
+   opens it and answers its id; once it is open, `flow conversation send <team id> …`). `send`, `attach` and
+   `live-session` anywhere else are refused (`ATTACHED`); `--force` only when the user asked for that conversation.
+2. A conversation the user named, or one they opened about the same subject in this session.
+3. Otherwise `flow conversation list`, and pick by participants and title: just you and that person, about
+   this subject. A group, or one about something else, is not a match — everyone in it would read it. Never pick
+   one only because it is the most recent; several plausible → list them and ask.
+4. None → `flow contacts find <name>`, then `flow conversation new <email|user_id> "<text>" --title "<subject>"`;
+   not in the address book → ask the user for the email.
 
-```bash
-curl -s -H "$GATE" --max-time 15 "$BASE/graph/conversation" | python3 -c "
-import json,sys
-needle = 'NEEDLE'.lower()   # participant email/name fragment or title fragment
-for c in json.load(sys.stdin)['data']:
-    parts = c.get('members') or []
-    hay = ' '.join([c.get('title') or ''] + [p.get('email','')+' '+p.get('name','') for p in parts]).lower()
-    if needle in hay:
-        print(c['id'], '|', c.get('title'), '|', c.get('updated_date'), '|', [p.get('email') for p in parts])
-"
-```
-
-- "my latest conversation with Y" → among the matches, pick the **max `updated_date`**.
-- Multiple plausible matches with similar recency → list them and ask the user; do not guess.
-- A reply to a message the user received, or a follow-up on it, goes in that message's own conversation (`--reply-to <msg-id>`), whatever its title. Only an explicit request from the user starts a new conversation for it.
-- For a message that answers nothing: a group conversation, or one about another subject, is not a match: everyone in it would read the message.
-- No match → never post into another conversation: `flow contacts find <name>`, then `flow conversation new <email|user_id> "<text>" --title "<subject>"` starts one; not in the address book → ask the user for the email.
+Take a `--reply-to` id from `flow conversation show <id>`; never type a message id from memory.
 
 ## Step 2 — check cloud login (sends require it)
 
@@ -155,8 +164,8 @@ A runnable prompt has one too: `flow conversation send <conversation> "<what the
 `agentic-assets/prompt/` — private chat text one `git add` away from a push. Send the text
 inline (`--prompt` / `prompt_text`). `flow conversation attach <conv> prompt-<uuid>` is only for
 sharing a prompt the user already keeps in their library.
-On a source channel (email, Slack, WhatsApp …) answer through the channel instead:
-`flow conversation reply <conversation> "<text>" --reply-to <msg-id>`.
+On a channel conversation (email, Slack, WhatsApp …) `send` is refused and names the command that
+reaches the person: `flow conversation reply <conversation> "<text>" --reply-to <msg-id>`.
 
 Multipart when the send uploads files:
 
@@ -222,6 +231,58 @@ Report the message id and what the recipient can now do with it (download, run t
 If `delivery_status` stays `created` or `body_status` stays `uploading`, report that honestly —
 do not mark the send verified.
 
+## An asset for the people in it
+
+"Give Dana the release-notes skill", "this conversation needs that agent", "ask who has the app": not an attachment.
+Everyone then sees one line for the asset — who needs it, who has it, Install:
+
+```bash
+flow conversation asset share   <conversation> skill-<uuid>     # give it, with what it needs to work
+flow conversation asset need    <conversation> agent-<uuid>     # the conversation needs it
+flow conversation asset list    <conversation>                  # each asset named here, and its state on this machine
+flow conversation asset request <conversation> <typeid from list>   # ask everyone; installs by itself once shared
+```
+
+`--text "<words>"` says it as the user's own message too. `install` and `remove` act on this machine: only when the
+user asks.
+
+## A task in the conversation
+
+A conversation can hold tasks (a help request, a task made from a message). **A message changes a task only
+when its own command says so**: a plain reply, even "fixed", is a note and moves nothing, and closing the chat
+does not close its task. Say it in the send, for one task, by its id:
+
+```bash
+flow conversation send <conversation> "<text>" --task-id <task id> --outcome <waiting | open | in_progress | done | canceled>
+flow conversation send <conversation> "<text>" --task-id <task id> --hand-to <name | email | user id>
+```
+
+The outcome words:
+
+- `waiting`: you asked a question or said it is fixed: the person who asked for the task acts next
+- `open`: back to the person responsible for it
+- `in_progress`: the person responsible is working on it
+- `done`: finished: nobody acts next
+- `canceled`: no longer needed
+
+- `--hand-to` gives the task to a person in the conversation: they become responsible and it is open for them.
+  A task you made for yourself ("Task it") has nobody else on it, so it cannot `waiting`: hand it to the person
+  who must act, or finish it.
+- **Read the answer.** Every send answers `open_tasks`: the conversation's open tasks as they are now, each with
+  its `id`, `status`, `assignee` and `acts_next`; `flow conversation show` lists the same under "Open tasks".
+  That is where a task id comes from, and how you see what is still open. Before you say the work is finished,
+  no task of yours there is still open on you. `flow task list` is the agents' ledger: it never lists these.
+- A refusal (`nothing sent: …`) sent nothing and changed nothing: do what it says.
+- No message of your own to send: `flow task status <word> <task id>` sets the same thing; Flowpad says it
+  in the task's conversation in one line ("<title> · Status: In progress").
+- **Changing the task itself** (asked to "update the task"): `flow task edit <task id> --title "<new title>"`
+  and/or `--description "<markdown>"` (`--description -` reads stdin). It reaches the other person and is
+  said in the conversation ("<title> · Description updated"). **Never edit a shared task's `task.md` and
+  re-index it**: that change stays on this machine, tells nobody, and the next sync puts the old status back.
+- Ending a conversation: `flow conversation close <id> ["last words"]` hangs up a call, closes a help-desk ticket,
+  and marks a channel's chat (WhatsApp, email …) ended until somebody writes again. It refuses Flowpad's own chats:
+  a task there is closed by its id. `flow conversation solved` is a help-desk ticket's only.
+
 ## Error map
 
 | Symptom | Meaning | Do |
@@ -230,4 +291,6 @@ do not mark the send verified.
 | `Conversation not found: <id>` | wrong id / wrong instance | re-run Step 1; confirm `FLOW_INSTANCE` |
 | connection refused on `$BASE` | backend down | tell the user; do not start servers yourself |
 | `message, prompt, files, or asset_references required` | empty send | provide at least one of `message`/`text`, `files`, `asset_references`, `prompt_text` |
-
+| `ATTACHED` | this session works in another conversation | send there (the error names it); `--force` only when the user asked for the other conversation |
+| `not sent: this conversation is on <channel>` | `send` does not reach a channel's person | use the command the error names (`flow conversation reply …`) |
+| any other failure | — | a `flow conversation` or `flow channels` command fails: tell the user its error as it is, and stop. Do only what the error says or what the user then asks, never another conversation, channel or command to get around it |

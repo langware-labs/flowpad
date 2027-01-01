@@ -53,6 +53,8 @@ export const LLM_MODEL_SIZES: readonly LLMModelSize[] = ['sm', 'md', 'lg'];
 /** Which model this endpoint serves for each size; `null` = inherit from the next hop up. */
 export type LLMEndpointTiers = Record<LLMModelSize, string | null>;
 export const EMPTY_LLM_TIERS: LLMEndpointTiers = { sm: null, md: null, lg: null };
+/** The most a reasoning model may think on an endpoint, lowest first. */
+export type LLMThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh';
 
 export const DEFAULT_LLM_FILTERS: LLMEndpointFilters = {
   models_allow: [],
@@ -97,6 +99,7 @@ export interface ILLMEndpoint extends IEntity {
   tiers?: Partial<LLMEndpointTiers>;
   default_model?: string | null;
   readonly effective_default_model?: string | null;
+  thinking_level?: LLMThinkingLevel | null;
   models?: string[];
 }
 
@@ -133,6 +136,8 @@ export class LLMEndpoint extends APIEntity<LLMEndpoint> implements ILLMEndpoint 
   /** Own selector; null inherits. The resolved concrete model comes from the backend. */
   default_model: string | null = null;
   readonly effective_default_model?: string | null;
+  /** The most a reasoning model may think here; null inherits. A request may ask for less, never more. */
+  thinking_level: LLMThinkingLevel | null = null;
   /** Root only: the catalog this root offers. Empty = the provider's own listing. */
   models: string[] = [];
 
@@ -153,6 +158,7 @@ export class LLMEndpoint extends APIEntity<LLMEndpoint> implements ILLMEndpoint 
     this.tiers = { ...EMPTY_LLM_TIERS, ...(entity.tiers ?? {}) };
     this.default_model = entity.default_model ?? null;
     this.effective_default_model = entity.effective_default_model;
+    this.thinking_level = entity.thinking_level ?? null;
     this.models = entity.models ?? this.models;
   }
 

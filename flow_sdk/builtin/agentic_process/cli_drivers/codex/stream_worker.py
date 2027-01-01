@@ -6,7 +6,7 @@ subprocess, pipes the prompt over stdin, and reads stdout line-by-line. Each
 line is:
   - tee'd to a process-local transcript file (so AgenticProcess.stream_transcript
     and the codex tail-status helper can read it);
-  - converted into FlowData via codex_event_to_flowdata.convert_line and
+  - converted into FlowData by this run's own ``CodexEventConverter`` and
     yielded to the caller.
 
 Session continuity:
@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
+    worker_spawned,
     STREAM_JSON_LINE_LIMIT_BYTES,
     AgenticContext,
     AgenticWorker,
@@ -54,7 +55,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.cli import CodexAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.event_to_flowdata import (
-    convert_line,
+    CodexEventConverter,
     final_end_frame,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import (
@@ -149,6 +150,7 @@ class CodexCLIStreamWorker(AgenticWorker):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 limit=STREAM_JSON_LINE_LIMIT_BYTES,
+                start_new_session=True,  # its own OS session, apart from the backend's (worker_identity)
             )
         except Exception as e:
             logger.exception("CodexCLIStreamWorker: spawn failed")
@@ -157,6 +159,7 @@ class CodexCLIStreamWorker(AgenticWorker):
             message = f"spawn failed: {e}"
             yield error_frame(message)
             raise WorkerSpawnError("codex", message) from e
+        await worker_spawned(self, self._proc)
 
         # A cancel that landed while the spawn was pending found no process to signal.
         if self._cancel_requested:
@@ -173,6 +176,7 @@ class CodexCLIStreamWorker(AgenticWorker):
             logger.warning("CodexCLIStreamWorker: stdin write failed: %s", e)
 
         stderr_task = asyncio.create_task(self._drain_stderr(self._proc))
+        converter = CodexEventConverter()
 
         try:
             assert self._proc.stdout is not None
@@ -188,7 +192,7 @@ class CodexCLIStreamWorker(AgenticWorker):
                     sid = _maybe_extract_thread_id(decoded)
                     if sid:
                         self._session_id = sid
-                for fd in convert_line(decoded):
+                for fd in converter.convert_line(decoded):
                     yield fd
         except asyncio.CancelledError:
             await self._terminate_process()
@@ -269,6 +273,7 @@ class CodexCLIStreamWorker(AgenticWorker):
             workdir=context.workdir,
             env_vars=dict(context.env_vars) if context.env_vars else None,
             model=context.model,
+            effort=context.effort,
             permission_mode=context.permission_mode,
             session_id=context.resume_session_id,
             resume=bool(context.resume_session_id),

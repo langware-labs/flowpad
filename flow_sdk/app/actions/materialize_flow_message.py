@@ -23,22 +23,17 @@ from flow_sdk.builtin.conversation import Conversation, conversation_row_lock
 from flow_sdk.builtin.flow_message import (
     FlowMessage,
     FlowMessageKind,
-    derive_guest_message,
-    derive_help_request_kind,
-    derive_issue_reply,
-    derive_it_reply,
-    derive_session_fields,
-    derive_steer,
+    derive_from_hub,
     session_snapshot_from_header,
 )
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.operations.conversation import (
+    advance_projection,
     append_message_pointer,
     default_jsonl_path,
     from_jsonl,
     message_pointers,
-    project_pointers_to_entity,
 )
 from flow_sdk.fs_store.record_types import RecordType
 
@@ -258,8 +253,17 @@ async def materialize_flow_message(
             except Exception:  # noqa: BLE001 — the next sync tries again
                 logger.debug("hub-only stray row %s not removed yet", payload.get("id"), exc_info=True)
         return None
+    if remote:
+        from flow_sdk.core.compute.remote_control_mirror import hub_only_conversation  # noqa: PLC0415
+
+        # The hub's copy of a Remote control conversation is not kept on the machine it drives: that machine
+        # writes its own, and two would show the same exchange twice.
+        if await hub_only_conversation(conversation_id):
+            return None
     payload = dict(payload)  # don't mutate caller's dict
     payload.setdefault("conversation_id", conversation_id)
+    if conversation_id:
+        payload.setdefault("parent_type_id", f"{BuiltinEntityType.CONVERSATION.value}-{conversation_id}")
 
     # Single hub-origin signal: either the explicit param or a remote flag
     # carried in the payload (some callers, e.g. invitation preview, set it
@@ -280,14 +284,7 @@ async def materialize_flow_message(
             merged = FlowMessage.merge_hub_payload(existing, payload)
             merged["remote"] = True
             fm = FlowMessage.model_validate(merged)
-            # Refill live-session fields the hub may have stripped (unknown-
-            # field drop) from the authoritative attachment carrier.
-            derive_session_fields(fm)
-            derive_help_request_kind(fm)
-            derive_it_reply(fm, payload)
-            derive_issue_reply(fm, payload)
-            derive_guest_message(fm, payload)
-            derive_steer(fm, payload)
+            derive_from_hub(fm, payload)
             # Pure reflection: preserve the hub's created_by/updated_by/dates
             # verbatim, never the local sync user.
             with remote_reflection():
@@ -307,19 +304,11 @@ async def materialize_flow_message(
             # fabricate it from sender_id/'system', and never let the driver
             # stamp the local request user — the reflection block guarantees the
             # latter.
-            payload = {**payload, "remote": True}
+            payload = {**FlowMessage.accepted_from_hub(payload), "remote": True}
         fm = FlowMessage.model_validate(payload)
         if not payload.get("id"):
             fm.id = FlowMessage.allocate_id(payload)
-        # Refill live-session fields the hub may have stripped (unknown-field
-        # drop) from the authoritative attachment carrier. Covers every arrival
-        # path — hub WS, bundle unpack, catch-up sync — in this one chokepoint.
-        derive_session_fields(fm)
-        derive_help_request_kind(fm)
-        derive_it_reply(fm, payload)
-        derive_issue_reply(fm, payload)
-        derive_guest_message(fm, payload)
-        derive_steer(fm, payload)
+        derive_from_hub(fm, payload)
         if classify_message:
             from flow_sdk.stream_inbox.message_tags import enroll
 
@@ -356,6 +345,11 @@ async def materialize_flow_message(
         # blanks around persistence only), so this display event already
         # carries the read shape — no re-hydration here.
         await handle_entity_op(DataOpMessage(data=fm, op=OperationType.CREATE, to_entity=fm.typeid))
+
+    if is_new and not fm.is_draft:
+        from flow_sdk.app.actions.help_task_status import act_on  # noqa: PLC0415
+
+        await act_on(fm, sent_here=False)  # whose turn it is: the conversation's tasks follow its latest message
 
     if is_new:
         # A native thread travels as ``thread_root_id``: place this message (and the root it
@@ -431,7 +425,7 @@ async def materialize_flow_message(
     if fm.id not in existing_ids:
         append_message_pointer(rec, fm.id, ts)
         await rec.sync_to_db(notify=False)
-        await project_pointers_to_entity(rec, notify=False)
+        await advance_projection(rec, fm, notify=False)
 
     if announce_child:
         try:
@@ -440,6 +434,10 @@ async def materialize_flow_message(
             await conv.emit_child_op(fm, OperationType.CHILD_CREATED)
         except Exception as e:  # noqa: BLE001
             logger.warning("[materialize_flow_message] child announce conv=%s failed: %s", conv.id, e)
+
+    from flow_sdk.builtin import required_app  # noqa: PLC0415
+
+    await required_app.message_stored(fm)
 
     if notify:
         try:
@@ -451,11 +449,16 @@ async def materialize_flow_message(
             logger.warning("[materialize_flow_message] notify failed: %s", e)
 
     if classify_message and fm.message_processing is not None:
-        from flow_sdk.db import get_db_driver
-        from flow_sdk.stream_inbox.message_tags import wake
+        from flow_sdk.stream_inbox.trust import held, restamp
 
-        async def wake_processing(message_id=str(fm.id)):
-            wake(message_id)
+        if held(fm) or conv.blocked:   # the conversation's count moves, or somebody not blocked wrote in it
+            await restamp([conversation_id])
+        if not held(fm):   # a held message waits for the user: nothing to wake
+            from flow_sdk.db import get_db_driver
+            from flow_sdk.stream_inbox.message_tags import wake
 
-        await get_db_driver().after_commit(wake_processing)
+            async def wake_processing(message_id=str(fm.id)):
+                wake(message_id)
+
+            await get_db_driver().after_commit(wake_processing)
     return fm

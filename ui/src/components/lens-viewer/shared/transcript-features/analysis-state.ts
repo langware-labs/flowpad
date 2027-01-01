@@ -1,5 +1,5 @@
 import type { AgentTrace, AgenticProcess, WorkerStatus } from '@sdk';
-import { isWorkerRunning } from '@sdk';
+import { isWorking } from '@sdk';
 
 /** What the transcript toolbar's analysis control should show. */
 export type AnalysisAction =
@@ -29,7 +29,7 @@ export function deriveAnalysisAction(args: {
   // "Analyzing" = the worker is actively mid-turn (not merely a process row
   // that exists — completed analyses keep their rows as history).
   const running = analysisProcesses.find((p) =>
-    isWorkerRunning(p.worker_status as WorkerStatus),
+    isWorking(p.status),
   );
   if (running) return { kind: 'analyzing', process: running };
 

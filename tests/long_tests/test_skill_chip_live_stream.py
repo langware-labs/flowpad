@@ -25,6 +25,7 @@ import pytest
 
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import event_to_flowdata
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowElementType
+from tests.long_tests._llm_default import claude_args
 from tests.test_settings import test_service_config
 from tests.utils import find_claude, run_claude
 
@@ -64,7 +65,7 @@ def test_live_stream_emits_skill_meta_chip_frame(tmp_path):
     proc = run_claude(
         workdir,
         prompt=f"Invoke the {SKILL_NAME} skill via the Skill tool and do what it says.",
-        extra_args=["--output-format", "stream-json", "--verbose", "--model", "haiku"],
+        extra_args=["--output-format", "stream-json", "--verbose", *claude_args()],
         debug=False,
     )
     try:

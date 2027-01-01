@@ -7,11 +7,12 @@
  * on ``PtyConnection`` via ``shell.getPtyEventFires()`` plus a live
  * ``shell.onPtyEventFire(fn)`` subscription. No backend.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { Badge } from '@src/components/ui/badge';
-import { Check, ClipboardList, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, X, Zap } from 'lucide-react';
+import { ClipboardList, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, X, Zap } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { Shell } from '@sdk';
 import { useSplitDrag } from '../use-split-drag';
@@ -84,7 +85,6 @@ export function PTYEventsViewer({ open, onClose, shell }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [tableExpanded, setTableExpanded] = useState(false);
   const { splitPct, splitContainerRef, handleDragStart } = useSplitDrag(50);
-  const [copied, setCopied] = useState(false);
 
   // Seed initial state + subscribe to new fires
   useEffect(() => {
@@ -132,14 +132,6 @@ export function PTYEventsViewer({ open, onClose, shell }: Props) {
 
   const baseTs = fires[0]?.ts;
 
-  const handleCopyLog = useCallback(() => {
-    if (!shell) return;
-    void navigator.clipboard.writeText(buildLogText(shell.id, filtered)).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  }, [shell, filtered]);
-
   const fireCount = fires.length;
   const selectedShortId = selected?.id.slice(0, 8);
 
@@ -164,13 +156,12 @@ export function PTYEventsViewer({ open, onClose, shell }: Props) {
                 <TooltipProvider delayDuration={300}>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button onClick={handleCopyLog} className="text-muted-foreground hover:text-foreground">
-                        {copied ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                        ) : (
-                          <ClipboardList className="h-3.5 w-3.5" />
-                        )}
-                      </button>
+                      <CopyButton
+                        value={() => (shell ? buildLogText(shell.id, filtered) : '')}
+                        icon={ClipboardList}
+                        iconClassName="h-3.5 w-3.5"
+                        className="text-muted-foreground hover:text-foreground"
+                      />
                     </TooltipTrigger>
                     <TooltipContent side="bottom" className="text-xs">
                       <Trans>Copy as log</Trans>

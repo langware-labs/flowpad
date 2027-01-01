@@ -6,14 +6,16 @@ import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
-import { ChevronDown, FileText, Monitor } from 'lucide-react';
+import { ChevronDown, FileText, Globe, Monitor } from 'lucide-react';
+import { SessionTabLine } from '@src/components/tabs/SessionTabLine';
 import { DisplayHistoryList } from '@src/pages/flow-page/display-history-button';
 import { latestPerTarget } from '@src/pages/flow-page/display-stack';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { compareArtifactsNewest } from '@src/hooks/use-process-artifacts';
 import { QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
+import { SessionRunsAsSwitch } from './SessionRunsAsSwitch';
 import { SideTabTooltipContent } from './LastPromptTooltip';
-import { SIDE_TABS, SideTabId, sideTabsAt, type SideTabId as SideTabIdType } from './side-windows';
+import { SIDE_TABS, SideTabId, sideTabsAt, type SideTabId as SideTabIdType } from './side-windows/SideWindowTypes';
 
 interface TerminalBottomRibbonProps {
   fileCount: number;
@@ -70,8 +72,7 @@ export const TerminalBottomRibbon: React.FC<TerminalBottomRibbonProps> = ({
       {composer && <div className="px-4 pb-1 pt-2">{composer}</div>}
       {/* Controls strip: status LED + plan/doc chips + side-tab launchers. */}
       <div className="flex items-center px-4 py-1.5">
-        {/* Left: worker status LED. The chat⇄terminal toggle that used to live
-          here is now the session's own switch (SessionSurfaceSwitch). */}
+        {/* Start: quick prompts (or the worker status LED), then Chat | Terminal. */}
         <div className="flex items-center gap-2">
           {onSendPrompt ? (
             <QuickPromptsMenu
@@ -83,6 +84,7 @@ export const TerminalBottomRibbon: React.FC<TerminalBottomRibbonProps> = ({
           ) : (
             <span className={`inline-flex h-2 w-2 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`} />
           )}
+          {process && <SessionRunsAsSwitch process={process} />}
           {hasLastPlan && onOpenLastPlan && (
             <TooltipProvider delayDuration={400}>
               <Tooltip>
@@ -109,6 +111,9 @@ export const TerminalBottomRibbon: React.FC<TerminalBottomRibbonProps> = ({
 
         {/* Right: side tab toggle buttons */}
         <div className="ms-auto flex items-center gap-1" data-testid="terminal-ribbon-tabs">
+          {process && (process.browser_tab || process.context_data?.browser_source === 'user') && (
+            <SessionBrowserButton process={process} />
+          )}
           <TooltipProvider delayDuration={400}>
             {ribbonTabs.map((tabId) => {
               const descriptor = SIDE_TABS[tabId];
@@ -284,6 +289,30 @@ const ShownChip: React.FC<{
             onOpen(entry);
           }}
         />
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+/** The session's browser, once it has a tab or the person chose one (or none) for it: a globe that opens the same
+ *  line its tab card shows. */
+const SessionBrowserButton: React.FC<{ process: AgenticProcess }> = ({ process }) => {
+  const { t } = useLingui();
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0"
+          title={t`The browser this session works in`}
+          data-testid="terminal-ribbon-browser"
+        >
+          <Globe className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" side="top" className="w-72 p-2">
+        <SessionTabLine process={process} bare />
       </PopoverContent>
     </Popover>
   );

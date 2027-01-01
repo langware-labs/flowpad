@@ -257,6 +257,29 @@ async def test_offline_read_answers_from_the_local_copy(desktop, hub_down):
     assert r.status_code == 200 and r.json()["data"]["title"] == "cached"
 
 
+HUB_ONLY = {"Hub-Reflect": "only"}
+
+
+async def test_offline_read_of_the_hub_only_fails_instead_of_passing_local_rows_for_the_hubs(desktop, hub_down):
+    await _conversation(remote=True, title="cached")
+    r = await _http(desktop, "GET", "conversation", headers=HUB_ONLY)
+    assert r.status_code == 502 and r.json()["status"] == "FAIL"
+
+
+async def test_signed_out_read_of_the_hub_only_is_refused(desktop_server, echo_hub, sod_env):
+    await _conversation(remote=True)
+    r = await _http(desktop_server.url, "GET", "conversation", headers=HUB_ONLY)
+    assert r.status_code == 409 and r.json()["data"] is None
+    assert echo_hub.received == []
+
+
+async def test_a_read_of_the_hub_only_comes_back_from_the_hub(desktop, echo_hub):
+    rows = [{"id": str(uuid.uuid4()), "type": "conversation", "title": "on the hub"}]
+    r = await _http(desktop, "GET", "conversation",
+                    headers={**HUB_ONLY, "x-echo-mode": "answer", "x-echo-answer": json.dumps(rows)})  # fmt: skip
+    assert r.status_code == 200 and r.json()["data"] == rows
+
+
 async def test_offline_write_fails_loudly_and_changes_nothing(desktop, hub_down):
     conv = await _conversation(remote=True, title="cached")
     r = await _http(desktop, "PUT", f"conversation/{conv.id}", json={"title": "x"}, headers=REFLECT)

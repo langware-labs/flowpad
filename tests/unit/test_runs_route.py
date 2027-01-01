@@ -25,7 +25,7 @@ def _process(**over):
         id="11111111-1111-4111-8111-111111111111",
         name="Flow digest: report",
         instruction_content="write the report",
-        status="running",
+        status="ready",
         created_date="2026-07-30T10:00:00+00:00",
         updated_date="2026-07-30T10:01:00+00:00",
         context_data={"launched_by_agent": "email-summarizer", "flow_run_id": "r1",
@@ -44,10 +44,10 @@ def _process(**over):
 
 class TestBadge:
     def test_running_status_is_running(self):
-        assert _badge(_process(status="running")) == "running"
+        assert _badge(_process(status="working")) == "running"
 
     def test_new_is_queued(self):
-        assert _badge(_process(status="new")) == "queued"
+        assert _badge(_process(status="ready")) == "queued"
 
     def test_clean_exit_is_done(self):
         assert _badge(_process(status="completed", exit_code=0)) == "done"
@@ -58,7 +58,7 @@ class TestBadge:
     def test_start_failure_wins_over_status(self):
         # The latch is set before the status ever leaves `new`; without this the
         # row would read "queued" forever for a launch that never happened.
-        assert _badge(_process(status="new", start_failure="claude not installed")) == "failed"
+        assert _badge(_process(status="ready", start_failure="claude not installed")) == "failed"
 
 
 class TestRow:

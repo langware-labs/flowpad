@@ -14,6 +14,7 @@ which is exactly what forces the caller to reach the chokepoint.
 
 # do not increase timeout without approval
 """
+
 from __future__ import annotations
 
 import io
@@ -63,9 +64,7 @@ def _download_gets(mock_get) -> list:
     hits = []
     for call in mock_get.await_args_list:
         args = call.args
-        if "fs" in args and any(
-            isinstance(a, str) and a.startswith("download/") for a in args
-        ):
+        if "fs" in args and any(isinstance(a, str) and a.startswith("download/") for a in args):
             hits.append(call)
     return hits
 
@@ -96,6 +95,7 @@ async def test_open_ready_pointer_issues_download(bootstrapped_client) -> None:
     short-circuit. The download returns empty bytes (no real bundle) but the GET
     is attempted — exactly the behaviour the dangling case must avoid.
     """
+
     async def _fake_get(*args, **kwargs):
         if "fs" in args:  # the bundle download call → empty bytes
             return b""
@@ -199,7 +199,8 @@ async def test_download_body_no_project_stages_assets_without_materializing(
     hub = AsyncMock(side_effect=_fake_get)
     with patch.object(HubProxy, "try_call", hub), patch.object(HubProxy, "download", hub):
         r = await bootstrapped_client.post(
-            f"/api/v1/graph/flow_message/{fm_id}/download_body", json={},
+            f"/api/v1/graph/flow_message/{fm_id}/download_body",
+            json={},
         )
 
     assert r.status_code == 200, r.text
@@ -213,9 +214,11 @@ async def test_download_body_no_project_stages_assets_without_materializing(
     assert fm_data_ops.is_unpacked(fm_id)
 
     entry_key = f"prompt-{prompt_id}"
-    ma = await MessageAttachment.get_one({
-        "id": MessageAttachment.allocate_deterministic_id(fm_id, entry_key),
-    })
+    ma = await MessageAttachment.get_one(
+        {
+            "id": MessageAttachment.allocate_deterministic_id(fm_id, entry_key),
+        }
+    )
     assert ma is not None, "download did not stage a MessageAttachment"
     assert ma.flow_message_id == fm_id
     assert ma.conversation_id == conv_id
@@ -237,3 +240,28 @@ async def test_download_body_no_project_stages_assets_without_materializing(
     assert not getattr(conv, "project_id", None), "conversation must stay project-less"
     # The file-backed prompt is staged — never copied into a project / indexed.
     assert await Prompt.get_one({"id": prompt_id}) is None, "prompt must NOT be materialized"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("kind", "joins"), [("helpdesk", False), ("direct", True)])
+async def test_opening_a_link_to_a_ticket_does_not_pick_it_up(bootstrapped_client, user, monkeypatch, kind, joins):
+    """``join`` on a ticket IS the pickup: a teammate who follows a link into one only looks at it."""
+    from flow_sdk.app.actions import flow_message_action as fma
+
+    conv_id = str(uuid.uuid4())
+    posted: list[str] = []
+
+    async def call(method, _type, _id, action="", **_kw):
+        posted.append(action)
+
+    async def try_call(*_a, **_kw):
+        return {"id": conv_id, "title": "Help", "kind": kind}
+
+    async def synced(*_a, **_kw):
+        return True
+
+    monkeypatch.setattr(fma.HubProxy, "call", call)
+    monkeypatch.setattr(fma.HubProxy, "try_call", try_call)
+    monkeypatch.setattr(fma, "_sync_conversation_messages", synced)
+    await fma._ensure_local_conversation_synced(conv_id, str(user.typeid))
+    assert ("join" in posted) is joins
