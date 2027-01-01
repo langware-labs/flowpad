@@ -25,10 +25,10 @@ class _Hub:
     def __init__(self, monkeypatch):
         self.manager = HubWebSocketManager()
         self.bridge = HubWsBridge(self.manager)
-        self.bridge.install()
         self.done: list[str] = []
         self.held: dict[str, asyncio.Event] = {}
         monkeypatch.setattr(self.bridge, "_on_data_op", self._handle)
+        self.bridge.install()
 
     async def _handle(self, message: dict) -> None:
         name = message["data"]["name"]
@@ -42,10 +42,11 @@ class _Hub:
 
     async def read(self, op: str, fm_id: str, name: str) -> None:
         """One frame off the socket; returns when the reader is free for the next one."""
-        await self.manager._handle_message(json.dumps({
+        frame = {
             "message_type": "data_op_msg", "op": op, "to_entity": f"flow_message-{fm_id}",
             "from_entity": f"conversation-{uuid.uuid4()}", "data": {"id": fm_id, "name": name},
-        }))
+        }
+        await asyncio.wait_for(self.manager._handle_message(json.dumps(frame)), 5)
 
     async def settle(self) -> None:
         while self.bridge._message_changes:
@@ -61,9 +62,9 @@ async def _stored_message() -> str:
 async def test_a_slow_change_to_an_older_message_does_not_hold_up_new_ones(monkeypatch):
     hub = _Hub(monkeypatch)
     release = hub.hold("receipt")
-    await asyncio.wait_for(hub.read("update", await _stored_message(), "receipt"), 5)
-    await asyncio.wait_for(hub.read("create", str(uuid.uuid4()), "new 1"), 5)
-    await asyncio.wait_for(hub.read("create", str(uuid.uuid4()), "new 2"), 5)
+    await hub.read("update", await _stored_message(), "receipt")
+    await hub.read("create", str(uuid.uuid4()), "new 1")
+    await hub.read("create", str(uuid.uuid4()), "new 2")
     assert hub.done == ["new 1", "new 2"], "new messages are handled at once, in the order they were sent"
     release.set()
     await hub.settle()
