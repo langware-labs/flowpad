@@ -2,7 +2,9 @@
 
 ``POST /graph/conversation/<id>/process-call`` — body ``{message_id, decision}``:
 
-- ``approve``: run the call once, here, then reply with its ``ReturnedValue``.
+- ``approve``: run the call once, here, then reply with its ``ReturnedValue``. It runs in the message's project
+  (``builtin/work_place``): with none, nothing runs and the answer is ``needs_project``; the person's choice comes
+  back as ``project_id`` or ``skip_project``.
 - ``decline``: reply with a refusal; nothing runs.
 - ``stop``: cancel a run in flight; the reply says it was stopped.
 
@@ -38,13 +40,6 @@ _RUNNING: dict[str, tuple[str, asyncio.Task]] = {}
 STOPPED = "Stopped by the receiver before it finished."
 
 
-async def _workdir(conv) -> Path:
-    """The conversation's project folder, else the instance's scratch folder (never a new Project)."""
-    from flow_sdk.builtin.remote_worker_session import project_folder, scratch_workdir  # noqa: PLC0415
-
-    return Path(await project_folder(getattr(conv, "project_id", None)) or scratch_workdir())
-
-
 async def _answered(conversation_id: str, call_id: str) -> bool:
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
 
@@ -69,13 +64,11 @@ async def _answer(conversation_id: str, call: ProcessCall, answer: ReturnedValue
     )
 
 
-async def _run(conversation_id: str, call: ProcessCall, someone_typeid: str) -> None:
-    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+async def _run(conversation_id: str, call: ProcessCall, someone_typeid: str, workdir: Path) -> None:
     from flow_sdk.core.compute.process_call import run_process_call  # noqa: PLC0415
 
     try:
         try:
-            workdir = await _workdir(await Conversation.get_one({"id": conversation_id}))
             answer = await run_process_call(call, workdir=workdir)
         except asyncio.CancelledError:
             answer = ReturnedValue(exit_code=ExitCode.NOT_YET, detail=STOPPED)
@@ -89,6 +82,8 @@ async def _run(conversation_id: str, call: ProcessCall, someone_typeid: str) -> 
 
 async def decide_process_call(conversation_id: str, body: dict, someone_typeid: str) -> ApiResponse:
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.builtin.remote_worker_session import scratch_workdir  # noqa: PLC0415
+    from flow_sdk.builtin.work_place import chosen_place, needs_project  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
     decision = str(body.get("decision") or "")
@@ -112,10 +107,20 @@ async def decide_process_call(conversation_id: str, body: dict, someone_typeid: 
     local_user = await get_or_create_local_user()
     if fm.sender_id and local_user and fm.sender_id == local_user.id:
         return ApiFailResponse(message="you sent this call — its receiver decides", status_code=403)
-    if call.call_id in _RUNNING:
-        return ApiFailResponse(message="this call is already running", status_code=409)
     if await _answered(conversation_id, call.call_id):
         return ApiFailResponse(message="this call was already answered", status_code=409)
+    if decision == "approve":
+        try:
+            place = await chosen_place(
+                fm, str(body.get("project_id") or ""), body.get("skip_project") is True, scratch_workdir()
+            )
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        if place is None:
+            return await needs_project(fm)
+    # Nothing is awaited from here to the run's start: a double click runs it once.
+    if call.call_id in _RUNNING:
+        return ApiFailResponse(message="this call is already running", status_code=409)
 
     if decision == "decline":
         from flow_sdk.core.compute.process_call import declined  # noqa: PLC0415
@@ -123,7 +128,8 @@ async def decide_process_call(conversation_id: str, body: dict, someone_typeid: 
         await _answer(conversation_id, call, declined(), someone_typeid)
         return ApiSuccessResponse(data={"call_id": call.call_id, "status": "declined"})
 
-    _RUNNING[call.call_id] = (conversation_id, asyncio.create_task(_run(conversation_id, call, someone_typeid)))
+    run = asyncio.create_task(_run(conversation_id, call, someone_typeid, Path(place.folder)))
+    _RUNNING[call.call_id] = (conversation_id, run)
     return ApiSuccessResponse(data={"call_id": call.call_id, "status": "running"})
 
 

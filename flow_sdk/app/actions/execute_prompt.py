@@ -147,25 +147,14 @@ async def build_merged_prompt(fm: "FlowMessage") -> str:
 # ── headless run + capture (port of spawn/reuse + captureTurn) ──────────────
 
 
-async def _reuse_or_spawn_headless(target_typeid_str: str, workdir: str) -> "AgenticProcess":
-    """Reuse the most-recent non-failed headless AP for this conversation target
-    in this ``workdir`` (so the receive hook + manual click share one process per
-    conversation — no proliferation), else construct a fresh one."""
+async def _reuse_or_spawn_headless(target_typeid_str: str, workdir: str, process_id: str | None) -> "AgenticProcess":
+    """The live session's own process (``process_id``), while it did not fail and runs in this ``workdir``; else a
+    fresh one. Never another session of the conversation: a guest's prompt would take over the host's own."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.agentic_process.session_status import is_session_error
 
-    existing = await AgenticProcess.local_rows({"target_typeid_str": target_typeid_str})
-    # Only a process in THIS folder: an AP's workdir is frozen once it has a
-    # session, so a session that now runs elsewhere (a temp folder instead of a
-    # project, or another project) gets a process of its own.
-    candidates = [
-        p
-        for p in existing
-        if not is_session_error(str(getattr(p, "status", ""))) and getattr(p, "workdir", None) == workdir
-    ]
-    candidates.sort(key=lambda p: str(getattr(p, "created_date", "") or ""), reverse=True)
-    if candidates:
-        ap = candidates[0]
+    ap = await AgenticProcess.get_by_id(process_id) if process_id else None
+    if ap is not None and not ap.hub_route and not is_session_error(ap.status) and ap.workdir == workdir:
         if getattr(ap, "shell_id", None):
             try:
                 await ap.exit()
@@ -809,12 +798,9 @@ _SESSION_LOCKS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, 
 
 
 def _session_lock(session: "RemoteWorkerSession") -> asyncio.Lock:
-    """One lock per WORKER: every session of a conversation runs on the same
-    reused headless process (``_reuse_or_spawn_headless`` keys on the
-    conversation), so turns from two sessions must not interleave
-    ``ap.prompt`` with the transcript capture any more than two turns of one
-    session may. Keyed by conversation id; a session with no conversation
-    (never on this path) falls back to its own id."""
+    """One lock per CONVERSATION: its turns run one after the other, whichever of its
+    sessions they belong to. A session with no conversation (never on this path)
+    falls back to its own id."""
     return conversation_turn_lock(session.conversation_id or session.id)
 
 
@@ -850,6 +836,7 @@ async def run_session_turn(
 
     from flow_sdk.builtin.flow_message import turn_kind_of  # noqa: PLC0415
     from flow_sdk.builtin.remote_worker_session import RemoteWorkerSessionStatus, TurnKind
+    from flow_sdk.builtin.work_place import own_place  # noqa: PLC0415
 
     if not (session.approved_here and await session.hosted_by_me()):
         logger.warning("[session] fm=%s not run: session %s was not approved on this machine", fm.id, session.id)
@@ -864,10 +851,11 @@ async def run_session_turn(
             if not session.allows(kind):
                 raise _TurnFailed(f"a {kind} is not approved for this live session")
 
-            # Always a folder, decided again here: a session approved before the
-            # place was checked, or whose project lost its folder since, runs in
-            # the instance's temp folder instead of failing the guest.
-            project_id, workdir = await session.place_to_run(conversation)
+            # Only where the host approved it: a project that lost its folder since is not swapped for another.
+            place = await own_place(session)
+            if place is None:
+                raise _TurnFailed("the project this session was approved for has no folder on this computer any more")
+            project_id, workdir = place
 
             # RUNNING has to be durable BEFORE the consume, not after it. The
             # marker below means "this prompt is spoken for"; if the host dies
@@ -899,7 +887,7 @@ async def run_session_turn(
             )
 
             target = str(TypeId(type="conversation", id=conversation.id))
-            ap = await _reuse_or_spawn_headless(target, workdir)
+            ap = await _reuse_or_spawn_headless(target, workdir, session.host_process_id)
             room = await _reuse_or_create_room(
                 conversation_id=conversation.id,
                 project_id=project_id,

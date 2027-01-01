@@ -120,6 +120,13 @@ class ClaudePlan(OwnIcon, Markdown):
     asset_type: str = APIField(default="plan")
     context_data_schema: ClassVar[Type] = PlanContextData
 
+    async def project_owner(self) -> Optional[Entity]:
+        """The session that wrote it."""
+        from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+
+        wrote = await AgenticProcess.local_rows({"plan_path": self.asset_ref}) if self.asset_ref else []
+        return wrote[0] if wrote else await super().project_owner()
+
 
 class ClaudeMd(Markdown):
     type: str = APIField(default="claude_md")

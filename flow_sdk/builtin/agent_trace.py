@@ -40,6 +40,10 @@ class AgentTrace(Entity):
     # viewers stream the file, GETs stay summary-sized.
     trace: Optional[dict] = NoDBAPIField(default=None)
 
+    async def project_owner(self) -> Optional[Entity]:
+        """The session it analyzes."""
+        return await Entity.load_by_type("agentic_process", self.analyzed_process_id) or await super().project_owner()
+
     @classmethod
     def from_trace(cls, trace: dict, *, name: str | None = None) -> "AgentTrace":
         """Build the entity from a trace JSON dict — the single authority for

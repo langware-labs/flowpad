@@ -200,7 +200,7 @@ async def _task_dispatch(e: Env) -> AgenticProcess:
 async def _live_session(e: Env) -> AgenticProcess:
     from flow_sdk.app.actions.execute_prompt import _reuse_or_spawn_headless
 
-    process = await _reuse_or_spawn_headless(f"conversation-{uuid.uuid4()}", e.workdir())
+    process = await _reuse_or_spawn_headless(f"conversation-{uuid.uuid4()}", e.workdir(), None)
     process.worker_type = e.worker_type
     return await process.save()
 
@@ -347,7 +347,7 @@ ROWS: tuple[Row, ...] = (
     Row("agent_deployment", _agent_deployment, (L.COMMON, L.INSTRUCTIONS), sites=(
         "flow_sdk/builtin/deployment.py", "flow_sdk/builtin/agent_run.py", "flow_sdk/builtin/agent.py",
         "flow_sdk/builtin/agent_serve.py",
-        "flow_sdk/blocks/__init__.py", "flow_sdk/builtin/faas/compute_node.py", "flow_sdk/cli/commands/diagnose_cmd.py",
+        "flow_sdk/blocks/__init__.py", "flow_sdk/cli/commands/diagnose_cmd.py",
         "flow_sdk/core/capabilities/registry.py", "flow_sdk/core/compute/process_step.py",
         "flow_sdk/core/entity/entity_model.py", "flow_sdk/migrations/runner.py",
         "flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/agent/transport.py",

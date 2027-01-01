@@ -26,6 +26,7 @@ from flow_sdk.builtin.flow_message import (
     derive_from_hub,
     session_snapshot_from_header,
 )
+from flow_sdk.builtin.share_target import project_matched_to
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.operations.conversation import (
@@ -104,10 +105,11 @@ async def ensure_conversation_entity(
         if conv is None:
             # Derive the owning project from the shared/target entity (the parent
             # Task here), deterministically and once — the same rule the local
-            # create path uses. Falls back to a caller-supplied ``project_id``; a
-            # pure entity-less cross-user chat stays project-less (None) by design.
+            # create path uses. Falls back to a caller-supplied ``project_id``, then to ours
+            # for the sender's project; a cross-user chat with neither stays project-less.
             if parent_typeid is not None:
                 project_id = await Conversation.resolve_project_id([str(parent_typeid)], fallback=project_id)
+            project_id = project_id or await project_matched_to(remote_project_id)
             payload: dict = {"id": conversation_id}
             if created_by:
                 payload["created_by"] = created_by

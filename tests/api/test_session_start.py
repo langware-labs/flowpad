@@ -182,13 +182,16 @@ async def test_no_project_runs_in_the_instance_temp_folder_always_the_same(
     assert ap.workdir == str(folder)
 
 
-async def test_a_session_in_another_folder_gets_its_own_process(bootstrapped_client, user):
+async def test_a_session_runs_in_its_own_process_never_in_the_hosts_own(bootstrapped_client, user):
+    """A guest's prompt used to take over the session the host had open on the conversation."""
     target = f"conversation-{uuid.uuid4()}"
-    a1 = await ep._reuse_or_spawn_headless(target, "/tmp/project-a")
-    a2 = await ep._reuse_or_spawn_headless(target, "/tmp/project-a")
-    b = await ep._reuse_or_spawn_headless(target, "/tmp/scratch-b")
-    assert a1.id == a2.id
-    assert b.id != a1.id and b.workdir == "/tmp/scratch-b"
+    hosts_own = AgenticProcess(workdir="/tmp/project-a", target_typeid_str=target, visible=False, pty_mode=False)
+    await hosts_own.save()
+    a1 = await ep._reuse_or_spawn_headless(target, "/tmp/project-a", None)
+    a2 = await ep._reuse_or_spawn_headless(target, "/tmp/project-a", a1.id)
+    b = await ep._reuse_or_spawn_headless(target, "/tmp/scratch-b", a1.id)
+    assert a1.id == a2.id != hosts_own.id
+    assert b.id not in (a1.id, hosts_own.id) and b.workdir == "/tmp/scratch-b"
 
 
 async def test_an_approved_guest_still_waits_for_approval_next_time(bootstrapped_client, user):

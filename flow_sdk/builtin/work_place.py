@@ -1,0 +1,193 @@
+"""Where work on an item runs, and the session the item comes back to.
+
+One rule for every button that starts a worker on something (``start-worker``), for a prompt a person runs
+from a message and for a live session they approve. The project is, in order:
+
+1. the item's own; 2. its owner's (``Entity.project_owner``: a message's conversation, the session that wrote a
+plan), and so on up; 3. ours for the sender's project (``share_target``); 4. that of the last session started
+from it. None of them: the person is asked. A project that is gone, or has no folder here, counts as none, and
+the project open on screen is never used.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple, Optional
+
+from flow_sdk.builtin.remote_worker_session import project_folder
+from flow_sdk.builtin.share_target import project_for_sender, remember_project_for_sender
+from flow_sdk.flowpad_types.enums import ProcessKind
+from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.responses.response import ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_STARTED_KEY
+from flow_sdk.schema.data_spec.worker_start_spec import WorkerStartedSpec
+from flow_sdk.schema.types import EntityType
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.core.entity.entity_model import Entity
+
+logger = logging.getLogger(__name__)
+
+
+class WorkPlace(NamedTuple):
+    """A project and the folder to run in; no project for a session's own temp folder, or "Skip project"."""
+
+    project_id: Optional[str]
+    folder: str
+
+
+async def _owners(item: "Entity") -> list["Entity"]:
+    """The item, its owner, its owner's owner…"""
+    chain: dict[str, Entity] = {}
+    at: Optional[Entity] = item
+    while at is not None and str(at.typeid) not in chain:
+        chain[str(at.typeid)] = at
+        at = await at.project_owner()
+    return list(chain.values())
+
+
+async def own_place(entity: "Entity") -> Optional[WorkPlace]:
+    """A session's own folder, else its project's. A received session ran in a folder of the sender's."""
+    received = getattr(entity, "received", False)
+    folder = None if received else getattr(entity, "workdir", None) or getattr(entity, "cwd", None)
+    if folder and not await asyncio.to_thread(Path(folder).is_dir):
+        folder = None
+    project_id = entity.id if entity.get_type() == EntityType.PROJECT.value else getattr(entity, "project_id", None)
+    if not project_id:
+        return WorkPlace(None, folder) if folder else None
+    mount = await project_folder(project_id)
+    return WorkPlace(str(project_id), folder or mount) if mount else None
+
+
+async def work_place(item: "Entity") -> Optional[WorkPlace]:
+    """Where work on ``item`` runs; None when a person has to say."""
+    chain = await _owners(item)
+    for entity in chain:
+        if place := await own_place(entity):
+            return place
+    last = [session.project_id for session in await sessions_from(item)]
+    for project_id in (*(project_for_sender(getattr(entity, "remote_project_id", None)) for entity in chain), *last):
+        if folder := await project_folder(project_id):
+            return WorkPlace(project_id, folder)
+    return None
+
+
+async def chosen_place(item: "Entity | None", project_id: str, skip_project: bool, scratch: Path) -> Optional[WorkPlace]:
+    """Where this run goes: what the person just chose, else the item's place. None: ask them.
+
+    A project they picked is kept for next time; "Run (Skip project)" is for this run only. ``ValueError`` for a
+    project with no folder on this machine."""
+    if skip_project:
+        return WorkPlace(None, str(scratch))
+    if not project_id:
+        return await work_place(item) if item is not None else None
+    folder = await project_folder(project_id)
+    if folder is None:
+        raise ValueError("that project has no folder to run in")
+    if item is not None:
+        try:
+            await _remember(item, project_id)
+        except Exception:  # noqa: BLE001 -- the run goes where they said, kept or not
+            logger.exception("could not keep %s as the project of %s", project_id, item.typeid)
+    return WorkPlace(project_id, folder)
+
+
+async def needs_project(item: "Entity | None") -> ApiResponse:
+    """Nothing ran: the person says which project first. The project on the sender's computer is for the question's words."""
+    chain = await _owners(item) if item is not None else []
+    sent = next((entity for entity in chain if getattr(entity, "remote_project_id", None)), None)
+    asked = WorkerStartedSpec(
+        status="needs_project",
+        sender_project_id=getattr(sent, "remote_project_id", None),
+        sender_project_name=getattr(sent, "remote_project_name", None),
+    )
+    return ApiSuccessResponse(data=asked.model_dump())
+
+
+async def _remember(item: "Entity", project_id: str) -> None:
+    """File the item's conversation under the project, for the sender's next one too, and its tasks. Anything else
+    is remembered by the session that starts there (``sessions_from``)."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.builtin.task import Task  # noqa: PLC0415
+
+    chain = await _owners(item)
+    tasks = [entity for entity in chain if isinstance(entity, Task)]
+    conversation = next((entity for entity in chain if isinstance(entity, Conversation)), None)
+    if conversation is not None:
+        async with Conversation.held(str(conversation.id)) as stored:
+            if stored is not None:
+                stored.project_id = project_id
+                await stored.save()
+        remember_project_for_sender(conversation.remote_project_id, project_id)
+        tasks = tasks or await Task.of_conversation(str(conversation.id))
+    project = await Project.get_one({"id": project_id})
+    for task in tasks:
+        if not await project_folder(task.project_id):
+            task.project_id, task.project_name, task.project_root = project_id, project.name, project.fs_storage_mount_path
+            await task.save()
+
+
+# ── sessions ────────────────────────────────────────────────────────────────
+
+
+async def sessions_from(item: "Entity") -> list["AgenticProcess"]:
+    """The sessions of this machine that were started from ``item``, the newest first."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+    linked = {
+        str(tid.id) for tid in item.context_of_type(EntityType.AGENTIC_PROCESS.value, bucket="shared")
+        if (item.get_context_entry_data(tid) or {}).get("role") == "session"
+    } if item.get_type() == EntityType.CONVERSATION.value else set()
+    tests = [
+        EdgeTest.match(item.typeid),
+        ExpressionNode(op=QueryOp.IN, operands=["target_typeid_str", list(_old_targets(item))]),
+        ExpressionNode(op=QueryOp.IN, operands=["id", sorted(linked)]),
+    ]
+    asked = QueryFilter(match=ExpressionNode(op=QueryOp.OR, operands=tests[: 3 if linked else 2]), order_by={"created_date": "desc"})
+    return [p for p in await AgenticProcess.local_rows(asked) if str(p.id) in linked or _started_from(p, item)]
+
+
+def _old_targets(item: "Entity") -> tuple[str, str]:
+    """How a session named its item before the link had a mark: as an entity, or as ``<type>/<id>``."""
+    return str(item.typeid), f"{item.get_type()}/{item.id}"
+
+
+def _started_from(process: "AgenticProcess", item: "Entity") -> bool:
+    entry = (process.shared_context_entity_data or {}).get(str(item.typeid))
+    if (entry or {}).get(CONTEXT_STARTED_KEY):
+        return True
+    # A session from before the mark: one about its target, or a worker started on a message.
+    if process.process_type == ProcessKind.ANALYSIS:
+        return process.target_typeid_str in _old_targets(item)
+    if item.get_type() != EntityType.FLOW_MESSAGE.value or process.process_type != ProcessKind.CONVERSATION:
+        return False
+    return item.typeid in process.shared_context_entities and not (entry or {}).get("role")
+
+
+async def session_of(item: "Entity", key: str = "") -> Optional["AgenticProcess"]:
+    """The session ``item`` comes back to, running or ended: the newest started from it that did not fail. ``key``
+    names one kept apart from it (``SessionStartSpec.context_key``). A run is never come back to."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
+
+    if key:
+        found = await AgenticProcess.local_rows({"match": {"context_key": key}, "order_by": {"created_date": "desc"}})
+    else:
+        found = [p for p in await sessions_from(item) if not p.context_key and p.process_type != ProcessKind.EXECUTION]
+    return next((p for p in found if not is_session_error(str(p.status or ""))), None)
+
+
+async def link_started(process_id: str, conversation: "Conversation", owner=None) -> None:
+    """A conversation learns the session started from it, as it does one that writes in it (``link_origin_session``)."""
+    from flow_sdk.app.actions.notification_action import SESSION_ROLE  # noqa: PLC0415
+
+    session = TypeId(type=EntityType.AGENTIC_PROCESS.value, id=process_id)
+    async with type(conversation).held(str(conversation.id)) as stored:
+        if stored is not None and stored.add_shared_context_entities(session, data=SESSION_ROLE, via="user"):
+            await stored.save(owner)

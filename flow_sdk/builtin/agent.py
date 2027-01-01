@@ -604,6 +604,7 @@ class Agent(Entity):
         launch_surface: str | None = None,
         start: SessionStartSpec | None = None,
         worker_type: str | None = None,
+        workdir: str | None = None,
     ) -> "AgenticProcess":
         """Open a session AS this agent — saved, visible, no turn started.
 
@@ -621,9 +622,13 @@ class Agent(Entity):
 
         ``worker_type`` is the person's own choice of worker for this session, on a local
         deployment; an agent that enforces its worker keeps it.
+
+        ``workdir`` is the folder it runs in when that is not its project's, on a local deployment.
         """
         target = deployment or await self.local_deployment()
         options = start.options() if start else {}
+        if workdir:
+            options["workdir"] = workdir
         process = await target.use(
             project_id=project_id, owner=owner, launch_surface=launch_surface, worker_type=worker_type, **options
         )

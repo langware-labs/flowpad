@@ -127,10 +127,10 @@ async def test_a_prompt_that_fails_before_running_is_not_left_queued(
     fm = inbound_prompt_fm(conv_id, rws.id, fm_id=str(uuid.uuid4()))
     await fm.save(notify=False)
 
-    async def breaks(self, conversation=None):  # the first step of a turn, before the consume
+    async def breaks(session):  # the first step of a turn, before the consume
         raise RuntimeError("the disk is gone")
 
-    monkeypatch.setattr(RemoteWorkerSession, "place_to_run", breaks)
+    monkeypatch.setattr("flow_sdk.builtin.work_place.own_place", breaks)
 
     await ep.process_inbound_prompt(fm.id, conv_id)
 

@@ -1198,6 +1198,14 @@ class Conversation(ProjectedFields, Entity):
                 logging.warning("[conv.share] host asset %s failed (non-fatal): %s", tid, e)
         return targets
 
+    async def project_owner(self) -> Optional[Entity]:
+        """Its task that has a project, else the conversation it is grouped under."""
+        from flow_sdk.builtin.task import Task  # noqa: PLC0415
+
+        tasks = await Task.of_conversation(str(self.id))
+        filed = next((task for task in tasks if task.project_id), None)
+        return filed or await Entity.load_by_type(self.type, self.parent_conversation_id)
+
     async def authored_here(self) -> bool:
         """Whether this conversation holds something written here: an ask captured for the hub
         (``origin_project_id``), or a message this machine wrote (``FlowMessage.written_here``).

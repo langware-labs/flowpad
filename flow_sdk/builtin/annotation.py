@@ -43,6 +43,10 @@ class Annotation(Entity):
                 data["subkind"] = subkind
         return data
 
+    async def project_owner(self) -> Optional[Entity]:
+        """What it is written on."""
+        return await Entity.load_by_type(self.target_type, self.target_id)
+
     @property
     def display_name(self) -> str:
         if self.content:

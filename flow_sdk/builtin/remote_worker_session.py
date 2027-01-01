@@ -708,29 +708,6 @@ class RemoteWorkerSession(Entity):
         await self.approve(via=ApprovedVia.MANUAL, someone_typeid=someone_typeid)
         asyncio.create_task(redrive_session_prompts(self))
 
-    async def place_to_run(self, conversation: Any = None) -> tuple[str | None, str]:
-        """Where this session's turns run on the host: ``(project id, folder)``.
-
-        There is ALWAYS a folder — a session never fails for want of one. It is the
-        "No project" folder when that was chosen; else the folder of the session's
-        project, else of its conversation's — a project counts only when it has a
-        folder on this machine; else the instance's temp folder (``scratch_workdir``).
-        The choice is kept on the row (the caller saves), so every turn of the
-        session runs in the same place.
-        """
-        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
-
-        if conversation is None and self.conversation_id:
-            conversation = await Conversation.get_one({"id": self.conversation_id})
-        if not self.workdir:
-            for project_id in (self.project_id, getattr(conversation, "project_id", None)):
-                folder = await project_folder(project_id)
-                if folder:
-                    self.project_id = project_id
-                    return project_id, folder
-            self.workdir = str(scratch_workdir())
-        return None, self.workdir
-
     @action.post(action_name="approve")
     async def _http_approve(self) -> ApiResponse:
         """Host approves a PENDING live session and re-drives the prompts that
@@ -741,10 +718,12 @@ class RemoteWorkerSession(Entity):
         Body: ``{project_id?, scratch?, turn_kinds?}``. ``turn_kinds`` is what the host
         left ticked: a non-empty subset of what the guest asked for, else 400. Absent =
         everything asked for. It approves this session only —
-        nothing is remembered for the guest's next one. ``project_id`` is the
+        no approval is remembered for the guest's next one. ``project_id`` is the
         project the host picked to run in; ``scratch: true`` is the host's "No
         project", the instance's one temp folder (``scratch_workdir``). With
-        neither: ``place_to_run``."""
+        neither: the conversation's project, else ``needs_project`` and nothing is
+        approved. The place is kept on the row: every turn of the session runs in it."""
+        from flow_sdk.builtin.work_place import chosen_place, needs_project  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
         if not await self.hosted_by_me():
@@ -768,17 +747,16 @@ class RemoteWorkerSession(Entity):
             self.turn_kinds = ticked
         elif not clean_turn_kinds(self.turn_kinds):
             self.turn_kinds = self.askable_turn_kinds
-        requested = str(body.get("project_id") or "").strip() or None
-        if body.get("scratch") in (True, "true", "1"):
-            self.workdir = str(scratch_workdir())
-        elif requested:
-            if await project_folder(requested) is None:
-                return ApiFailResponse(message="that project has no folder to run in", status_code=400)
-            self.project_id = requested
-        else:
-            await self.place_to_run()
         if self.status not in ACTIVE_STATUSES and not can_transition(self.status, RemoteWorkerSessionStatus.IDLE):
             return ApiFailResponse(message=f"illegal live-session transition: {self.status} → idle")
+        picked = str(body.get("project_id") or "").strip()
+        try:
+            place = await chosen_place(self, picked, body.get("scratch") in (True, "true", "1"), scratch_workdir())
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        if place is None:
+            return await needs_project(self)
+        self.project_id, self.workdir = place.project_id, None if place.project_id else place.folder
         await self._approve_and_run()
         return ApiSuccessResponse(data=self.model_dump(mode="json"))
 

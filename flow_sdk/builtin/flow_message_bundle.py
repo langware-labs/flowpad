@@ -1975,8 +1975,9 @@ def _zip_bundle(tmp_root: Path, dest_dir: Path | None, fm_id: str | None) -> Pat
 
 async def _stamp_sender_project(conversation_id: str | None, share_opts: dict, owner_typeid) -> None:
     """Record where a share came from on the receiver's conversation
-    (``remote_project_id``), unless it already says."""
+    (``remote_project_id``), unless it already says, and file it in ours for that project."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.share_target import project_matched_to  # noqa: PLC0415
 
     project_id = share_opts.get("project_id")
     if not conversation_id or not project_id:
@@ -1984,6 +1985,7 @@ async def _stamp_sender_project(conversation_id: str | None, share_opts: dict, o
     conv = await Conversation.get_one({"id": conversation_id})
     if conv is None or conv.remote_project_id:
         return
+    conv.project_id = conv.project_id or await project_matched_to(project_id)
     conv.remote_project_id = project_id
     conv.remote_project_name = share_opts.get("project_name") or conv.remote_project_name
     await conv.save(owner_typeid, notify=False)

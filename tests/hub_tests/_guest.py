@@ -84,7 +84,12 @@ async def host_approves(session_id: str, *, within: float) -> None:
     import time
 
     from flow_sdk.app.actions.execute_prompt import redrive_session_prompts
-    from flow_sdk.builtin.remote_worker_session import ApprovedVia, RemoteWorkerSession, RemoteWorkerSessionStatus
+    from flow_sdk.builtin.remote_worker_session import (
+        ApprovedVia,
+        RemoteWorkerSession,
+        RemoteWorkerSessionStatus,
+        scratch_workdir,
+    )
 
     deadline = time.monotonic() + within
     session = None
@@ -96,6 +101,6 @@ async def host_approves(session_id: str, *, within: float) -> None:
     assert session is not None and session.status == RemoteWorkerSessionStatus.PENDING.value, (
         f"session {session_id[:8]} never reached the host as pending: {session and session.status}"
     )
-    await session.place_to_run()
+    session.workdir = str(scratch_workdir())  # "Run (Skip project)"
     assert await session.approve(via=ApprovedVia.MANUAL)
     await redrive_session_prompts(session)

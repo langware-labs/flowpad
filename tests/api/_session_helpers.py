@@ -12,7 +12,7 @@ from flow_sdk.builtin.flow_message import (
     FlowMessage,
     _carrier_marker,
 )
-from flow_sdk.builtin.remote_worker_session import RUNNABLE_STATUSES, RemoteWorkerSession
+from flow_sdk.builtin.remote_worker_session import RUNNABLE_STATUSES, RemoteWorkerSession, scratch_workdir
 
 
 async def local_project_id(client) -> str:
@@ -43,10 +43,12 @@ def event_marker(fm: FlowMessage) -> str | None:
 
 
 async def make_session(conv_id: str, status: str, session_id: str | None = None, **extra) -> RemoteWorkerSession:
-    """A session this machine hosts; one past Approve was approved here."""
+    """A session this machine hosts; one past Approve was approved here, to run in the temp folder."""
     if "host_user_id" not in extra:
         extra["host_user_id"], _ = await _local_me()
     extra.setdefault("approved_here", status in RUNNABLE_STATUSES)
+    if extra["approved_here"] and not extra.get("project_id"):
+        extra.setdefault("workdir", str(scratch_workdir()))
     rws = RemoteWorkerSession(
         conversation_id=conv_id,
         host_user_id=extra.pop("host_user_id"),

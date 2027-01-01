@@ -86,3 +86,16 @@ class FlowpadDiagnosis(Entity):
             "fields above are its headline, kept for the lists that read them."
         ),
     )
+
+    @property
+    def remote_project_id(self) -> Optional[str]:
+        """The project on the computer it was recorded on, which one of ours may stand for (``share_target``)."""
+        return self.origin_project_id
+
+    @property
+    def remote_project_name(self) -> Optional[str]:
+        return self.origin_project_name
+
+    async def project_owner(self) -> Optional[Entity]:
+        """That project itself, on the computer that recorded it."""
+        return await Entity.load_by_type(EntityType.PROJECT.value, self.origin_project_id) or await super().project_owner()

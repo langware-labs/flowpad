@@ -164,6 +164,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.webapp_spec  # noqa: F401  — registers ``webapp.mount`` / ``webapp.service``
     import flow_sdk.schema.data_spec.webhook_spec  # noqa: F401
     import flow_sdk.schema.data_spec.wizard_spec  # noqa: F401  — registers ``wizard`` / ``wizard.step`` / ``wizard.plan`` / ``wizard.issue`` / ``wizard.validation`` / ``wizard.run_detail``
+    import flow_sdk.schema.data_spec.worker_start_spec  # noqa: F401  — registers ``worker.start`` / ``worker.started``
     import flow_sdk.secrets  # noqa: F401  — registers ``secrets.store_ref`` / ``secrets.vault``
     import flow_sdk.sources.calendar  # noqa: F401  — registers ``calendar.invite``
     import flow_sdk.sources.capabilities  # noqa: F401  — registers ``channel.capabilities``

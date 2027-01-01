@@ -60,6 +60,14 @@ def project_for_sender(remote_project_id: str | None) -> str | None:
     return _load_project_mapping().get(remote_project_id) if remote_project_id else None
 
 
+async def project_matched_to(remote_project_id: str | None) -> str | None:
+    """``project_for_sender`` when that project still has a folder here: where a conversation from it is filed."""
+    from flow_sdk.builtin.remote_worker_session import project_folder  # noqa: PLC0415
+
+    ours = project_for_sender(remote_project_id)
+    return ours if await project_folder(ours) else None
+
+
 def remember_project_for_sender(remote_project_id: str | None, project_id: str) -> None:
     """Keep ``project_id`` as ours for the sender's project."""
     from flow_sdk.app.actions.notification_action import (  # noqa: PLC0415
