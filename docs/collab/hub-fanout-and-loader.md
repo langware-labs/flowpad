@@ -131,7 +131,12 @@ pointer index.
 
 ## 2. OSS receive / upsert — `hub_bridge`
 
-All inbound frames land on `HubBridge._on_data_op`
+The hub socket has one reader, and a frame waits for the one before it
+(`HubWsBridge._take_data_op`). Changes to a message that is already here (a receipt, its
+body) are handled beside the reader instead, so they never hold up a new message. Changes to
+one message keep their order and come after its CREATE is stored; only one change runs at a time.
+
+Every frame is handled by `HubWsBridge._on_data_op`
 (`flow_sdk/cloud_client/hub_bridge.py:361`). It parses `to_entity`
 (the changed entity) and `from_entity` (the parent envelope, `hub_bridge.py:370-374`),
 then routes by type (`hub_bridge.py:381-409`):
