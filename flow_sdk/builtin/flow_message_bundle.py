@@ -1976,15 +1976,15 @@ def _zip_bundle(tmp_root: Path, dest_dir: Path | None, fm_id: str | None) -> Pat
 async def _stamp_sender_project(conversation_id: str | None, share_opts: dict, owner_typeid) -> None:
     """Record where a share came from on the receiver's conversation
     (``remote_project_id``), unless it already says, and file it in ours for that project."""
-    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation, ConversationKind  # noqa: PLC0415
     from flow_sdk.builtin.share_target import project_matched_to  # noqa: PLC0415
 
     project_id = share_opts.get("project_id")
     if not conversation_id or not project_id:
         return
     conv = await Conversation.get_one({"id": conversation_id})
-    if conv is None or conv.remote_project_id:
-        return
+    if conv is None or conv.remote_project_id or conv.kind != ConversationKind.DIRECT:
+        return  # a ticket's field names its desk
     conv.project_id = conv.project_id or await project_matched_to(project_id)
     conv.remote_project_id = project_id
     conv.remote_project_name = share_opts.get("project_name") or conv.remote_project_name
@@ -2641,6 +2641,8 @@ async def _unpack_conversation_entry(entry_dir: Path, entry_id: str, ctx: "_Unpa
         members=bundle_members,
         title=bundle_title,
     )
+    # A row the invitation left here knows nothing of the sender's project.
+    await _stamp_sender_project(entry_id, conv_header, ctx.owner_typeid)
 
 
 #: Header-carried families: the entry types packed as ``header.json`` (not

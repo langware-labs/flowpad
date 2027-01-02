@@ -19,7 +19,8 @@ from flow_sdk.builtin.annotation import Annotation
 from flow_sdk.builtin.claude_memory_entities import ClaudePlan
 from flow_sdk.builtin.claude_session import ClaudeSession
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.flow_message import Attachment, AttachmentType, FlowMessage
+from flow_sdk.builtin.flow_message_bundle import pack_bundle, unpack_bundle
 from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
 from flow_sdk.builtin.message_attachment import MessageAttachment
 from flow_sdk.builtin.project import Project
@@ -127,6 +128,22 @@ async def test_a_conversation_from_a_matched_project_arrives_filed(project):
     remember_project_for_sender(theirs, project.id)
     arrived = await ensure_conversation_entity(mint_uuid(), None, remote_project_id=theirs)
     assert arrived.project_id == project.id
+
+
+@pytest.mark.parametrize("kind, files", [("direct", True), ("helpdesk", False)])
+async def test_a_package_files_the_conversation_its_invitation_left_here(project, tmp_path, kind, files):
+    """The header names the sender's project. On a ticket that field is its desk, which only the hub says."""
+    theirs = await _saved(Project(name=f"theirs-{kind}", fs_storage_mount_path=str(tmp_path / "theirs")))
+    remember_project_for_sender(theirs.id, project.id)
+    talk = await ensure_conversation_entity(mint_uuid(), None, project_id=theirs.id)
+    carried = Attachment(attachment_type=AttachmentType.TYPE_ID, data=str(talk.typeid))
+    message = await _saved(FlowMessage(text="hi", sender_name="Dana", conversation_id=talk.id, attachment=[carried]))
+    package = await pack_bundle(message, dest_dir=tmp_path)
+    talk.project_id, talk.kind = None, kind  # the receiver's row, from before the package
+    await talk.save()
+    await unpack_bundle(package, "me", message=message)
+    arrived = await Conversation.get_by_id(talk.id)
+    assert (arrived.project_id, arrived.remote_project_id) == ((project.id, theirs.id) if files else (None, None))
 
 
 async def test_a_prompt_card_asks_then_runs_where_the_person_said(bootstrapped_client, project, monkeypatch):
