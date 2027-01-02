@@ -1,6 +1,12 @@
 import { TypeId } from '../models/TypeId';
 import { QueryFilter, QueryRequest, WatchedQuery } from './query';
 
+/** A row that says it is under another parent (a message's `conversation_id`): every create reaches every page. */
+const namesAnother = (row: Record<string, unknown>, parent: TypeId): boolean => {
+  const named = row[`${parent.type}_id`];
+  return !!named && !parent.id.startsWith('@') && named !== parent.id;
+};
+
 export class TypeIdMap<T> {
   private map: Map<string, T>;
   private originalKeys: Map<string, TypeId>;
@@ -270,6 +276,7 @@ export class WatchQueryMap<T> {
       if (watchedQuery.request.type !== type || !watchedQuery.results) continue;
       if (watchedQuery.request.query && !watchedQuery.request.query.validate(data)) continue;
       if (watchedQuery.request.query?.asksServer) continue; // the store asks the server again for it
+      if (watchedQuery.request.scope.some((parent) => namesAnother(data, parent))) continue;
       const exists = watchedQuery.results.some((e: any) => e.typeId.equals(entityTypeId));
       if (exists) continue;
       const query = watchedQuery.request.query;
