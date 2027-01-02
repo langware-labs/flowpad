@@ -128,10 +128,10 @@ async def test_a_conversation_from_a_matched_project_arrives_filed(project):
 
 
 async def test_a_prompt_card_asks_then_runs_where_the_person_said(bootstrapped_client, project, monkeypatch):
-    ran_in: list[Path] = []
+    ran_in: list[tuple[str, Path]] = []
 
-    async def run(call, *, workdir):
-        ran_in.append(workdir)
+    async def run(call, *, workdir, project_id):
+        ran_in.append((project_id, workdir))
         return ReturnedValue(exit_code=ExitCode.OK)
 
     monkeypatch.setattr("flow_sdk.core.compute.process_call.run_process_call", run)
@@ -151,7 +151,7 @@ async def test_a_prompt_card_asks_then_runs_where_the_person_said(bootstrapped_c
     assert (await approve())["status"] == "needs_project" and ran_in == []
     assert (await approve(project_id=project.id))["status"] == "running"
     await asyncio.gather(*(run for _, run in _RUNNING.values()))
-    assert ran_in == [Path(project.fs_storage_mount_path)]
+    assert ran_in == [(project.id, Path(project.fs_storage_mount_path))]
 
 
 # ── which session ───────────────────────────────────────────────────────────

@@ -20,7 +20,7 @@ import asyncio
 import logging
 from json import JSONDecodeError
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from flow_sdk.actions import action
 from flow_sdk.request_context.methods import get_current_request_info
@@ -32,6 +32,9 @@ from flow_sdk.schema.data_spec.process_call_spec import (
     process_call_in,
 )
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, ReturnedValue
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.work_place import WorkPlace
 
 logger = logging.getLogger(__name__)
 
@@ -64,12 +67,12 @@ async def _answer(conversation_id: str, call: ProcessCall, answer: ReturnedValue
     )
 
 
-async def _run(conversation_id: str, call: ProcessCall, someone_typeid: str, workdir: Path) -> None:
+async def _run(conversation_id: str, call: ProcessCall, someone_typeid: str, place: WorkPlace) -> None:
     from flow_sdk.core.compute.process_call import run_process_call  # noqa: PLC0415
 
     try:
         try:
-            answer = await run_process_call(call, workdir=workdir)
+            answer = await run_process_call(call, workdir=Path(place.folder), project_id=place.project_id or "")
         except asyncio.CancelledError:
             answer = ReturnedValue(exit_code=ExitCode.NOT_YET, detail=STOPPED)
         except Exception as exc:  # noqa: BLE001 — an answer, never a silent death
@@ -128,7 +131,7 @@ async def decide_process_call(conversation_id: str, body: dict, someone_typeid: 
         await _answer(conversation_id, call, declined(), someone_typeid)
         return ApiSuccessResponse(data={"call_id": call.call_id, "status": "declined"})
 
-    run = asyncio.create_task(_run(conversation_id, call, someone_typeid, Path(place.folder)))
+    run = asyncio.create_task(_run(conversation_id, call, someone_typeid, place))
     _RUNNING[call.call_id] = (conversation_id, run)
     return ApiSuccessResponse(data={"call_id": call.call_id, "status": "running"})
 
