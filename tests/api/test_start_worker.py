@@ -13,6 +13,7 @@ import pytest
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.app.actions.materialize_flow_message import ensure_conversation_entity
 from flow_sdk.app.actions.process_call_action import _RUNNING
+from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.annotation import Annotation
 from flow_sdk.builtin.claude_memory_entities import ClaudePlan
@@ -28,6 +29,7 @@ from flow_sdk.builtin.task import Task
 from flow_sdk.builtin.work_place import WorkPlace, session_of, sessions_from, work_place
 from flow_sdk.flowpad_types.enums import ProcessKind
 from flow_sdk.schema.data_spec.compute_op_spec import CliOp
+from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_STARTED_KEY
 from flow_sdk.schema.data_spec.process_call_spec import ProcessCall, call_attachment
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, ReturnedValue
 from tests.utils.harness_installed import funding_not_under_test, harness_installed  # noqa: F401 — fixtures
@@ -226,6 +228,25 @@ async def test_a_failed_session_is_replaced_in_the_same_project(bootstrapped_cli
     again = await _start(bootstrapped_client, note)
     assert again["status"] == "started" and again["process_id"] != first["process_id"]
     assert (await AgenticProcess.get_by_id(again["process_id"])).project_id == project.id
+
+
+async def test_a_chat_of_a_shipped_agent_is_remembered_from_its_first_save(bootstrapped_client, project, tmp_path, monkeypatch):
+    """What goes on to open it saves the row it already holds: a mark added later was lost, and the next click asked again."""
+    diagnosis = await _saved(FlowpadDiagnosis(title="slow"))
+    bundle = tmp_path / "flow_sdk/system_projects/assistant/agentic-assets/agent/drawer"
+    bundle.mkdir(parents=True)
+    await _saved(Agent(name="drawer", asset_ref=str(bundle)))
+    saved: list[dict] = []
+    opened = Agent._open_auto_tabs
+
+    async def open_tabs(agent, process):
+        saved.append((await AgenticProcess.get_by_id(process.id)).shared_context_entity_data)
+        return await opened(agent, process)
+
+    monkeypatch.setattr(Agent, "_open_auto_tabs", open_tabs)
+    await _start(bootstrapped_client, diagnosis, agent="drawer", kind="chat", project_id=project.id)
+    assert [data[str(diagnosis.typeid)][CONTEXT_STARTED_KEY] for data in saved] == [True]
+    assert (await work_place(diagnosis)).project_id == project.id
 
 
 async def test_a_run_and_a_keyed_session_are_not_what_the_item_comes_back_to(bootstrapped_client, project):

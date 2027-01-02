@@ -22,6 +22,7 @@ from flow_sdk.flowpad_types.enums import ProcessKind
 from flow_sdk.request_context.json_body import read_json_body
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_STARTED_KEY, CONTEXT_VIA_KEY
 from flow_sdk.schema.data_spec.spec import validation_summary
 from flow_sdk.schema.data_spec.worker_start_spec import WorkerStartedSpec, WorkerStartSpec
 from flow_sdk.schema.types import EntityType
@@ -109,20 +110,27 @@ async def _start_agent(item: Optional[Entity], spec: WorkerStartSpec, place: Wor
     agent = await by_name_preferring_this_install(Agent, spec.agent)
     if agent is None or not (agent.enabled and agent.shipped):
         return await _start_session(item, spec, place, owner)
-    about = [*([str(item.typeid)] if item else []), *spec.session.shared_context_entities]
+    said = spec.session
+    linked: dict = {}
+    if item is not None:
+        # With the session's first save: what goes on to start it saves the row it already holds.
+        key, data = str(item.typeid), said.shared_context_entity_data
+        mark = {**data.get(key, {}), CONTEXT_VIA_KEY: "user", CONTEXT_STARTED_KEY: True}
+        linked = {
+            "shared_context_entities": list(dict.fromkeys([key, *said.shared_context_entities])),
+            "shared_context_entity_data": {**data, key: mark},
+        }
     try:
         process = await agent.use(
             place.project_id,
             owner=owner,
             launch_surface=spec.launch_surface,
-            start=spec.session.model_copy(update={"shared_context_entities": list(dict.fromkeys(about))}),
+            start=said.model_copy(update=linked),
             worker_type=spec.worker,
             workdir=place.folder,
         )
     except Exception as exc:  # noqa: BLE001 -- refused, as the agent's own ``use`` action answers it
         return ApiFailResponse(message=f"use failed: {exc}")
-    if item is not None and process.add_shared_context_entities(item.typeid, started=True):
-        await process.save(owner)
     return _answer("started", str(process.id))
 
 
