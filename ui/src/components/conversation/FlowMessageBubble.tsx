@@ -30,7 +30,6 @@ import {
   User,
   type AgenticProcess,
   type GitOrigin,
-  type WorkerStatus,
   type AnyEntity,
   isRemoteControlAssistant,
   FlowpadDiagnosis,
@@ -216,11 +215,9 @@ interface FlowMessageBubbleProps {
   showEmailHeaders?: boolean;
   timestamp: string;
   task?: ITask | null;
-  /** The conversation's headless run + its live status, resolved once by the
-   *  parent and shared across bubbles. Drive the per-message run-status
+  /** The run this message's prompt ran in, resolved by the parent. Drives the per-message run-status
    *  one-liner that replaces "Execute" once the prompt is executed. */
   run?: AgenticProcess | null;
-  runStatus?: WorkerStatus | null;
   /** Open this message's executed run in the conversation drawer's Runs tab. */
   onOpenRun?: (processId: string) => void;
   /** Shows the automation that wrote this message beside it; without it, on the Automations page. */
@@ -354,7 +351,6 @@ export function FlowMessageBubble({
   timestamp,
   task,
   run,
-  runStatus,
   onOpenRun,
   onOpenAutomation,
   onImplementPlan,
@@ -1024,7 +1020,7 @@ export function FlowMessageBubble({
           {t`${attachmentFileName(a)} — not downloaded (the link expired)`}
         </p>
       ))}
-      <MessageRunStatus fm={fm} run={run ?? null} runStatus={runStatus} onOpenRun={onOpenRun} />
+      <MessageRunStatus fm={fm} run={run ?? null} onOpenRun={onOpenRun} />
     </>
   );
 

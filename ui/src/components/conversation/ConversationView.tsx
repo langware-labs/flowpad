@@ -267,21 +267,20 @@ export function ConversationView({
   const { localUser } = useLocalUser();
   const known = usePeople();
 
-  // Resolve the conversation's headless run + its live status ONCE here, rather
-  // than per bubble, and hand it to every executed message's run-status
-  // one-liner. Load-bearing assumption: the backend reuses ONE run per
-  // conversation (execute_prompt.py `_reuse_or_spawn_headless`), so the
-  // most-recent run IS the run each executed message spawned. Same query key as
-  // the Runs tab, so the two subscriptions dedup.
+  // The conversation's runs, resolved ONCE here rather than per bubble. Same query key as the Runs tab, so the two
+  // subscriptions dedup.
   const { processes: convRuns } = useProcessesForTarget(conversationTypeId.toString());
   const convRun = useMemo(() => mostRecentProcess(convRuns), [convRuns]);
-  // The run entity carries live worker status now (headless turns broadcast
-  // mid-turn), so read it directly instead of deriving over the stream.
-  const convRunStatus = convRun?.workerStatus ?? null;
 
   // Every live session of this conversation, resolved ONCE and handed down:
   // the feed pins each to its opening message; each card reads its own row.
   const { byId: sessionsById, anchors: sessionAnchors } = useConversationSessions(conversationId);
+  /** A prompt runs in its session's own run; one from before sessions ran in the conversation's. */
+  const runOf = (fm: FlowMessage | null) => {
+    if (!fm?.remote_worker_session_id) return convRun;
+    const ranIn = sessionsById.get(fm.remote_worker_session_id)?.host_process_id;
+    return convRuns.find((run) => run.id === ranIn) ?? null;
+  };
   const retryFailedPrompt = useRetryFailedPrompt();
 
   // Member roster used to resolve a message's hub-authoritative sender_id to
@@ -1103,8 +1102,7 @@ export function ConversationView({
           task={task}
           participants={participants}
           rosterReady={rosterReady}
-          run={convRun}
-          runStatus={convRunStatus}
+          run={runOf(fm)}
           onOpenRun={onOpenRun}
           onOpenAutomation={onOpenAutomation}
           onImplementPlan={task && !openPlanSession ? runImplementPlan : undefined}

@@ -1,30 +1,24 @@
 import { useLingui } from '@lingui/react/macro';
-import { FlowMessage, type AgenticProcess, type StatusBearingProcess, type WorkerStatus } from '@sdk';
+import { FlowMessage, type AgenticProcess, type StatusBearingProcess } from '@sdk';
 import {
   ProcessStatusIndicator,
 } from '@src/components/agentic-progress/shared/status-indicator';
 import { isPromptMessage } from './attachment-actions/prompt-attachment';
 
 /**
- * The per-message run-status one-liner under a prompt message. Every prompt is
- * a session turn on the conversation's one headless run — this shows that
- * run's live status and, on click, re-opens it in the drawer's Runs tab (via
+ * The per-message run-status one-liner under a prompt message: the live status of
+ * the run it ran in and, on click, that run in the drawer's Runs tab (via
  * `onOpenRun`). Purely presentational: the parent ({@link ConversationView})
- * resolves the conversation's run + derived status ONCE and passes them in,
- * so N bubbles don't each subscribe. Renders nothing until the message
- * carried a prompt and a run exists.
+ * resolves the runs ONCE and passes the message's in, so N bubbles don't each
+ * subscribe. Renders nothing until the message carried a prompt and a run exists.
  */
 export function MessageRunStatus({
   fm,
   run,
-  runStatus,
   onOpenRun,
 }: {
   fm: FlowMessage | null;
-  /** The conversation's run, resolved once by the parent. */
   run: AgenticProcess | null;
-  /** Live worker status for `run`, derived once by the parent. */
-  runStatus?: WorkerStatus | null;
   /** Open the run in the conversation drawer's Runs tab, focused on it. */
   onOpenRun?: (processId: string) => void;
 }) {
@@ -33,7 +27,7 @@ export function MessageRunStatus({
 
   const indicator: StatusBearingProcess = {
     status: run.status,
-    workerStatus: runStatus ?? run.workerStatus,
+    workerStatus: run.workerStatus,
     session_id: run.session_id,
   };
 
