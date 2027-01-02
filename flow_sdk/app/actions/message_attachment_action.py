@@ -1251,6 +1251,7 @@ async def handle_open_shared(
     from flow_sdk.builtin.drivers.git_driver import GitShareError  # noqa: PLC0415
     from flow_sdk.builtin.share_target import (  # noqa: PLC0415
         clone_as_project,
+        file_conversation,
         remember_project_for_sender,
         resolve_share_target,
     )
@@ -1295,10 +1296,9 @@ async def handle_open_shared(
             res.data = {**res.data, "project_id": project_id, "mismatch": mismatch}
         return res
     if conv is not None and not conv.project_id:
-        conv.project_id = project_id  # the answer, kept: later shares here open in it too
-        await conv.save(someone_typeid)
-    # The sender's project is this one here — later conversations from it open in it too.
-    remember_project_for_sender(getattr(conv, "remote_project_id", None), project_id)
+        await file_conversation(conv, project_id, someone_typeid)  # the answer, kept: later shares here open in it too
+    else:
+        remember_project_for_sender(getattr(conv, "remote_project_id", None), project_id)
     if isinstance(res.data, dict):
         res.data = {**res.data, "project_id": project_id, "mismatch": mismatch}
     return res

@@ -5,7 +5,7 @@ import { useProjectQuestion } from './ask-project';
 
 /** "Which project does this run in?" Mounted once, in `router.tsx`: everything that starts a worker asks it here. */
 export function AskProjectHost() {
-  const asked = useProjectQuestion((s) => s.asked);
+  const asked = useProjectQuestion((s) => s.payload);
   const mustPick = !!asked && !asked.canSkip;
   const { projects, isLoading } = useAllProjects({ enabled: mustPick });
   // One project, and no way to skip it, is no choice: run there.

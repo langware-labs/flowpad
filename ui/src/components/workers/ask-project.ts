@@ -1,5 +1,5 @@
-import { create } from 'zustand';
 import type { NeedsProject, ProjectChoice } from '@sdk';
+import { createOverlayStore } from '@src/store/create-overlay-store';
 
 interface ProjectQuestion {
   /** The sender's project it comes from, when it came from another computer. */
@@ -11,20 +11,21 @@ interface ProjectQuestion {
 }
 
 /** "Which project?", while it waits for the person: `AskProjectHost` shows it. */
-export const useProjectQuestion = create<{ asked: ProjectQuestion | null }>(() => ({ asked: null }));
+const overlay = createOverlayStore<ProjectQuestion>();
+export const useProjectQuestion = overlay.useStore;
 
 const ask = (from: NeedsProject, canSkip: boolean) =>
   new Promise<ProjectChoice | null>((resolve) => {
-    useProjectQuestion.getState().asked?.answer(null);
+    useProjectQuestion.getState().payload?.answer(null);
     const question: ProjectQuestion = {
       from,
       canSkip,
       answer: (choice) => {
-        useProjectQuestion.setState(({ asked }) => ({ asked: asked === question ? null : asked }));
+        if (useProjectQuestion.getState().payload === question) overlay.close();
         resolve(choice);
       },
     };
-    useProjectQuestion.setState({ asked: question });
+    overlay.open(question);
   });
 
 const needsProject = (answer: unknown): answer is NeedsProject =>

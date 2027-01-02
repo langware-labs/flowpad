@@ -723,8 +723,9 @@ class RemoteWorkerSession(Entity):
         project)", the instance's one temp folder (``scratch_workdir``). With
         neither: the conversation's project, else ``needs_project`` and nothing is
         approved. The place is kept on the row: every turn of the session runs in it."""
-        from flow_sdk.builtin.work_place import chosen_place, needs_project  # noqa: PLC0415
+        from flow_sdk.builtin.work_place import chosen_place  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.worker_start_spec import ProjectChoiceSpec  # noqa: PLC0415
 
         if not await self.hosted_by_me():
             return ApiFailResponse(message="only the host can approve a live session", status_code=403)
@@ -749,13 +750,9 @@ class RemoteWorkerSession(Entity):
             self.turn_kinds = self.askable_turn_kinds
         if self.status not in ACTIVE_STATUSES and not can_transition(self.status, RemoteWorkerSessionStatus.IDLE):
             return ApiFailResponse(message=f"illegal live-session transition: {self.status} → idle")
-        picked = str(body.get("project_id") or "").strip()
-        try:
-            place = await chosen_place(self, picked, body.get("skip_project") is True, scratch_workdir())
-        except ValueError as exc:
-            return ApiFailResponse(message=str(exc), status_code=400)
-        if place is None:
-            return await needs_project(self)
+        place = await chosen_place(self, ProjectChoiceSpec.of(body), scratch_workdir())
+        if isinstance(place, ApiResponse):
+            return place
         self.project_id, self.workdir = place.project_id, None if place.project_id else place.folder
         await self._approve_and_run()
         return ApiSuccessResponse(data=self.model_dump(mode="json"))

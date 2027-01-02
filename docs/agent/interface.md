@@ -622,7 +622,7 @@ source:
 name: AgenticProcess.state_and_navigation
 description: URL-first navigation targets, reflected state, runtime handles, and computed projections.
 params:
-  openTerminalDock: "(extraOptions?) -> void"
+  openTerminalDock: "() -> void"
   isHeadless: "getter -> boolean"
   terminalDockPointer: "getter -> DockPointerData"
   transcriptDockPointer: "getter -> DockPointerData"

@@ -281,7 +281,6 @@ export interface IConversation extends IEntity {
    *  the row when set; auto-revives when a FlowMessage newer than this stamp
    *  arrives. Per-message ``FlowMessage.is_read`` remains independent. */
   archived_at?: string | Date | null;
-  plan_sessions_indexed_at?: string | Date | null;
   /** Whose stream inbox lists this conversation — a user or agent typeid string;
    *  null on rows written before the field existed (the local user's). */
   owner?: string | null;
@@ -355,8 +354,6 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   git_sharing_enabled?: boolean;
   dismissed_at?: string | Date | null;
   archived_at?: string | Date | null;
-  /** When old plan sessions were last linked into the context (`index-plan-sessions`); null = never. */
-  plan_sessions_indexed_at?: string | Date | null;
   owner?: string | null;
   parent_conversation_id?: string | null;
   initiated_by?: string | null;
@@ -401,7 +398,6 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.git_sharing_enabled = entity.git_sharing_enabled ?? false;
     this.dismissed_at = entity.dismissed_at ?? null;
     this.archived_at = entity.archived_at ?? null;
-    this.plan_sessions_indexed_at = entity.plan_sessions_indexed_at ?? null;
     this.owner = entity.owner ?? null;
     this.parent_conversation_id = entity.parent_conversation_id ?? null;
     this.initiated_by = entity.initiated_by ?? null;
@@ -470,14 +466,6 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   get automationId(): string | null {
     const source = this.channel_source_id ?? '';
     return source.startsWith('trigger-') ? source.slice('trigger-'.length) : null;
-  }
-
-  /** Link the plan sessions that predate the conversation's `PLAN_ROLE` link (`index-plan-sessions`).
-   *  Runs once per conversation: the backend stamps `plan_sessions_indexed_at` and the row update arrives
-   *  over the socket. */
-  async indexPlanSessions(): Promise<void> {
-    if (!this.id || this.plan_sessions_indexed_at) return;
-    await dataManager.callAction(new ActionInfo('index-plan-sessions', Conversation.type, this.id, 'POST'));
   }
 
   /** Who `trustSenders` and `blockSenders` act on: every sender this conversation holds a message from. */

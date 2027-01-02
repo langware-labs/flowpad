@@ -701,15 +701,13 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     workerType: WorkerType,
     prompt?: string,
     project?: { id?: string; fs_storage_mount_path?: string | null } | null,
-    opts?: { ptyMode?: boolean },
   ): Promise<AgenticProcess> {
     const computeNode = dataContext.computeNode;
     if (!computeNode) throw new Error('[AgenticProcess.openTab] No local compute node');
     const proj = project ?? dataContext.project;
-    // Transport intent: `defaultPtyMode` unless stated. `ptyMode:false` →
-    // headless launch: `visible:false` so the backend skips the PTY auto-start;
-    // the seeded first prompt drains headlessly server-side.
-    const ptyMode = opts?.ptyMode ?? AgenticProcess.defaultPtyMode();
+    // Headless: `visible:false` so the backend skips the PTY auto-start; the
+    // seeded first prompt drains headlessly server-side.
+    const ptyMode = AgenticProcess.defaultPtyMode();
     // Seed the prompt onto the queue via createProcess (`launchPrompt`), which
     // enqueues it server-side BEFORE the visible auto-start. The worker then
     // boots with the queued head as its launch instruction — deterministic,
@@ -973,11 +971,9 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     return new TargetedDock(ViewType.SHELL, `${AgenticProcess.type}${TypeId.DELIMITER}${this.id}`);
   }
 
-  openTerminalDock(extraOptions?: Record<string, string>): void {
-    const nav = (window as any).navigation as
-      | { openDock: (pointer: DockPointerData, extraOptions?: Record<string, string>) => void }
-      | undefined;
-    nav?.openDock(this.terminalDockPointer, extraOptions);
+  openTerminalDock(): void {
+    const nav = (window as any).navigation as { openDock: (pointer: DockPointerData) => void } | undefined;
+    nav?.openDock(this.terminalDockPointer);
   }
 
   /**

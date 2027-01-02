@@ -16,6 +16,10 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.conversation import Conversation
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,15 @@ def remember_project_for_sender(remote_project_id: str | None, project_id: str) 
     mapping = _load_project_mapping()
     if mapping.get(remote_project_id) != project_id:
         _save_project_mapping({**mapping, remote_project_id: project_id})
+
+
+async def file_conversation(conversation: "Conversation", project_id: str, owner=None) -> None:
+    """The project a person picked for a conversation: it is filed there, and so is the sender's next one."""
+    async with type(conversation).held(str(conversation.id)) as stored:
+        if stored is not None:
+            stored.project_id = project_id
+            await stored.save(owner)
+    remember_project_for_sender(conversation.remote_project_id, project_id)
 
 
 async def resolve_share_target(origin, *, bound_project_id: str | None, remote_project_id: str | None) -> ShareTarget:

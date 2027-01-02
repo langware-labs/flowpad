@@ -778,16 +778,9 @@ class ScanActionsMixin:
             # DB ancestry which returns the user's canonical project — not the
             # UI-active one — causing a project/workdir mismatch on the entity.
             if workdir and not project_id:
-                try:
-                    from flow_sdk.builtin.project import Project
+                from flow_sdk.fs_store.indexer.roots import owning_project_id  # noqa: PLC0415
 
-                    # Whole folder names: ``/dev/app-two`` is not in the project ``/dev/app``.
-                    mounts = {str(p.fs_storage_mount_path): p.id for p in await Project.get_all() if p.fs_storage_mount_path}
-                    inside = [mount for mount in mounts if Path(workdir).is_relative_to(mount)]
-                    if inside:
-                        project_id = mounts[max(inside, key=len)]
-                except Exception:
-                    pass
+                project_id = await owning_project_id(workdir)
 
             # Default workdir to the project's mount path when only project_id
             # was supplied. Worktree callers (and any flow that needs a workdir

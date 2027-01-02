@@ -8,8 +8,23 @@ from flow_sdk.schema.data_spec.agent_spec import SessionStartSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
-class WorkerStartSpec(DataSpec):
-    """One click. Neither ``project_id`` nor ``skip_project``: the item's own project, and a question when it has none."""
+class ProjectChoiceSpec(DataSpec):
+    """The person's answer to "which project?": one of theirs (kept for next time), or none, for this run only.
+    Neither: the item's own project, and the question when it has none."""
+
+    spec_kind: ClassVar[str] = "worker.project_choice"
+
+    project_id: Optional[str] = None
+    skip_project: bool = False
+
+    @classmethod
+    def of(cls, body: dict) -> "ProjectChoiceSpec":
+        """The choice in a request that says more than that (approve, run)."""
+        return cls(project_id=str(body.get("project_id") or "").strip(), skip_project=body.get("skip_project") is True)
+
+
+class WorkerStartSpec(ProjectChoiceSpec):
+    """One click."""
 
     spec_kind: ClassVar[str] = "worker.start"
 
@@ -29,9 +44,6 @@ class WorkerStartSpec(DataSpec):
     fresh: bool = False
     #: Run in this folder: work on a folder, not on an item (a Git review).
     folder: Optional[str] = None
-    #: The person's answer to "which project?": one of theirs (kept for next time), or none, for this run only.
-    project_id: Optional[str] = None
-    skip_project: bool = False
     #: A terminal, or a headless chat; the terminal's palette; the app it was started from.
     pty_mode: bool = True
     theme: Optional[str] = None

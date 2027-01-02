@@ -32,6 +32,7 @@ from flow_sdk.schema.data_spec.process_call_spec import (
     process_call_in,
 )
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, ReturnedValue
+from flow_sdk.schema.data_spec.worker_start_spec import ProjectChoiceSpec
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.work_place import WorkPlace
@@ -86,7 +87,7 @@ async def _run(conversation_id: str, call: ProcessCall, someone_typeid: str, pla
 async def decide_process_call(conversation_id: str, body: dict, someone_typeid: str) -> ApiResponse:
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.remote_worker_session import scratch_workdir  # noqa: PLC0415
-    from flow_sdk.builtin.work_place import chosen_place, needs_project  # noqa: PLC0415
+    from flow_sdk.builtin.work_place import chosen_place  # noqa: PLC0415
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
     decision = str(body.get("decision") or "")
@@ -113,14 +114,9 @@ async def decide_process_call(conversation_id: str, body: dict, someone_typeid: 
     if await _answered(conversation_id, call.call_id):
         return ApiFailResponse(message="this call was already answered", status_code=409)
     if decision == "approve":
-        try:
-            place = await chosen_place(
-                fm, str(body.get("project_id") or ""), body.get("skip_project") is True, scratch_workdir()
-            )
-        except ValueError as exc:
-            return ApiFailResponse(message=str(exc), status_code=400)
-        if place is None:
-            return await needs_project(fm)
+        place = await chosen_place(fm, ProjectChoiceSpec.of(body), scratch_workdir())
+        if isinstance(place, ApiResponse):
+            return place
     # Nothing is awaited from here to the run's start: a double click runs it once.
     if call.call_id in _RUNNING:
         return ApiFailResponse(message="this call is already running", status_code=409)

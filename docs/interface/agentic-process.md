@@ -381,7 +381,7 @@ project)" runs this once in the temp folder and keeps nothing.
 kind keyed by `target_typeid_str`. A failed one does not count; an execution is a run, not a session to come back to.
 `context_key` keeps one apart (a plan's, a diagnosis'); `fresh` always starts another. Two clicks start one.
 
-**In the UI** (`ui/src/components/workers/`): `ContextWorkerButton` is the icons or the menu; `useStartWorker()` is its click
+**In the UI** (`ui/src/components/workers/`): `ContextWorkerButton` is the icons; `useStartWorker()` is its click
 for another control; `startContextWorker()` opens nothing; `useItemSession(item)` is the session, live. The question is one
 dialog for the whole app (`ask-project.ts`). `tests/unit/worker-start-source-policy.test.ts` lists the starts that are not about
 an item (a new chat, a wizard, a folder) and fails on any other.
@@ -394,7 +394,7 @@ Class: `AgenticProcess extends APIEntity<AgenticProcess> implements IAgenticProc
 
 * `execute(command, options?)` — simplest one-shot: `createProcess` → `watch` → `executeInstruction` (AMD-wrapped).
 
-* `openTab(workerType, prompt?, project?, opts?)` — spawn a visible tab (or headless when `opts.ptyMode===false`); seeds `prompt` via `createProcess({launchPrompt})`, then `openTerminalDock`.
+* `openTab(workerType, prompt?, project?)` — spawn a tab, in the transport of the view mode (`defaultPtyMode`); seeds `prompt` via `createProcess({launchPrompt})`, then `openTerminalDock`.
 
 * `runInBackground({prompt, target, title})` — one run outside any project, with no tab (a warning's Install). Work on an item is `startWorker` ([below](#starting-work-on-an-item)).
 

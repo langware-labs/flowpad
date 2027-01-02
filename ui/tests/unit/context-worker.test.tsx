@@ -4,9 +4,9 @@
  */
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AgenticProcess, Conversation, TypeId, dataManager } from '@sdk';
+import { Conversation, TypeId, dataManager } from '@sdk';
 
-const h = vi.hoisted(() => ({ open: vi.fn(async (id: string) => ({ id })), error: vi.fn() }));
+const h = vi.hoisted(() => ({ open: vi.fn((id: string) => Promise.resolve({ id })), error: vi.fn() }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openShellProcess: h.open } }),
 }));
@@ -24,11 +24,10 @@ const sent: Record<string, unknown>[] = [];
 beforeEach(() => {
   answers = [];
   sent.length = 0;
-  vi.spyOn(dataManager, 'callAction').mockImplementation((async (action: { bodyParameters: Record<string, unknown> }) => {
+  vi.spyOn(dataManager, 'callAction').mockImplementation(((action: { bodyParameters: Record<string, unknown> }) => {
     sent.push(action.bodyParameters);
     const answer = answers.shift();
-    if (answer instanceof Error) throw answer;
-    return answer;
+    return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
   }) as never);
 });
 afterEach(() => {
@@ -41,7 +40,7 @@ const begin = (what = {}) => {
   const go = () => result.current.start(ITEM, { worker: 'codex', prompt: () => 'Read it', ...what });
   return { result, go };
 };
-const asked = () => vi.waitUntil(() => useProjectQuestion.getState().asked);
+const asked = () => vi.waitUntil(() => useProjectQuestion.getState().payload);
 
 describe('the click', () => {
   it('starts one session for two clicks, and opens it', async () => {
@@ -52,16 +51,10 @@ describe('the click', () => {
     expect(h.open).toHaveBeenCalledExactlyOnceWith('p1');
   });
 
-  it('sends the prompt to the session it already has, when asked to', async () => {
-    const promptOrEnqueue = vi.fn(async () => undefined);
-    vi.spyOn(AgenticProcess, 'getById').mockResolvedValue({ promptOrEnqueue } as never);
-    answers = [{ status: 'exists', process_id: 'p0' }, { status: 'exists', process_id: 'p0' }];
-    const { go } = begin();
-    await act(go);
-    expect(promptOrEnqueue).not.toHaveBeenCalled();
-    await act(begin({ whenOpen: 'send' }).go);
-    expect(promptOrEnqueue).toHaveBeenCalledExactlyOnceWith('Read it');
-    expect(h.open).toHaveBeenCalledWith('p0');
+  it('opens the session it already has', async () => {
+    answers = [{ status: 'exists', process_id: 'p0' }];
+    await act(begin().go);
+    expect(h.open).toHaveBeenCalledExactlyOnceWith('p0');
   });
 
   it('says why it could not start, and can be clicked again', async () => {
@@ -80,7 +73,7 @@ describe('with no project', () => {
     const { go } = begin();
     await act(async () => {
       const done = go();
-      const question = (await asked())!;
+      const question = await asked();
       expect(question).toMatchObject({ from: ASK, canSkip: true });
       question.answer(choice);
       question.answer(null); // the picker closes itself after a pick
@@ -95,7 +88,7 @@ describe('with no project', () => {
     const { go, result } = begin({ canSkip: false });
     await act(async () => {
       const done = go();
-      const question = (await asked())!;
+      const question = await asked();
       expect(question.canSkip).toBe(false);
       question.answer(null);
       await done;

@@ -18,4 +18,6 @@ AGENTIC_PROCESS = TypeInfo(
     type_name=EntityType.AGENTIC_PROCESS,
     icon="MessageCircle",
     api_visible=True,
+    # The session something was started from, or a key names (``builtin/work_place.py``).
+    indexes=(("context_key",), ("target_typeid_str",)),
 )

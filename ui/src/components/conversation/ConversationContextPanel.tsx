@@ -597,8 +597,8 @@ interface PrivateContextSectionProps {
   selectedEntityKey: string | null;
   onSelectEntity?: (entityKey: string, messageIds: string[]) => void;
   /** Wired to the worker-launch entries in the + menu — launches a session in
-   *  the conversation's project with the chosen harness. Undefined when no task
-   *  is mapped or a PTY session already exists in the conversation. */
+   *  the conversation's project with the chosen harness. Undefined when
+   *  the conversation already has a session. */
   onStartAssistance?: (workerType: WorkerType) => void;
   starting: boolean;
 }
@@ -748,8 +748,7 @@ function PrivateContextSection({
 
   // The + menu is the only entry point for adding to Private Context. It
   // surfaces Session (the assistance session lifecycle lifted to the panel),
-  // Spec and Skill. Session is hidden when no task is mapped or a PTY session
-  // already exists.
+  // Spec and Skill. Session is hidden when the conversation already has one.
   const canAdd = !!onStartAssistance || (!!anchorMessageId && !adding);
 
   // Same selection-mode gate as SharedContextSection.

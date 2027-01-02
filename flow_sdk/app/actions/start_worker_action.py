@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from flow_sdk.actions import action
 from flow_sdk.app.actions.context_share_action import _resolve_target_entity
 from flow_sdk.builtin.remote_worker_session import chat_scratch_workdir
-from flow_sdk.builtin.work_place import WorkPlace, chosen_place, link_started, needs_project, session_of
+from flow_sdk.builtin.work_place import WorkPlace, chosen_place, link_started, session_of
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.flowpad_types.enums import ProcessKind
 from flow_sdk.request_context.json_body import read_json_body
@@ -42,16 +42,10 @@ async def start_worker(item: Optional[Entity], spec: WorkerStartSpec, owner=None
     async with keyed_loop_lock(_starting, f"{item.typeid if item else ''}:{key}"):
         if item is not None and not spec.fresh and (found := await session_of(item, key)):
             return _answer("exists", str(found.id))
-        try:
-            place = (
-                WorkPlace(None, spec.folder)
-                if spec.folder
-                else await chosen_place(item, spec.project_id or "", spec.skip_project, chat_scratch_workdir())
-            )
-        except ValueError as exc:
-            return ApiFailResponse(message=str(exc), status_code=400)
-        if place is None:
-            return await needs_project(item)
+        on_folder = WorkPlace(None, spec.folder) if spec.folder else None
+        place = on_folder or await chosen_place(item, spec, chat_scratch_workdir())
+        if isinstance(place, ApiResponse):
+            return place
         return await (_start_agent if spec.agent else _start_session)(item, spec, place, owner)
 
 
@@ -61,7 +55,7 @@ async def _start_session(item: Optional[Entity], spec: WorkerStartSpec, place: W
     of_type = item.get_type() if item else ""
     conversation = item if of_type == EntityType.CONVERSATION.value else None
     if of_type == EntityType.FLOW_MESSAGE.value:
-        conversation = await item.project_owner()
+        conversation = await Entity.load_by_type(EntityType.CONVERSATION.value, item.conversation_id)
     kind = spec.kind or (ProcessKind.CONVERSATION if of_type in _TALKS else ProcessKind.ANALYSIS).value
     terminal = spec.pty_mode and kind != ProcessKind.CHAT
     listed = f"project-{place.project_id}" if place.project_id else None

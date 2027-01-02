@@ -14,15 +14,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, Optional
+from typing import TYPE_CHECKING, AsyncIterator, Iterable, NamedTuple, Optional
 
 from flow_sdk.builtin.remote_worker_session import chat_scratch_workdir, project_folder, scratch_workdir
-from flow_sdk.builtin.share_target import project_for_sender, remember_project_for_sender
+from flow_sdk.builtin.share_target import file_conversation, project_for_sender
+from flow_sdk.db.drivers.sqlite.context_mirror import CONTEXT_TYPE
 from flow_sdk.flowpad_types.enums import ProcessKind
 from flow_sdk.fs_store.type_id import TypeId
-from flow_sdk.responses.response import ApiResponse, ApiSuccessResponse
+from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_STARTED_KEY
-from flow_sdk.schema.data_spec.worker_start_spec import WorkerStartedSpec
+from flow_sdk.schema.data_spec.worker_start_spec import ProjectChoiceSpec, WorkerStartedSpec
 from flow_sdk.schema.types import EntityType
 
 if TYPE_CHECKING:
@@ -40,14 +41,14 @@ class WorkPlace(NamedTuple):
     folder: str
 
 
-async def _owners(item: "Entity") -> list["Entity"]:
-    """The item, its owner, its owner's owner…"""
-    chain: dict[str, Entity] = {}
+async def _owners(item: "Entity") -> AsyncIterator["Entity"]:
+    """The item, its owner, its owner's owner… Each step is a lookup: stop at the one that answers."""
+    seen: set[str] = set()
     at: Optional[Entity] = item
-    while at is not None and str(at.typeid) not in chain:
-        chain[str(at.typeid)] = at
+    while at is not None and str(at.typeid) not in seen:
+        seen.add(str(at.typeid))
+        yield at
         at = await at.project_owner() or await _arrived_in(at)
-    return list(chain.values())
 
 
 async def _arrived_in(item: "Entity") -> Optional["Entity"]:
@@ -79,10 +80,11 @@ async def own_place(entity: "Entity") -> Optional[WorkPlace]:
 
 async def work_place(item: "Entity") -> Optional[WorkPlace]:
     """Where work on ``item`` runs; None when a person has to say."""
-    chain = await _owners(item)
-    for entity in chain:
+    chain = []
+    async for entity in _owners(item):
         if place := await own_place(entity):
             return place
+        chain.append(entity)
     # One that ran in the temp folder was filed under the default project by its first turn: nobody chose that.
     temp = (str(chat_scratch_workdir()), str(scratch_workdir()))
     last = [session.project_id for session in await sessions_from(item) if session.workdir not in temp]
@@ -92,20 +94,19 @@ async def work_place(item: "Entity") -> Optional[WorkPlace]:
     return None
 
 
-async def chosen_place(
-    item: "Entity | None", project_id: str, skip_project: bool, scratch: Path
-) -> Optional[WorkPlace]:
-    """Where this run goes: what the person just chose, else the item's place. None: ask them.
+async def chosen_place(item: "Entity | None", choice: ProjectChoiceSpec, scratch: Path) -> WorkPlace | ApiResponse:
+    """Where this run goes: what the person just chose, else the item's place; or the answer that nothing ran, which
+    asks them for a project, or refuses one with no folder on this machine.
 
     A project they picked is kept for next time when the item had none; on one that has its own it is for this run
-    only, as "Run (Skip project)" is. ``ValueError`` for a project with no folder on this machine."""
-    if skip_project:
+    only, as "Run (Skip project)" is."""
+    if choice.skip_project:
         return WorkPlace(None, str(scratch))
-    if not project_id:
-        return await work_place(item) if item is not None else None
+    if not (project_id := choice.project_id):
+        return (await work_place(item) if item is not None else None) or await _needs_project(item)
     folder = await project_folder(project_id)
     if folder is None:
-        raise ValueError("that project has no folder to run in")
+        return ApiFailResponse(message="that project has no folder to run in", status_code=400)
     if item is not None:
         try:
             if await work_place(item) is None:
@@ -115,9 +116,9 @@ async def chosen_place(
     return WorkPlace(project_id, folder)
 
 
-async def needs_project(item: "Entity | None") -> ApiResponse:
+async def _needs_project(item: "Entity | None") -> ApiResponse:
     """Nothing ran: the person says which project first. The project on the sender's computer is for the question's words."""
-    chain = await _owners(item) if item is not None else []
+    chain = [entity async for entity in _owners(item)] if item is not None else []
     sent = next((entity for entity in chain if getattr(entity, "remote_project_id", None)), None)
     asked = WorkerStartedSpec(
         status="needs_project",
@@ -134,15 +135,11 @@ async def _remember(item: "Entity", project_id: str) -> None:
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
     from flow_sdk.builtin.task import Task  # noqa: PLC0415
 
-    chain = await _owners(item)
+    chain = [entity async for entity in _owners(item)]
     tasks = [entity for entity in chain if isinstance(entity, Task)]
     conversation = next((entity for entity in chain if isinstance(entity, Conversation)), None)
     if conversation is not None:
-        async with Conversation.held(str(conversation.id)) as stored:
-            if stored is not None:
-                stored.project_id = project_id
-                await stored.save()
-        remember_project_for_sender(conversation.remote_project_id, project_id)
+        await file_conversation(conversation, project_id)
         tasks = tasks or await Task.of_conversation(str(conversation.id))
     project = await Project.get_one({"id": project_id})
     for task in tasks:
@@ -161,18 +158,26 @@ async def _remember(item: "Entity", project_id: str) -> None:
 async def sessions_from(item: "Entity") -> list["AgenticProcess"]:
     """The sessions of this machine that were started from ``item``, the newest first."""
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
 
+    # Ids first, each by an index: one query that asks for any of them reads every session there is.
     linked = _linked(item, "session")
-    tests = [
-        EdgeTest.match(item.typeid),
-        ExpressionNode(op=QueryOp.IN, operands=["target_typeid_str", list(_old_targets(item))]),
-        ExpressionNode(op=QueryOp.IN, operands=["id", sorted(linked)]),
-    ]
-    asked = QueryFilter(
-        match=ExpressionNode(op=QueryOp.OR, operands=tests[: 3 if linked else 2]), order_by={"created_date": "desc"}
-    )
-    return [p for p in await AgenticProcess.local_rows(asked) if _is_linked(p, linked) or _started_from(p, item)]
+    edges = await item.get_incoming_relationships(QueryFilter.parse({"type": CONTEXT_TYPE}))
+    # A target written as ``<type>/<id>`` is no edge.
+    unlinked = await AgenticProcess.local_rows({"target_typeid_str": _old_targets(item)[1]})
+    ids = {
+        *linked,
+        *(str(edge.from_typeid.id) for edge in edges if edge.from_typeid.type == EntityType.AGENTIC_PROCESS.value),
+        *(str(process.id) for process in unlinked),
+    }
+    return [p for p in await _newest_first(ids) if _is_linked(p, linked) or _started_from(p, item)]
+
+
+async def _newest_first(ids: Iterable[str]) -> list["AgenticProcess"]:
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+
+    named = {"op": "$IN", "operands": ["id", sorted(ids)]}
+    return await AgenticProcess.local_rows({"match": named, "order_by": {"created_date": "desc"}}) if ids else []
 
 
 def _linked(item: "Entity", role: str) -> dict[str, Optional[str]]:
@@ -220,20 +225,10 @@ async def session_of(item: "Entity", key: str = "") -> Optional["AgenticProcess"
     from flow_sdk.builtin.agentic_process.session_status import is_session_error  # noqa: PLC0415
 
     if key:
-        # A plan session from before the key is the one its conversation links.
-        older = [id_ for id_, role in _linked(item, "plan").items() if role] if key.startswith(_PLAN) else []
-        kept = (
-            {
-                "op": "$OR",
-                "operands": [
-                    {"op": "$EQ", "operands": ["context_key", key]},
-                    {"op": "$IN", "operands": ["id", older]},
-                ],
-            }
-            if older
-            else {"context_key": key}
-        )
-        found = await AgenticProcess.local_rows({"match": kept, "order_by": {"created_date": "desc"}})
+        found = await AgenticProcess.local_rows({"match": {"context_key": key}, "order_by": {"created_date": "desc"}})
+        if key.startswith(_PLAN):
+            # One from before the key is the one its conversation links.
+            found += await _newest_first([id_ for id_, role in _linked(item, "plan").items() if role])
     else:
         found = [p for p in await sessions_from(item) if not p.context_key and p.process_type != ProcessKind.EXECUTION]
     return next((p for p in found if not is_session_error(str(p.status or ""))), None)

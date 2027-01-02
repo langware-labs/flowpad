@@ -26,7 +26,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
-from pydantic import PrivateAttr, ValidationError, computed_field
+from pydantic import PrivateAttr, computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.auth import LoginRequired
@@ -55,7 +55,6 @@ from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec, Harn
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
-from flow_sdk.schema.data_spec.spec import validation_summary
 from flow_sdk.schema.types import EntityType
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
@@ -1641,9 +1640,6 @@ class Agent(Entity):
         opened through the hub when it is not on this machine. Omitted, the
         local placement is used, as before.
 
-        The optional body ``start`` is what the session starts with beyond the agent
-        (``SessionStartSpec``): a Vibe button's name, task, key and page.
-
         The optional body ``worker_type`` is the person's choice of worker for this session
         (see ``Agent.use``).
         """
@@ -1658,11 +1654,6 @@ class Agent(Entity):
         auto_prompt = (body or {}).get("auto_prompt") is True
         launch_surface = (body or {}).get("launch_surface")
         worker_type = str((body or {}).get("worker_type") or "").strip() or None
-
-        try:
-            start = SessionStartSpec.model_validate((body or {}).get("start") or {})
-        except ValidationError as exc:
-            return ApiFailResponse(message=f"start: {validation_summary(exc)}", status_code=400)
 
         agent = await self.fresh()
         if deployment_id:
@@ -1682,7 +1673,6 @@ class Agent(Entity):
                 owner=owner,
                 auto_prompt=auto_prompt,
                 launch_surface=launch_surface,
-                start=start,
                 worker_type=worker_type,
             )
         except NotImplementedError as exc:

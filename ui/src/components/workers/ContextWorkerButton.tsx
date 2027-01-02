@@ -11,14 +11,12 @@ import { ContextWorkerToolbar } from './ContextWorkerToolbar';
  */
 export function ContextWorkerButton({
   item,
-  look = 'icons',
   openTitle,
   testIdPrefix,
   ...start
 }: ContextWorkerStart & {
   /** What the work is on; null for something not saved yet. */
   item: TypeId | null;
-  look?: 'icons' | 'menu';
   openTitle?: string;
   testIdPrefix?: string;
 }) {
@@ -27,7 +25,6 @@ export function ContextWorkerButton({
   const session = useItemSession(start.fresh ? null : item, start.session?.context_key);
   return (
     <ContextWorkerToolbar
-      variant={look === 'menu' ? 'menu-list' : 'icon-row'}
       onLaunch={(worker) => void run(item, { ...start, worker })}
       hasProcess={!!session}
       onOpen={() => void navigation.openShellProcess(session!.id)}

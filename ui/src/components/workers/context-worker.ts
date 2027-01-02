@@ -23,8 +23,6 @@ import { withProject } from './ask-project';
 export interface ContextWorkerStart extends Omit<WorkerStart, 'prompt'> {
   /** The first prompt, written on the click. */
   prompt?: () => string | Promise<string>;
-  /** When the item has a session: open it, or open it and send it the prompt. */
-  whenOpen?: 'open' | 'send';
   /** False: it needs a project, so "Run (Skip project)" is not offered. */
   canSkip?: boolean;
   /** False: no person is at it (a closed tab), so without a project it does not run. */
@@ -39,19 +37,10 @@ export interface ContextWorkerStart extends Omit<WorkerStart, 'prompt'> {
  */
 export async function startContextWorker(
   item: TypeId | null,
-  { prompt: write, whenOpen = 'open', canSkip, canAsk, chosen, ...start }: ContextWorkerStart,
+  { prompt: write, canSkip, canAsk, chosen, ...start }: ContextWorkerStart,
 ): Promise<{ status: 'started' | 'exists'; process_id: string } | null> {
   const prompt = await write?.();
-  const done = await withProject((choice = chosen) => startWorker(item, { ...start, prompt }, choice), {
-    canSkip,
-    canAsk,
-  });
-  if (done?.status === 'exists' && whenOpen === 'send' && prompt) {
-    const session = await AgenticProcess.getById<AgenticProcess>(done.process_id);
-    // Idle: runs now (resolves when the turn ends). Busy: queued.
-    void session?.promptOrEnqueue(prompt).catch((err) => console.error('[context-worker] send failed', err));
-  }
-  return done;
+  return withProject((choice = chosen) => startWorker(item, { ...start, prompt }, choice), { canSkip, canAsk });
 }
 
 /**

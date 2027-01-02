@@ -3,8 +3,8 @@
  *  A session shared as a message attachment is linked onto the conversation too, without it. */
 export const SESSION_ROLE = { role: 'session' } as const;
 
-/** The sidecar that marks a linked process as a message's plan-implementation session (Implement Plan), with
- *  the message it implements. Mirrors Python `PLAN_ROLE`. */
+/** The sidecar that marks a linked process as the session that implements the conversation's plan (Implement Plan).
+ *  Mirrors Python `PLAN_ROLE`. */
 export const PLAN_ROLE = { role: 'plan' } as const;
 
 /** The sidecar on a session's `flow_message-` entry for a message the session SENT (`flow conversation send`)

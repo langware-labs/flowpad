@@ -1,4 +1,4 @@
-import { AgenticProcess, ProcessKind, type TypeId } from '@sdk';
+import { AgenticProcess, ProcessKind, startedWorker, type TypeId } from '@sdk';
 import { prepareAgentSession } from '@src/components/agents/use-agent-launcher';
 import { dockAddressLine } from '@src/components/floating-chat/assistant-context';
 import type { DockPointer } from '@src/navigation/DockPointer';
@@ -60,7 +60,9 @@ export async function openVibeTask(
   navigation: NavigationActions,
 ): Promise<void> {
   const { about, beside } = task;
-  const first = await task.firstMessage?.();
+  // Costly to write, and only a new chat is told it.
+  const has = task.firstMessage && task.chatKey && about[0] ? await startedWorker(about[0], task.chatKey) : null;
+  const first = has ? undefined : await task.firstMessage?.();
   const done = await startContextWorker(about[0] ?? null, {
     kind: ProcessKind.Chat,
     pty_mode: false,
