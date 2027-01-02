@@ -8,11 +8,10 @@
  * refuse it permanently — and it can be perfectly healthy and still ingest
  * nothing, because it is in `setup` waiting on the user to invite a bot to a
  * Slack channel. Both of those read as healthy-and-idle if the row shows one
- * field, so it shows a coloured status line (parked said in its own words), the
- * countdown, and — expanded — the setup panel with the verb that ends it.
+ * field, so it shows a coloured status line, or the chip of what is wrong — its
+ * card has the fix — the countdown, and — expanded — the setup panel.
  *
- * Status plus the setup verb on the row. Everything else is delegated: the rest
- * of the actions (Pull, the folder) to `SourceMenu`, and every dialog to the view
+ * Everything else is delegated: the actions (Pull, the folder) to `SourceMenu`, and every dialog to the view
  * (so N rows don't mount 2N of them).
  */
 import { useState } from 'react';
@@ -25,8 +24,8 @@ import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openDriver, openSource } from './data-sources-pointer';
+import { useSourceError } from '@src/components/errors/use-error-at';
 import { SourceActions, SourceSetupDetails, SourceStatusLine, sourceLook } from './source-parts';
-import { useSourceVerify } from './use-source-verify';
 
 interface Props {
   source: DataSource;
@@ -48,8 +47,15 @@ export function DataSourceRow({ source, spec, onEdit, onReplay, onDelete }: Prop
   // setup" / "needs attention", and a screen of parked sources must still fit
   // on one screen. The detail is one click away.
   const [open, setOpen] = useState(false);
-  // Verify belongs to the row: pressed in the actions, answered on the status line — one place, in order.
-  const { verify, busy: verifying, last: verdict } = useSourceVerify(source, { quiet: true });
+  const problem = useSourceError(source)?.error;
+  // The row's edge is as loud as its chip: a dismissed error is quiet.
+  const edge = !problem
+    ? sourceLook(source).border
+    : problem.dismissed
+      ? 'border-s-border'
+      : problem.tone === 'red'
+        ? 'border-s-red-500/70'
+        : 'border-s-amber-500/70';
   // The CHANNEL's mark — the spec's glyph, a multi-channel transport's per-channel
   // one — badged with whose way it is (Flow on WhatsApp: WhatsApp with Flowpad's
   // badge, the rule the Add-source choice card uses). A screen of sources is
@@ -61,7 +67,7 @@ export function DataSourceRow({ source, spec, onEdit, onReplay, onDelete }: Prop
       data-testid="source-card"
       data-provider={source.provider}
       data-status={source.status}
-      className={cn('border-b border-s-[3px] border-border/60', sourceLook(source).border, open && 'bg-muted/10')}
+      className={cn('border-b border-s-[3px] border-border/60', edge, open && 'bg-muted/10')}
     >
       <div className={ROW_GRID}>
         {/* Identity: the brand mark, the name, and provider · channel under it. */}
@@ -110,7 +116,7 @@ export function DataSourceRow({ source, spec, onEdit, onReplay, onDelete }: Prop
           </div>
         </div>
 
-        <SourceStatusLine source={source} verifying={verifying} verdict={verdict} />
+        <SourceStatusLine source={source} />
 
         <span className="text-xs text-muted-foreground" title={t`Last successful sync`}>
           {timeSince(source.last_synced_at)}
@@ -120,15 +126,7 @@ export function DataSourceRow({ source, spec, onEdit, onReplay, onDelete }: Prop
           {source.isActive ? timeUntil(source.next_poll_at) : '—'}
         </span>
 
-        <SourceActions
-          source={source}
-          spec={spec}
-          onEdit={onEdit}
-          onReplay={onReplay}
-          onDelete={onDelete}
-          onVerify={verify}
-          verifying={verifying}
-        />
+        <SourceActions source={source} spec={spec} onEdit={onEdit} onReplay={onReplay} onDelete={onDelete} />
       </div>
 
       {open && (

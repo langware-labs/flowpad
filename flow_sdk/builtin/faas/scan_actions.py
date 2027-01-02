@@ -498,13 +498,15 @@ class ScanActionsMixin:
             return ApiFailResponse(message=str(e))
 
     async def _scan_create_process(self) -> ApiResponse:
-        """Create a new idle AgenticProcess on this ComputeNode.
+        """POST body: { context, result, visible, theme } (same shape as CreateProcessRequest)"""
+        request_info = get_current_request_info()
+        body = (await request_info.get_post_data() or {}) if request_info else {}
+        return await self.create_session(
+            body if isinstance(body, dict) else {}, request_info.someone_typeid if request_info else None
+        )
 
-        POST body: { context, result, visible, theme } (same shape as CreateProcessRequest)
-
-        Returns:
-            AgenticProcess entity data
-        """
+    async def create_session(self, body: dict, owner=None) -> ApiResponse:
+        """Create an AgenticProcess on this ComputeNode from a ``createProcess`` body; answers its entity data."""
         from flow_sdk.builtin.agentic_process import AgenticProcess
         from flow_sdk.builtin.agentic_process.cli_drivers import factory
         from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
@@ -513,15 +515,6 @@ class ScanActionsMixin:
 
         t0 = time.monotonic()
         try:
-            request_info = get_current_request_info()
-            owner = request_info.someone_typeid if request_info else None
-
-            body = {}
-            if request_info:
-                body = await request_info.get_post_data() or {}
-            if not isinstance(body, dict):
-                body = {}
-
             context_raw = body.get("context", {})
             if not isinstance(context_raw, dict):
                 context_raw = {}
@@ -609,6 +602,8 @@ class ScanActionsMixin:
             # What an entry is for (its sidecar, by TypeId string). A later share-context would race the worker
             # start, which saves the row it already holds.
             shared_context_data = context_data.pop("shared_context_entity_data", None) or {}
+            # The one it is started from (``start-worker``), which finds the session again by it.
+            started_from = context_data.pop("started_from", None)
 
             # Worker selection — accept ``worker_type`` from the AgenticContext
             # so the UI can launch alternate CLI tabs from the same opener flow
@@ -783,19 +778,9 @@ class ScanActionsMixin:
             # DB ancestry which returns the user's canonical project — not the
             # UI-active one — causing a project/workdir mismatch on the entity.
             if workdir and not project_id:
-                try:
-                    from flow_sdk.builtin.project import Project
+                from flow_sdk.fs_store.indexer.roots import owning_project_id  # noqa: PLC0415
 
-                    projects = await Project.get_all()
-                    best, best_len = None, 0
-                    for p in projects:
-                        mp = getattr(p, "fs_storage_mount_path", None)
-                        if mp and workdir.startswith(str(mp)) and len(str(mp)) > best_len:
-                            best, best_len = p, len(str(mp))
-                    if best:
-                        project_id = best.id
-                except Exception:
-                    pass
+                project_id = await owning_project_id(workdir)
 
             # Default workdir to the project's mount path when only project_id
             # was supplied. Worktree callers (and any flow that needs a workdir
@@ -847,7 +832,9 @@ class ScanActionsMixin:
                     except Exception:
                         logging.debug(f"createProcess: skipping unparseable shared_context_entity {raw!r}")
                 for tid in tids:  # what the launch was opened on
-                    process.add_shared_context_entities(tid, data=shared_context_data.get(str(tid)), via="user")
+                    process.add_shared_context_entities(
+                        tid, data=shared_context_data.get(str(tid)), via="user", started=str(tid) == started_from
+                    )
             await process.save(owner)
             # A session it was forwarded from holds it back, so both headers list the other.
             for tid in tids:

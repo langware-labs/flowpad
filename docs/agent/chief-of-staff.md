@@ -60,10 +60,10 @@ chief turn ──flow conversation reply──▶ the person's own channel
 |---|---|---|
 | `chief_of_staff`, `subagents` | `agent.json` | yes |
 | the Tasks channel | its `data_source.json` | yes (written once, then only on change) |
-| a delegated task | DB + `~/.flow/instances/<name>/records/task/<id>/` (`placement="instance"`) | **no** |
+| a delegated task | DB + its `task.md` in `~/.flow/instances/<name>/records/task/<id>/agentic-assets/task/<slug>/` (`placement="instance"`) | **no** |
 | its comments, its run, its items | DB + records shadow | no |
 | what a run makes | `records_data/task/<id>/work/` | no |
-| a task a person **keeps** | `<project>/agentic-assets/task/<slug>/task.md` | yes — `flow task keep` / "Keep in project" |
+| a task a person **keeps** | the same folder, moved to `<project>/agentic-assets/task/<slug>/` | yes — `flow task keep` / "Keep in project" |
 
 A delegated task is never hub-synced (the ledger refuses a shared parent); a kept one can be shared.
 

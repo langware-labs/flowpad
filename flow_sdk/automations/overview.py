@@ -125,6 +125,8 @@ async def summarize(trigger: Any, runs: list[AutomationRun], *, names: Any = Non
         last = (await join_processes([last]))[0]
     elif last_joined is not None:
         last = last_joined
+    # An agent's run ended well or not only as its session says, so its earlier runs are asked too: of a failing rule alone.
+    ended = await join_processes([r for r in runs[1:] if not r.is_test]) if last and last.status == "failed" else []
     group = group_of(trigger)
     parent = str(getattr(trigger, "parent_type_id", "") or "") or None
     next_run = trigger.next_run.isoformat() if getattr(trigger, "next_run", None) and trigger.enabled else None
@@ -142,6 +144,7 @@ async def summarize(trigger: Any, runs: list[AutomationRun], *, names: Any = Non
         recent_failures=sum(1 for r in real if r.status == "failed"),
         recent_runs=len(real),
         last_runs=[RunMark(id=r.id, ts=r.ts, status=r.status, agentic_process_id=r.agentic_process_id) for r in real],
+        last_ok=next((r.ts for r in ended if r.status == "succeeded"), None),
         passed_over=passed_over,
         next_run=next_run,
         fires=int(trigger.counter or 0),
@@ -164,7 +167,7 @@ async def summarize(trigger: Any, runs: list[AutomationRun], *, names: Any = Non
 
 
 async def overview(*, include_inactive: bool = False) -> list[AutomationSummary]:
-    """Every automation, by name (the screen groups them)."""
+    """Every automation, by name (the screen groups them). A person's reminder is none: Calendar lists it."""
     from flow_sdk.automations.describe import _Names, event_catalog  # noqa: PLC0415
     from flow_sdk.automations.runs import RowIndex, fold, join_processes  # noqa: PLC0415
     from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
@@ -172,7 +175,7 @@ async def overview(*, include_inactive: bool = False) -> list[AutomationSummary]
     from flow_sdk.fs_store.operations.trigger_log import discover  # noqa: PLC0415
 
     triggers = [t for t in await Trigger.every()
-                if include_inactive or not is_foreign_copy(t.asset_ref)]
+                if not t.reminds and (include_inactive or not is_foreign_copy(t.asset_ref))]
     rows = RowIndex(discover(None, limit=ROWS_PER_RULE * max(1, len(triggers)), per_rule=ROWS_PER_RULE))
     catalog = event_catalog()
     names = _Names()

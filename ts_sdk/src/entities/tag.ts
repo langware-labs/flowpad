@@ -199,6 +199,18 @@ export class Tag extends APIEntity<Tag> implements ITag {
     return (await apiClient.get<ITag[]>('/graph/tag', { params: { include_system: true } })) ?? [];
   }
 
+  /** What `[[name]]` means as a tag in a document of `project` (a page with the name wins); absent, every tag's name. */
+  static async names(project?: string | null): Promise<string[]> {
+    const params = project ? { project } : {};
+    return (await apiClient.get<{ names?: string[] }>('/api/v1/tags/names', { params }))?.names ?? [];
+  }
+
+  /** The names of all ontologies, as their things carry them: to find things by, not to change. */
+  static async everywhere(): Promise<TagNode[]> {
+    const blank = { id: null, title: null, description: null, color: null, icon_key: null, status: null };
+    return (await Tag.names()).map((name) => ({ ...blank, name, system: false, stream_inbox: false, count: 0, was: [] }));
+  }
+
   // The tag interface: the same calls, names and answers as `flow_sdk/builtin/tag.py`, held to the same contract
   // (`tests/fixtures/tag_ops_contract.json`). `project` is the id of the project the name is written in; absent, it
   // is the person's own tag: a message's, or one on a thing in no project.

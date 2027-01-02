@@ -157,7 +157,7 @@ metadata/<type>-<id>/metadata.json
 **metadata axis** — a `{ "<type>-<id>": <portable entity JSON> }` map, always embedded
 regardless of transfer mode, that carries each file-backed/repo entity's metadata
 (`parent_type_id`, labels, status, …) so it survives even a bytes-only `copy`-mode
-share; the receiver overlays it onto the materialized rows by id. Sender-local fields
+share; an install overlays what it brought onto its rows, and no other row. Sender-local fields
 (scope, project_id, asset_ref, git_origin) are stripped via `Entity.to_common_json()`
 and re-derived on receive.
 
@@ -387,6 +387,13 @@ Entity.upsert_from_hub_child          (entity_model.py — live bridge + catch-u
   3. blobs  — the catch-up pull requests expand=blobs; the live bridge
               follow-up-fetches when an op payload arrives blob-empty
 ```
+
+A record of a type with a file gets its file too: the local copy is whole, so it opens like one made
+here. The file is placed by the record's scope, or, for one kept on this machine only
+(`Entity.own_file_root`: a help desk ticket, a delegated task), in the record's own folder
+`records/<type>/<id>/`, in no project and no asset list. An arriving record never takes its type's
+"new" template text. Tasks have their own door, `materialize_remote_task`, with the same rules: the
+description, which the hub's lists leave out, is asked for only for a task that changed.
 
 Ordering is healed, not prevented: a comment can sync before its doc (the doc
 is layer-1-gated — staged install). It lands row-only, and the next

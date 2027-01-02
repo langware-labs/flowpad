@@ -4,13 +4,16 @@ import { EditorState, TextSelection } from '@milkdown/prose/state';
 import type { EditorView } from '@milkdown/prose/view';
 import { describe, expect, it } from 'vitest';
 import {
+  canAddTag,
+  closeTagMenu,
   createTagMentionsPlugin,
-  offeredTags,
-  openTagList,
+  openTagMenu,
   pickTag,
   setTagNames,
   tagMentionsKey,
+  wordsAt,
 } from '@src/components/milkdown-editor/plugins/tag-mentions';
+import { wikiHref, wikiNameOf } from '@src/components/milkdown-editor/source-text';
 
 const schema = new Schema({
   nodes: {
@@ -34,11 +37,10 @@ function open(text: string, block = 'paragraph') {
     if (!name && part.includes('|')) caret = at + part.indexOf('|');
     const shown = name ? words : part.replace('|', '');
     at += shown.length;
-    return shown ? schema.text(shown, name ? [schema.mark('link', { href: `/dock/assets/wiki/${name}` })] : []) : [];
+    return shown ? schema.text(shown, name ? [schema.mark('link', { href: wikiHref(name) })] : []) : [];
   });
   const doc = schema.node('doc', null, [schema.node(block, null, nodes)]);
   const view = {
-    focus() {},
     state: EditorState.create({ doc, plugins: [createTagMentionsPlugin()] }),
     dispatch(tr: EditorState['tr']) {
       this.state = this.state.apply(tr);
@@ -49,14 +51,20 @@ function open(text: string, block = 'paragraph') {
   const now = () => tagMentionsKey.getState(view.state)!;
   return {
     view,
-    offered: () => now().offer?.names ?? null,
+    /** What the menu is open for: what is typed after the `#`, or the words the button was pressed on. */
+    open: () => (now().place ? (now().place!.typed ?? { on: wordsAt(view.state) }) : null),
+    select: (from: number, to = from) =>
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to))),
     tags: () => now().mentions.map((m) => m.tag),
     type: (typed: string) => [...typed].forEach((c) => view.dispatch(view.state.tr.insertText(c))),
     remove: (from: number, to: number) => view.dispatch(view.state.tr.delete(from, to)),
     /** The text, with links as `[[…]]`. */
     text: () => {
       let out = '';
-      view.state.doc.firstChild!.forEach((node) => (out += node.marks.length ? `[[${node.text}]]` : node.text));
+      view.state.doc.firstChild!.forEach((node) => {
+        const name = wikiNameOf((node.marks[0]?.attrs.href as string | undefined) ?? '');
+        out += !name ? node.text : name === node.text ? `[[${name}]]` : `[[${name}|${node.text}]]`;
+      });
       return out;
     },
   };
@@ -92,40 +100,84 @@ describe('a link to a tag', () => {
 });
 
 describe('typing # and a letter', () => {
-  it('offers the tags whose last part starts with it first, and puts the picked one in the text', () => {
-    const { view, type, offered, text } = open('call |');
+  it('opens the menu for the word, and the picked tag takes its place', () => {
+    const { view, type, open: menu, text } = open('call |');
     type('#');
-    expect(offered()).toBeNull();
+    expect(menu()).toBeNull();
     type('le');
-    expect(offered()).toEqual(['crm.lead', 'leads', 'crm.lead.new_one', 'sales.my_lead']);
-    expect(offeredTags(TAGS, 'CRM.')).toEqual(['crm.lead', 'crm.lead.new_one']);
+    expect(menu()).toBe('le');
     pickTag(view, 'sales.my_lead');
+    expect(menu()).toBeNull();
     type('.');
     expect(text()).toBe('call [[sales.my_lead]].');
-    expect(offered()).toBeNull();
+    type(' #vi');
+    pickTag(view, 'violin'); // just made
+    type('!');
+    expect(text()).toBe('call [[sales.my_lead]]. [[violin]]!');
   });
 
-  it('ends with the pick, also when the button opened the list', () => {
-    const { view, type, offered, text } = open('call |');
-    openTagList(view);
-    type('lead');
-    expect(offered()).toContain('crm.lead');
-    pickTag(view, 'crm.lead');
-    expect(offered()).toBeNull();
-    type('s');
-    expect(offered()).toBeNull();
-    expect(text()).toBe('call [[crm.lead]]s');
+  it('stays closed for the word it was closed for, whatever is read meanwhile, and opens for the next', () => {
+    const { view, type, open: menu } = open('|');
+    type('#le');
+    closeTagMenu(view);
+    setTagNames(view, new Set(['leads']));
+    type('a');
+    expect(menu()).toBeNull();
+    type(' #s');
+    expect(menu()).toBe('s');
   });
 
   it.each([
     ['a number', '|', '#1le', 'paragraph'],
     ['the middle of a word', 'a|', '#le', 'paragraph'],
-    ['a word no tag has', '|', '#zz', 'paragraph'],
+    ['a word that cannot be a tag', '|', '#שלום', 'paragraph'],
     ['a space after it', '|', '#le ', 'paragraph'],
     ['a code block', '|', '#le', 'code'],
-  ])('offers nothing for %s', (_what, text, typed, block) => {
-    const { type, offered } = open(text, block);
+  ])('opens nothing for %s', (_what, text, typed, block) => {
+    const { type, open: menu } = open(text, block);
     type(typed);
-    expect(offered()).toBeNull();
+    expect(menu()).toBeNull();
+  });
+});
+
+describe('the button', () => {
+  it('puts the tag at the caret, or on the words that are selected, which stay as they are', () => {
+    const { view, open: menu, select, text } = open('ask the new customer now');
+    select(1);
+    openTagMenu(view);
+    expect(menu()).toEqual({ on: '' });
+    pickTag(view, 'leads');
+    expect(text()).toBe('[[leads]]ask the new customer now');
+    select(13, 27); // with the space after them
+    openTagMenu(view);
+    expect(menu()).toEqual({ on: 'new customer' });
+    pickTag(view, 'crm.lead');
+    expect(text()).toBe('[[leads]]ask the [[crm.lead|new customer]] now');
+  });
+
+  it.each([
+    ['words that are its name', 'call leads now', 6, 11, 'leads', 'call [[leads]] now'],
+    ['words that are its last part', 'call lead now', 6, 10, 'crm.lead', 'call [[crm.lead]] now'],
+    ['a tag', 'call [[crm.lead]] now', 6, 14, 'leads', 'call [[leads]] now'],
+    ['a tag with words', 'call [[crm.lead|her]] now', 6, 9, 'leads', 'call [[leads|her]] now'],
+  ])('on %s', (_what, doc, from, to, tag, after) => {
+    const { view, select, text } = open(doc);
+    select(from, to);
+    openTagMenu(view);
+    pickTag(view, tag);
+    expect(text()).toBe(after);
+  });
+
+  it('is off where a tag cannot be', () => {
+    const link = open('a [[My page]] b [c]');
+    link.select(5);
+    expect(canAddTag(link.view.state)).toBe(false);
+    link.select(1, 5);
+    expect(canAddTag(link.view.state)).toBe(false);
+    link.select(12, 16);
+    expect(canAddTag(link.view.state)).toBe(false);
+    link.select(1, 2);
+    expect(canAddTag(link.view.state)).toBe(true);
+    expect(canAddTag(open('|x', 'code').view.state)).toBe(false);
   });
 });

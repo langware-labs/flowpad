@@ -225,27 +225,27 @@ describe('preferences store + registry', () => {
 
   it('adopts a legacy localStorage value the backend file lacks, and persists it up', async () => {
     // User has an existing pre-migration value; backend file has nothing for it.
-    localStorage.setItem('flowpad-error-timespan', '1w');
+    localStorage.setItem('locale', '1w');
     localStorage.setItem('flowpad.terminal.pinnedOpeners', JSON.stringify(['a', 'b']));
     downloadSpy.mockResolvedValue('{}');
     const fresh = new InstancePreferences();
     await fresh.loadJson();
 
-    expect(fresh.get(PrefKey.ERROR_TIME_SPAN)).toBe('1w'); // string, raw-decoded
+    expect(fresh.get(PrefKey.LOCALE)).toBe('1w'); // string, raw-decoded
     expect(fresh.get(PrefKey.PINNED_OPENERS)).toEqual(['a', 'b']); // json-decoded
     // Adopted values are marked dirty → persisted up on flush.
     await fresh.saveJson();
     const written = lastWritten(writeSpy);
-    expect(written[PrefKey.ERROR_TIME_SPAN]).toBe('1w');
+    expect(written[PrefKey.LOCALE]).toBe('1w');
     expect(written[PrefKey.PINNED_OPENERS]).toEqual(['a', 'b']);
   });
 
   it('backend value wins over a legacy localStorage value (no adoption)', async () => {
-    localStorage.setItem('flowpad-error-timespan', '1w');
-    downloadSpy.mockResolvedValue(JSON.stringify({ [PrefKey.ERROR_TIME_SPAN]: '1h' }));
+    localStorage.setItem('locale', '1w');
+    downloadSpy.mockResolvedValue(JSON.stringify({ [PrefKey.LOCALE]: '1h' }));
     const fresh = new InstancePreferences();
     await fresh.loadJson();
-    expect(fresh.get(PrefKey.ERROR_TIME_SPAN)).toBe('1h');
+    expect(fresh.get(PrefKey.LOCALE)).toBe('1h');
   });
 
   // ===== merge-on-save (prefMan ↔ backend coherence) =====

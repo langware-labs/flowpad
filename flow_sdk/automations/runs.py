@@ -13,6 +13,7 @@ import logging
 from typing import Any, Iterable, Optional
 
 from flow_sdk.schema.data_spec.automation_spec import AutomationRun, RunStatus
+from flow_sdk.sources.errors import provider_named_in
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +160,7 @@ def fold(rows: Iterable[dict[str, Any]], catalog: Optional[dict[str, tuple[str, 
             why=_why(row, catalog),
             reason_code=row.get("reason_code"),
             error=outcome.get("error"),
+            data_driver=provider_named_in(outcome.get("error") or "") or None,
             duration_ms=outcome.get("duration_ms"),
             agentic_process_id=outcome.get("agentic_process_id"),
             event_id=row.get("event_id"),

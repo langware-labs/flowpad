@@ -39,11 +39,13 @@ export interface UseProjectOpenerOptions {
   /** Gate/map continuation: when set, context is adopted here and the caller's
    *  own navigation/stamping runs in this callback (see OpenProjectComponent). */
   onPicked?: (project: Project) => void | Promise<void>;
+  /** With `onPicked`: the app's own project stays as it is — the pick answers a question about one thing. */
+  keepContext?: boolean;
   /** Surface a user-facing error (e.g. folder-picker failure). */
   onError?: (message: string) => void;
 }
 
-export function useProjectOpener({ onProjectChanged, onPicked, onError }: UseProjectOpenerOptions = {}) {
+export function useProjectOpener({ onProjectChanged, onPicked, keepContext, onError }: UseProjectOpenerOptions = {}) {
   const { t } = useLingui();
   const { computeNode } = useAgentContext();
   const { currentDock, navigation } = useDockNavigation();
@@ -61,10 +63,8 @@ export function useProjectOpener({ onProjectChanged, onPicked, onError }: UsePro
       if (onPicked) {
         // Gate/map flows don't navigate through a project loader, so adopt the
         // context here. Entity stamping (task/conversation/project_id, mapping
-        // table writes, remap navigation) happens inside `onPicked` — the
-        // gate's apply callback owns it (and its own navigation) so the
-        // wasReplacement signal isn't clobbered by a pre-stamp here.
-        await selectProjectContext(project);
+        // table writes, remap navigation) happens inside `onPicked`, which owns it.
+        if (!keepContext) await selectProjectContext(project);
         try {
           await onPicked(project);
         } catch {
@@ -115,7 +115,7 @@ export function useProjectOpener({ onProjectChanged, onPicked, onError }: UsePro
         navigation.openDock(landing ? withHomePage(entry) : entry, undefined, { topLevel: true, workspace });
       }
     },
-    [isHome, onProjectChanged, onPicked, navigation, currentDock, workspaces],
+    [isHome, onProjectChanged, onPicked, keepContext, navigation, currentDock, workspaces],
   );
 
   const ensureProjectAndSetContext = useCallback(

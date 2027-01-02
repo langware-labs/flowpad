@@ -74,3 +74,20 @@ async def test_closing_mid_turn_is_remembered_until_the_session_opens_again(init
     assert [(p.status, p.turn_cut) for p in stored] == [(ss.CLOSED, True), (ss.CLOSED, False)]
     await stored[0].transition(ss.StatusEvent.START_REQUESTED)
     assert (await AgenticProcess.get_by_id(cut.id)).turn_cut is False
+
+
+@pytest.mark.asyncio
+async def test_a_permission_prompt_is_answered_by_a_key_and_never_by_a_message(initialize_test_db) -> None:
+    proc = await _working(pty_mode=True)
+    live_worker(proc)
+    await proc.permission_asked("Bash", {"command": "rm -rf build"})
+    held = await proc.prompt("go on")
+    assert (held.data["status"], proc.queue.prompts) == ("queued", ["go on"]), "typed, its Enter would say Yes"
+
+    async def after(shell_id: str, key: bytes) -> str:
+        await AgenticProcess.permission_key(shell_id, key)
+        return (await AgenticProcess.get_by_id(proc.id)).status
+
+    assert await after(proc.shell_id, b"\x1b[B") == ss.WAITING_PERMISSION, "an arrow only moves the choice"
+    assert await after("another-terminal", b"\r") == ss.WAITING_PERMISSION
+    assert await after(proc.shell_id, b"\r") == ss.WORKING

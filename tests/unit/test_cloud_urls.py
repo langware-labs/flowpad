@@ -12,6 +12,8 @@ from __future__ import annotations
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
+# Loaded before a test replaces the settings: a module first loaded inside the patch keeps the stand-in for good.
+from flow_sdk.cli.auth import login_ticket  # noqa: F401
 from flow_sdk.cli.auth.cloud_urls import desktop_login_callback_url
 
 

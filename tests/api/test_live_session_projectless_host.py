@@ -1,7 +1,7 @@
-"""A live session always has a folder to run in on the host.
+"""Where a live session runs when its conversation has no project on the host.
 
-With no project picked, and none that has a folder on the host, it runs in the
-instance's temp folder: Approve is never refused for it and no turn fails for it.
+With no project that has a folder here, Approve asks which one and approves nothing.
+"Run (Skip project)" is the host's answer too: the instance's temp folder.
 
 The conversation arrives through the bridge's own upsert, the host approves
 through the HTTP route, and the test awaits the route's real detached re-drive
@@ -59,40 +59,37 @@ async def _sent_to_guest(conv_id: str) -> list[str]:
     return [m.text for m in await FlowMessage.get_all({"conversation_id": conv_id}) if m.text]
 
 
-async def _ran_in_the_temp_folder(conv_id: str, session_id: str) -> None:
-    """Nothing told the guest it could not run, and the worker was started in the temp folder."""
-    assert not [t for t in await _sent_to_guest(conv_id) if COULD_NOT_RUN in t]
-    session = await RemoteWorkerSession.get_one({"id": session_id})
-    assert session.status == S.IDLE.value
-    ap = await AgenticProcess.get_one({"id": session.host_process_id})
-    assert ap.workdir == str(scratch_workdir())
-
-
 @pytest.mark.parametrize("conversation_project", [None, "a project with no folder on this machine"])
-async def test_approving_with_nothing_picked_runs_in_the_temp_folder(
+async def test_approving_with_no_project_asks_and_skip_runs_in_the_temp_folder(
     bootstrapped_client,
     user,
     fake_worker,  # noqa: F811
     conversation_project,
 ):
-    """The second case is the real one (2026-11-25, prod): Approve took the conversation's
-    project unchecked, and the guest got "the host's project has no folder to run in"."""
     conv_id, rws = await _projectless_chat_with_a_pending_session()
     if conversation_project:
         conv = await Conversation.get_one({"id": conv_id})
         conv.project_id = str(uuid.uuid4())
         await conv.save()
 
-    resp = await bootstrapped_client.post(f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={})
-    assert resp.json().get("status") == "SUCCESS", resp.text
+    approve = f"/api/v1/graph/remote_worker_session/{rws.id}/approve"
+    resp = await bootstrapped_client.post(approve, json={})
+    assert resp.json()["data"]["status"] == "needs_project", resp.text
+    assert (await RemoteWorkerSession.get_one({"id": rws.id})).status == S.PENDING.value
+
+    await bootstrapped_client.post(approve, json={"skip_project": True})
     await _redrives()
-
     assert len(fake_worker["prompts"]) == 1
-    await _ran_in_the_temp_folder(conv_id, rws.id)
+    session = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert session.status == S.IDLE.value
+    ap = await AgenticProcess.get_one({"id": session.host_process_id})
+    assert ap.workdir == str(scratch_workdir())
 
 
-async def test_a_session_approved_into_a_project_without_a_folder_still_runs(bootstrapped_client, user, fake_worker):  # noqa: F811
-    """A row approved before the place was checked: its next prompt runs, in the temp folder."""
+async def test_a_session_whose_project_lost_its_folder_fails_and_runs_nowhere_else(
+    bootstrapped_client, user, fake_worker  # noqa: F811
+):
+    """The host approved that project: its turns are not moved to another place on their own."""
     conv_id, rws = await _projectless_chat_with_a_pending_session()
     rws.project_id = str(uuid.uuid4())
     rws.status, rws.approved_here = S.ERROR.value, True
@@ -102,7 +99,8 @@ async def test_a_session_approved_into_a_project_without_a_folder_still_runs(boo
     await retry.save(notify=False)
     await process_inbound_prompt(retry.id, conv_id)
 
-    await _ran_in_the_temp_folder(conv_id, rws.id)
+    assert fake_worker["prompts"] == []
+    assert any(COULD_NOT_RUN in t for t in await _sent_to_guest(conv_id))
 
 
 async def test_approving_with_a_picked_project_runs_the_session_there(bootstrapped_client, user, fake_worker):  # noqa: F811

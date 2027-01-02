@@ -47,7 +47,7 @@ async def test_an_attachment_is_copied_only_from_inside_its_bundle(tmp_path, kin
     bundle = _flowmsg(tmp_path / "body.flowmsg", header, {"attachment/files/ok.txt": "an ordinary attachment"})
     assert secret.encode() not in bundle.read_bytes(), "control: the bundle does not carry the private file"
 
-    await unpack_bundle(bundle, "local", expected_id=fm_id)
+    await unpack_bundle(bundle, "local")
 
     message = get_default_records_data_root().resolve() / "flow_message" / fm_id
     assert (message / "embedded" / "data" / "ok.txt").is_file(), "control: the ordinary attachment was not copied"

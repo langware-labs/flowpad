@@ -123,7 +123,7 @@ async def test_headless_reuse_never_adopts_a_remote_row():
     from flow_sdk.app.actions.execute_prompt import _reuse_or_spawn_headless
 
     remote = await _remote_row()
-    spawned = await _reuse_or_spawn_headless(TARGET, workdir=str(Path.cwd()))
+    spawned = await _reuse_or_spawn_headless(TARGET, str(Path.cwd()), remote.id)
     assert spawned.id != remote.id
     assert spawned.hub_route is False
     loaded = await AgenticProcess.get_by_id(remote.id)

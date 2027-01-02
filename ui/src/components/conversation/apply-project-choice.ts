@@ -1,26 +1,19 @@
 import { apiClient, Conversation, dataManager, GRAPH_API_PREFIX, Project, Task, TypeId } from '@sdk';
 import type { IConversation } from '@sdk/entities/conversation';
 import type { ITask } from '@sdk/entities/task';
-import { type ProjectMapping, writeProjectMapping } from './useProjectMapping';
-
-export interface ApplyProjectResult {
-  /** True when at least one entity was actually written. */
-  saved: boolean;
-  /** True when the conversation already had a *different* `project_id` and it was replaced. */
-  wasReplacement: boolean;
-}
+import { writeProjectMapping } from './useProjectMapping';
 
 /**
  * Stamp a chosen Project onto a Task — its `project_id` and the `project_name` /
  * `project_root` annotations. Idempotent. The task only: its conversation is
- * filed by `stampProject`, which knows both.
+ * filed by `stampProject`, which knows both. Resolves to whether it was written.
  */
-export async function applyProjectToTask(taskId: string, project: Project): Promise<ApplyProjectResult> {
-  if (!taskId) return { saved: false, wasReplacement: false };
+export async function applyProjectToTask(taskId: string, project: Project): Promise<boolean> {
+  if (!taskId) return false;
   const task = await dataManager
     .getByTypeId<Task>(new TypeId(Task.type, taskId))
     .catch(() => null);
-  if (!task) return { saved: false, wasReplacement: false };
+  if (!task) return false;
 
   const previous = {
     project_id: task.project_id,
@@ -45,7 +38,7 @@ export async function applyProjectToTask(taskId: string, project: Project): Prom
     }
   }
 
-  return { saved, wasReplacement: false };
+  return saved;
 }
 
 async function saveConversationProjectLocally(conv: Conversation): Promise<Conversation> {
@@ -62,30 +55,27 @@ async function saveConversationProjectLocally(conv: Conversation): Promise<Conve
  * Stamp a chosen Project onto a Conversation. Used for task-less conversations
  * (project-scoped or hub-direct chats) where there's no task to anchor the
  * mapping. Sets `conversation.project_id`; `null` un-files it, so its next
- * launch asks for a project again. Idempotent. Returns
- * `wasReplacement=true` when the conversation previously pointed at a
- * different project.
+ * launch asks for a project again. Idempotent. Resolves to whether it was written.
  */
 export async function applyProjectToConversation(
   conversationId: string,
   project: Project | null,
-): Promise<ApplyProjectResult> {
-  if (!conversationId) return { saved: false, wasReplacement: false };
+): Promise<boolean> {
+  if (!conversationId) return false;
   const conv = await dataManager
     .getByTypeId<Conversation>(new TypeId(Conversation.type, conversationId))
     .catch(() => null);
-  if (!conv) return { saved: false, wasReplacement: false };
+  if (!conv) return false;
   const previous = conv.project_id ?? null;
   const next = project?.id ?? null;
-  if (previous === next) return { saved: false, wasReplacement: false };
-  const wasReplacement = !!previous && !!next;
+  if (previous === next) return false;
   conv.project_id = next;
   try {
     // `project_id` is a receiver-local mapping. Saving it through the generic
     // remote entity path adds Hub-Reflect and fails when the current user is
     // only a conversation member; the chip is projected from this field.
     await saveConversationProjectLocally(conv);
-    return { saved: true, wasReplacement };
+    return true;
   } catch (error) {
     conv.project_id = previous;
     throw error;
@@ -98,7 +88,7 @@ export async function applyProjectToConversation(
  * to the picked local project without re-prompting. No-op when either id
  * is missing.
  */
-export async function persistRemoteToLocalMapping(
+async function persistRemoteToLocalMapping(
   remoteProjectId: string | null | undefined,
   localProjectId: string | null | undefined,
 ): Promise<void> {
@@ -115,26 +105,9 @@ type ProjectSubject = {
   conversation?: Pick<IConversation, 'id' | 'project_id' | 'remote_project_id'> | null;
 };
 
-/**
- * The local project a conversation is already filed under, if any — the task's,
- * the conversation's, or the one this machine mapped its remote project to. The
- * same order the route loader uses. Pure: it reads, it never asks or saves.
- */
-export function savedProjectId({ task, conversation }: ProjectSubject, mapping: ProjectMapping): string | null {
-  const remote = conversation?.remote_project_id;
-  return task?.project_id ?? conversation?.project_id ?? (remote ? mapping[remote] : undefined) ?? null;
-}
-
 /** A project by id — null when it cannot be loaded. */
 export function loadProjectById(id: string): Promise<Project | null> {
   return dataManager.getByTypeId<Project>(new TypeId(Project.type, id)).catch(() => null);
-}
-
-/** The saved project, loaded — null when there is none or it has no folder on this machine. */
-export async function loadSavedProject(subject: ProjectSubject, mapping: ProjectMapping): Promise<Project | null> {
-  const id = savedProjectId(subject, mapping);
-  const project = id ? await loadProjectById(id) : null;
-  return project?.fs_storage_mount_path ? project : null;
 }
 
 /**
@@ -145,9 +118,9 @@ export async function loadSavedProject(subject: ProjectSubject, mapping: Project
  * under the project; never throws.
  */
 export async function stampProject({ task, conversation }: ProjectSubject, project: Project): Promise<boolean> {
-  const filed = async (what: string, save: () => Promise<ApplyProjectResult>, already: boolean) => {
+  const filed = async (what: string, save: () => Promise<boolean>, already: boolean) => {
     try {
-      return (await save()).saved || already;
+      return (await save()) || already;
     } catch (err) {
       console.error(`[project] could not file the ${what} under the project`, err);
       return false;
@@ -167,8 +140,7 @@ export async function stampProject({ task, conversation }: ProjectSubject, proje
  * under it, and map the sender's project to it for their next conversation.
  * Best-effort and independent of whatever the choice was made for — a caller
  * starts its work with the project in hand and never waits on this. Resolves to
- * whether the conversation is now under it (see `savedProjectId`): the task's
- * project wins, so a task that kept another one means it did not move.
+ * whether the conversation is now under it: the task's project wins, so a task that kept another one means it did not move.
  */
 export async function rememberProject(subject: ProjectSubject, project: Project): Promise<boolean> {
   const landed = await stampProject(subject, project);

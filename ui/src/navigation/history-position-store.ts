@@ -66,7 +66,8 @@ function dropLegacyKey(): void {
   }
 }
 
-function readIdx(win: Window): number | null {
+/** The router's own position of the entry on screen; null when it wrote none. */
+export function readIdx(win: Window): number | null {
   const state = win.history?.state as { idx?: unknown } | null | undefined;
   const idx = state?.idx;
   return typeof idx === 'number' ? idx : null;
@@ -109,7 +110,7 @@ export function syncHistoryPosition(action: HistoryAction, win: Window = window)
   if (!changed) return;
 
   if (next.maxIdx >= 0) writeStoredMaxIdx(next.maxIdx);
-  toplog.log('navigation', 'history-position', {
+  toplog.log('tab_switch', 'history-position', {
     action,
     idx: next.idx,
     maxIdx: next.maxIdx,

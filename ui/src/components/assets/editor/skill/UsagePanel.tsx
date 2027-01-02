@@ -69,11 +69,11 @@ function rememberScan(skillName: string, found: UsageSession[]): void {
 export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRef }) {
   const { t } = useLingui();
   const skillName = skill.name;
-  // A SKILL.md ref is always a compute-node ref, which is exactly what
-  // `localComputeNodeId` narrows to — no need to reach past FSRef's boundary.
-  const computeNodeId = skillFile.localComputeNodeId ?? '@local';
-  const workdir = skillFile.parent.path;
-  const file = skillFile.path.slice(skillFile.path.lastIndexOf('/') + 1);
+  // git asks by folder: a page opened by the skill's id has a path inside the skill, so its place on disk is the skill's.
+  const onDisk = skillFile.localComputeNodeId ? skillFile : (skill.doc ?? skillFile);
+  const computeNodeId = onDisk.localComputeNodeId ?? '@local';
+  const workdir = onDisk.parent.path;
+  const file = onDisk.path.slice(onDisk.path.lastIndexOf('/') + 1);
   const { navigation } = useDockNavigation();
 
   const [sessions, setSessions] = useState<UsageSession[] | null>(() => usageScanCache.get(skillName) ?? null);
@@ -189,7 +189,7 @@ export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRe
     if (!s) return;
     setRunning(true);
     try {
-      if (doAnalyze) await launchSessionAnalysis(s.sessionId, s.workerType);
+      if (doAnalyze) await launchSessionAnalysis(skill, s.sessionId, s.workerType);
       if (doImprove && cleanGit) {
         // Chain: if we just launched analysis, wait for its trace's findings; else go now.
         if (doAnalyze) setPendingImprove(s.sessionId);
@@ -203,7 +203,7 @@ export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRe
     } finally {
       setRunning(false);
     }
-  }, [selected, sessions, doAnalyze, doImprove, cleanGit, improve]);
+  }, [skill, selected, sessions, doAnalyze, doImprove, cleanGit, improve]);
 
   // Auto-chain: once the pending session's analysis produces findings, improve.
   useEffect(() => {
@@ -351,6 +351,7 @@ export function UsagePanel({ skill, skillFile }: { skill: Skill; skillFile: FSRe
               type="button"
               onClick={() =>
                 void launchSessionAnalysis(
+                  skill,
                   selected,
                   sessions?.find((x) => x.sessionId === selected)?.workerType ?? 'claude',
                 )

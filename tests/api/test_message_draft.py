@@ -158,6 +158,7 @@ async def test_a_private_message_is_read_here_only_until_it_is_shared(bootstrapp
     assert [m.id for m in await conv.messages()] == [sent.json()["data"]["id"]]
     await stream_inbox.recompute_unread("test")
     assert (await Conversation.get_one({"id": conv_id})).unread_count == 1
+    await note.save_fields({"automation": {"trigger_id": note_id, "name": "Invoice helper"}})
     # Typing in the composer leaves it alone.
     await _put(client, conv_id, {"text": "typing"})
     assert (await FlowMessage.get_one({"id": note_id})).text == "for me"
@@ -166,6 +167,7 @@ async def test_a_private_message_is_read_here_only_until_it_is_shared(bootstrapp
     assert shared.json().get("status") == "SUCCESS", shared.text
     note = await FlowMessage.get_one({"id": note_id})
     assert not note.is_private and not note.is_draft and note.written_here
+    assert note.automation is None, "what an automation answered is the person's own once shared"
     conv = await Conversation.get_one({"id": conv_id})
     assert [m.id for m in await conv.messages()][-1] == note_id  # the same row, appended last
     await stream_inbox.recompute_unread("test")

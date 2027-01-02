@@ -10,7 +10,7 @@
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 
 const h = vi.hoisted(() => ({
   openFile: vi.fn(),
@@ -88,6 +88,7 @@ vi.mock('@src/notifications', () => ({
   notify: { error: h.notifyError, success: vi.fn(), info: vi.fn() },
 }));
 
+import { dataContext, runtimeCaps, RuntimeKind } from '@sdk';
 import { ConnectionsManager } from '@src/components/connections-manager';
 
 const PROJECT = { type: 'project', id: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' } as never;
@@ -354,6 +355,78 @@ describe('ConnectionsManager — where a credential is used', () => {
     await userEvent.click(screen.getByTestId('add-connection-open'));
     expect(screen.getByTestId('add-connection-slack')).toBeTruthy();
     expect(screen.queryByTestId('add-connection-github')).toBeNull();
+  });
+});
+
+describe('ConnectionsManager — a provider of several sign-ins, one of them closed to new ones', () => {
+  const GROUPS = [
+    { name: 'drive', title: 'Google Drive', default: true, offered: false },
+    { name: 'gmail', title: 'Gmail', scopes: ['mail.modify'], offered: true },
+    { name: 'calendar', title: 'Google Calendar', offered: true },
+  ];
+  // As the desktop answers it: only what is held.
+  const held = { provider: 'google', kind: 'oauth', state: 'connected', connected: true, scopes: [] };
+  const GMAIL = { ...held, group: 'gmail', display_name: 'Google — Gmail' };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.providers = [{ name: 'google', display_name: 'Google', groups: GROUPS }];
+    h.grants = { google: 'none' }; // the provider's own token is Drive's
+    h.statuses = { google: 'DISCONNECTED' };
+  });
+  afterEach(() => {
+    h.connections = null;
+    cleanup();
+  });
+
+  it('offers each open sign-in on its own, and asks for that one', async () => {
+    h.connections = [];
+    render(<ConnectionsManager />);
+    expect(screen.queryByTestId(/^connection-row-google/)).toBeNull();
+
+    await userEvent.click(screen.getByTestId('add-connection-open'));
+    expect(screen.queryByTestId('add-connection-google')).toBeNull();
+    expect(screen.queryByTestId('add-connection-google:drive')).toBeNull();
+    expect(screen.getByTestId('add-connection-google:calendar').textContent).toContain('Google Calendar');
+    await userEvent.click(screen.getByTestId('add-connection-google:gmail'));
+    expect(h.connect).toHaveBeenCalledWith('google:gmail', 'google', undefined, {
+      group: 'gmail',
+      scopes: ['mail.modify'],
+    });
+  });
+
+  it('lists what is held under its own name, and still offers the other', async () => {
+    h.connections = [GMAIL];
+    render(<ConnectionsManager />);
+    expect(screen.getByTestId('connection-row-google:gmail').textContent).toContain('Google — Gmail');
+    expect(screen.queryByTestId('connection-row-google')).toBeNull();
+
+    await userEvent.click(screen.getByTestId('add-connection-open'));
+    expect(screen.queryByTestId('add-connection-google:gmail')).toBeNull();
+    await userEvent.click(screen.getByTestId('add-connection-google:calendar'));
+    expect(h.connect).toHaveBeenCalledWith('google:calendar', 'google', undefined, { group: 'calendar' });
+  });
+
+  it('keeps the closed one on the list while a sign-in to it is held', () => {
+    h.grants = { google: 'held' };
+    h.connections = [{ ...held, group: 'drive', display_name: 'Google' }, GMAIL];
+    render(<ConnectionsManager />);
+    expect(screen.getByTestId('connection-row-google')).toBeTruthy();
+  });
+
+  it('on the hub, reads what is held from the provider’s accounts', () => {
+    const caps = vi.spyOn(dataContext, 'caps', 'get').mockReturnValue(runtimeCaps(RuntimeKind.HUB));
+    onTestFinished(() => caps.mockRestore());
+    h.providers = [
+      {
+        name: 'google',
+        display_name: 'Google',
+        groups: GROUPS,
+        accounts: [{ group: 'gmail', account_key: 'id-work', identity: 'work@example.com' }],
+      },
+    ];
+    render(<ConnectionsManager />);
+    expect(screen.getByTestId('connection-account-google:gmail').textContent).toBe('work@example.com');
+    expect(screen.queryByTestId('connection-row-google')).toBeNull();
   });
 });
 

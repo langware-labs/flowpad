@@ -11,6 +11,3 @@ export interface SourceLook {
   /** The row's start border. */
   border: string;
 }
-
-/** A parked source: active, healthy-looking, and still never polled — said in its own words. */
-export const PARKED_DOT = 'bg-red-500';

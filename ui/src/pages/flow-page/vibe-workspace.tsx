@@ -135,6 +135,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
         projectId,
         currentDock,
         push: !hasPushedDisplayRef.current,
+        cause: payload.placement?.cause,
       });
       // Not addressable (a type with no editor and no path) is a real answer: the
       // target still lands in the display history, and the pane stays as it is.

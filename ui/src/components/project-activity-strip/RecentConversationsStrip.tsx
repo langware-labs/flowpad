@@ -50,39 +50,6 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 
 const VISIBLE_COUNT = 5;
 
-/**
- * Extract the sender's display name from an auto-generated conversation title.
- * NewConversationDialog builds titles as "<sender>, <recipient>[, …] - <date>",
- * so the leading segment before the first comma is the conversation
- * originator. This is the only place the sender's display name is reliably
- * stored — the conversation row and its messages carry only the recipient.
- * Returns null for custom titles (no "<comma> … - <date>" shape) so callers
- * can fall back to other sender signals (wire sender_name, roster).
- */
-function parseSenderFromTitle(title: string | null | undefined): string | null {
-  if (!title) return null;
-  const trimmed = title.trim();
-  const comma = trimmed.indexOf(',');
-  // Require both the comma and the " - " date separator so custom titles
-  // ("Hello, world") aren't mistaken for the auto-generated shape.
-  if (comma <= 0 || !trimmed.includes(' - ')) return null;
-  return trimmed.slice(0, comma).trim() || null;
-}
-
-/**
- * Extract the participant list from an auto-generated conversation title
- * ("<sender>, <recipient>[, …] - <date>") by dropping the trailing date
- * suffix — yielding the "<sender>, <recipient>" portion. Returns null for
- * custom titles that don't follow the shape so callers can fall back.
- */
-function parseParticipantsFromTitle(title: string | null | undefined): string | null {
-  if (!title) return null;
-  const trimmed = title.trim();
-  const dateSep = trimmed.lastIndexOf(' - ');
-  if (dateSep <= 0 || !trimmed.includes(',')) return null;
-  return trimmed.slice(0, dateSep).trim() || null;
-}
-
 interface RecentConversationsStripProps {
   /** Optional cap on rows visible before "Open all" appears. Defaults to 5. */
   visibleCount?: number;
@@ -569,27 +536,11 @@ function ConversationRow({
       ? t`You've been invited to a conversation`
       : null
     : rawPreview || (isInvitationRow ? t`You've been invited to a conversation` : null);
-  // Row label. A pending invitation shows "from <sender>" so the recipient
-  // sees who invited them. An accepted / ongoing conversation instead lists
-  // the participants ("Alice, bob@local.test"). Both are carried by the
-  // auto-generated title "<sender>, <recipient>[, …] - <date>"; custom titles
-  // fall back to SENDER signals only: the invitation message's wire-stamped
-  // ``sender_name``, then the non-self roster entry. NEVER ``created_by`` —
-  // on receiver-materialized rows that's whoever ran the local sync (the
-  // recipient), not the inviter (the "from <my git user.name>" bug).
-  const titleSender = parseSenderFromTitle(conv.title);
-  const wireSender =
-    (firstMessage && writerOf(known, firstMessage, conv).name) || null;
-  const rosterSender = (() => {
-    const other = (conv.members ?? []).find((p) => p && !known(p).isMe);
-    return other ? known(other).name : null;
-  })();
-  const inviterName = titleSender || wireSender || rosterSender;
-  const fromName = isInvitationRow
-    ? inviterName
-      ? `from ${inviterName}`
-      : null
-    : parseParticipantsFromTitle(conv.title);
+  // A pending invitation says who invited: the one who wrote its message, else the other member. Never ``created_by``
+  // (whoever ran the local sync) and never the title, which its sender types.
+  const other = (conv.members ?? []).find((p) => p && !known(p).isMe);
+  const inviterName = (firstMessage && writerOf(known, firstMessage, conv).name) || (other && known(other).name);
+  const fromName = isInvitationRow && inviterName ? `from ${inviterName}` : null;
 
   const handleClick = () => {
     if (isInvitationRow) return; // primary CTA is Accept; don't navigate

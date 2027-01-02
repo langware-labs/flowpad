@@ -92,11 +92,10 @@ logger = logging.getLogger(__name__)
 #:
 #: ``SessionEnd`` is deliberately absent: opencode's ``session.idle`` fires at
 #: TURN end, not session end, so mapping it would fire SessionEnd on every turn.
-_HOOK_CAPABILITIES: "HookCapabilities" = {
-    HookScope.PROCESS: HookCapability(
-        events=frozenset({HookEventType.USER_PROMPT_SUBMIT, HookEventType.SESSION_START}),
-    ),
-}
+_PROCESS_EVENTS = frozenset(
+    {HookEventType.USER_PROMPT_SUBMIT, HookEventType.SESSION_START, HookEventType.PERMISSION_REQUEST}
+)
+_HOOK_CAPABILITIES: "HookCapabilities" = {HookScope.PROCESS: HookCapability(events=_PROCESS_EVENTS)}
 
 
 class OpenCodeDriver:
@@ -197,7 +196,7 @@ class OpenCodeDriver:
         return dict(_HOOK_CAPABILITIES)
 
     def process_hook_snapshot(self, events: "Sequence[HookEventType]") -> dict:
-        return build_process_hook_snapshot(events, provider=self.name)
+        return build_process_hook_snapshot(events, provider=self.name, supported=_PROCESS_EVENTS)
 
     def prepare_process_hooks(
         self,
@@ -214,15 +213,9 @@ class OpenCodeDriver:
         because ``config_for_assets_dir`` finds it in this same assets dir and
         lists it in the ``opencode.json`` that ``OPENCODE_CONFIG`` points at.
         """
-        normalized = normalize_process_hook_events(events, provider=self.name)
-        # The shared normalizer validates against the V1 three-event set, which
-        # is WIDER than what opencode declares (no SessionEnd). Re-check against
-        # our own capability so a stale row can never render a plugin with a
+        # Against our own capability, so a stale row can never render a plugin with a
         # handler opencode would never call.
-        declared = _HOOK_CAPABILITIES[HookScope.PROCESS].events
-        unsupported = sorted(e.value for e in normalized if e not in declared)
-        if unsupported:
-            raise ValueError(f"Unsupported Opencode process hook event: {', '.join(unsupported)}")
+        normalized = normalize_process_hook_events(events, provider=self.name, supported=_PROCESS_EVENTS)
         if not normalized:
             assets.remove(PLUGIN_SUBDIR)
             return ProcessHookRuntime()

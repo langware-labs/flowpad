@@ -1,6 +1,5 @@
 import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
 import { SessionTabLine } from '@src/components/tabs/SessionTabLine';
-import { isOnNeedsYou } from '@src/store/session-queries';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -177,7 +176,7 @@ export const ProcessTabCard: React.FC<{
   const inTabTip = useInTabTip();
   const { data: process } = useEntity<AgenticProcess>(new TypeId(AgenticProcess.type, processId));
   const agent = useLaunchingAgent(process);
-  const needsYou = process && isOnNeedsYou(process) ? <NeedsYouCardActions process={process} /> : null;
+  const needsYou = process && <NeedsYouCardActions process={process} />;
   const details = process && isAdvanced ? <ProcessInfoTooltip process={process} statusReason={statusReason} /> : null;
 
   if (!agent) {

@@ -12,7 +12,7 @@ The screen was the Events dock until 2026-10-05.
 
 | URL                                                       | Place          | For                                                                                                                              |
 | --------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `/dock/automations`                                       | My automations | Everyone. One sentence per automation, its last result and next run, grouped by whose it is; Flowpad's own folded into one line. |
+| `/dock/automations`                                       | My automations | Everyone. A name and one sentence per automation, grouped by whose it is; Flowpad's own folded into one line. A search (name, sentence, prompt, agent or session) narrows the list and the status counts; a package one of whose rules matches stays whole. |
 | `/dock/automations?trigger=<id>` (`&tab=runs`)            | One automation | Build it as **When · Then**, with **Test** beside it (Check, recent real events, Run once now) and its Runs one tab away.        |
 | `/dock/automations?creating=<kind>[&recipe=<id>]`         | A new one      | Same page, empty or from a starter.                                                                                              |
 | `/dock/automations/runs` (`?status=failed&trigger=&run=`) | Runs           | Every fire: why it ran, what it did, what broke; "Run again with this event".                                                    |
@@ -244,7 +244,7 @@ a person wrote them, and only a person switches them off.
 
 ## A callback into a session
 
-A session can set a one-time rule that calls back into ITSELF: `flow process schedule "<prompt>" --at <ISO time> | --in 2h` (`schedules` lists the waiting ones, `unschedule <id>` removes one). It is an
+A session can set a one-time rule that calls back into ITSELF: `flow process schedule "<prompt>" --name "<short name>" --at <ISO time> | --in 2h` (`--name` is what the list calls it, else the start of the prompt; `schedules` lists the waiting ones, `unschedule <id>` removes one). It is an
 ordinary `date` schedule made through `POST /graph/trigger` with one `prompt_process` action
 (`ActionType.PROMPT_PROCESS`: `target_type_id` is the session, `prompt` what it is asked). Row-only — a
 session id is one machine's, so no `trigger.json` can say it.
@@ -298,11 +298,24 @@ session id is one machine's, so no `trigger.json` can say it.
   cancelled · needs\_review · failed), a one-line `summary` (also the message's text) and `details` rows. The
   conversation draws that file in place with the kind's viewer (`MessageValueCard` → the
   `automation-result-viewer` asset) — any message carrying a `card.value.json` is drawn by its kind the same
-  way, and its text is the fallback where the file is not on the machine. *Ask about this* and *Open the automation*
-  are the Automations conversation app's (`docs/snippets/conversation-apps.md`), with the latest result beside the
+  way, and its text is the fallback where the file is not on the machine. *Ask about this*
+  is the Automations conversation app's (`docs/snippets/conversation-apps.md`), with the latest result beside the
   chat. `post_automation_result`
   (`app/automation_message.py`) is the one poster: a reply wait's end (answered, expired, cancelled), the
   Daily usage summary, and a real run that failed (`post_failure`, once per streak of the same error).
+- **What an automation posts says which automation it is.** Every message an automation writes carries an
+  `AutomationMark` (`FlowMessage.automation`, `automation_spec.py`): the rule and its name, `action` (what it does, one of
+  `ACTION_WORDS`, from `describe.action_of`), `status` (how it ended), `why` (one sentence, from `describe.why_of` or the
+  wait) and the run. It is private to this machine and written by the poster, never read from a request. Every place that
+  lists or opens the message starts with it through one component (`AutomationPrefix`):
+  `[⚡ Automations] : [Run script] : [Failed] : Back up the notes folder`. That is the Stream Inbox row, the conversation's title, the
+  arrival notice, the private message's header, and a person's row with a private answer (`usePrivateAnswers`). A run
+  that went well shows no outcome. The sender reads "Flowpad"; what the person writes there keeps their name.
+- **Open the automation shows it beside the message.** The message's main button, under its *Why*, opens the
+  conversation's **Automation** tab (`MessageAutomationPanel`, the calendar's own run card): how this one ended, when it
+  runs, on or off, *Edit automation* and *View run*. Only *Edit automation* leaves the conversation.
+- **A wait is called after who was asked and where**, "Dana Levi · Leftovers study" (`reply_callbacks.wait_name`): the people
+  the question tagged, else everyone else in the conversation (two names, then `+N`); with nobody known, `Reply to “…”`.
 - **A result a person acts on is an app message.** `post_app_message` posts a nano-app (`app.html`, see
   `docs/glossary.md`) and the value it opens on. The conversation draws the app's `block` slot in the bubble
   (`MessageWidget`), so the work is reviewed and done there (the app is handed the message's state
@@ -320,6 +333,9 @@ session id is one machine's, so no `trigger.json` can say it.
   run posts nothing. The answer is linked to its run, its rule and the message it is about, and replies to that message
   when posted beside it. Those links are private context: sharing the answer sends none of them. The person sees them
   in the Related panel beside the private message (`PrivateMessageFrame`).
+- **A person's "Remind me" is none of these.** It is a one-time schedule too, with the action `remind`
+  (`builtin/reminder.py`), but it is the person's: the session is not told of it, and the Automations page, its run
+  history and the last-hour count leave it out. Calendar shows it ([needs you](needs-you.md#dismiss-and-remind-me)).
 - **Gone with the session.** Deleting a session deletes its waiting callbacks (`drop_callbacks`); a
   fired one stays, as every spent one-shot does.
 

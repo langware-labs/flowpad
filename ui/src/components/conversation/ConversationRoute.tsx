@@ -265,7 +265,7 @@ export function ConversationRoute() {
     <>
       {/* Open-the-session / launch-a-worker — the conversation always shows
           exactly one of the two (never neither). Logged-out skips it. */}
-      {!hub && cloudUser && conversation && <ConversationHeaderSession conversation={conversation} task={task} />}
+      {!hub && cloudUser && conversation && <ConversationHeaderSession conversation={conversation} />}
       {conversation?.id && <ConversationAutomationChip conversationId={String(conversation.id)} />}
       {/* Roster fetch is pointless under the logged-out overlay — skip it. */}
       {/* A channel's people are on the channel — no roster to fetch, nobody to invite. */}

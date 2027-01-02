@@ -369,9 +369,6 @@ class Conversation(ProjectedFields, Entity):
     # pattern as ``dismissed_at``). Per-message ``FlowMessage.is_read``
     # remains independent and is not affected by archive.
     archived_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
-    # When this conversation's plan sessions were last linked into its context (``index-plan-sessions``):
-    # sessions started before the link existed are found once, then never searched for again.
-    plan_sessions_indexed_at: Optional[datetime] = APIField(default=None, sharing=Sharing.PRIVATE)
     # Local recency (``project_pointers_to_entity``, from the messages' own clocks): the hub
     # re-stamps its ``updated_date`` on bare touches, so it is never adopted as this — the hub
     # clock is ``hub_updated_date``. Derived: renaming the conversation or attaching a session to it is
@@ -1197,6 +1194,14 @@ class Conversation(ProjectedFields, Entity):
             except Exception as e:  # noqa: BLE001
                 logging.warning("[conv.share] host asset %s failed (non-fatal): %s", tid, e)
         return targets
+
+    async def project_owner(self) -> Optional[Entity]:
+        """Its task that has a project, else the conversation it is grouped under."""
+        from flow_sdk.builtin.task import Task  # noqa: PLC0415
+
+        tasks = await Task.of_conversation(str(self.id))
+        filed = next((task for task in tasks if task.project_id), None)
+        return filed or await Entity.load_by_type(self.type, self.parent_conversation_id)
 
     async def authored_here(self) -> bool:
         """Whether this conversation holds something written here: an ask captured for the hub

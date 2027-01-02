@@ -59,6 +59,7 @@ beforeEach(() => {
   linked = [MESSAGE, PLAN, CONVERSATION];
   vi.spyOn(instancePreferences as never, '_scheduleFlush').mockImplementation(() => undefined);
   instancePreferences.set(PrefKey.RELATED_TASK_HIDDEN, null);
+  instancePreferences.set(PrefKey.RELATED_AUTOMATION_HIDDEN, null);
   vi.spyOn(dataManager, 'getAllTypeInfos').mockReturnValue(
     ['task', 'flow_message', 'project', 'shell', 'spec', 'claude_session', 'trigger'].map((type_name) => ({ type_name })) as never,
   );
@@ -79,6 +80,16 @@ describe('RelatedItems', () => {
     expect(screen.getAllByTestId('related-row')[1].textContent).toContain('Automation');
     await choose('automations');
     await waitFor(() => expect(names()).toEqual(['The plan']));
+  });
+
+  it('is one line a row on a narrow panel that is not its own to close, with a filter of its own', async () => {
+    linked = [MESSAGE, PLAN];
+    render(<RelatedItems typeId={new TypeId('trigger', id(5))} place="automation" startsHidden={['messages']} compact={{}} />);
+    await waitFor(() => expect(screen.getAllByTestId('related-row').map((each) => each.title)).toEqual([expect.stringContaining('The plan')]));
+    expect(screen.queryByTestId('related-close')).toBeNull();
+    await choose('messages');
+    await waitFor(() => expect(screen.getAllByTestId('related-row')).toHaveLength(2));
+    expect(instancePreferences.get(PrefKey.RELATED_TASK_HIDDEN)).toBeNull();
   });
 
   it('pins one row with its button, then lists links and files newest first', async () => {

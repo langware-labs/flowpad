@@ -83,9 +83,33 @@ describe('nothing typed', () => {
     ]);
   });
 
-  it('starts an untagged thing at the top level, the most used first, with no event name nobody uses', () => {
-    expect(draw({})).toEqual(['tag sales', 'tag support', 'tag agent']);
+  it('shows an untagged thing every tag, the most used branch first, but no event name nobody uses', () => {
+    expect(draw({})).toEqual([
+      'tag sales',
+      '  tag sales.pricing',
+      '  tag sales.prices',
+      'tag support',
+      '  tag support.billing',
+      '    tag support.billing.invoices',
+      '    tag support.billing.refunds',
+      '      tag support.billing.refunds.partial',
+      '  tag support.account',
+      '    tag support.account.login',
+      '  tag support.shipping',
+      'tag agent',
+      '  tag agent.failed',
+      'path --acme--',
+      '  tag --acme--.returns',
+    ]);
     expect(quickTagRows({ tags }).first).toBeNull();
+  });
+
+  it('shows a name that cannot be picked here only as the way to those under it, and never offers to make it', () => {
+    const usable = (name: string) => !['sales', 'support.shipping'].includes(name);
+    const shown = draw({ usable });
+    expect(shown[0]).toBe('path sales');
+    expect(shown.join()).not.toContain('support.shipping');
+    expect(draw({ usable, text: 'sales' })).toEqual(['path sales', '  tag sales.pricing', '  tag sales.prices']);
   });
 });
 

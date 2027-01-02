@@ -14,7 +14,7 @@ import {
   tabMarkIcon,
 } from '@src/hooks/use-entity-notes';
 import { DEFAULT_NOTE_COLOR, NOTE_COLOR_TOKENS, NOTE_PALETTE, noteColor } from '@src/components/notes/note-palette';
-import { buildNotePrompt, noteWorkerContext } from '@src/components/notes/useNoteWorker';
+import { buildNotePrompt, noteWorkerContext } from '@src/components/notes/note-prompt';
 
 const PROC = new TypeId(AgenticProcess.type, 'd426b6f0-27d3-4d1d-a5b0-283fc0d160e7');
 const OTHER = '7c0e7f8a-1b2c-4d3e-8f90-a1b2c3d4e5f6';

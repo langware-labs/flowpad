@@ -40,8 +40,8 @@ async def launch_with_outcome(*, prompt: str, **launch) -> PromptResult:
     return said.model_copy(update={"exit_code": ExitCode.NOT_YET, "detail": detail, "reported": receipt.reported})
 
 
-async def run_process_call(call: ProcessCall, *, workdir: Path) -> ReturnedValue:
-    """The call's run, as ``launch_with_outcome`` answers it. Never raises."""
+async def run_process_call(call: ProcessCall, *, workdir: Path, project_id: str = "") -> ReturnedValue:
+    """The call's run, as ``launch_with_outcome`` answers it. ``project_id``: the project ``workdir`` is, if any. Never raises."""
     exe = call.exe
     # The call is the sender's: which agent runs here is never theirs to pick.
     if not isinstance(exe, AgentOp) or exe.agent != PROMPT_AGENT:
@@ -52,6 +52,7 @@ async def run_process_call(call: ProcessCall, *, workdir: Path) -> ReturnedValue
         # Never the prompt: it is the sender's text, and the process row is indexed and kept.
         name="Prompt call",
         workdir=workdir,
+        project_id=project_id,
         timeout_seconds=exe.timeout(),
         remember_prompt=False,
         # The sender's trace: the agent's own calls join that run, under this call.

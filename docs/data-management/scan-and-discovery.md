@@ -348,7 +348,7 @@ recent = q.apply(all_sessions)
   ]
   ```
 
-  This list is only the bootstrap fallback; `tests/unit/test_indexable_types.py` asserts every default-indexed type is in the derived `indexable_types()` set. Runtime-only types (`BOOKMARK`, `ANNOTATION`, `AGENTIC_PROCESS`, `RECORD_ERROR`, `CLAUDE_ERROR`) are intentionally excluded.
+  This list is only the bootstrap fallback; `tests/unit/test_indexable_types.py` asserts every default-indexed type is in the derived `indexable_types()` set. Runtime-only types (`BOOKMARK`, `ANNOTATION`, `AGENTIC_PROCESS`, `RECORD_ERROR`) are intentionally excluded.
 - **Scan/index logging** (`flow_sdk/fs_store/indexer/index_log.py`, not the registry): `append_scan(...)`, `append_index(...)`, `get_last_scan_at(type)`, `get_last_index_at(type)`.
 - **Index status:** `await get_index_status(...)` → `IndexStatus` (`never_indexed`, `last_indexed_at`, `stale`, `per_type` with entity counts).
 - **Index clearing:** `await clear_index(types)` deletes FTS entries + entities for the given types (or all).
@@ -449,11 +449,9 @@ Both scan and index emit `progress_report` FlowData events via the shared indexe
 
 ## Error Record Handling
 
-### RecordError / ClaudeErrorRecord
+### RecordError
 
-**Source:** `flow_sdk/fs_store/operations/claude_error.py`, `flow_sdk/fs_store/operations/claude_debug_log.py`
-
-Error records (`record_error`, `claude_error`) are registered via `flow_sdk/fs_store/indexer/registrations.py` (operations modules) but have **no FSIndexer walker** — they are runtime-only and excluded from `_BUILTIN_DEFAULT_TYPES` / orphan detection. `claude_error` records carry fingerprint-based dedup (SHA256 of normalized error text) and triage statuses (`open`, `ignored`, `ignored_until`, `task_created`), parsing `~/.claude/debug/*.txt`. Their cleanup is wired into `index_log.clear_index()`.
+Error records (`record_error`) have **no FSIndexer walker** — they are runtime-only and excluded from `_BUILTIN_DEFAULT_TYPES` / orphan detection.
 
 ---
 

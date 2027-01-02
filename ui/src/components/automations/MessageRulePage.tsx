@@ -303,7 +303,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
           task: 'Use the auto-stream-inbox skill on the message automation open beside the chat: explain it, find out what is wrong with it, or change it.',
           ask: triggerId ? t`Ask about this automation, or say what to change` : t`What should happen with messages like this?`,
           chatKey: triggerId ? `automation:${triggerId}` : undefined,
-          start: () => ({ name: triggerQuery.data?.name || t`New automation` }),
+          name: () => triggerQuery.data?.name || t`New automation`,
         }),
     title: t`Open in Vibe`,
     beside: DockPointer.forAutomations(route),

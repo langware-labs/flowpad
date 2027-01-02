@@ -248,16 +248,19 @@ export function quickPromptsFor(annotations: readonly Annotation[], owners: Quic
   );
 }
 
-export async function addQuickPrompt(
+/** Returns the new prompt at once — its id is known before the save lands, so the list can spot its row. */
+export function addQuickPrompt(
   content: string,
   owner: { type: 'user' | 'project'; id: string; name: string },
   /** The prompts already listed: the new one goes above them all. */
   existing: readonly Annotation[] = [],
-): Promise<void> {
+): Annotation {
   const target = { typeId: new TypeId(owner.type, owner.id), name: owner.name };
   const first = Math.min(1, ...existing.map((n) => quickPromptOrder(n) ?? 1)) - 1;
   const data = { last_used_at: new Date().toISOString(), order: first };
-  await newNote(target, content, DEFAULT_NOTE_COLOR, { subkind: 'quick_prompt', data }).save([]);
+  const note = newNote(target, content, DEFAULT_NOTE_COLOR, { subkind: 'quick_prompt', data });
+  void note.save([]);
+  return note;
 }
 
 export async function touchQuickPrompt(note: Annotation): Promise<void> {

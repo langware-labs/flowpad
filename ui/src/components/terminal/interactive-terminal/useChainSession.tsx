@@ -1,17 +1,16 @@
-import { AgenticProcess, ProcessKind, SessionRelation } from '@sdk';
+import { type AgenticProcess, SessionRelation } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ProjectSelector } from '@src/components/project-selector';
 import { projectEntitiesToSelectorItems } from '@src/components/project-selector/project-items';
 import { workerLabel } from '@src/components/lens-viewer/shared/transcript-features/transcript-utils';
 import { VibeWorkerSelect } from '@src/pages/flow-page/vibe-worker-select';
+import { useStartWorker } from '@src/components/workers/context-worker';
 import type { WorkerType } from '@src/components/workers/worker-types';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
 import { useProjects } from '@src/hooks/use-projects';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { notify } from '@src/notifications';
 
 /** The first turn of a chained session: review the session it was chained from. */
 export function chainPrompt(process: Pick<AgenticProcess, 'worker_type' | 'session_id'>): string {
@@ -24,7 +23,7 @@ export function chainPrompt(process: Pick<AgenticProcess, 'worker_type' | 'sessi
  */
 export function useChainSession(process: AgenticProcess): { start: () => void; picker: ReactNode } {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
+  const { start } = useStartWorker();
   const defaultWorkerType = useDefaultWorkerType();
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -33,26 +32,19 @@ export function useChainSession(process: AgenticProcess): { start: () => void; p
   const items = useMemo(() => projectEntitiesToSelectorItems(projects).filter((p) => !!p.path), [projects]);
 
   const launch = async () => {
-    const project = items.find((p) => p.id === projectId);
-    if (!project) return;
-    try {
-      const chained = await AgenticProcess.launch({
-        workerType,
-        workdir: project.path,
-        projectId,
-        launchPrompt: chainPrompt(process),
-        enableAssistant: true,
-        processType: ProcessKind.Analysis,
-        sharedContextEntities: [process.typeId.toString()],
+    if (!projectId) return;
+    const opened = await start(process.typeId, {
+      worker: workerType,
+      fresh: true,
+      chosen: { project_id: projectId },
+      target: '', // not one of this session's analyses
+      prompt: () => chainPrompt(process),
+      session: {
         // The backend answers with the other half: this session lists the new one as forwarded.
-        sharedContextEntityData: { [process.typeId.toString()]: { relation: SessionRelation.ForwardedFrom } },
-      });
-      setOpen(false);
-      void navigation.openShellProcess(chained.id);
-    } catch (err) {
-      console.error('[chain-session] launch failed', err);
-      notify.error({ title: t`Failed to start session` });
-    }
+        shared_context_entity_data: { [process.typeId.toString()]: { relation: SessionRelation.ForwardedFrom } },
+      },
+    });
+    if (opened) setOpen(false);
   };
 
   const picker = (

@@ -94,11 +94,15 @@ def test_process_cell_is_supported_iff_declared(harness: str):
 V1_VENDORS = ("claude", "codex", "copilot")
 
 
-#: The deliberate additions on top of the shared set, both things Claude's
+#: The deliberate additions on top of the shared set, all things the
 #: transcript does not show in time: ``PreToolUse`` (matcher-scoped to the
-#: user-input tools) is how Flowpad learns a question is waiting, and ``Stop``
-#: carries the background work still running when a turn ends.
-PROCESS_EXTRAS = {"claude": frozenset({HookEventType.PRE_TOOL_USE, HookEventType.STOP})}
+#: user-input tools) is how Flowpad learns a question is waiting,
+#: ``PermissionRequest`` a permission prompt, and ``Stop`` carries the
+#: background work still running when a turn ends.
+PROCESS_EXTRAS = {
+    "claude": frozenset({HookEventType.PRE_TOOL_USE, HookEventType.PERMISSION_REQUEST, HookEventType.STOP}),
+    "opencode": frozenset({HookEventType.PERMISSION_REQUEST}),
+}
 
 
 @pytest.mark.parametrize("harness", V1_VENDORS)
@@ -111,7 +115,7 @@ def test_v1_vendors_support_exactly_the_same_event_set(harness: str):
 def test_no_vendor_declares_an_event_outside_the_catalogue(harness: str):
     """A vendor may support FEWER events, never an event nobody else knows.
 
-    opencode declares two of the three: its ``session.idle`` fires at TURN end,
+    opencode declares two of the shared three: its ``session.idle`` fires at TURN end,
     not session end, so mapping SessionEnd would fire it on every turn.
     """
     assert _process_manager(harness).supported_events() <= PROCESS_EVENTS | PROCESS_EXTRAS.get(harness, frozenset())
@@ -120,7 +124,9 @@ def test_no_vendor_declares_an_event_outside_the_catalogue(harness: str):
 def test_opencode_declares_the_subset_it_can_actually_serve():
     from flow_sdk.builtin.hooks import HookEventType as E
 
-    assert _process_manager("opencode").supported_events() == frozenset({E.USER_PROMPT_SUBMIT, E.SESSION_START})
+    assert _process_manager("opencode").supported_events() == frozenset(
+        {E.USER_PROMPT_SUBMIT, E.SESSION_START, E.PERMISSION_REQUEST}
+    )
 
 
 # ── cross-cutting invariants ────────────────────────────────────────────────

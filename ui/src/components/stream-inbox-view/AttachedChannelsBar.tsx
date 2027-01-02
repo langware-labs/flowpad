@@ -3,7 +3,7 @@
  * as a row of round marks with a status dot; the host decides which line it sits on
  * (presence-row pattern): green check = listening, dashed ring = paused. A source a person must act
  * on (`needsPerson`) is NOT a mark: those are counted in one yellow chip before the marks, which
- * lists them (`ChannelWarningsChip`) — never in both places.
+ * says what is wrong (`SourcesMark`) — never in both places.
  * ONE mark per channel kind (provider + channel, the identity a
  * glyph draws): several sources of one kind share a mark that carries their
  * count, and hovering it lists just those sources with their switches.
@@ -28,7 +28,6 @@
  */
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Agent, DataSource, type DataDriver, type QueryRequest, TypeId } from '@sdk';
-import { NavBadge } from '@src/components/ui/nav-badge';
 import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
@@ -42,6 +41,9 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/u
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Switch } from '@src/components/ui/switch';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
+import { ErrorChip } from '@src/components/errors/ErrorChip';
+import { SourcesMark } from '@src/components/errors/SourcesMark';
+import { useSourceError } from '@src/components/errors/use-error-at';
 import { useSourceGlyphs } from '@src/components/data-sources/SourceGlyph';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import {
@@ -51,6 +53,7 @@ import {
   messageChannelChoices,
   choiceKey,
   offerOf,
+  readsThroughBrowser,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
 import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
@@ -62,16 +65,12 @@ import { useSourceDelete } from '@src/components/data-sources/use-source-delete'
 import { useSourceToggle } from '@src/components/data-sources/use-source-toggle';
 import { CallControls } from '@src/components/voice/CallControls';
 import {
-  ATTENTION,
   attentionReason,
   type ChannelMark as MarkState,
   markOf,
   needsPerson,
-  attentionHeadline,
-  attentionText,
 } from '@src/components/data-sources/source-attention';
-import { openSourceSetup } from '@src/components/setup-wizard/source-setup-store';
-import { useSourcePull } from '@src/components/data-sources/source-parts';
+import { useSourcePull } from '@src/components/data-sources/source-pull';
 import {
   APP_ACCESS_CHANNEL,
   AUTOMATIONS_CHANNEL,
@@ -81,7 +80,7 @@ import {
   FLOWPAD_CHANNEL,
 } from './channel-owner';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
-import { MARK, MARK_BADGE, MARK_GREYED, MARK_SELECTED, MARK_TOOL, ROW_CONTROL } from './marks';
+import { MARK, MARK_BADGE, MARK_GREYED, MARK_SELECTED, ROW_CONTROL } from './marks';
 
 const NO_OFFERS: ChannelOffer[] = [];
 
@@ -280,7 +279,7 @@ export function AttachedChannelsBar({
       aria-label={t`Attached channels`}
     >
       {flagged.length > 0 && (
-        <ChannelWarningsChip sources={flagged} specFor={specFor} onDelete={setDeleting} footer={seeAll} />
+        <SourcesMark sources={flagged} footer={seeAll} />
       )}
       {leading}
       {shows(FLOWPAD_CHANNEL) && (
@@ -355,7 +354,7 @@ export function AttachedChannelsBar({
             {/* `onFocusOutside` is refused: flipping a switch disables it while it
                   saves, focus falls to the body, and Radix would read that as
                   "clicked elsewhere" and close the list mid-action. */}
-            <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
+            <PopoverContent align="end" className="w-96 p-0" onFocusOutside={(e) => e.preventDefault()}>
               <ChannelList
                 title={t`Channels`}
                 sources={listed ?? rows}
@@ -382,57 +381,6 @@ export function AttachedChannelsBar({
 }
 
 const MARK_HOVER = { openDelay: 150, closeDelay: 120 };
-
-/** Every source a person must act on, as ONE chip with their count; opening it lists them with the
- *  same rows the details popover shows (the reason is the control that recovers it). */
-export function ChannelWarningsChip({
-  sources,
-  specFor,
-  onDelete,
-  footer,
-  label,
-}: {
-  sources: DataSource[];
-  specFor: SpecFor;
-  onDelete: (source: DataSource) => void;
-  footer: ReactNode;
-  /** What the chip says of them, when they are not channels (calendars). */
-  label?: string;
-}) {
-  const { t } = useLingui();
-  const count = sources.length;
-  const said = label ?? t`${count} channels need attention`;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            MARK,
-            MARK_TOOL,
-            'border-yellow-500/60 bg-background text-yellow-600 hover:border-yellow-500 dark:text-yellow-400',
-          )}
-          aria-label={said}
-          title={said}
-          data-testid="channel-warnings-chip"
-        >
-          <TriangleAlert className="size-3.5" />
-          <NavBadge count={count} className="-end-1 -top-1 border-2 border-background bg-yellow-500 text-white" />
-        </button>
-      </PopoverTrigger>
-      {/* `onFocusOutside` is refused for the same reason as the details popover below. */}
-      <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
-        <ChannelList
-          title={t`Needs attention · ${count}`}
-          sources={sources}
-          specFor={specFor}
-          onDelete={onDelete}
-          footer={footer}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 /** Channels already added, by choice key (group, else driver name) → the tooltip their disabled tile shows. */
 export function addedChannels(
@@ -797,10 +745,8 @@ const specFor =
   () =>
     spec;
 
-/** One line of a channel list: glyph, name, why it is not delivering, the on/off
- *  switch and a delete. For a row a person must act on, the reason IS the control —
- *  pressing it runs the verb that recovers that kind (`ATTENTION[kind].verb`); a source in
- *  setup reads "Setup required" and pressing it opens its Setup. */
+/** One line of a channel list: glyph, name, the chip of what is wrong with it (its card has the fix), the on/off
+ *  switch and a delete. */
 function ChannelRow({
   source,
   spec,
@@ -815,20 +761,11 @@ function ChannelRow({
   const { verify, busy: verifying } = useSourceVerify(source);
   const { pull, pulling } = useSourcePull(source);
   const { Base, Badge } = useSourceGlyphs()(spec, source.channel, source.id);
-  const attention = attentionReason(source);
-  const state = markOf(attention);
-  // The words stay the foreground colour (coloured text on a dark theme does not read); the strip
-  // above the list says the same thing at full width. A paused row needs no line: its switch says it.
-  const flagged = attention && state === 'parked' ? attention : null;
+  const state = markOf(attentionReason(source));
+  const problem = useSourceError(source);
   // A channel read through a browser shows that browser on a line under its row: name, status, one button.
   const offer = offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>);
-  const readsThroughBrowser = !!offer?.fields?.includes('browser');
-  const recover = {
-    setup: { label: t`Setup`, run: () => openSourceSetup(source), busy: false },
-    verify: { label: t`Verify`, run: verify, busy: verifying },
-    resume: { label: t`Resume`, run: toggle, busy },
-    pull: { label: t`Pull`, run: pull, busy: pulling },
-  }[flagged ? ATTENTION[flagged.kind].verb : 'verify'];
+  const throughBrowser = readsThroughBrowser(spec, source.config);
   return (
     <>
       <div
@@ -845,19 +782,11 @@ function ChannelRow({
               {source.account_key}
             </span>
           )}
-          {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
-            <button
-              type="button"
-              onClick={() => void recover.run()}
-              disabled={recover.busy}
-              title={`${recover.label}: ${attentionText(flagged)}`}
-              className="block w-full truncate text-left text-[11px] underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60"
-              data-testid="attached-channel-verify"
-            >
-              {attentionHeadline(flagged)}
-            </button>
-          )}
         </span>
+        {/* The browser's own line says it for a channel that cannot be read through it. */}
+        {problem && !(throughBrowser && isBrowserError(source.error_code)) && (
+          <ErrorChip shown={problem} align="end" />
+        )}
         <Switch
           checked={state !== 'off'}
           aria-busy={busy || undefined}
@@ -904,7 +833,7 @@ function ChannelRow({
           <Trash2 className="size-3.5" />
         </button>
       </div>
-      {readsThroughBrowser && (
+      {throughBrowser && (
         <ChannelBrowserLine
           source={source}
           channel={offer?.title || source.name || source.provider}

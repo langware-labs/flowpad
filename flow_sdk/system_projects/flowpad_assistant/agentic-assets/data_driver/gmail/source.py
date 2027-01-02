@@ -1,10 +1,10 @@
-"""``GmailSource`` — a Gmail mailbox over IMAP and SMTP, standard library only.
+"""``GmailSource`` — a Gmail mailbox, by one of two ways in, both given by the ``gmail`` credential and never
+stored on the row: a Google sign-in reads and sends through the Gmail API (``api.py``), an address with an app
+password (``GMAIL_APP_PASSWORD``) through IMAP and SMTP, here. A message and a thread have the same names both
+ways, so a source can change its way and keep its mail. IMAP is blocking, so every mailbox call runs in a worker
+thread and a cancellation settles before it propagates.
 
-The row stores only the address; the app password reaches the source as the ``gmail`` credential
-(``GMAIL_APP_PASSWORD``), never as configuration. IMAP is blocking, so every mailbox call runs in a worker thread and a cancellation
-settles before it propagates.
-
-**The cursor is the UID pair.** IMAP UIDs are monotonic within one UIDVALIDITY, so the resume
+**The IMAP cursor is the UID pair.** IMAP UIDs are monotonic within one UIDVALIDITY, so the resume
 cursor is ``(uid_validity, last_uid)``; a changed UIDVALIDITY starts the mailbox over. RFC
 Message-ID stays the record's identity (shared with every other mail transport); the UID pair is
 only the stable fallback for mail without one.
@@ -20,7 +20,6 @@ the message from All Mail by its key when handed an attachment the session never
 """
 from __future__ import annotations
 
-import base64
 import imaplib
 import re
 import smtplib
@@ -35,7 +34,9 @@ from email.utils import formatdate, getaddresses, make_msgid, parseaddr, parseda
 from functools import partial
 from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Iterator, Mapping, Optional, Sequence
 
-from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+import httpx
+
+from flow_sdk.sources import http
 from flow_sdk.sources.base import on_stop, positive_int
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.capabilities import (
@@ -57,7 +58,6 @@ from flow_sdk.sources.errors import (
     InvalidCursor,
     NotFound,
     Rejected,
-    SignInRefused,
     SourceUnavailable,
     Unsupported,
 )
@@ -78,6 +78,9 @@ from flow_sdk.sources.values.items import (
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import MAX_PAGE_SIZE, ChangePage
 from flow_sdk.sources.values.query import MessageQuery
+
+from .api import INBOX as INBOX_LABEL
+from .api import TRASH, GmailApi, Mail
 
 IMAP_HOST = "imap.gmail.com"
 IMAP_SSL_PORT = 993
@@ -155,6 +158,8 @@ class GmailConfig(SourceConfig):
     smtp_host: str = ""
     #: Write a read / unread made in Flowpad to the mailbox. Off: Flowpad only follows Gmail.
     mark_read_in_gmail: bool = False
+    #: Where the Gmail API is. Empty means Google's own host; a test names a loopback double. Never a secret.
+    base_url: str = ""
 
 
 class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
@@ -194,29 +199,45 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
 
     @classmethod
     def own_addresses(cls, binding: SourceBinding) -> tuple[str, ...]:
-        return tuple(a for a in (str(binding.config.get("address") or "").strip(),) if a)
+        named = str(binding.config.get("address") or "").strip()
+        return (named,) if named else tuple(i for i in binding.account_identities[:1] if "@" in i)  # ``whoami``
 
     async def _open(self) -> None:
         await super()._open()
         #: Attachment bytes of the messages this session read — ``open`` serves them without a round trip.
         self._blobs: dict[CloudOrigin, bytes] = {}
+        self._http: Optional[httpx.AsyncClient] = http.client() if self.credentials.token is not None else None
 
     async def _close(self) -> None:
         self._blobs = {}
+        if self._http is not None:
+            await self._http.aclose()
+            self._http = None
         await super()._close()
 
     # ── setup ───────────────────────────────────────────────────────────────
     async def verify(self) -> Verdict:
-        """One IMAP login with the way the person set up: none yet, or one Google refuses, is a setup still owed."""
+        """One look at the mailbox by the way in the person set up: none yet, or one Google refuses, is a setup still owed."""
+        api = self._api()
         try:
-            mailbox = self._mailbox()
+            address, mailbox = self.address, self._mailbox() if api is None else None
         except (AccessDenied, Rejected) as exc:
             return Verdict(ready=False, detail=exc.message)
         try:
-            await self._imap(check_login, mailbox)
+            if api is None:
+                await self._imap(check_login, mailbox)
+            elif not _same_mailbox(address, theirs := str((await api.profile()).get("emailAddress") or "")):
+                return Verdict(ready=False, detail=f"The Google sign-in is {theirs}, and this source reads {address}.")
         except AccessDenied as exc:
             return Verdict(ready=False, detail=exc.message, refused=True)
-        return Verdict(ready=True, detail=f"Reading {mailbox.address}.")
+        return Verdict(ready=True, detail=f"Reading {address}.")
+
+    async def whoami(self) -> tuple[UserProfile, ...]:
+        """The mailbox's address as this source names it, and as Google does where that is another spelling of it."""
+        api, names = self._api(), [self.address]
+        if api is not None and (theirs := str((await api.profile()).get("emailAddress") or "")):
+            names = [names[0], theirs] if _same_mailbox(names[0], theirs) else [theirs]
+        return tuple(UserProfile(origin=self.origin(name), name=name, address=name) for name in dict.fromkeys(names))
 
     @classmethod
     def resume_at(cls, uid_validity: str, last_uid: int, modseq: int = 0, trash: str = "") -> str:
@@ -269,6 +290,8 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         if query.conversation is not None:
             raise Unsupported("Gmail lists the inbox; it does not read one thread")
         limit = self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
+        if (api := self._api()) is not None:
+            return await self._fetch_api(api, cursor, query, limit)
         if query.before is not None:
             # One page of history, newest first: no cursor read or written, no `since` window.
             snapshot = await self._imap(list_before, self._mailbox(), query.before, limit)
@@ -290,6 +313,25 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             resume_cursor=token,
         )
 
+    async def _fetch_api(self, api: GmailApi, cursor: Optional[str], query: MessageQuery, limit: int) -> ChangePage:
+        if query.before is not None:
+            dated = [(item.data.sent_at, item) for item in (self._item("", mail) for mail in await api.before(query.before, limit))]
+            older = sorted((d for d in dated if d[0] is not None and d[0] < query.before), key=lambda d: d[0], reverse=True)
+            return ChangePage(items=tuple(item for _, item in older[:limit]))
+        found = await api.changes(cursor, query.since if cursor is None else None, limit)
+        changed = [(_key("", mail, _header(mail.raw, "Message-ID")), mail) for mail in found.changed]
+        kept = [(key, mail) for key, mail in changed if TRASH not in mail.labels]
+        return ChangePage(
+            items=(
+                *(self._item("", mail) for mail in found.messages),
+                *(self._read_item("", mail) for _, mail in kept),
+                *(self.archive_report(key, archived=INBOX_LABEL not in mail.labels) for key, mail in kept),
+            ),
+            removed=tuple(self.origin(key) for key, mail in changed if TRASH in mail.labels),
+            next_cursor=found.resume if found.more else None,
+            resume_cursor=found.resume,
+        )
+
     async def iterate(
         self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
     ) -> AsyncGenerator[MessageItem, None]:
@@ -303,10 +345,16 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
 
     async def find_reply(self, message_id: str) -> Optional[MessageItem]:
         """The newest inbox message whose ``In-Reply-To`` names ``message_id``, or ``None``."""
+        if (api := self._api()) is not None:
+            sent = await api.find(message_id)
+            wanted = message_id.strip().casefold()
+            replies = [m for m in (await api.thread(sent.thread_id) if sent else ()) if INBOX_LABEL in m.labels and wanted in _in_reply_to_ids(m.raw)]
+            found = await api.whole(_key("", replies[-1], _header(replies[-1].raw, "Message-ID"))) if replies else None
+            return self._item("", found) if found is not None else None
         snapshot = await self._imap(find_reply_inbox, self._mailbox(), message_id)
         return self._item(snapshot.uid_validity, snapshot.messages[-1]) if snapshot.messages else None
 
-    def _read_item(self, uid_validity: str, fetched: FetchedMessage) -> ReadItem:
+    def _read_item(self, uid_validity: str, fetched: "FetchedMessage | Mail") -> ReadItem:
         """A flag change as a read-state report on the message ``_item`` made of it (the same key)."""
         message = BytesParser(policy=policy.default).parsebytes(fetched.raw, headersonly=True)
         key = _key(uid_validity, fetched, str(message.get("Message-ID") or "").strip())
@@ -316,12 +364,13 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         return self.config.get("mark_read_in_gmail") is True
 
     async def mark_read(self, target: CloudOrigin, read: bool = True) -> None:
-        """Set or clear ``\\Seen`` on the message in the mailbox."""
+        """Mark the message read or unread in the mailbox."""
         self._require_writable()
-        if not await self._imap(store_seen, self._mailbox(), self._key_of(target), read):
+        key, api = self._key_of(target), self._api()
+        if not (await self._imap(store_seen, self._mailbox(), key, read) if api is None else await api.store_seen(key, read)):
             raise NotFound("no such message in this mailbox", origin=target)
 
-    def _item(self, uid_validity: str, fetched: FetchedMessage) -> MessageItem:
+    def _item(self, uid_validity: str, fetched: "FetchedMessage | Mail") -> MessageItem:
         message = BytesParser(policy=policy.default).parsebytes(fetched.raw)
         sender_header, to_header, subject = (header_text(message, h) for h in ("From", "To", "Subject"))
         name, sender = parseaddr(sender_header)
@@ -352,7 +401,8 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             attachments=tuple(attachments),
             read=fetched.seen,
             raw={
-                "imap_uid": fetched.uid, "uid_validity": uid_validity, "gmail_thread_id": thread, "message_id": message_id,
+                **({"gmail_id": fetched.id} if isinstance(fetched, Mail) else {"imap_uid": fetched.uid, "uid_validity": uid_validity}),
+                "gmail_thread_id": thread, "message_id": message_id,
                 "in_reply_to": replied, "from": sender_header, "to": to_header,
                 "subject": subject,
             },
@@ -371,7 +421,10 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             message_key, _, index = self._key_of(file.origin).rpartition("#")
             if not message_key or not index.isdigit():
                 raise NotFound("not a Gmail attachment", origin=file.origin)
-            fetched = await self._imap(fetch_full, self._mailbox(), message_key)
+            if (api := self._api()) is not None:
+                fetched = ("", mail) if (mail := await api.whole(message_key)) is not None else None
+            else:
+                fetched = await self._imap(fetch_full, self._mailbox(), message_key)
             if fetched is None:
                 raise NotFound(f"no message {message_key} in this mailbox", origin=file.origin)
             self._item(fetched[0], fetched[1])
@@ -387,12 +440,18 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         if (data.conversation is None) == (not data.recipients):
             raise ValueError("address exactly one of a conversation or recipients")
         if data.conversation is not None:
-            latest = await self._imap(latest_in_thread, self._mailbox(), self._thread_of(data.conversation))
+            thread, api = self._thread_of(data.conversation), self._api()
+            if api is None:
+                latest = await self._imap(latest_in_thread, self._mailbox(), thread)
+            else:
+                latest = next(reversed(await api.thread(thread)), None)
             if latest is None:
                 raise NotFound("no message in that Gmail thread to continue")
             return await self._reply_to(latest, data, None, conversation=data.conversation)
         recipient = ", ".join(addresses(data.recipients))
-        sent = await self._smtp(recipient, data, subject=getattr(data, "subject", None) or "", in_reply_to="")
+        sent = await self._deliver(recipient, data, subject=getattr(data, "subject", None) or "", in_reply_to="")
+        if sent.data.conversation is not None:
+            return sent
         found = await self._imap(find_message, self._mailbox(), sent.origin.key)
         thread = found.thread_id if found is not None else ""
         return MessageItem(origin=sent.origin, data=sent.data.model_copy(update={"conversation": self.thread_origin(thread) if thread else None}))
@@ -402,7 +461,7 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         _check_outgoing(data)
         if data.conversation is not None or data.recipients:
             raise ValueError("a reply is routed from the message it answers; leave conversation and recipients empty")
-        answered = await self._imap(find_message, self._mailbox(), self._key_of(origin))
+        answered = await self._find(self._key_of(origin))
         if answered is None:
             raise NotFound(f"no message {origin.key} in this mailbox", origin=origin)
         return await self._reply_to(answered, data, origin)
@@ -410,14 +469,19 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
     async def answer_invite(self, target: CloudOrigin, ics: str, subject: str, organizer: str) -> MessageItem:
         """Mail ``ics`` (a ``METHOD:REPLY``) to the invite's ``organizer``, threaded under the invite."""
         self._require_open()
-        answered = await self._imap(find_message, self._mailbox(), self._key_of(target))
+        answered = await self._find(self._key_of(target))
         if answered is None:
             raise NotFound(f"no message {target.key} in this mailbox", origin=target)
         data = EmailMessageData(text=subject, subject=subject)
         return await self._reply_to(answered, data, target, recipient=organizer, calendar=ics)
 
+    async def _find(self, key: str) -> "FetchedMessage | Mail | None":
+        """The routing headers of one message in this mailbox."""
+        api = self._api()
+        return await self._imap(find_message, self._mailbox(), key) if api is None else await api.find(key)
+
     async def _reply_to(
-        self, answered: FetchedMessage, data: MessageData, answered_origin: Optional[CloudOrigin], *,
+        self, answered: "FetchedMessage | Mail", data: MessageData, answered_origin: Optional[CloudOrigin], *,
         conversation: Optional[CloudOrigin] = None, recipient: str = "", calendar: str = "",
     ) -> MessageItem:
         headers = BytesParser(policy=policy.default).parsebytes(answered.raw, headersonly=True)
@@ -428,12 +492,17 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             # Answering our own message continues with whoever it was addressed to.
             author = next((addr for _, addr in getaddresses([str(headers.get("To") or "")]) if addr), author)
         subject = getattr(data, "subject", None) or _reply_subject(header_text(headers, "Subject"))
-        sent = await self._smtp(author, data, subject=subject, in_reply_to=message_id, calendar=calendar)
+        sent = await self._deliver(
+            author, data, subject=subject, in_reply_to=message_id, calendar=calendar, thread=answered.thread_id
+        )
         thread = conversation or (self.thread_origin(answered.thread_id) if answered.thread_id else None)
         update = {"conversation": thread, "in_reply_to": answered_origin or self.origin(message_id)}
         return MessageItem(origin=sent.origin, data=sent.data.model_copy(update=update))
 
-    async def _smtp(self, recipient: str, data: MessageData, *, subject: str, in_reply_to: str, calendar: str = "") -> MessageItem:
+    async def _deliver(
+        self, recipient: str, data: MessageData, *, subject: str, in_reply_to: str, calendar: str = "", thread: str = ""
+    ) -> MessageItem:
+        """Send one message; its ``conversation`` is set when the send itself says which thread it is in."""
         # Again here: an answered mail's Reply-To may have changed who it goes to.
         copied = self.copies(", ".join(addresses(getattr(data, "cc", ()) or ())), to=recipient)
         # Built in a worker thread: the attachments are read from disk.
@@ -441,32 +510,34 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             smtp_message, sender=self.address, recipient=recipient, text=data.text or "", subject=subject, in_reply_to=in_reply_to, files=data.attachments,
             calendar=calendar, cc=addresses(copied),
         ))
+        sent = EmailMessageData(text=data.text, subject=subject or None, sent_at=datetime.now(timezone.utc), attachments=data.attachments)
+        if (api := self._api()) is not None:
+            filed = await api.send(await self._blocking(partial(message.as_bytes, policy=policy.SMTP)), thread)
+            sent = sent.model_copy(update={"conversation": self.thread_origin(filed.thread_id) if filed.thread_id else None})
+            return MessageItem(origin=self.origin(_header(filed.raw, "Message-ID") or str(message["Message-ID"])), data=sent)
         try:
             await self._blocking(send_smtp, self._mailbox(self.config.get("smtp_host")), message)
         except smtplib.SMTPAuthenticationError as exc:
-            raise self._refused(f"Gmail refused the SMTP login: {exc}") from exc
+            raise AccessDenied(f"Gmail refused the SMTP login: {exc}") from exc
         except smtplib.SMTPRecipientsRefused as exc:
             raise Rejected(f"Gmail refused the recipient: {exc}") from exc
         except smtplib.SMTPException as exc:
             raise SourceUnavailable(f"SMTP: {exc}") from exc
-        sent = EmailMessageData(text=data.text, subject=subject or None, sent_at=datetime.now(timezone.utc), attachments=data.attachments)
         return MessageItem(origin=self.origin(str(message["Message-ID"])), data=sent)
 
     # ── transport ───────────────────────────────────────────────────────────
-    def _mailbox(self, host: Any = None) -> "Mailbox":
-        """The account and how it logs in — the Google sign-in's token, else its app password. ``host`` is the
-        server (default: the IMAP one)."""
-        host = str((self.config.get("imap_host") if host is None else host) or "")
-        if self.credentials.token is not None:
-            return Mailbox(self.address, "", host, token=self.credentials.token.get_secret_value())
-        return Mailbox(self.address, self._password(), host)
+    def _api(self) -> Optional[GmailApi]:
+        """The mailbox through the Google sign-in; ``None`` for a source with an app password, which uses IMAP."""
+        if self.credentials.token is None:
+            return None
+        return GmailApi(
+            self.credentials.token.get_secret_value(), base=str(self.config.get("base_url") or ""), client=getattr(self, "_http", None)
+        )
 
-    def _refused(self, message: str) -> AccessDenied:
-        """A refused login: through the Google sign-in, that sign-in is refused (one Reconnect of Gmail fixes it);
-        through an app password, the password is wrong."""
-        if self.credentials.token is not None:
-            return SignInRefused(message, connection=ConnectionRef(provider="google", group="gmail"))
-        return AccessDenied(message)
+    def _mailbox(self, host: Any = None) -> "Mailbox":
+        """The account and its app password. ``host`` is the server (default: the IMAP one)."""
+        host = str((self.config.get("imap_host") if host is None else host) or "")
+        return Mailbox(self.address, self._password(), host)
 
     def _password(self) -> str:
         """``GMAIL_APP_PASSWORD``, with presentation whitespace dropped — Google shows an app password
@@ -481,7 +552,7 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         try:
             return await self._blocking(fn, *args)
         except LoginRefused as exc:
-            raise self._refused(f"Gmail refused the login: {exc}") from exc
+            raise AccessDenied(f"Gmail refused the login: {exc}") from exc
         except (imaplib.IMAP4.error, EOFError) as exc:
             raise SourceUnavailable(f"IMAP: {exc}") from exc
 
@@ -504,17 +575,11 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
 
 @dataclass(frozen=True)
 class Mailbox:
-    """One login: the account, its app password or Google sign-in token, and where its server is (``""`` is Google's)."""
+    """One login: the account, its app password, and where its server is (``""`` is Google's)."""
 
     address: str
     password: str
     host: str = ""
-    #: A Google sign-in's access token: the login is XOAUTH2 instead of the app password.
-    token: str = ""
-
-    def xoauth2(self) -> bytes:
-        """The XOAUTH2 initial response IMAP and SMTP both take (Google's SASL format)."""
-        return f"user={self.address}\x01auth=Bearer {self.token}\x01\x01".encode()
 
 
 def endpoint(spec: str, default_host: str, default_port: int) -> tuple[str, int, bool]:
@@ -759,12 +824,8 @@ def mailbox_arg(name: str) -> str:
 
 
 def login(client: imaplib.IMAP4, account: Mailbox) -> None:
-    """Authenticate ``client`` as ``account`` with its sign-in token, else its app password."""
     try:
-        if account.token:
-            client.authenticate("XOAUTH2", lambda _: account.xoauth2())
-        else:
-            client.login(account.address, account.password)
+        client.login(account.address, account.password)
     except imaplib.IMAP4.abort:
         raise
     except imaplib.IMAP4.error as exc:
@@ -877,9 +938,21 @@ def _parse_fetched(parts: Any) -> tuple[FetchedMessage, ...]:
     return tuple(sorted(messages, key=lambda message: message.uid))
 
 
-def _key(uid_validity: str, fetched: FetchedMessage, message_id: str) -> str:
-    """What names a message here: its Message-ID, else its place in this INBOX."""
-    return message_id or f"imap:{uid_validity}:{fetched.uid}"
+def _key(uid_validity: str, fetched: "FetchedMessage | Mail", message_id: str) -> str:
+    """What names a message here: its Message-ID, else its Gmail id, or its place in this INBOX over IMAP."""
+    return message_id or (f"gmail:{fetched.id}" if isinstance(fetched, Mail) else f"imap:{uid_validity}:{fetched.uid}")
+
+
+def _same_mailbox(mine: str, theirs: str) -> bool:
+    """Whether two addresses are one Gmail mailbox: a ``gmail.com`` address reads the same with or without dots, and any
+    address with a ``+tag``."""
+
+    def plain(address: str) -> tuple[str, str]:
+        user, _, domain = address.strip().casefold().rpartition("@")
+        user, domain = user.partition("+")[0], "gmail.com" if domain == "googlemail.com" else domain
+        return (user.replace(".", "") if domain == "gmail.com" else user), domain
+
+    return plain(mine) == plain(theirs)
 
 
 def _highest_modseq(client: imaplib.IMAP4) -> int:
@@ -900,13 +973,7 @@ def check_login(account: Mailbox) -> None:
 
 def send_smtp(account: Mailbox, message: EmailMessage) -> None:
     with smtp_client(account.host) as client:
-        if account.token:
-            client.ehlo()
-            code, said = client.docmd("AUTH", "XOAUTH2 " + base64.b64encode(account.xoauth2()).decode())
-            if code != 235:
-                raise smtplib.SMTPAuthenticationError(code, said)
-        else:
-            client.login(account.address, account.password)
+        client.login(account.address, account.password)
         client.send_message(message)
 
 

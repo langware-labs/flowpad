@@ -2,15 +2,16 @@ import { t } from '@lingui/core/macro';
 import {
   AgentTrace,
   AgenticProcess,
-  ComputeNode,
   ExpressionNode,
   ProcessKind,
   QueryFilter,
   QueryRequest,
   Skill,
+  TypeId,
 } from '@sdk';
 import { notify } from '@src/notifications';
 import { basename } from '@src/components/asset-manager/asset-row-helpers';
+import { startContextWorker } from '@src/components/workers/context-worker';
 import type { AgentTraceDoc, TraceFinding } from '../agent-trace/trace-types';
 
 const SKILLIT_NAME = 'skillit';
@@ -29,120 +30,87 @@ export async function loadSkillsByName(): Promise<Map<string, Skill>> {
   return new Map(skills.map((s) => [s.name, s]));
 }
 
-/**
- * Shared createProcess → attach-skill → prompt triad behind every launcher below.
- * Resolves the skill to attach (surfacing a "not installed" error), spawns the
- * process with the given options, names it (so it isn't a bare id fragment in the
- * agentic-process footer), attaches the skill, and seeds the prompt.
- */
+interface SkillRun {
+  /** A function is asked once the session is there: what it writes is not left behind by a start that never was. */
+  prompt: string | ((process: AgenticProcess) => Promise<string>);
+  /** The title of the error when the skill is not installed. */
+  notInstalled: string;
+  kind?: ProcessKind;
+  /** The list the run shows in, when that is not its item's; empty for none. */
+  target?: string;
+  /** Otherwise it names itself after its first prompt. */
+  name?: string;
+  /** Kept apart from the session its item comes back to, under this key. */
+  key?: string;
+  canAsk?: boolean;
+}
+
+/** Runs a skill in the background, in `item`'s project: every call is another session. Null: it did not start. */
 export async function runSkillWorker(
   attachSkillName: string,
-  createOpts: Parameters<ComputeNode['createProcess']>[0],
-  prompt: string,
-  notInstalledTitle: string,
-  processName?: string,
+  item: TypeId,
+  { prompt, notInstalled, kind = ProcessKind.Execution, target, name, key, canAsk }: SkillRun,
 ): Promise<AgenticProcess | null> {
   const skill = (await loadSkillsByName()).get(attachSkillName) ?? null;
   if (!skill) {
-    notify.error({ title: notInstalledTitle, message: t`The "${attachSkillName}" skill is not installed.` });
+    notify.error({ title: notInstalled, message: t`The "${attachSkillName}" skill is not installed.` });
     return null;
   }
-  const computeNode = await ComputeNode.getById('@local');
-  if (!computeNode) throw new Error('No local compute node');
-
-  const proc: AgenticProcess = await computeNode.createProcess(createOpts);
-  // Give the worker a human name up front — otherwise it shows as a bare id
-  // fragment in the footer (these headless workers never hit the turn-end
-  // seam that would stamp a default name from the generic seed prompt).
-  // renameById pins auto_rename=false, so the name stays stable.
-  if (processName) {
-    try {
-      await AgenticProcess.renameById(proc.id, processName);
-    } catch (err) {
-      console.error(`[skillWorker] name ${attachSkillName} process failed`, err);
-    }
-  }
+  const started = await startContextWorker(item, {
+    kind,
+    target,
+    canAsk,
+    fresh: true,
+    pty_mode: false,
+    session: { name, context_key: key },
+  });
+  const proc = started && (await AgenticProcess.getById<AgenticProcess>(started.process_id));
+  if (!proc) return null;
+  // No prompt at the start: the skill has to be there first.
   try {
     await proc.embeddedAssets.attach(skill.typeId.toString());
   } catch (err) {
     console.error(`[skillWorker] attach ${attachSkillName} failed`, err);
   }
-  await proc.submit(prompt);
+  await proc.submit(typeof prompt === 'string' ? prompt : await prompt(proc));
   return proc;
 }
 
-/** Process spawned per skill, keyed to its TypeId so it surfaces in that skill's
- * `EntityExecutionPanel` history — unless `targetOverride` re-keys it (e.g. to an
- * analysis trace so the run surfaces as that analysis's improvement). */
-const skillProcessOpts = (
-  targetSkill: Skill,
-  targetOverride?: string,
-): Parameters<ComputeNode['createProcess']>[0] => ({
-  targetVfsPath: targetOverride ?? targetSkill.typeId.toString(),
-  processType: ProcessKind.Execution,
-  outputFormat: 'stream-json',
-  permissionMode: 'bypassPermissions',
-});
-
-const assetProcessOpts = (
-  targetTypeid: string,
-  processType: ProcessKind,
-  targetOverride?: string,
-): Parameters<ComputeNode['createProcess']>[0] => ({
-  targetVfsPath: targetOverride ?? targetTypeid,
-  processType,
-  outputFormat: 'stream-json',
-  permissionMode: 'bypassPermissions',
-});
-
-export interface LaunchSkillEvalArgs {
-  /** The skill being evaluated — the analysis process is keyed to its TypeId. */
-  targetSkill: Skill;
-  /** The closed run that used the skill (for the analysis prompt context). */
-  sourceProcessId?: string | null;
-  /** The closed run's session id (for the analysis prompt context). */
-  sessionId?: string | null;
-}
-
 /**
- * Launch a skillit-analysis agentic process that evaluates how `targetSkill` was
- * used in a run. Hook-free so both the in-trace Evaluate button (React) and the
- * tab-close adapter (non-React) call it.
+ * Evaluate how `skill` was used in a run that was just closed. In that run's folder, listed with the skill; nobody is
+ * there to ask for a project.
  */
-export function launchSkillEval({
-  targetSkill,
-  sourceProcessId,
-  sessionId,
-}: LaunchSkillEvalArgs): Promise<AgenticProcess | null> {
-  const ctx = sourceProcessId
-    ? ` Context: it was just used in the closed run ${sourceProcessId}${sessionId ? ` (session ${sessionId})` : ''}.`
-    : '';
-  return runSkillWorker(
-    SKILLIT_NAME,
-    skillProcessOpts(targetSkill),
-    `Use the skillit skill to evaluate the skill "${targetSkill.name}".${ctx} ` +
+export function launchSkillEval(skill: Skill, run: AgenticProcess): Promise<AgenticProcess | null> {
+  const session = run.session_id ? ` (session ${run.session_id})` : '';
+  return runSkillWorker(SKILLIT_NAME, run.typeId, {
+    prompt:
+      `Use the skillit skill to evaluate the skill "${skill.name}". Context: it was just used in the closed run ${run.id}${session}. ` +
       `Review how this skill is written and how it was used, against skill-writing best practices, and report findings.`,
-    'Cannot evaluate skill',
-  );
+    notInstalled: 'Cannot evaluate skill',
+    target: skill.typeId.toString(),
+    canAsk: false,
+  });
 }
 
 /**
- * Launch the **agent-trace** analyzer on a past session (the "analyze" step of
- * the asset improvement cycle). Produces an `AgentTrace` record keyed to
- * `sessionId` (with verified per-asset `by_skill` findings), surfaced by
- * `useSessionAnalyses(sessionId)`.
+ * Launch the **agent-trace** analyzer on a past session that used `skill` (the "analyze" step of the asset improvement
+ * cycle). Produces an `AgentTrace` record keyed to `sessionId` (with verified per-asset `by_skill` findings), surfaced
+ * by `useSessionAnalyses(sessionId)`.
  */
 export function launchSessionAnalysis(
+  skill: Skill,
   sessionId: string,
   workerType: string = 'claude',
 ): Promise<AgenticProcess | null> {
-  return runSkillWorker(
-    AGENT_TRACE_NAME,
-    { processType: ProcessKind.Analysis, outputFormat: 'stream-json', permissionMode: 'bypassPermissions' },
-    `Use the agent-trace skill to analyze session ${sessionId} (worker type: ${workerType}) ` +
+  return runSkillWorker(AGENT_TRACE_NAME, skill.typeId, {
+    prompt:
+      `Use the agent-trace skill to analyze session ${sessionId} (worker type: ${workerType}) ` +
       `and produce the AgentTrace record.`,
-    'Cannot analyze session',
-  );
+    notInstalled: 'Cannot analyze session',
+    kind: ProcessKind.Analysis,
+    target: '',
+    key: `trace:${sessionId}`,
+  });
 }
 
 export interface LaunchAssetAnalysisArgs {
@@ -151,7 +119,8 @@ export interface LaunchAssetAnalysisArgs {
   assetPath: string;
   assetLabel: string;
   issueRequest: string;
-  sessionId: string;
+  /** The session the asset was used in: it is what is analyzed, and its folder is where the work runs. */
+  run: AgenticProcess;
   workerType: string;
 }
 
@@ -161,21 +130,23 @@ export function launchAssetAnalysis({
   assetPath,
   assetLabel,
   issueRequest,
-  sessionId,
+  run,
   workerType,
 }: LaunchAssetAnalysisArgs): Promise<AgenticProcess | null> {
-  return runSkillWorker(
-    AGENT_TRACE_NAME,
-    assetProcessOpts(assetTypeid, ProcessKind.Analysis),
-    `Use the agent-trace skill to analyze session ${sessionId} (worker type: ${workerType}) for a targeted asset improvement.\n\n` +
+  return runSkillWorker(AGENT_TRACE_NAME, run.typeId, {
+    prompt:
+      `Use the agent-trace skill to analyze session ${run.session_id} (worker type: ${workerType}) for a targeted asset improvement.\n\n` +
       `Asset:\n- key: ${assetKey}\n- typeid: ${assetTypeid}\n- label: ${assetLabel}\n- path: ${assetPath}\n\n` +
       `User requested fix:\n${issueRequest}\n\n` +
       `Do not edit files. Produce the AgentTrace record for this session. In trace.json, include verified findings under ` +
       `annotations.by_asset["${assetKey}"] with { asset_ref: "${assetPath}", typeid: "${assetTypeid}", findings: [...] }. ` +
       `Each finding must include concrete evidence from the transcript and be specific enough for a correction worker to apply.`,
-    'Cannot analyze asset',
-    `Improve ${assetLabel} — analyze`,
-  );
+    notInstalled: 'Cannot analyze asset',
+    kind: ProcessKind.Analysis,
+    target: assetTypeid,
+    name: `Improve ${assetLabel} — analyze`,
+    key: `trace:${assetTypeid}`,
+  });
 }
 
 export interface AssetAnalysisResult {
@@ -284,8 +255,8 @@ export interface LaunchSkillCorrectArgs {
   /** The verified per-asset findings (`AgentTrace.annotations.by_skill[<skill>].findings`). */
   findings: unknown[];
   /**
-   * When set, key the improvement process to this analysis trace's TypeId instead
-   * of the skill's — so it surfaces as that analysis's improvement
+   * When set, the improvement is started from this analysis trace instead of
+   * the skill — so it surfaces as that analysis's improvement
    * (`useProcessesForTarget(trace.typeId, Execution)`), the "attached to the
    * analysis" link the terminal Analysis side-window relies on.
    */
@@ -300,9 +271,9 @@ export interface LaunchAssetCorrectArgs {
   workdir: string;
   file: string;
   issueRequest: string;
-  sessionId?: string | null;
+  run: AgenticProcess;
   findings: unknown[];
-  analysisTrace?: AgentTrace | null;
+  analysisTrace: AgentTrace;
 }
 
 export function launchAssetCorrect({
@@ -313,7 +284,7 @@ export function launchAssetCorrect({
   workdir,
   file,
   issueRequest,
-  sessionId,
+  run,
   findings,
   analysisTrace,
 }: LaunchAssetCorrectArgs): Promise<AgenticProcess | null> {
@@ -321,19 +292,18 @@ export function launchAssetCorrect({
     notify.error({ title: t`Nothing to improve`, message: t`No substantiated findings to apply for this asset.` });
     return Promise.resolve(null);
   }
-  const ctx = sessionId ? ` (from analysis of session ${sessionId})` : '';
-  return runSkillWorker(
-    SKILLIT_NAME,
-    assetProcessOpts(assetTypeid, ProcessKind.Execution, analysisTrace?.typeId.toString()),
-    `Use the skillit skill in CORRECT mode on the asset "${assetLabel}".${ctx}\n\n` +
+  return runSkillWorker(SKILLIT_NAME, run.typeId, {
+    prompt:
+      `Use the skillit skill in CORRECT mode on the asset "${assetLabel}". (from analysis of session ${run.session_id})\n\n` +
       `Asset identity:\n- key: ${assetKey}\n- typeid: ${assetTypeid}\n- asset path: ${assetPath}\n- working directory: ${workdir}\n- main file: ${file}\n\n` +
       `User requested fix:\n${issueRequest}\n\n` +
       `Apply these verified findings and edit the asset in place. Only edit files inside the asset path when it is a folder-backed asset; otherwise only edit the main file. ` +
       `Map each change to its finding and keep unrelated behavior unchanged.\n\n` +
       JSON.stringify(findings, null, 2),
-    'Cannot improve asset',
-    `Improve ${assetLabel} — apply`,
-  );
+    notInstalled: 'Cannot improve asset',
+    target: analysisTrace.typeId.toString(),
+    name: `Improve ${assetLabel} — apply`,
+  });
 }
 
 /**
@@ -352,12 +322,11 @@ export function launchSkillCorrect({
     return Promise.resolve(null);
   }
   const ctx = sessionId ? ` (from analysis of session ${sessionId})` : '';
-  return runSkillWorker(
-    SKILLIT_NAME,
-    skillProcessOpts(targetSkill, analysisTrace?.typeId.toString()),
-    `Use the skillit skill in CORRECT mode on the skill "${targetSkill.name}".${ctx} ` +
+  return runSkillWorker(SKILLIT_NAME, (analysisTrace ?? targetSkill).typeId, {
+    prompt:
+      `Use the skillit skill in CORRECT mode on the skill "${targetSkill.name}".${ctx} ` +
       `Apply these per-asset findings, mapping each fix to its issue, and edit the skill in place:\n\n` +
       JSON.stringify(findings, null, 2),
-    'Cannot improve skill',
-  );
+    notInstalled: 'Cannot improve skill',
+  });
 }

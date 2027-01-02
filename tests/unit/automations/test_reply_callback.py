@@ -111,7 +111,7 @@ async def test_an_unanswered_wait_is_cancelled_with_a_message():
     note = await Conversation.get_one({"channel": "automations", "channel_source_id": f"trigger-{rule.id}"})
     [said] = await FlowMessage.sent_in(note.id)
     assert said.card()["status"] == "expired" and said.card()["session"] == str(process.typeid)
-    assert said.text == "Nobody replied to “Which plan should we lead with?” within 3 days, so the follow-up was not sent."
+    assert said.text == "Nobody replied within 3 days. The follow-up was not sent."
     await _arrive(spent, await _message(conv.id, "late answer"))
     [told] = process.queue.prompts  # the session hears its wait expired — and nothing of the late answer
     assert "expired" in told and "late answer" not in told

@@ -1,4 +1,4 @@
-"""The three rules that keep the stream inbox still while a backlog downloads.
+"""The two rules that keep the stream inbox still while a backlog downloads.
 
 Each was proven by toggling it against real data during a live hub switch, and
 each was then shipped without a test. This file is that debt: every test here
@@ -7,8 +7,6 @@ either way, because its fixture built a shape the product almost never produces.
 
   * ``fetch_order``            — newest message first, so a conversation lands in
                                  its final slot on the first write
-  * ``_restore_send_time``     — the hub's delivery clock beats the send-time
-                                 guess when the caller has one
   * empty-conversation recency — a thread with no messages sorts by its own birth
                                  time, not by the sync instant
 """
@@ -71,48 +69,6 @@ def test_fetch_order_tolerates_a_missing_created_date():
 
     out = fetch_order([{"id": "dated", "created_date": "2026-08-03T17:25:03+00:00"}, {"id": "undated"}])
     assert [m["id"] for m in out] == ["dated", "undated"]
-
-
-# ---------------------------------------------------------------------------
-# _restore_send_time — the hub's clock wins over the send-time guess
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.timeout(30)  # do not increase timeout without approval
-def test_hub_delivery_clock_beats_the_send_time_guess(tmp_path):
-    """``updated_date`` is when the message REACHED the recipient, not when it was
-    written — the hub stamps it (``received_at`` is HUB_WRITE). The pointer index
-    inside the bundle only knows the send time, so filling ``updated_date`` from it
-    puts the conversation days into the past until the hub corrects it a beat
-    later. Measured live: a 3-day dip, a conversation diving ~10 places and
-    snapping back.
-    """
-    from flow_sdk.builtin.flow_message_bundle import _restore_send_time
-
-    sent = "2026-07-05T08:01:20+00:00"
-    delivered = "2026-07-05T08:34:22+00:00"
-
-    # Stand in for the pointer index the bundle carries.
-    import flow_sdk.builtin.flow_message_bundle as mod
-
-    original = mod._send_time_from_pointer_index
-    mod._send_time_from_pointer_index = lambda root, fm_id: sent
-    try:
-        with_hub: dict = {}
-        _restore_send_time(with_hub, tmp_path, "fm-1", delivered)
-        without_hub: dict = {}
-        _restore_send_time(without_hub, tmp_path, "fm-1", None)
-    finally:
-        mod._send_time_from_pointer_index = original
-
-    assert with_hub["created_date"] == sent, "birth time must always come from the send time"
-    assert with_hub["updated_date"] == delivered, (
-        "the hub's delivery clock was available and was ignored — the row will land "
-        "days early and the conversation will dip until the next sync repairs it"
-    )
-    # No hub value (a .flowmsg shared as a file): the send time is the honest
-    # fallback, and there is no second writer to cause a dip.
-    assert without_hub["updated_date"] == sent
 
 
 # ---------------------------------------------------------------------------

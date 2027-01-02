@@ -54,7 +54,7 @@ _BUILTIN_DEFAULT_TYPES: list[str] = [
     # the indexer actually writes is derived from its walker graph
     # (``flow_sdk.fs_store.indexer.builtin.indexable_types``), not kept in
     # step with this list. Runtime-only types like BOOKMARK, ANNOTATION,
-    # AGENTIC_PROCESS, RECORD_ERROR, CLAUDE_ERROR are written to the DB by
+    # AGENTIC_PROCESS, RECORD_ERROR are written to the DB by
     # Record.save and intentionally excluded from this list.
     RecordType.SKILL,
     RecordType.SUBAGENT,
@@ -1280,7 +1280,7 @@ class SchemaRegistry:
     def register_crud_type(cls, type_name: str, *, icon: str | None = None) -> None:
         """Register a CRUD-only type that has no indexer walker.
 
-        Such types (e.g. ``claude_error``, ``claude_debug_log``) are produced
+        Such types (e.g. ``cli_log``) are produced
         on demand and exist only so the fs-records routes accept them
         (GET returns an empty list instead of 400). They are never auto-indexed,
         browseable, or creatable.

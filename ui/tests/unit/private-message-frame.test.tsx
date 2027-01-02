@@ -48,6 +48,12 @@ describe('a private message', () => {
     expect(fm.delete).not.toHaveBeenCalled();
   });
 
+  it('of an automation, says which one before it is read', () => {
+    const writtenByAutomation = { trigger_id: 't1', name: 'Invoice helper', action: 'run_script', status: 'done', why: '', run_id: null };
+    render(<PrivateMessageFrame fm={{ ...message(), writtenByAutomation } as unknown as FlowMessage}>the message</PrivateMessageFrame>);
+    expect(screen.getByTestId('private-message').textContent).toContain('Only you can see this · Automations:Run script:Invoice helper');
+  });
+
   it('Dismiss deletes it and sends nothing', async () => {
     const fm = message();
     render(<PrivateMessageFrame fm={fm}>the message</PrivateMessageFrame>);

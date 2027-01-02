@@ -39,6 +39,7 @@ NAMED_HOOKS: dict[HookEventType, str] = {
 #: Canonical event -> the bus event type to filter the firehose for.
 BUS_EVENTS: dict[HookEventType, str] = {
     HookEventType.SESSION_START: "session.created",
+    HookEventType.PERMISSION_REQUEST: "permission.asked",
 }
 
 
@@ -107,9 +108,13 @@ export const FlowpadHooks = async ({{ $ }}) => {{
     hooks.event = async ({{ event }}) => {{
       const eventName = BUS[event?.type];
       if (!eventName) return;
-      const session = event?.properties?.info?.id ?? event?.properties?.sessionID ?? null;
-      // `session.created` fires once, for a session that did not exist: a startup.
-      await report(eventName, {{ cwd: process.cwd(), session_id: session, source: "startup", raw: event ?? null }});
+      const props = event?.properties ?? {{}};
+      const session = props.info?.id ?? props.sessionID ?? null;
+      const said = event.type === "permission.asked"
+        ? {{ tool_name: props.permission, tool_input: props.metadata ?? {{}} }}
+        // `session.created` fires once, for a session that did not exist: a startup.
+        : {{ source: "startup" }};
+      await report(eventName, {{ cwd: process.cwd(), session_id: session, ...said, raw: event }});
     }};
   }}
 

@@ -37,7 +37,7 @@ from flow_sdk.sources.binding import Persona, SourceBinding
 from flow_sdk.sources.capabilities import People, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
-from flow_sdk.sources.errors import AccountChanged, OutcomeUnknown, Rejected, SourceError, Unsupported
+from flow_sdk.sources.errors import AccountChanged, InvalidCursor, OutcomeUnknown, Rejected, SourceError, Unsupported
 from flow_sdk.sources.families import MessageChannel, MessageSource
 from flow_sdk.sources.files import LOCAL_KIND, extension_of, plan_parts, resolve_files, safe_name
 from flow_sdk.sources.protocols import (
@@ -608,7 +608,17 @@ class DriverRuntime:
             # The session is open: the read is now asking the outside system, page by page.
             report_progress(stage="fetching", page=0, checked=0)
             while True:
-                page = await source.fetch(cursor, narrow=narrow)
+                try:
+                    page = await source.fetch(cursor, narrow=narrow)
+                except InvalidCursor:
+                    if started_at is None:
+                        raise
+                    # The outside system no longer knows this position (it expired, or the source now reads another
+                    # way), and never will: asking again from it would fail forever. Read again from the window.
+                    cursor, started_at, complete = None, None, True
+                    if floor is not None and isinstance(query, MessageQuery) and query.since is None:
+                        narrow = {"since": floor}
+                    continue
                 pages += 1
                 items.extend(page.items)
                 report_progress(page=pages, checked=len(items))

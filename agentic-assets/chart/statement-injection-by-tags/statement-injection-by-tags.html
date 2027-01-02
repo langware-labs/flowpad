@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Real-time statement injection by tags</title>
+<style>
+:root{--surface-0:#f4f3f0;--surface-1:#fcfcfb;--surface-2:#f0efec;--text-primary:#0b0b0b;--text-secondary:#52514e;--text-muted:#8a8984;--hairline:#e3e2de;--hairline-strong:#c9c8c2;--s1:#2a78d6;--focus:#2a78d6;--side-fact:#2a78d6;--side-note:#eb6834}
+@media (prefers-color-scheme: dark){:root:not(.light){--surface-0:#121211;--surface-1:#1a1a19;--surface-2:#252523;--text-primary:#f0efec;--text-secondary:#c3c2b7;--text-muted:#8f8e88;--hairline:#2e2e2b;--hairline-strong:#44443f;--s1:#3987e5;--focus:#3987e5;--side-fact:#3987e5;--side-note:#d95926}}
+:root.dark,.dark{--surface-0:#121211;--surface-1:#1a1a19;--surface-2:#252523;--text-primary:#f0efec;--text-secondary:#c3c2b7;--text-muted:#8f8e88;--hairline:#2e2e2b;--hairline-strong:#44443f;--s1:#3987e5;--focus:#3987e5;--side-fact:#3987e5;--side-note:#d95926}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-0);color:var(--text-primary);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.page{max-width:1640px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;margin-bottom:16px}
+header>div:first-child{flex:1;min-width:240px}
+h1{margin:0;font-size:20px;font-weight:600}
+.desc,.sum{margin:4px 0 0;color:var(--text-secondary);font-size:13px}
+.desc{max-width:900px}
+.desc:empty{display:none}
+.toggle{display:inline-flex;background:var(--surface-2);border-radius:8px;padding:3px}
+.toggle button{border:0;background:none;color:var(--text-secondary);font:inherit;font-size:13px;font-weight:500;padding:4px 12px;border-radius:6px;cursor:pointer}
+.toggle button[aria-pressed=true]{background:var(--surface-1);color:var(--text-primary);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.canvas{position:relative;flex:1;min-width:0;overflow:hidden;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-1)}
+.canvas svg{display:block;width:100%;height:calc(100vh - 170px);min-height:420px;touch-action:none;cursor:grab}
+.zoom{position:absolute;top:10px;right:10px;display:flex;gap:4px;z-index:1}
+.zoom button{border:1px solid var(--hairline-strong);background:var(--surface-1);color:var(--text-primary);border-radius:6px;height:28px;min-width:28px;padding:0 8px;font:inherit;font-size:12px;font-weight:500;cursor:pointer}
+svg text{font-family:inherit}
+.tablebox{display:none;overflow:auto;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-1)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:start;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--hairline)}
+th{color:var(--text-secondary);font-weight:600;font-size:12px}
+body.table .tablebox{display:block}
+#tip{position:fixed;z-index:10;display:none;pointer-events:none;max-width:320px;border:1px solid var(--hairline-strong);border-radius:8px;background:var(--surface-1);padding:8px 10px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+#tip b{display:block;font-size:13px}#tip .k{display:block;margin-top:2px;color:var(--text-secondary)}#tip .n{display:block;margin-top:4px;color:var(--text-muted)}
+.row{display:flex;align-items:flex-start;gap:16px}
+.node .body{fill:var(--surface-1);stroke:var(--hairline-strong);stroke-width:1}
+.node.question .body{stroke:var(--s1);stroke-width:1.5}
+.node.start .body{fill:var(--surface-2)}
+.node .name{fill:var(--text-primary);font-size:15px;font-weight:600;text-anchor:middle}
+.node.hot .body,.node:focus-visible .body{stroke:var(--focus);stroke-width:2.5}
+.node:focus{outline:none}
+.num-bg{fill:var(--s1);stroke:var(--surface-1);stroke-width:2}
+.num{fill:#fff;font-size:11px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+.edge .line{fill:none;stroke:var(--text-muted);stroke-width:1.5}
+.edge .plate{fill:var(--surface-1);stroke:var(--hairline)}
+.edge .label{fill:var(--text-secondary);font-size:12.5px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.edge.hot .line{stroke:var(--focus);stroke-width:2.25}
+#ah path{fill:var(--text-muted)}
+aside{width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:16px}
+aside:empty{display:none}
+aside section{border:1px solid var(--hairline);border-radius:12px;padding:12px;background:var(--surface-1)}
+aside section.note{background:color-mix(in srgb,var(--side-note) 7%,var(--surface-1));border-color:color-mix(in srgb,var(--side-note) 35%,var(--surface-1));border-inline-start:3px solid var(--side-note)}
+aside h2{margin:0 0 8px;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+aside .fact-s h2{color:var(--side-fact)} aside .note h2{color:var(--side-note)}
+aside h2 svg{width:14px;height:14px}
+aside ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+aside li{border:1px solid transparent;border-radius:6px;padding:6px 8px;font-size:13px}
+.fact-s li.hot{border-color:var(--side-fact);background:color-mix(in srgb,var(--side-fact) 10%,var(--surface-1))}
+.note li.hot{border-color:var(--side-note);background:color-mix(in srgb,var(--side-note) 16%,var(--surface-1))}
+.fact{display:flex;gap:8px}.fact b{display:block;font-weight:600}
+.fact code{display:block;margin-top:4px;padding:4px 6px;border-radius:4px;background:var(--surface-2);color:var(--text-secondary);font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace}
+.badge{flex-shrink:0;margin-top:1px;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--side-fact);color:#fff;font-size:11px;font-weight:700}
+.badge.quiet{width:16px;height:16px;margin:0;background:none;border:1px solid var(--hairline-strong);color:var(--text-secondary);font-size:10px}
+.about{margin-top:4px;display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted)}
+body.table .row{display:none}
+@media (max-width:900px){.row{flex-direction:column}aside{width:100%}}
+</style></head>
+<body><div class="page">
+<header><div><h1>Real-time statement injection by tags</h1><p class="desc">How a coding agent gets the right project rule at the moment it matters. After each step, and when the agent is about to finish, the worker&#x27;s hook asks a local sidecar. It turns what the agent did into tags, finds the statements written under them, and hands them over before the agent&#x27;s next move. Built and proven as a side POC on 2026-12-30 and 31, not part of Flowpad.</p><p class="sum">5 questions · 10 steps</p></div>
+<div class="toggle" role="group" aria-label="View"><button id="v-chart" aria-pressed="true">Diagram</button><button id="v-table" aria-pressed="false">Table</button></div></header>
+<div class="row">
+<div class="canvas"><div class="zoom"><button id="z-fit">Fit</button><button id="z-out" aria-label="Zoom out">−</button><button id="z-in" aria-label="Zoom in">+</button></div>
+<svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Real-time statement injection by tags">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1 L9,5 L1,9 Z"/></marker></defs>
+<g><g class="edge" data-from="start" data-to="when"><path d="M457.0,106.0 L457.0,116.0 Q457.0,124.0 457.0,132.0 L457.0,178.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="when" data-to="files"><path d="M312.0,243.0 L300.0,243.0 Q292.0,243.0 292.0,251.0 L292.0,408.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="when" data-to="changed"><path d="M602.0,243.0 L729.0,243.0 Q737.0,243.0 737.0,251.0 L737.0,380.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="files" data-to="crumb"><path d="M292.0,482.0 L292.0,520.0 Q292.0,528.0 292.0,536.0 L292.0,582.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="crumb" data-to="recent"><path d="M292.0,712.0 L292.0,784.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="crumb" data-to="quiet"><path d="M292.0,712.0 L292.0,716.5 Q292.0,721.0 296.5,721.0 L896.0,721.0 Q904.0,721.0 904.0,729.0 L904.0,1164.0 Q904.0,1172.0 896.0,1172.0 L440.0,1172.0 Q432.0,1172.0 432.0,1180.0 L432.0,1198.5" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="changed" data-to="done"><path d="M737.0,510.0 L737.0,610.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="changed" data-to="quiet"><path d="M737.0,510.0 L737.0,514.5 Q737.0,519.0 741.5,519.0 L918.0,519.0 Q926.0,519.0 926.0,527.0 L926.0,1164.0 Q926.0,1172.0 918.0,1172.0 L440.0,1172.0 Q432.0,1172.0 432.0,1180.0 L432.0,1198.5" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="done" data-to="recent"><path d="M737.0,684.0 L737.0,738.0 Q737.0,746.0 729.0,746.0 L300.0,746.0 Q292.0,746.0 292.0,754.0 L292.0,784.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="recent" data-to="written"><path d="M292.0,914.0 L292.0,986.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="recent" data-to="quiet"><path d="M292.0,914.0 L292.0,918.5 Q292.0,923.0 296.5,923.0 L940.0,923.0 Q948.0,923.0 948.0,931.0 L948.0,1164.0 Q948.0,1172.0 940.0,1172.0 L440.0,1172.0 Q432.0,1172.0 432.0,1180.0 L432.0,1198.5" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="written" data-to="inject"><path d="M152.0,1053.2 L152.0,1188.0" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="written" data-to="quiet"><path d="M432.0,1053.2 L432.0,1198.5" class="line" marker-end="url(#ah)"/></g>
+<g class="edge" data-from="when" data-to="files"><rect class="plate" x="240.8" y="367.0" width="102.4" height="22" rx="11"/><text class="label" x="292.0" y="378.0">after a step</text></g>
+<g class="edge" data-from="when" data-to="changed"><rect class="plate" x="675.0" y="339.0" width="124.0" height="22" rx="11"/><text class="label" x="737.0" y="350.0">about to finish</text></g>
+<g class="edge" data-from="crumb" data-to="recent"><rect class="plate" x="273.2" y="743.0" width="37.6" height="22" rx="11"/><text class="label" x="292.0" y="754.0">yes</text></g>
+<g class="edge" data-from="crumb" data-to="quiet"><rect class="plate" x="888.8" y="935.5" width="30.4" height="22" rx="11"/><text class="label" x="904.0" y="946.5">no</text></g>
+<g class="edge" data-from="changed" data-to="done"><rect class="plate" x="718.2" y="569.0" width="37.6" height="22" rx="11"/><text class="label" x="737.0" y="580.0">yes</text></g>
+<g class="edge" data-from="changed" data-to="quiet"><rect class="plate" x="910.8" y="834.5" width="30.4" height="22" rx="11"/><text class="label" x="926.0" y="845.5">no</text></g>
+<g class="edge" data-from="recent" data-to="written"><rect class="plate" x="276.8" y="945.0" width="30.4" height="22" rx="11"/><text class="label" x="292.0" y="956.0">no</text></g>
+<g class="edge" data-from="recent" data-to="quiet"><rect class="plate" x="929.2" y="1036.5" width="37.6" height="22" rx="11"/><text class="label" x="948.0" y="1047.5">yes</text></g>
+<g class="edge" data-from="written" data-to="inject"><rect class="plate" x="133.2" y="1147.0" width="37.6" height="22" rx="11"/><text class="label" x="152.0" y="1158.0">yes</text></g>
+<g class="edge" data-from="written" data-to="quiet"><rect class="plate" x="416.8" y="1157.5" width="30.4" height="22" rx="11"/><text class="label" x="432.0" y="1168.5">no</text></g></g>
+<g><g class="node start" data-id="start" tabindex="0"><rect class="body" x="337.0" y="32.0" width="240" height="74" rx="37.0"/><text class="name" x="457.0" y="63.1">The agent&#x27;s hook reports</text><text class="name" x="457.0" y="84.1">to the sidecar</text></g>
+<g class="node question" data-id="when" tabindex="0"><path class="body" d="M457.0,178.0 L602.0,243.0 L457.0,308.0 L312.0,243.0 Z"/><text class="name" x="457.0" y="237.1">After a step, or</text><text class="name" x="457.0" y="258.1">about to finish?</text><circle class="num-bg" cx="457.0" cy="178.0" r="11"/><text class="num" x="457.0" y="178.5">1</text></g>
+<g class="node step" data-id="files" tabindex="0"><rect class="body" x="172.0" y="408.0" width="240" height="74" rx="10"/><text class="name" x="292.0" y="439.1">Find the files this step</text><text class="name" x="292.0" y="460.1">touched</text></g>
+<g class="node question" data-id="crumb" tabindex="0"><path class="body" d="M292.0,582.0 L437.0,647.0 L292.0,712.0 L147.0,647.0 Z"/><text class="name" x="292.0" y="641.1">Breadcrumb in one of</text><text class="name" x="292.0" y="662.1">them?</text><circle class="num-bg" cx="292.0" cy="582.0" r="11"/><text class="num" x="292.0" y="582.5">2</text></g>
+<g class="node question" data-id="changed" tabindex="0"><path class="body" d="M737.0,380.0 L882.0,445.0 L737.0,510.0 L592.0,445.0 Z"/><text class="name" x="737.0" y="439.1">Files changed since</text><text class="name" x="737.0" y="460.1">its last finish?</text><circle class="num-bg" cx="737.0" cy="380.0" r="11"/><text class="num" x="737.0" y="380.5">3</text></g>
+<g class="node step" data-id="done" tabindex="0"><rect class="body" x="617.0" y="610.0" width="240" height="74" rx="10"/><text class="name" x="737.0" y="641.1">Take the tag for</text><text class="name" x="737.0" y="662.1">finishing work</text></g>
+<g class="node question" data-id="recent" tabindex="0"><path class="body" d="M292.0,784.0 L437.0,849.0 L292.0,914.0 L147.0,849.0 Z"/><text class="name" x="292.0" y="843.1">Said in the last 40</text><text class="name" x="292.0" y="864.1">steps?</text><circle class="num-bg" cx="292.0" cy="784.0" r="11"/><text class="num" x="292.0" y="784.5">4</text></g>
+<g class="node question" data-id="written" tabindex="0"><path class="body" d="M292.0,986.0 L437.0,1051.0 L292.0,1116.0 L147.0,1051.0 Z"/><text class="name" x="292.0" y="1045.1">A statement written</text><text class="name" x="292.0" y="1066.1">for this tag?</text><circle class="num-bg" cx="292.0" cy="986.0" r="11"/><text class="num" x="292.0" y="986.5">5</text></g>
+<g class="node outcome" data-id="quiet" tabindex="0"><rect class="body" x="312.0" y="1198.5" width="240" height="53" rx="10"/><text class="name" x="432.0" y="1229.6">Say nothing</text></g>
+<g class="node outcome" data-id="inject" tabindex="0"><rect class="body" x="32.0" y="1188.0" width="240" height="74" rx="10"/><text class="name" x="152.0" y="1219.1">The agent reads it before</text><text class="name" x="152.0" y="1240.1">its next move</text></g></g></svg></div>
+<aside><section class="fact-s"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>State</h2><ul><li data-for="when"><span class="fact"><span class="badge">1</span><span><b>After a step, or about to finish?</b><code>The event the hook sent</code></span></span></li><li data-for="crumb"><span class="fact"><span class="badge">2</span><span><b>Breadcrumb in one of them?</b><code>The tag comments inside the touched files</code></span></span></li><li data-for="changed"><span class="fact"><span class="badge">3</span><span><b>Files changed since its last finish?</b><code>The session&#x27;s changed mark, and the hook&#x27;s already-continued flag</code></span></span></li><li data-for="recent"><span class="fact"><span class="badge">4</span><span><b>Said in the last 40 steps?</b><code>The step number at which this session last got this tag</code></span></span></li><li data-for="written"><span class="fact"><span class="badge">5</span><span><b>A statement written for this tag?</b><code>The statements blocks in the project&#x27;s docs</code></span></span></li></ul></section><section class="note"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></svg>Notes</h2><ul><li data-for="start">The hook fires by itself; the agent does nothing<span class="about">The agent&#x27;s hook reports to the sidecar</span></li><li data-for="files">Files the tool opened or patched, and files a shell command names<span class="about">Find the files this step touched</span></li><li data-for="crumb">The whole file is searched, even when the agent read only a few lines. Each tag found goes on by itself<span class="about"><span class="badge quiet">2</span>Breadcrumb in one of them?</span></li><li data-for="changed">If the agent is only going on because of an earlier injection, the answer is no: that stops an endless loop<span class="about"><span class="badge quiet">3</span>Files changed since its last finish?</span></li><li data-for="done">Finishing opens no file, so the event itself is the trigger. The tag is work.done<span class="about">Take the tag for finishing work</span></li><li data-for="recent">The rule is not repeated on every read, but comes back later in a long session<span class="about"><span class="badge quiet">4</span>Said in the last 40 steps?</span></li><li data-for="quiet">By far the most common answer<span class="about">Say nothing</span></li><li data-for="inject">After a step it sits next to the tool&#x27;s result; at the finish it keeps the agent working. It names the doc and why it matters now<span class="about">The agent reads it before its next move</span></li><li>No model is involved: every answer is a plain rule</li><li>One sidecar serves all sessions. Claude Code and Codex reach it through its MCP tool, Copilot through an HTTP hook, OpenCode through a small plugin</li><li>In the POC all 74 statements in the counted sessions landed before the agent&#x27;s next move</li></ul></section></aside></div>
+<div class="tablebox"><table><thead><tr><th>#</th><th>Step</th><th>State</th><th>Leads to</th><th>Note</th></tr></thead><tbody><tr><td></td><td>The agent&#x27;s hook reports to the sidecar</td><td></td><td>→ After a step, or about to finish?</td><td>The hook fires by itself; the agent does nothing</td></tr><tr><td>1</td><td>After a step, or about to finish?</td><td>The event the hook sent</td><td>after a step → Find the files this step touched · about to finish → Files changed since its last finish?</td><td></td></tr><tr><td></td><td>Find the files this step touched</td><td></td><td>→ Breadcrumb in one of them?</td><td>Files the tool opened or patched, and files a shell command names</td></tr><tr><td>2</td><td>Breadcrumb in one of them?</td><td>The tag comments inside the touched files</td><td>yes → Said in the last 40 steps? · no → Say nothing</td><td>The whole file is searched, even when the agent read only a few lines. Each tag found goes on by itself</td></tr><tr><td>3</td><td>Files changed since its last finish?</td><td>The session&#x27;s changed mark, and the hook&#x27;s already-continued flag</td><td>yes → Take the tag for finishing work · no → Say nothing</td><td>If the agent is only going on because of an earlier injection, the answer is no: that stops an endless loop</td></tr><tr><td></td><td>Take the tag for finishing work</td><td></td><td>→ Said in the last 40 steps?</td><td>Finishing opens no file, so the event itself is the trigger. The tag is work.done</td></tr><tr><td>4</td><td>Said in the last 40 steps?</td><td>The step number at which this session last got this tag</td><td>no → A statement written for this tag? · yes → Say nothing</td><td>The rule is not repeated on every read, but comes back later in a long session</td></tr><tr><td>5</td><td>A statement written for this tag?</td><td>The statements blocks in the project&#x27;s docs</td><td>yes → The agent reads it before its next move · no → Say nothing</td><td></td></tr><tr><td></td><td>Say nothing</td><td></td><td></td><td>By far the most common answer</td></tr><tr><td></td><td>The agent reads it before its next move</td><td></td><td></td><td>After a step it sits next to the tool&#x27;s result; at the finish it keeps the agent working. It names the doc and why it matters now</td></tr></tbody></table></div>
+</div><div id="tip" role="tooltip"></div>
+<script>
+const W=1020,H=1350,INFO={"start": {"n": "", "label": "The agent's hook reports to the sidecar", "kind": "Start", "state": "", "note": "The hook fires by itself; the agent does nothing"}, "when": {"n": "1", "label": "After a step, or about to finish?", "kind": "Question", "state": "The event the hook sent", "note": ""}, "files": {"n": "", "label": "Find the files this step touched", "kind": "Step", "state": "", "note": "Files the tool opened or patched, and files a shell command names"}, "crumb": {"n": "2", "label": "Breadcrumb in one of them?", "kind": "Question", "state": "The tag comments inside the touched files", "note": "The whole file is searched, even when the agent read only a few lines. Each tag found goes on by itself"}, "changed": {"n": "3", "label": "Files changed since its last finish?", "kind": "Question", "state": "The session's changed mark, and the hook's already-continued flag", "note": "If the agent is only going on because of an earlier injection, the answer is no: that stops an endless loop"}, "done": {"n": "", "label": "Take the tag for finishing work", "kind": "Step", "state": "", "note": "Finishing opens no file, so the event itself is the trigger. The tag is work.done"}, "recent": {"n": "4", "label": "Said in the last 40 steps?", "kind": "Question", "state": "The step number at which this session last got this tag", "note": "The rule is not repeated on every read, but comes back later in a long session"}, "written": {"n": "5", "label": "A statement written for this tag?", "kind": "Question", "state": "The statements blocks in the project's docs", "note": ""}, "quiet": {"n": "", "label": "Say nothing", "kind": "Outcome", "state": "", "note": "By far the most common answer"}, "inject": {"n": "", "label": "The agent reads it before its next move", "kind": "Outcome", "state": "", "note": "After a step it sits next to the tool's result; at the finish it keeps the agent working. It names the doc and why it matters now"}};
+const svg=document.getElementById('svg'),tip=document.getElementById('tip');
+let v={x:0,y:0,w:W,h:H};
+const apply=()=>svg.setAttribute('viewBox',[v.x,v.y,v.w,v.h].join(' '));
+// Fit = the full width from the top: a tall chart is panned down, never shrunk until it is unreadable.
+const fit=()=>{const r=svg.getBoundingClientRect();if(!r.width)return;v={x:0,y:0,w:W,h:Math.min(H,W*r.height/r.width)};svg.setAttribute('preserveAspectRatio','xMidYMin meet');apply()};
+const zoom=(f,cx,cy)=>{const r=svg.getBoundingClientRect();const fx=cx===undefined?.5:(cx-r.left)/r.width,fy=cy===undefined?.5:(cy-r.top)/r.height;
+  const w=Math.min(W*4,Math.max(W/12,v.w*f)),h=w/v.w*v.h;v={x:v.x+(v.w-w)*fx,y:v.y+(v.h-h)*fy,w,h};apply()};
+svg.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey)zoom(e.deltaY>0?1.1:.9,e.clientX,e.clientY);else{const k=v.w/svg.getBoundingClientRect().width;v.x+=e.deltaX*k;v.y+=e.deltaY*k;apply()}},{passive:false});
+let drag=null;
+svg.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,v:{...v},k:v.w/svg.getBoundingClientRect().width};svg.setPointerCapture(e.pointerId)});
+svg.addEventListener('pointermove',e=>{if(!drag)return;v.x=drag.v.x-(e.clientX-drag.x)*drag.k;v.y=drag.v.y-(e.clientY-drag.y)*drag.k;apply()});
+svg.addEventListener('pointerup',()=>drag=null);svg.addEventListener('pointercancel',()=>drag=null);
+document.getElementById('z-fit').onclick=fit;document.getElementById('z-in').onclick=()=>zoom(.8);document.getElementById('z-out').onclick=()=>zoom(1.25);
+addEventListener('resize',fit);fit();
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const view=t=>{document.body.classList.toggle('table',t);document.getElementById('v-table').setAttribute('aria-pressed',t);document.getElementById('v-chart').setAttribute('aria-pressed',!t);if(!t)fit()};
+document.getElementById('v-chart').onclick=()=>view(false);document.getElementById('v-table').onclick=()=>view(true);
+let lit=null;
+const light=id=>{if(id===lit)return;lit=id;document.querySelectorAll('.hot').forEach(el=>el.classList.remove('hot'));if(!id)return;
+  document.querySelectorAll('.node,[data-for]').forEach(el=>{if((el.dataset.id||el.dataset.for)===id)el.classList.add('hot')});
+  document.querySelectorAll('.edge').forEach(el=>{if(el.dataset.from===id||el.dataset.to===id)el.classList.add('hot')})};
+document.querySelectorAll('.node').forEach(el=>{
+  // The tooltip is built once per node; a move only carries it along.
+  const show=e=>{if(drag)return;const i=INFO[el.dataset.id];
+    if(lit!==el.dataset.id||tip.style.display!=='block')tip.innerHTML='<b>'+(i.n?i.n+'. ':'')+esc(i.label)+'</b><span class="k">'+esc(i.kind)+(i.state?' · '+esc(i.state):'')+'</span>'+(i.note?'<span class="n">'+esc(i.note)+'</span>':'');
+    light(el.dataset.id);tip.style.display='block';tip.style.left=Math.min(innerWidth-328,e.clientX+14)+'px';tip.style.top=Math.max(8,e.clientY-72)+'px'};
+  const hide=()=>{tip.style.display='none';light(null)};
+  el.addEventListener('pointermove',show);el.addEventListener('pointerleave',hide);
+  el.addEventListener('focus',()=>{const r=el.getBoundingClientRect();show({clientX:r.right,clientY:r.top+72})});el.addEventListener('blur',hide)});
+document.querySelectorAll('aside li[data-for]').forEach(el=>{el.addEventListener('pointerenter',()=>light(el.dataset.for));el.addEventListener('pointerleave',()=>light(null))});
+</script></body></html>

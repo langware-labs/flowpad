@@ -55,9 +55,14 @@ def forget(process_id: str) -> None:
     _cut_at.pop(process_id, None)
 
 
+def decides(data: bytes) -> bool:
+    """A key that stops a turn, quits a worker or picks a menu line."""
+    return _KEY.fullmatch(data) is not None
+
+
 def note_key(shell_id: str, data: bytes) -> None:
     """What the terminal sent: only a key that can stop or quit counts."""
-    if _KEY.fullmatch(data):
+    if decides(data):
         note_press(shell_id)
 
 

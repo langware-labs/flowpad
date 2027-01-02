@@ -2,7 +2,7 @@
 
 A dot path whose first segment is the family; the rest picks the action:
 
-    starting · working · waiting.question · waiting.plan
+    starting · working · waiting.question · waiting.plan · waiting.permission
     ready · ready.done · ready.goal · ready.interrupted · ready.background
     ready.interrupted.<cause>   what cut the turn: user · app_closed · process_closed
     error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
@@ -24,6 +24,8 @@ STARTING = "starting"
 WORKING = "working"
 WAITING_QUESTION = "waiting.question"
 WAITING_PLAN = "waiting.plan"
+#: The worker asks to be allowed to run something, in its terminal (``permission_wait``).
+WAITING_PERMISSION = "waiting.permission"
 READY = "ready"
 READY_DONE = "ready.done"
 READY_GOAL = "ready.goal"
@@ -57,6 +59,7 @@ class StatusEvent(StrEnum):
     TURN_STARTED = "turn_started"
     QUESTION_ASKED = "question_asked"
     PLAN_PRESENTED = "plan_presented"
+    PERMISSION_ASKED = "permission_asked"
     TURN_ENDED = "turn_ended"
     TURN_INTERRUPTED = "turn_interrupted"
     TURN_FAILED = "turn_failed"
@@ -91,9 +94,11 @@ def in_turn(status: str | None) -> bool:
     return family(status) in ("working", "waiting")
 
 
+#: ``in_turn``, for queries.
+IN_TURN_STATUSES = (WORKING, WAITING_QUESTION, WAITING_PLAN, WAITING_PERMISSION)
 #: Every status in which a terminal (PTY) session's worker is alive — for queries.
 LIVE_STATUSES = (
-    WORKING, WAITING_QUESTION, WAITING_PLAN, READY, READY_DONE, READY_GOAL, READY_BACKGROUND,
+    *IN_TURN_STATUSES, READY, READY_DONE, READY_GOAL, READY_BACKGROUND,
     READY_INTERRUPTED, *(f"{READY_INTERRUPTED}.{cause}" for cause in INTERRUPT_CAUSES),
     _ERROR_TURN, *(f"{_ERROR_TURN}.{reason}" for reason in TURN_ERROR_REASONS),
 )
@@ -152,10 +157,19 @@ def is_startable(status: str | None) -> bool:
 
 
 def accepts_prompt(status: str | None, *, pty_mode: bool, has_session: bool = False) -> bool:
-    """A new prompt can be sent now."""
+    """A new prompt can be sent now. Never on a permission prompt: a digit in it, or its Enter, would answer that."""
+    if status == WAITING_PERMISSION:
+        return False
     if family(status) in ("ready", "waiting") or is_turn_error(status):
         return True
     return status == CLOSED and not pty_mode and has_session
+
+
+_ASKED = {
+    StatusEvent.QUESTION_ASKED: WAITING_QUESTION,
+    StatusEvent.PLAN_PRESENTED: WAITING_PLAN,
+    StatusEvent.PERMISSION_ASKED: WAITING_PERMISSION,
+}
 
 
 def next_status(
@@ -202,10 +216,8 @@ def next_status(
         return current
     if event is StatusEvent.TURN_STARTED:
         return current if current == CLOSING else WORKING
-    if event is StatusEvent.QUESTION_ASKED:
-        return current if is_session_error(current) else WAITING_QUESTION
-    if event is StatusEvent.PLAN_PRESENTED:
-        return current if is_session_error(current) else WAITING_PLAN
+    if event in _ASKED:
+        return current if is_session_error(current) else _ASKED[event]
     # A late or repeated turn end never rewrites a resting status — unless the worker wrote this turn
     # after it started (``fresh_turn``): a turn that started and ended between two looks.
     # Background work that ended without waking the worker settles into the result it was holding.

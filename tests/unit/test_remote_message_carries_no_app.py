@@ -1,5 +1,4 @@
 """1228-AUTHZ-2 root cause: a message somebody sent keeps fields only this machine may set."""
-import json
 import uuid
 
 import pytest
@@ -24,9 +23,8 @@ async def _caught_up(message: dict, conversation_id: str, _tmp) -> None:
 
 
 async def _bundled(message: dict, conversation_id: str, tmp) -> None:
-    """The bundle its sender packed by hand, unpacked before any header of the message arrived."""
-    packed = {f"attachment/flow_message-{message['id']}/header.json": json.dumps({**message, **HUBS})}
-    await unpack_bundle(_flowmsg(tmp / "body.flowmsg", {**message, **HUBS, "conversation_id": conversation_id}, packed), "local-user-id")
+    """A file its sender packed by hand, opened here."""
+    await unpack_bundle(_flowmsg(tmp / "body.flowmsg", {**message, **HUBS, "conversation_id": conversation_id}, {}), "local-user-id")
 
 
 async def _imported(message: dict, _conversation_id: str, tmp) -> None:

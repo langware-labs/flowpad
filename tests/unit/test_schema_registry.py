@@ -183,7 +183,7 @@ def test_get_default_index_types_fallback_when_empty():
     _fresh_registry()
     result = SchemaRegistry.get_default_index_types()
     assert "skill" in result
-    # bookmark/annotation/agentic_process/record_error/claude_error are
+    # bookmark/annotation/agentic_process/record_error are
     # runtime-only types written by Record.save and intentionally excluded
     # from the default-index list (see schema_registry._BUILTIN_DEFAULT_TYPES).
     assert "bookmark" not in result

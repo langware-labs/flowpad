@@ -1,10 +1,10 @@
 /** Calendar entries listed by day — the Calendar page's list, and a calendar source's own page. */
 import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { ChevronDown, Repeat, Zap } from 'lucide-react';
+import { ChevronDown, Repeat } from 'lucide-react';
 import type { DataDriver } from '@sdk';
-import { CHIP_FAILED, isOff, NowChip, ROW_CHIP, ROW_OFF, RunChip, RunsMenu, tally } from './run-rows';
-import { useEndsIn, useRunSource } from './run-words';
+import { CHIP_FAILED, isOff, NowChip, ROW_CHIP, ROW_OFF, RunChip, runIcon, RunsMenu, tally } from './run-rows';
+import { useEndsIn, useRunCount, useRunSource } from './run-words';
 import { useNow } from './use-calendar';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
@@ -13,6 +13,7 @@ import {
   byDay,
   dayOf,
   formatter,
+  isReminder,
   isRun,
   othersOn,
   timeRange,
@@ -60,26 +61,28 @@ export function CalendarEntryList({ entries, now, past, specOf, selectedId, onOp
     <>
       {days.map(({ day, entries: listed, runs }) => {
         const label = dayLabel(day);
-        // A day's automations are ONE row that lists them; a single one is its own row, at its time.
-        const fold = runs.length > 1;
+        // A day's automations are ONE row that lists them, and so are its reminders; a single one is its own row, at
+        // its time.
+        const folded = runs.filter((group) => group.length > 1);
         return (
           <section key={day.getTime()} aria-label={label} data-testid="calendar-day">
             <h3 className="sticky top-0 z-10 flex h-8 items-center border-b border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground">
               {label}
             </h3>
-            {fold && (
+            {folded.map((group) => (
               <RunsRow
-                runs={runs}
+                key={group[0].id}
+                runs={group}
                 locale={locale}
                 // Only the day that holds the open run hears which one it is: the others do not draw again.
-                selectedId={runs.some((r) => r.id === selectedId) ? selectedId : null}
+                selectedId={group.some((r) => r.id === selectedId) ? selectedId : null}
                 narrow={!!selectedId}
                 onOpen={onOpen}
               />
-            )}
+            ))}
             {listed.map((entry) =>
               isRun(entry) ? (
-                fold ? null : (
+                folded.some((group) => group.includes(entry)) ? null : (
                   <RunRow
                     key={entry.id}
                     row={entry}
@@ -117,7 +120,7 @@ const ROW_TIME = 'w-44 shrink-0 truncate tabular-nums text-muted-foreground max-
 const rowEnd = (narrow: boolean) =>
   cn('shrink-0 truncate text-muted-foreground max-md:hidden', narrow ? 'w-[130px]' : 'w-[220px]');
 
-/** A day's automations as one row: how many, and how many failed. A click lists them — the list a session's
+/** A day's automations, or its reminders, as one row: how many, and how many failed. A click lists them — the list a session's
  *  toolbar shows its callbacks in — and a row of that list opens its run. */
 const RunsRow = memo(function RunsRow({
   runs,
@@ -135,6 +138,8 @@ const RunsRow = memo(function RunsRow({
 }) {
   const { t } = useLingui();
   const { count, failed, off } = tally(runs);
+  const counted = useRunCount()(runs, count);
+  const Icon = runIcon(runs[0]);
   const names = [...new Set(runs.map((r) => r.run.name).filter(Boolean))].join(', ');
   return (
     <RunsMenu runs={runs} locale={locale} selectedId={selectedId} onOpen={onOpen}>
@@ -144,11 +149,11 @@ const RunsRow = memo(function RunsRow({
         className={cn(ROW, 'data-[state=open]:bg-accent/40', selectedId ? 'bg-primary/10' : 'bg-muted/20')}
         data-testid="calendar-runs-row"
       >
-        <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         {/* No time of its own: the column stays, so the words line up with the titles under them. */}
         <span className={ROW_TIME} />
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate text-foreground" data-testid="calendar-runs-count">{t`${count} automations`}</span>
+          <span className="truncate text-foreground" data-testid="calendar-runs-count">{counted}</span>
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           {failed > 0 && (
             <span className={cn(ROW_CHIP, CHIP_FAILED)} data-testid="calendar-runs-failed">
@@ -184,6 +189,7 @@ const RunRow = memo(function RunRow({
   const { t } = useLingui();
   const last = useRunSource()(row.run);
   const { run } = row;
+  const Icon = runIcon(row);
   return (
     <button
       type="button"
@@ -194,7 +200,10 @@ const RunRow = memo(function RunRow({
       data-entry={row.id}
       data-status={run.status}
     >
-      <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-label={t`Automation`} />
+      <Icon
+        className="size-3.5 shrink-0 text-muted-foreground"
+        aria-label={isReminder(row) ? t`Reminder` : t`Automation`}
+      />
       <span className={ROW_TIME}>{run.all_day ? t`All day` : timeRange(row, locale)}</span>
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span dir="auto" className="truncate text-foreground">

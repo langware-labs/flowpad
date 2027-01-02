@@ -289,7 +289,10 @@ async def test_show_appends_display_stack_with_dedupe(bootstrapped_client, user)
     assert "shown_at" not in row["context_data"]["last_shown"]
     # The backend decided where it is presented (``tab.show_placement``): this
     # process has no open tab, so there is nothing to pin into or sit beside.
-    assert row["context_data"]["show_placement"] == {
+    placement = dict(row["context_data"]["show_placement"])
+    cause = placement.pop("cause")
+    assert (cause["actor"], cause["trigger"], cause["source"]) == ("session", "show", f"agentic_process-{pid}")
+    assert placement == {
         "tab_id": None,
         "host": False,
         "project_id": row.get("project_id"),

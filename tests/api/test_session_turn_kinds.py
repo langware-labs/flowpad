@@ -58,7 +58,7 @@ async def _approved(client, kinds: list[str], **session) -> tuple[str, RemoteWor
     conv_id = await make_conversation(client)
     rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL, **session)
     resp = await client.post(
-        f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True, "turn_kinds": kinds}
+        f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"skip_project": True, "turn_kinds": kinds}
     )
     assert resp.json().get("status") == "SUCCESS", resp.text
     return conv_id, await RemoteWorkerSession.get_one({"id": rws.id})
@@ -71,7 +71,7 @@ async def _approved(client, kinds: list[str], **session) -> tuple[str, RemoteWor
 async def test_approve_keeps_what_the_host_left_ticked(bootstrapped_client, user, ticked, approved):
     conv_id = await make_conversation(bootstrapped_client)
     rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=ASKED_ALL)
-    body = {"scratch": True, **({"turn_kinds": ticked} if ticked is not None else {})}
+    body = {"skip_project": True, **({"turn_kinds": ticked} if ticked is not None else {})}
     resp = await bootstrapped_client.post(f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json=body)
     assert resp.json().get("status") == "SUCCESS", resp.text
     after = await RemoteWorkerSession.get_one({"id": rws.id})
@@ -87,7 +87,7 @@ async def test_approve_refuses_nothing_ticked_and_more_than_was_asked(bootstrapp
     conv_id = await make_conversation(bootstrapped_client)
     rws = await make_session(conv_id, S.PENDING.value, requested_turn_kinds=asked)
     resp = await bootstrapped_client.post(
-        f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True, "turn_kinds": ticked}
+        f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"skip_project": True, "turn_kinds": ticked}
     )
     assert resp.status_code == 400, resp.text
     assert (await RemoteWorkerSession.get_one({"id": rws.id})).status == S.PENDING.value
@@ -288,7 +288,7 @@ async def test_a_snapshot_read_before_the_hosts_approve_does_not_undo_it(bootstr
         if reads["n"] == 1:  # the host's Approve lands between the adopt's read and its save
             assert (
                 await bootstrapped_client.post(
-                    f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True}
+                    f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"skip_project": True}
                 )
             ).status_code == 200
         return row
@@ -359,7 +359,7 @@ async def test_a_turn_read_before_the_hosts_approve_does_not_undo_it(bootstrappe
         if reads["n"] == 1:
             assert (
                 await bootstrapped_client.post(
-                    f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"scratch": True}
+                    f"/api/v1/graph/remote_worker_session/{rws.id}/approve", json={"skip_project": True}
                 )
             ).status_code == 200
         return row
@@ -425,7 +425,7 @@ async def test_a_bystander_may_not_act_on_a_session(bootstrapped_client, user, a
     conv_id = await make_conversation(bootstrapped_client)
     rws = await make_session(conv_id, S.PENDING.value, host_user_id="another-person")
     resp = await bootstrapped_client.post(
-        f"/api/v1/graph/remote_worker_session/{rws.id}/{act}", json={"scratch": True, "reply_policy": "review"}
+        f"/api/v1/graph/remote_worker_session/{rws.id}/{act}", json={"skip_project": True, "reply_policy": "review"}
     )
     assert resp.json().get("status") != "SUCCESS"
     after = await RemoteWorkerSession.get_one({"id": rws.id})

@@ -23,7 +23,6 @@ import pytest
 
 from flow_sdk.app.actions.flow_message_action import _download_and_unpack_bundle
 from flow_sdk.builtin.flow_message import BodyStatus, FlowMessage
-from flow_sdk.builtin.flow_message_bundle import FlowMessageExistsError
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -40,6 +39,7 @@ def _fake_fm(*, is_complete: bool) -> MagicMock:
     fm = MagicMock(spec=FlowMessage)
     fm.id = FM_ID
     fm.body_status = BodyStatus.READY
+    fm.is_from_file = False
     fm.is_body_complete.return_value = is_complete
     fm.notify_updated = AsyncMock()
     fm.save = AsyncMock()
@@ -54,15 +54,20 @@ async def test_skips_hub_get_when_not_ready(status) -> None:
         result = await _download_and_unpack_bundle(
             FM_ID,
             "conversation-deadbeef.flowmsg",
-            hub_updated=None,
             body_status=status,
         )
     assert result is False
     assert mock_get.await_count == 0, "must not attempt a download for a non-ready body"
 
 
+@pytest.fixture
+def stored(monkeypatch) -> None:
+    """The message is here already, so a pull has files to bring and nothing else to ask the hub for."""
+    monkeypatch.setattr(FlowMessage, "get_one", AsyncMock(return_value=_fake_fm(is_complete=False)))
+
+
 @pytest.mark.asyncio
-async def test_proceeds_when_ready() -> None:
+async def test_proceeds_when_ready(stored) -> None:
     """READY → the hub GET fires (then returns no bytes → False, but it tried)."""
     with patch.object(
         HubProxy,
@@ -72,7 +77,6 @@ async def test_proceeds_when_ready() -> None:
         result = await _download_and_unpack_bundle(
             FM_ID,
             "body.flowmsg",
-            hub_updated=None,
             body_status=BodyStatus.READY,
         )
     assert mock_get.await_count == 1
@@ -80,19 +84,19 @@ async def test_proceeds_when_ready() -> None:
 
 
 @pytest.mark.asyncio
-async def test_proceeds_when_status_omitted() -> None:
+async def test_proceeds_when_status_omitted(stored) -> None:
     """No body_status supplied → back-compat: proceed (gate is opt-in per caller)."""
     with patch.object(
         HubProxy,
         "download",
         AsyncMock(return_value=b""),
     ) as mock_get:
-        await _download_and_unpack_bundle(FM_ID, "body.flowmsg", hub_updated=None)
+        await _download_and_unpack_bundle(FM_ID, "body.flowmsg")
     assert mock_get.await_count == 1
 
 
 @pytest.mark.asyncio
-async def test_same_message_downloads_are_serialized() -> None:
+async def test_same_message_downloads_are_serialized(stored) -> None:
     """Two pull sources for one FM cannot overlap the shared staging update."""
     first_entered = asyncio.Event()
     release_first = asyncio.Event()
@@ -185,19 +189,16 @@ async def test_settled_update_fans_out_on_every_exit(bundle_bytes) -> None:
 
 @pytest.mark.asyncio
 async def test_settled_update_fans_out_when_the_unpack_raises() -> None:
-    """A conflict propagates to the caller AND still leaves the client settled."""
+    """A failed unpack is reported AND still leaves the client settled."""
     fm = _fake_fm(is_complete=False)
     with (
         patch.object(HubProxy, "download", AsyncMock(return_value=b"zip-bytes")),
         patch.object(FlowMessage, "get_one", AsyncMock(return_value=fm)),
         patch(
             "flow_sdk.builtin.flow_message_bundle.unpack_bundle",
-            AsyncMock(side_effect=FlowMessageExistsError("collision")),
+            AsyncMock(side_effect=OSError("disk full")),
         ),
     ):
-        with pytest.raises(FlowMessageExistsError):
-            await _download_and_unpack_bundle(
-                FM_ID, "body.flowmsg", body_status=BodyStatus.READY, raise_on_conflict=True
-            )
+        assert await _download_and_unpack_bundle(FM_ID, "body.flowmsg", body_status=BodyStatus.READY) is False
 
     assert fm.notify_updated.await_count == 1

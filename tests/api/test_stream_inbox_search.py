@@ -7,6 +7,7 @@ on the row. The action must find both, and a reference row's stored ``text``
 """
 from __future__ import annotations
 
+import json
 import uuid
 
 import pytest
@@ -18,7 +19,7 @@ from flow_sdk.builtin.source_item import SourceItem
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
 
-async def _search(client, needle: str = "", **boxes: str) -> list[str]:
+async def _search(client, needle: str = "", **boxes) -> list[str]:
     response = await client.post("/api/v1/graph/stream-inbox-search", json={"q": needle, **boxes})
     assert response.status_code == 200, response.text
     body = response.json()
@@ -83,6 +84,35 @@ async def test_from_and_subject_search_every_conversation_and_narrow_each_other(
     assert await _search(bootstrapped_client, **{"from": f"@{marker}.io"}) == [by_address]
     assert set(await _search(bootstrapped_client, subject=marker)) == {by_name, by_address}
     assert await _search(bootstrapped_client, subject=marker, **{"from": f"dana {marker}"}) == [by_name]
+
+
+@pytest.mark.asyncio
+async def test_an_automations_row_is_found_by_what_it_says(bootstrapped_client):
+    marker = uuid.uuid4().hex[:12]
+
+    async def wrote(title: str, *statuses: str, private: bool = False) -> str:
+        conv_id = str(uuid.uuid4())
+        said = [FlowMessage(id=str(uuid.uuid4()), conversation_id=conv_id, text="hi", is_draft=private, automation={
+            "trigger_id": str(uuid.uuid4()), "name": f"{marker} helper", "action": "run_script", "status": status,
+        }) for status in statuses]
+        pointers = [{"typeid": str(m.typeid), "ts": f"2026-12-0{i + 1}T09:00:00+00:00"} for i, m in enumerate(said)]
+        conv = Conversation(id=conv_id, title=title, channel=None if private else "automations",
+                            message_ids=json.dumps([] if private else pointers))
+        for row in (*said, conv):
+            await row.save(notify=False)
+        return conv_id
+
+    failing, recovered = await wrote("Backup", "done", "failed"), await wrote("Sync", "failed", "done")
+    answered = await wrote("Invoice 2291", "done", private=True)
+
+    async def found(subject: str, *kinds: str, **boxes: str) -> set[str]:
+        hits = await _search(bootstrapped_client, subject=subject, automation=list(kinds), **boxes)
+        return {failing, recovered, answered} & set(hits)
+
+    assert await found("fail", "failed") == {failing}, "how the newest one ended, not one before it"
+    assert await found("script", "run_script") == {failing, recovered, answered}
+    assert await found(f"{marker} help") == {failing, recovered, answered}, "its name, on a person's row too"
+    assert await found("script", "run_script", **{"from": "flowpad"}) == {failing, recovered}
 
 
 @pytest.mark.asyncio

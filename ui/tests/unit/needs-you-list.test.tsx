@@ -1,5 +1,5 @@
 /**
- * The one "needs you" list (`docs/needs-you.md`): its count is its rows, pressing one opens the thing, and the one
+ * The one "needs you" list (`docs/needs-you.md`): its count is its items, pressing one opens the thing, and the one
  * pointed at has its answers. Then what a session is on it: the actions its status allows and its recap's suggestions.
  */
 import '@testing-library/jest-dom/vitest';
@@ -7,9 +7,25 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ sessions: [] as unknown[] }));
-vi.mock('@src/store/session-queries', () => ({ useNeedsYouSessions: () => h.sessions }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useNavigationActions: () => ({}) }));
+const h = vi.hoisted(() => ({ sessions: [] as unknown[], reminders: [] as { about: string }[] }));
+vi.mock('@src/components/needs-you/use-needs-you', () => ({
+  useReminderOf: (about: string) => h.reminders.find((reminder) => reminder.about === about),
+}));
+vi.mock('@src/store/session-queries', async (orig) => ({
+  ...(await orig<typeof import('@src/store/session-queries')>()),
+  useNeedsYouSessions: () => h.sessions,
+}));
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useNavigationActions: () => ({}),
+  useDockNavigation: () => ({}),
+}));
+// The window's errors: what a line's press could not do is told to them, and they give it back.
+vi.mock('@src/components/errors/ErrorsProvider', async () => {
+  const { create } = await import('zustand');
+  const useStore = create<{ errors: AppError[] }>(() => ({ errors: [] }));
+  const tell = (error: AppError) => useStore.setState({ errors: [error] });
+  return { useErrors: () => ({ errors: useStore((s) => s.errors), tell, busy: new Map(), said: {} }) };
+});
 vi.mock('@src/components/project/ProjectIconChip', () => ({
   ProjectIconChip: ({ projectId }: { projectId?: string }) =>
     projectId ? <span data-testid="chip">{projectId}</span> : null,
@@ -17,9 +33,14 @@ vi.mock('@src/components/project/ProjectIconChip', () => ({
 
 import { AgenticProcess, SessionStatus } from '@sdk';
 import { useChatItems } from '@src/components/needs-you/chat-items';
+import type { AppError } from '@src/components/errors/app-error';
+import { triedError } from '@src/components/errors/errors-of';
 import type { NeedsYouItem } from '@src/components/needs-you/item';
 import { NeedsYouCardActions } from '@src/components/needs-you/NeedsYouDismiss';
 import { NeedsYouList } from '@src/components/needs-you/NeedsYouList';
+import type { Reminder } from '@src/components/needs-you/use-reminders';
+import { useWaitingItems } from '@src/components/needs-you/waiting-items';
+import { PendingEventsMenu } from '@src/components/calendar-view/PendingEventsMenu';
 
 const item = (name: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
   key: name,
@@ -32,8 +53,8 @@ const item = (name: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => (
   dismiss: () => Promise.resolve(),
   ...over,
 });
-const list = (items: NeedsYouItem[], onLeave = vi.fn()) => (
-  <NeedsYouList kind="messages" icon={null} items={items} onLeave={onLeave} onExpand={vi.fn()} />
+const list = (items: NeedsYouItem[], onLeave = vi.fn(), waiting?: NeedsYouItem[]) => (
+  <NeedsYouList kind="messages" icon={null} items={items} waiting={waiting} onLeave={onLeave} onExpand={vi.fn()} />
 );
 const rows = () => screen.getAllByTestId('needs-you-item');
 /** Shows an item's answers, as the keyboard does: with no wait. */
@@ -71,22 +92,41 @@ describe('the list', () => {
     const reply = vi.fn((_text: string) => Promise.reject(new Error('Slack is not connected')));
     const later = vi.fn((_at: Date) => Promise.resolve());
     render(
-      list([item('a', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] }), item('b')]),
+      list([
+        item('replied to', { reply, later, answers: [{ label: 'Accept', run: () => Promise.resolve() }] }),
+        item('b'),
+      ]),
     );
 
     point();
     await userEvent.click(screen.getByTestId('needs-you-reply'));
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
-    await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it{Enter}');
-    expect(reply).toHaveBeenCalledWith('On it');
-    expect(await screen.findByTestId('needs-you-error')).toHaveTextContent('Slack is not connected');
+    await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it');
     await userEvent.hover(rows()[1]);
     expect(screen.getByTestId('needs-you-reply-input')).toHaveValue('On it');
+    await userEvent.type(screen.getByTestId('needs-you-reply-input'), '{Enter}');
+    expect(reply).toHaveBeenCalledWith('On it');
+    // What went wrong takes the place of the answers: its chip, and under the line its card.
+    await userEvent.click(await screen.findByTestId('error-chip'));
+    expect(screen.getByTestId('error-card')).toHaveTextContent('Slack is not connected');
 
-    await userEvent.click(screen.getByTestId('needs-you-back'));
     await userEvent.click(screen.getByTestId('needs-you-later'));
     await userEvent.click(screen.getByTestId('later-choice-3h'));
     expect(later.mock.calls[0][0].getTime() - Date.now()).toBeGreaterThan(2.9 * 3_600_000);
+  });
+
+  it('one whose answer did not go through says so before it is pointed at, and is answered no other way', () => {
+    const error = triedError('a', { name: 'a', what: 'Yes', text: 'HTTP 401', work: vi.fn() });
+    const problem = { error, words: 'Yes not sent' };
+    render(list([item('a', { problem, later: vi.fn(), answers: [{ label: 'Yes', run: vi.fn() }] }), item('b')]));
+    expect(within(rows()[0]).getByTestId('needs-you-toolbar')).toHaveTextContent('Yes not sent');
+    point();
+    const buttons = within(within(rows()[0]).getByTestId('needs-you-toolbar')).getAllByRole('button');
+    expect(buttons.map((button) => button.dataset.testid)).toEqual([
+      'error-chip',
+      'needs-you-later',
+      'needs-you-dismiss',
+    ]);
   });
 
   it('shows three answers, and the rest under More', async () => {
@@ -110,6 +150,30 @@ describe('the list', () => {
     expect(pointed()).toEqual(['b']);
   });
 
+  it('shows ten and counts them all; the last row says how many more, and brings ten of them', async () => {
+    render(list(Array.from({ length: 23 }, (_, index) => item(`item ${index}`))));
+    expect(screen.getByTestId('needs-you-count')).toHaveTextContent('23');
+    expect(rows()).toHaveLength(10);
+    const more = screen.getByTestId('needs-you-show-more');
+    expect(more).toHaveTextContent('13 more');
+    await userEvent.click(more);
+    expect(rows()).toHaveLength(20);
+    await userEvent.click(more);
+    expect(rows()).toHaveLength(23);
+    expect(more).not.toBeInTheDocument();
+  });
+
+  it('keeps the item being replied to, when new ones push it past the ten', async () => {
+    const items = Array.from({ length: 12 }, (_, index) => item(`item ${index}`, { reply: vi.fn() }));
+    const view = render(list(items));
+    point(9);
+    await userEvent.click(screen.getByTestId('needs-you-reply'));
+    await userEvent.type(screen.getByTestId('needs-you-reply-input'), 'On it');
+    view.rerender(list([item('new'), ...items]));
+    expect(screen.getByTestId('needs-you-reply-input')).toHaveValue('On it');
+    expect(screen.getByTestId('needs-you-show-more')).toHaveTextContent('2 more');
+  });
+
   it('opens the thing in one press, closing first', async () => {
     const onLeave = vi.fn();
     const [one, two] = [item('a'), item('b')];
@@ -118,6 +182,25 @@ describe('the list', () => {
     expect(two.open).toHaveBeenCalledOnce();
     expect(one.open).not.toHaveBeenCalled();
     expect(onLeave).toHaveBeenCalledBefore(two.open as ReturnType<typeof vi.fn>);
+  });
+});
+
+describe("Calendar's pending events", () => {
+  it('are answered in place, and opened with one press that closes the menu', async () => {
+    const yes = vi.fn(() => Promise.resolve());
+    const [one, two] = [item('a', { answers: [{ label: 'Yes', run: yes }] }), item('b')];
+    render(<PendingEventsMenu items={[one, two]} selectedId="b" />);
+    await userEvent.click(screen.getByTestId('calendar-pending'));
+    expect(pointed()).toEqual([]);
+
+    point();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(yes).toHaveBeenCalledOnce();
+    expect(one.open).not.toHaveBeenCalled();
+
+    await userEvent.click(within(rows()[1]).getByTestId('needs-you-open'));
+    expect(two.open).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('calendar-pending-list')).toBeNull();
   });
 });
 
@@ -181,6 +264,20 @@ describe('a session on it', () => {
     expect(answers()).toEqual(offered);
   });
 
+  it('a permission prompt shows the command and is answered only in its terminal', () => {
+    h.sessions = [
+      session({
+        status: SessionStatus.WAITING_PERMISSION,
+        pending_user_input: { kind: 'permission', tool_name: 'Bash', input: { command: 'rm -rf build' } },
+      }),
+    ];
+    render(<Chats />);
+    expect(screen.getByTestId('needs-you-line')).toHaveTextContent('rm -rf build');
+    point();
+    expect(answers()).toEqual([]);
+    expect(screen.queryByTestId('needs-you-reply')).toBeNull();
+  });
+
   it('a refused turn is written another way, never sent again as it is', async () => {
     h.sessions = [session({ status: 'error.turn.refused' })];
     render(<Chats />);
@@ -199,15 +296,47 @@ describe('a session on it', () => {
   });
 });
 
-it("a waiting reminder shows its time in the tab's card, which opens it filled in to save or remove", async () => {
-  const at = new Date(Date.now() + 86_400_000).toISOString();
-  const back = session({ recap: RECAP, reminder_at: at });
-  back.reminder = vi.fn(() => Promise.resolve({ trigger_id: 't', at, prompt: 'Is CI green?' })) as never;
-  const cancel = vi.fn(() => Promise.resolve());
-  back.cancelReminder = cancel;
-  render(<NeedsYouCardActions process={back} />);
-  await userEvent.click(screen.getByTestId('needs-you-remind-set'));
-  expect(await screen.findByDisplayValue('Is CI green?')).toBeInTheDocument();
-  await userEvent.click(screen.getByTestId('remind-remove'));
-  expect(cancel).toHaveBeenCalled();
+describe('a waiting reminder', () => {
+  const reminder = (over: Partial<Reminder> = {}): Reminder => ({
+    id: 'r1',
+    about: '',
+    name: 'Dana',
+    at: new Date(Date.now() + 86_400_000),
+    prompt: '',
+    change: vi.fn(() => Promise.resolve()),
+    remove: vi.fn(() => Promise.resolve()),
+    ...over,
+  });
+
+  it('is under its list when asked for, not counted: the clock changes its time, Dismiss removes it', async () => {
+    const waits = reminder({ about: `conversation-${crypto.randomUUID()}` });
+    const Waiting = () => list([item('a')], vi.fn(), useWaitingItems([waits], new Date()).messages);
+    render(<Waiting />);
+    expect(screen.getByTestId('needs-you-count')).toHaveTextContent('1');
+    expect(rows()).toHaveLength(1);
+    await userEvent.click(screen.getByText('1 waiting'));
+    expect(rows()[1]).toHaveTextContent('Dana');
+    expect(rows()[1]).toHaveTextContent('Tomorrow');
+    point(1);
+    await userEvent.click(screen.getByTestId('needs-you-later'));
+    await userEvent.click(screen.getByTestId('later-choice-1h'));
+    expect(waits.change).toHaveBeenCalledWith(expect.any(Date));
+    await userEvent.click(screen.getByTestId('needs-you-dismiss'));
+    expect(waits.remove).toHaveBeenCalledOnce();
+  });
+
+  it("shows its time in the tab's card though the session is off the list, which opens it filled in to save or remove", async () => {
+    const back = session({ recap: RECAP, needs_you: false });
+    const waits = reminder({ about: String(back.typeId), prompt: 'Is CI green?' });
+    h.reminders = [waits];
+    render(<NeedsYouCardActions process={back} />);
+    expect(screen.queryByTestId('needs-you-dismiss')).toBeNull();
+    await userEvent.click(screen.getByTestId('needs-you-remind-set'));
+    expect(screen.getByDisplayValue('Is CI green?')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('remind-save'));
+    expect(waits.change).toHaveBeenCalledWith(waits.at, 'Is CI green?');
+    await userEvent.click(screen.getByTestId('needs-you-remind-set'));
+    await userEvent.click(screen.getByTestId('remind-remove'));
+    expect(waits.remove).toHaveBeenCalledOnce();
+  });
 });

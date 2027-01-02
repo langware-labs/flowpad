@@ -113,7 +113,7 @@ def test_shipped_credentials_are_written_with_methods(path):
 async def test_google_sign_in_excludes_saved_gmail_app_password_fields(home):
     user = User(uname="local", name="local")
     await user.save()
-    grant = {"email": "new@example.test", "access_token": "test-token", "scopes": ["https://mail.google.com/"]}
+    grant = {"email": "new@example.test", "access_token": "test-token", "scopes": ["https://www.googleapis.com/auth/gmail.modify"]}
     await set_user_credentials(user, "google_gmail_credentials", grant, user.id)
     manifest = json.loads((DRIVERS / "gmail/agentic-assets/credential/gmail/credential.json").read_text())
     saved = {"GMAIL_ADDRESS": "old@example.test", "GMAIL_APP_PASSWORD": "test-password"}
@@ -122,9 +122,8 @@ async def test_google_sign_in_excludes_saved_gmail_app_password_fields(home):
 
     driver = await DataDriver.get("gmail")
     source = await driver.open(driver.create_source(name="Mail"))
-    mailbox = source._mailbox()
-    assert source.credentials.choice == "signin" and mailbox.token
-    assert (mailbox.address, sorted(source.credentials.values)) == (grant["email"], [])
+    assert source.credentials.choice == "signin" and source._api() is not None
+    assert (source.address, sorted(source.credentials.values)) == (grant["email"], [])
 
 
 @pytest.mark.asyncio

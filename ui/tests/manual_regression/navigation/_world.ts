@@ -346,7 +346,7 @@ async function committedPaths(page: Page): Promise<string[] | null> {
     const lines = (window as unknown as { __tabSwitchAt?: { line: string }[] }).__tabSwitchAt;
     if (!lines) return null;
     return lines.flatMap((l) => {
-      const m = / committed sw=\d+ .* path=(\S+)/.exec(l.line);
+      const m = / committed nav=\w+ .* path=(\S+)/.exec(l.line);
       return m ? [decodeURIComponent(m[1])] : [];
     });
   });
@@ -427,22 +427,21 @@ export async function toplogOn(tags: string[]): Promise<void> {
   await post('toplog/on', { tags });
 }
 
-/** The newest tab_switch id this page has logged. */
-export async function lastSwitchId(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const lines = (window as unknown as { __tabSwitchAt: { line: string }[] }).__tabSwitchAt;
-    return Math.max(0, ...lines.map((l) => Number(/sw=(\d+)/.exec(l.line)?.[1] ?? 0)));
-  });
+/** How many navigations this page has started: what `requestsInsideSwitches` can leave out. */
+export async function switchesSoFar(page: Page): Promise<number> {
+  return page.evaluate(
+    () => (window as unknown as { __tabSwitchAt: { line: string }[] }).__tabSwitchAt.filter((l) => /\bstart nav=/.test(l.line)).length,
+  );
 }
 
 /**
  * The API requests issued INSIDE each switch's wait — between its `start` line
- * and the dock loader's own `loader` / `loader_redirect` line, i.e. what the URL
+ * and the dock loader's own `loader` line, or its first `redirect`, i.e. what the URL
  * commit waits on. (The `committed` line trails the new view's first render —
  * the router re-renders from its own subscription first — so it would count the
  * new view's mount effects.)
  */
-export async function requestsInsideSwitches(page: Page, afterSwitch = 0): Promise<string[]> {
+export async function requestsInsideSwitches(page: Page, skip = 0): Promise<string[]> {
   const { lines, requests } = await page.evaluate(() => {
     const w = window as unknown as {
       __tabSwitchAt: { t: number; line: string }[];
@@ -450,10 +449,13 @@ export async function requestsInsideSwitches(page: Page, afterSwitch = 0): Promi
     };
     return { lines: w.__tabSwitchAt, requests: w.__apiRequests };
   });
+  // In the order they started. A page load (`trigger=url`) is a cold start, not a switch.
   const windows = new Map<string, { start?: number; loaded?: number }>();
+  let started = 0;
   for (const { t, line } of lines) {
-    const start = /start sw=(\d+)/.exec(line);
-    const loaded = /loader(?:_redirect)? sw=(\d+)/.exec(line);
+    const start = /\bstart nav=(\w+)(?!.* trigger=url )/.exec(line);
+    const loaded = /\b(?:loader|redirect) nav=(\w+)/.exec(line);
+    if (/\bstart nav=/.test(line) && ++started <= skip) continue;
     const id = start?.[1] ?? loaded?.[1];
     if (!id) continue;
     const w = windows.get(id) ?? {};
@@ -463,10 +465,10 @@ export async function requestsInsideSwitches(page: Page, afterSwitch = 0): Promi
   }
   const inside: string[] = [];
   for (const [id, w] of windows) {
-    if (Number(id) <= afterSwitch || w.start === undefined || w.loaded === undefined) continue;
+    if (w.start === undefined || w.loaded === undefined) continue;
     for (const r of requests) {
       if (r.t < w.start || r.t > w.loaded) continue;
-      inside.push(`sw=${id} ${r.method} ${r.path}`);
+      inside.push(`nav=${id} ${r.method} ${r.path}`);
     }
   }
   return inside;

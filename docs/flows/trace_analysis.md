@@ -31,7 +31,7 @@ Analysis side-window; both reuse the same hook so the behavior is identical.
 click "Run" (analysis-run)
   → useAnalysisControls(sessionId).startAnalysis()
   → launchSessionAnalysis(sessionId, workerType)        // skill-eval-analysis.ts
-  → ComputeNode('@local').createProcess({ ProcessKind.Analysis, stream-json })
+  → startContextWorker(skill, { ProcessKind.Analysis, fresh })   // in the skill's project, or asks for one
         attach agent-trace skill → prompt:
         "Use the agent-trace skill to analyze session <id> … produce the AgentTrace record."
   → worker walks the transcript, writes an AgentTrace entity (verdict + by_skill findings)
@@ -99,13 +99,13 @@ resulting diff is purely the fix):
 
 ```
 launchSkillCorrect({ targetSkill, sessionId: trace.session_id, findings, analysisTrace: trace })
-  → createProcess({ ProcessKind.Execution, targetVfsPath: trace.typeId })   // ← keyed to the TRACE
+  → startContextWorker(run, { ProcessKind.Execution, fresh, target: trace.typeId })   // ← keyed to the TRACE
         attach skillit skill → prompt:
         "Use the skillit skill in CORRECT mode on the skill \"<name>\" …
          Apply these per-asset findings … edit the skill in place: <findings JSON>"
 ```
 
-The `targetVfsPath: analysisTrace.typeId` is the **attachment link**: the
+The `target: analysisTrace.typeId` is the **attachment link**: the
 improvement process is keyed to the analysis (not the skill), so
 `useProcessesForTarget(trace.typeId, Execution)` finds it and the modal knows a
 run is in flight for that analysis.

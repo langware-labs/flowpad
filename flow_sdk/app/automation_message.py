@@ -6,6 +6,7 @@ One way for both: the message is written locally (``handle_add_message``), its d
 on the Automations channel -- one per automation, found again by the trigger it belongs to -- each drawn
 by its ``card.value.json``. What a real run answered goes where its rule reports (``report_run``): the
 conversation of the message that fired it, as a private message, or that same Automations conversation.
+Every one of them carries its ``AutomationMark``: what each surface starts it with.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Sequence
 from typing import Any, Optional
 
@@ -22,7 +24,12 @@ from flow_sdk.builtin.flow_message import CARD_FILE, FlowMessageKind
 from flow_sdk.core.webapp.nano import APP_FILE, read_nano_app, render_header
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiSuccessResponse
-from flow_sdk.schema.data_spec.automation_spec import AutomationRef, AutomationResult, AutomationResultStatus
+from flow_sdk.schema.data_spec.automation_spec import (
+    AutomationMark,
+    AutomationRef,
+    AutomationResult,
+    AutomationResultStatus,
+)
 
 logger = logging.getLogger(__name__)
 _own_conversation_lock = asyncio.Lock()
@@ -51,6 +58,18 @@ def value_json(value: Any) -> bytes:
     return json.dumps(as_card(value), indent=2).encode("utf-8")
 
 
+async def mark_of(automation: AutomationRef, status: Optional[AutomationResultStatus] = None) -> AutomationMark:
+    """What a message about this automation starts with. One that is gone keeps its name, and says no more."""
+    from flow_sdk.automations.describe import action_of, why_of  # noqa: PLC0415
+    from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+    mark = AutomationMark(trigger_id=automation.trigger_id, name=automation.name, status=status, run_id=automation.run_id)
+    trigger = await Trigger.get_by_id(automation.trigger_id)
+    if trigger is None:
+        return mark
+    return mark.model_copy(update={"action": await action_of(trigger), "why": await why_of(trigger)})
+
+
 async def post_message(
     conversation_id: str,
     text: str,
@@ -64,11 +83,13 @@ async def post_message(
     app: Any = None,
     reply_to_id: str = "",
     made_by: Sequence[TypeId] = (),
+    automation: Optional[AutomationMark] = None,
 ) -> Optional[str]:
     """Write Flowpad's message into the conversation and raise its arrival; the new message's id.
     ``private``: a private message -- this machine's user reads it there and shares or dismisses it.
     ``app``: an app message's ``MessageAppSpec``, written with the row.
-    ``reply_to_id``: the message it answers. ``made_by``: what it came from, linked on this machine only."""
+    ``reply_to_id``: the message it answers. ``made_by``: what it came from, linked on this machine only.
+    ``automation``: the mark of the automation that wrote it."""
     from flow_sdk.app.actions.notification_action import handle_add_message  # noqa: PLC0415
     from flow_sdk.notifications import notify_message_arrival  # noqa: PLC0415
 
@@ -84,7 +105,7 @@ async def post_message(
         body["asset_references"] = list(asset_references)
     if reply_to_id:
         body["reply_to_id"] = reply_to_id
-    added = await handle_add_message(body, someone, app=app, made_by=made_by)
+    added = await handle_add_message(body, someone, app=app, made_by=made_by, automation=automation)
     message_id = (added.data or {}).get("id") if isinstance(added, ApiSuccessResponse) else None
     if message_id:
         await notify_message_arrival(conversation_id, message_id, sender_name=sender_name, text=text)
@@ -131,17 +152,18 @@ async def set_app_status(message_id: str, status: AutomationResultStatus) -> Non
 
 
 async def post_automation_result(automation: AutomationRef, result: AutomationResult, value: Any = None, *,
-                                 asset_references: Optional[list[str]] = None,
+                                 text: str = "", asset_references: Optional[list[str]] = None,
                                  conversation: Optional[Conversation] = None) -> Optional[str]:
     """Post what an automation did into its conversation, as a card: ``result`` its Status, Summary and
-    Details (``card.value.json``, drawn in place by the ``automation.result`` viewer; the message's text is the
-    summary), ``value`` what it found (``<kind>.value.json``), when it found something. Answers the message id."""
+    Details (``card.value.json``, drawn in place by the ``automation.result`` viewer), ``value`` what it found
+    (``<kind>.value.json``), when it found something. The message's text is the summary, or ``text`` when a list row
+    reads better with fewer words. Answers the message id."""
     from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
 
     someone = (await get_or_create_local_user()).typeid
     conv = conversation or await automation_conversation(automation, someone)
     return await post_message(
-        conv.id, result.summary,
+        conv.id, text or result.summary,
         kind=FlowMessageKind.AUTOMATION_RESULT,
         sender_name=automation.name or "Automation",
         someone=someone,
@@ -149,6 +171,7 @@ async def post_automation_result(automation: AutomationRef, result: AutomationRe
         files={CARD_FILE: value_json(result),
                **({f"{value.spec_kind}.value.json": value_json(value)} if value is not None else {})},
         asset_references=asset_references,
+        automation=await mark_of(automation, result.status),
     )
 
 
@@ -170,17 +193,27 @@ async def post_app_message(automation: AutomationRef, html: str, value: Any, *,
         conv.id, header, kind=FlowMessageKind.AUTOMATION_RESULT, sender_name=automation.name or "Automation",
         someone=someone, files={APP_FILE: html.encode("utf-8"), f"{value.spec_kind}.value.json": value_json(value)},
         app=MessageAppSpec(status=status, header=header),
+        automation=await mark_of(automation),  # its status is the app's, which moves with the work
     )
 
 
 async def post_failure(automation: AutomationRef, error: str) -> Optional[str]:
-    """A real run failed: say so in the automation's conversation -- once per streak. A rule that keeps
-    failing the same way has already said it, so its newest message is left to stand."""
-    result = AutomationResult.of("failed", f"{automation.name or 'The automation'} could not run.", {"Error": error})
+    """A real run failed: say what stopped and on what, the full error in Details -- once per streak. A rule that
+    keeps failing the same way has already said it, so its newest message is left to stand."""
+    what = _STOPPED.get((await mark_of(automation)).action, "The run")
+    said = _SHELL_PLACE.sub("", error.strip().split("\n", 1)[0])
+    result = AutomationResult.of("failed", f"{what} stopped: {said}", {"Error": error})
     return await _post_once(automation, result)
 
 
-async def _post_once(automation: AutomationRef, result: AutomationResult) -> Optional[str]:
+#: What a failed run says stopped, by what its automation does.
+_STOPPED = {"run_agent": "The agent", "continue_session": "The session", "run_script": "The script",
+            "start_workflow": "The workflow", "run_setup": "The setup"}
+#: Where in a script a shell says its error is ("backup.sh: line 4: "): for Details, not for the sentence.
+_SHELL_PLACE = re.compile(r"^\S+: line \d+: ")
+
+
+async def _post_once(automation: AutomationRef, result: AutomationResult, *, text: str = "") -> Optional[str]:
     """Post ``result`` unless the conversation's newest message already says exactly that: a rule that keeps
     failing (or missing) the same way has said it once, and that message is left to stand."""
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
@@ -191,19 +224,19 @@ async def _post_once(automation: AutomationRef, result: AutomationResult) -> Opt
     last = await FlowMessage.get_by_id(newest.id) if newest else None
     if last is not None and last.card() == as_card(result):
         return None
-    return await post_automation_result(automation, result, conversation=conv)
+    return await post_automation_result(automation, result, conversation=conv, text=text)
 
 
 async def report_missed(trigger: Any, reason: str, *, due: Any = None) -> Optional[str]:
-    """A rule's run did not happen: post *Missed trigger* with the reason and Run now into its Automations
-    conversation. Once per streak, like ``post_failure``."""
+    """A rule's run did not happen: post the ``reason`` (a clause: "Flowpad was not running at 9:00 AM") with Run now
+    into its Automations conversation. Once per streak, like ``post_failure``."""
     from flow_sdk.schema.data_spec.automation_spec import AutomationResultAction  # noqa: PLC0415
 
     when = due.isoformat(timespec="minutes") if hasattr(due, "isoformat") else None
-    result = AutomationResult.of("missed", "Missed trigger", {"Reason": reason, "Automation": trigger.name, "Due": when})
+    result = AutomationResult.of("missed", f"{reason}, so this run did not happen.", {"Reason": reason, "Automation": trigger.name, "Due": when})
     result = result.model_copy(update={"actions": [
         AutomationResultAction(label="Run now", path=f"/api/v1/graph/trigger/{trigger.id}/run-now")]})
-    return await _post_once(AutomationRef(trigger_id=str(trigger.id), name=trigger.name or ""), result)
+    return await _post_once(AutomationRef(trigger_id=str(trigger.id), name=trigger.name or ""), result, text=f"{reason}.")
 
 
 async def report_run(trigger: Any, execution: Any) -> Optional[str]:
@@ -231,8 +264,8 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
     if not private and trigger.report_to != "automations":
         return None
     someone = (await get_or_create_local_user()).typeid
+    ref = AutomationRef(trigger_id=str(trigger.id), name=trigger.name or "", run_id=execution.run_id)
     if not private:
-        ref = AutomationRef(trigger_id=str(trigger.id), name=trigger.name or "")
         conversation_id = (await automation_conversation(ref, someone)).id
     message_id = getattr(execution.state, "message_id", "")
     asked = await FlowMessage.get_by_id(message_id) if message_id else None
@@ -252,4 +285,5 @@ async def report_run(trigger: Any, execution: Any) -> Optional[str]:
         private=private,
         reply_to_id=str(asked.id) if beside else "",
         made_by=made_by,
+        automation=await mark_of(ref, "done"),
     )

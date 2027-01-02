@@ -32,6 +32,8 @@ class SenderKind(StrEnum):
 #: The wire prefix of an Agent sender. Not a bare id: a sender id is compared against user ids,
 #: and an agent that looked like one would be indistinguishable from a person.
 _AGENT_PREFIX = "agent"
+#: The channel of a message somebody opened from a file (a ``.flowmsg`` with no cloud row behind it).
+_FILE = "file"
 #: The address an EXTERNAL sender carries on the wire when the provider named nobody.
 _UNKNOWN = "unknown"
 #: The mailbox names nobody writes from: ``no-reply@``, ``acme-notifications@``. Not a shared one (``info@``,
@@ -65,6 +67,11 @@ class MessageSender(DataSpec):
         return cls(kind=SenderKind.EXTERNAL, channel=channel, address=address)
 
     @classmethod
+    def file(cls) -> "MessageSender":
+        """The author of a message opened from a file: nobody vouches for who wrote it."""
+        return cls.external(_FILE)
+
+    @classmethod
     def from_wire(cls, sender_id: Optional[str]) -> Optional["MessageSender"]:
         """The typed sender a ``sender_id`` string names, or None when it names nobody."""
         text = str(sender_id or "").strip()
@@ -85,6 +92,10 @@ class MessageSender(DataSpec):
         if self.kind is SenderKind.EXTERNAL:
             return f"{self.channel}:{self.address or _UNKNOWN}"
         return self.id
+
+    @property
+    def is_file(self) -> bool:
+        return self.kind is SenderKind.EXTERNAL and self.channel == _FILE
 
     @property
     def names_someone(self) -> bool:

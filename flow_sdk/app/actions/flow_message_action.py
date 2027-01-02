@@ -25,7 +25,7 @@ from flow_sdk.actions.action_registry import action
 from flow_sdk.app.helpdesk_resolver import resolve_adopted_helpdesk
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, FlowMessage, FlowMessageKind, derive_from_hub
-from flow_sdk.builtin.flow_message_bundle import FlowMessageExistsError
+from flow_sdk.builtin.flow_message_bundle import FlowMessageExistsError, conversation_named_in
 from flow_sdk.builtin.task import Task
 from flow_sdk.builtin.team import Team
 from flow_sdk.builtin.user import User, normalize_email, normalize_roster
@@ -164,18 +164,26 @@ async def handle_upload_flow_message(file, overwrite: bool) -> ApiResponse:
 
 
 async def materialize_flowmsg_file(path: Path, overwrite: bool) -> ApiResponse:
-    """Materialize a .flowmsg already on disk and report what it staged for review."""
+    """Materialize a .flowmsg already on disk and report what it staged for review. A file never replaces a message that
+    is already here: opened again (``overwrite``), it offers what that message itself brought."""
+    from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
+
     local_user = await User.get_one({"uname": "local"})
     local_user_id = local_user.id if local_user else ""
 
     try:
         fm = await FlowMessage.from_file(path, local_user_id, overwrite=overwrite)
+        staged = await MessageAttachment.get_all({"flow_message_id": fm.id})
     except FlowMessageExistsError as exc:
-        return ApiFailResponse(
-            message="FlowMessage already exists",
-            status_code=409,
-            data={"conflicts": exc.conflicts},
-        )
+        here = exc.conflicts[0]["id"]
+        staged = await MessageAttachment.get_all({"flow_message_id": here}) if overwrite else []
+        if not staged:
+            return ApiFailResponse(
+                message="This message is already here, in its conversation",
+                status_code=409,
+                data={"conflicts": exc.conflicts},
+            )
+        fm = await FlowMessage.get_one({"id": here})
 
     task_id = next((c.id for c in fm.shared_context_entities if c.type == BuiltinEntityType.TASK.value), None)
     conv_id = next(
@@ -183,11 +191,8 @@ async def materialize_flowmsg_file(path: Path, overwrite: bool) -> ApiResponse:
         None,
     ) or (getattr(fm, "conversation_id", None) or None)
 
-    # What the file staged, so a caller with no conversation to open (an offline
+    # ``attachments``: what was staged, so a caller with no conversation to open (an offline
     # export uploaded from project home) can review and install it directly.
-    from flow_sdk.builtin.message_attachment import MessageAttachment  # noqa: PLC0415
-
-    staged = await MessageAttachment.get_all({"flow_message_id": fm.id})
     return ApiSuccessResponse(
         data={
             "message_id": fm.id,
@@ -345,7 +350,7 @@ async def open_flow_message_params(fm_id: str, someone_typeid: str | None = None
                 fm_id,
                 attachment_filename,
                 body_status=(data or {}).get("body_status"),
-                hub_updated=(data or {}).get("updated_date"),
+                hub_row=data,
             )
         except Exception as e:
             logger.warning("[open_flow_message] failed to materialize bundle (non-fatal): %s", e)
@@ -482,12 +487,9 @@ async def handle_download_body(fm_id: str, *, overwrite: bool = False) -> ApiRes
     """Download + unpack this message's body bundle. Refuses (BodyNotReadyError)
     if body_status != READY — receivers must wait for the hub UPDATE fanout.
 
-    ``overwrite`` — replace an existing on-disk asset on a genuine collision. On
-    a conflict with ``overwrite=False`` this returns a 409 carrying
-    ``asset_conflict`` + the conflicting paths so the UI can prompt the user and
-    re-POST with ``overwrite=True``."""
+    ``overwrite`` — where the download also installs (a conversation linked to a
+    project), replace an asset that is already there."""
     from flow_sdk.builtin.flow_message import BodyNotReadyError
-    from flow_sdk.builtin.flow_message_bundle import FlowMessageExistsError
     from flow_sdk.core.network.resource_tracker import make_flow_message_progress_emitter
 
     fm = await _load_fm_local_or_hub(fm_id)
@@ -503,14 +505,6 @@ async def handle_download_body(fm_id: str, *, overwrite: bool = False) -> ApiRes
         )
     except BodyNotReadyError as e:
         return ApiFailResponse(message=str(e), status_code=409)
-    except FlowMessageExistsError as e:
-        # Actionable conflict: surface the paths so the UI can ask "asset
-        # already exists — overwrite?" and re-POST with overwrite=True.
-        return ApiFailResponse(
-            message="asset already exists — overwrite?",
-            status_code=409,
-            data={"asset_conflict": True, "conflicts": getattr(e, "conflicts", None)},
-        )
     except Exception as e:
         logger.error("[flow_message_action] download_body fm=%s: %s", fm_id, e, exc_info=True)
         return ApiFailResponse(message=f"download_body failed: {e}")
@@ -1855,9 +1849,8 @@ async def _download_and_unpack_bundle(
     *,
     body_status: "str | BodyStatus | None" = None,
     overwrite: bool = False,
-    raise_on_conflict: bool = False,
     on_progress=None,
-    hub_updated: str | None = None,
+    hub_row: dict | None = None,
 ) -> bool:
     """Download the .flowmsg bundle from the hub and unpack it locally.
 
@@ -1879,6 +1872,9 @@ async def _download_and_unpack_bundle(
     ``on_progress`` — optional async callback fired as download bytes land;
     when set the hub GET is streamed instead of buffered whole.
 
+    ``hub_row`` — the message as the caller already read it from the hub. It is what gets stored when the message is
+    not here yet: the bundle is packed by its sender, so it brings files and never says who wrote the message.
+
     However a message's files come here — live, or in the catch-up after being
     offline — an asset it gives is installed when this person asked for it
     (``asset_exchange.share_arrived``).
@@ -1892,9 +1888,8 @@ async def _download_and_unpack_bundle(
         attachment_filename,
         body_status=body_status,
         overwrite=overwrite,
-        raise_on_conflict=raise_on_conflict,
         on_progress=on_progress,
-        hub_updated=hub_updated,
+        hub_row=hub_row,
     )
     if here and not done:
         await share_arrived(fm_id)  # of a message that was stored only now, or whose files stopped on the way
@@ -1912,9 +1907,8 @@ async def _bring_bundle(
     *,
     body_status: "str | BodyStatus | None" = None,
     overwrite: bool = False,
-    raise_on_conflict: bool = False,
     on_progress=None,
-    hub_updated: str | None = None,
+    hub_row: dict | None = None,
 ) -> bool:
     """The download itself, which installs nothing."""
     if not _has_bundle(body_status):
@@ -1925,40 +1919,42 @@ async def _bring_bundle(
         )
         return False
     async with _bundle_download_lock(fm_id):
-        # Already fully staged: a second pull of the SAME bundle cannot add
-        # anything, and re-unpacking replaces the staging tree wholesale
-        # (``materialize_asset_sync`` swaps ``unpacked/`` in one move). A
-        # serialization landing inside that swap sees the tree as unpacked but
-        # its entries as gone, and publishes "downloaded, but arrived short" —
-        # a false warning with nothing to retract it, which ALSO filters the
-        # attachment chip out of the bubble and so hides the review dialog that
-        # owns "Select project". The redundant pull is not merely wasted bytes;
-        # it is what opens that window. This matters in practice because the
-        # auto-pull on conversation-open and the user's own Download click
-        # routinely land within the same second.
-        staged = await FlowMessage.get_one({"id": fm_id})
-        if staged is not None and staged.is_body_complete():
-            logger.debug("[bundle] skip download fm=%s — already staged in full", fm_id)
-            await _notify_settled(fm_id)
-            return True
         try:
+            local_user = await User.get_one({"uname": "local"})
+            message = await _message_of_bundle(fm_id, hub_row, local_user.typeid if local_user else None)
+            if message is None:
+                logger.warning("[bundle] the hub gave no message for fm=%s; its files wait for the next sync", fm_id)
+                return False
+            # Already fully staged: a second pull of the SAME bundle cannot add
+            # anything, and re-unpacking replaces the staging tree wholesale
+            # (``materialize_asset_sync`` swaps ``unpacked/`` in one move). A
+            # serialization landing inside that swap sees the tree as unpacked but
+            # its entries as gone, and publishes "downloaded, but arrived short" —
+            # a false warning with nothing to retract it, which ALSO filters the
+            # attachment chip out of the bubble and so hides the review dialog that
+            # owns "Select project". The redundant pull is not merely wasted bytes;
+            # it is what opens that window. This matters in practice because the
+            # auto-pull on conversation-open and the user's own Download click
+            # routinely land within the same second.
+            if message.is_body_complete():
+                logger.debug("[bundle] skip download fm=%s — already staged in full", fm_id)
+                return True
             return await _download_and_unpack_bundle_locked(
-                fm_id,
+                message,
                 attachment_filename,
+                local_user.id if local_user else "",
                 body_status=body_status,
                 overwrite=overwrite,
-                raise_on_conflict=raise_on_conflict,
                 on_progress=on_progress,
-                hub_updated=hub_updated,
             )
         finally:
             # The LAST word the client hears is always the settled state.
             # ``body_downloaded`` / ``body_missing_attachments`` are derived
             # from disk at serialize time, so an UPDATE that raced this unpack
             # can strand the UI on a half-state that only a manual page reload
-            # cleared. Notifying on EVERY exit — success, skip, conflict,
-            # crash — and from inside the lock (no concurrent swap can be in
-            # flight) makes the client converge on its own.
+            # cleared. Notifying on EVERY exit — success, skip, crash — and
+            # from inside the lock (no concurrent swap can be in flight) makes
+            # the client converge on its own.
             await _notify_settled(fm_id)
 
 
@@ -1976,21 +1972,36 @@ async def _notify_settled(fm_id: str) -> None:
         logger.warning("[bundle] settled notify failed fm=%s: %s", fm_id, e)
 
 
+async def _message_of_bundle(fm_id: str, hub_row: dict | None, someone_typeid) -> Optional[FlowMessage]:
+    """The stored message a pulled bundle's files belong to, stored from the hub's own row when it is not here yet.
+    None when the hub does not give it: nothing else says who wrote it, and the next sync asks again."""
+    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
+
+    message = await FlowMessage.get_one({"id": fm_id})
+    if message is not None and not message.is_from_file:
+        return message
+    row = hub_row or await HubProxy.try_call("GET", BuiltinEntityType.FLOW_MESSAGE, fm_id)
+    if not isinstance(row, dict) or row.get("id") != fm_id:
+        return None
+    if conversation_id := conversation_named_in(row):
+        return await materialize_flow_message(row, conversation_id, someone_typeid=someone_typeid, remote=True)
+    if message is not None:
+        await message.erase_local()
+    return await FlowMessage.store_from_hub(row, someone_typeid)
+
+
 async def _download_and_unpack_bundle_locked(
-    fm_id: str,
+    message: FlowMessage,
     attachment_filename: str,
+    local_user_id: str,
     *,
     body_status: "str | BodyStatus | None" = None,
     overwrite: bool = False,
-    raise_on_conflict: bool = False,
     on_progress=None,
-    hub_updated: str | None = None,
 ) -> bool:
-    from flow_sdk.builtin.flow_message_bundle import (
-        FlowMessageExistsError,
-        unpack_bundle,
-    )
+    from flow_sdk.builtin.flow_message_bundle import unpack_bundle
 
+    fm_id = message.id
     try:
         bundle_bytes = await HubProxy.download(
             BuiltinEntityType.FLOW_MESSAGE,
@@ -2004,29 +2015,23 @@ async def _download_and_unpack_bundle_locked(
     if not bundle_bytes:
         logger.warning("[bundle] download returned no bytes for fm=%s", fm_id)
         return False
-    local_user = await User.get_one({"uname": "local"})
-    local_user_id = local_user.id if local_user else ""
     with tempfile.NamedTemporaryFile(suffix=".flowmsg", delete=False) as tmp:
         tmp_path = Path(tmp.name)
         tmp.write(bundle_bytes)
     try:
-        await unpack_bundle(tmp_path, local_user_id, overwrite=overwrite, hub_updated=hub_updated, expected_id=fm_id)
-        # Bundle bytes are on disk now. Stamp the hub-authoritative body_status
-        # so the row stops advertising the sender's pack-time value. The UPDATE
+        await unpack_bundle(tmp_path, local_user_id, overwrite=overwrite, message=message)
+        # Bundle bytes are on disk now, so the row says READY. The UPDATE
         # that tells subscribers about it is the caller's unconditional
         # ``_notify_settled`` — which is why this saves with ``notify=False``.
         try:
             refreshed = await FlowMessage.get_one({"id": fm_id})
             if refreshed:
-                # Hub-authoritative body_status. The row was just materialized
-                # from the BUNDLE header, whose body_status is the sender's value
-                # AT PACK TIME — still UPLOADING, because ``upload_body`` packs the
-                # .flowmsg BEFORE flipping READY (and ``merge_hub_payload`` treats
+                # Hub-authoritative body_status. The row may have been stored while
+                # the body was still UPLOADING, and ``merge_hub_payload`` treats
                 # body_status as local-only state, so the hub's READY never lands
-                # via the metadata sync). We only reach this success path when the
+                # via the metadata sync. We only reach this success path when the
                 # hub advertised body_status=READY (the caller's gate) and the body
-                # is now on disk — so the row IS downloadable. Stamp READY so the
-                # receiver reflects that instead of the stale pack-time UPLOADING.
+                # is now on disk — so the row IS downloadable.
                 target_bs = _body_status_value(body_status) or BodyStatus.READY.value
                 current_bs = _body_status_value(refreshed.body_status)
                 if current_bs != target_bs:
@@ -2035,24 +2040,6 @@ async def _download_and_unpack_bundle_locked(
         except Exception as nerr:
             logger.warning("[bundle] post-unpack body_status stamp failed fm=%s: %s", fm_id, nerr)
         return True
-    except FlowMessageExistsError:
-        # A GENUINE collision: a different asset already occupies the receiver's
-        # target path (byte-identical re-receives are now no-ops in
-        # ``_restore_file_backed_entry`` and never reach here). This is NOT
-        # success — swallowing it as True was the bug that silently dropped the
-        # shared asset and left the receiver pointed at their own pre-existing
-        # one. The explicit ``download_body`` path re-raises so the caller can
-        # surface "asset already exists — overwrite?" and retry with
-        # overwrite=True; implicit auto-materialize callers log + report failure
-        # (False) instead of crashing a background sync.
-        if raise_on_conflict:
-            raise
-        logger.warning(
-            "[bundle] unpack conflict fm=%s — asset already exists at target; "
-            "not materialized (retry with overwrite to replace)",
-            fm_id,
-        )
-        return False
     except ValueError as e:
         # Legacy bundles (pre-header.json) raise "Invalid .flowmsg: missing
         # header.json". Per the no-legacy-support rule, drop them silently
@@ -2095,6 +2082,8 @@ async def _process_single_hub_message(raw: dict) -> str | None:
          locally-sent messages never produce a bundle) and every pure-text
          reply from a peer.
     """
+    from flow_sdk.core.compute.remote_control_mirror import hub_only_conversation  # noqa: PLC0415
+
     fm_id = (raw.get("id") or "").strip()
     if not fm_id:
         return None
@@ -2105,7 +2094,7 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         if stray is not None:
             await stray.erase_local((raw.get("conversation_id") or "").strip() or None)
         return None
-    existing = await FlowMessage.get_one({"id": fm_id})
+    existing = await FlowMessage.row_for_hub(raw)
     # Body first, metadata second — and the two are INDEPENDENT. The body
     # check must not be keyed on row existence: a row materialized while the
     # sender was still uploading (bridge CREATE with body_status=uploading)
@@ -2119,28 +2108,18 @@ async def _process_single_hub_message(raw: dict) -> str | None:
     if attachment_filename:
         downloaded = existing is not None and existing.is_body_downloaded()
         if not downloaded:
-            success = await _download_and_unpack_bundle(
+            await _download_and_unpack_bundle(
                 fm_id,
                 attachment_filename,
                 body_status=raw.get("body_status"),
-                # The hub's own ``updated_date`` — the delivery clock the stream inbox
-                # sorts on. Handing it to the unpack means a legacy bundle's row
-                # is born with the right recency instead of being stamped with
-                # the send-time and corrected a beat later, which is what made
-                # conversations dive ~10 positions and snap back.
-                hub_updated=raw.get("updated_date"),
+                hub_row=raw,
             )
-            if success:
-                # Unpack owns the durable row and may have changed local-only
-                # fields (notably stamping body_status=READY). Refresh before
-                # the metadata merge below: reusing the pre-download object
-                # would preserve its stale HUB_WRITE values and overwrite the
-                # freshly unpacked state.
-                existing = await FlowMessage.get_one({"id": fm_id})
-                if existing is None:
-                    # A no-row success means unpack materialized the message;
-                    # there is no separate header write left to perform.
-                    return fm_id
+            # The pull stores the row of a message that was not here, and may have changed local-only fields
+            # (notably stamping body_status=READY). Refresh before the metadata merge below: reusing the
+            # pre-download object would preserve its stale HUB_WRITE values and overwrite the fresh state.
+            existing = await FlowMessage.get_one({"id": fm_id})
+            if existing is None and await hub_only_conversation(raw.get("conversation_id") or ""):
+                return fm_id  # this machine writes that conversation itself
             # Download failed (body still uploading, a transient hub error, or —
             # the receiver pre-accept case — the recipient can't pull the bundle
             # body yet). Do NOT return empty: fall through to materialize the FM
@@ -2166,8 +2145,8 @@ async def _process_single_hub_message(raw: dict) -> str | None:
                     await existing.notify_updated()
                     return fm_id
     # Birth-time repair, AHEAD of the staleness gate — the same rule Conversation
-    # applies (``_upsert_hub_conversation_metadata``). A message re-materialized
-    # from a bundle that carried no send-time is stamped ``now()``, which makes it
+    # applies (``_upsert_hub_conversation_metadata``). An older app stamped a message
+    # whose bundle carried no send-time ``now()``, which makes it
     # look NEWER than the hub, so ``is_stale`` is False and the gate below returns
     # before any merge could fix it: the wrong value defends itself. Adopting here
     # is idempotent, so converged rows write nothing.
@@ -2331,7 +2310,7 @@ async def handle_stream_inbox_open(fm_id: str) -> ApiResponse:
 
     # Prefer local FM (reply messages are local-only); hub is fallback for stream inbox messages.
     local_fm = await FlowMessage.get_one({"id": fm_id})
-    hub_updated = None
+    hub_data = None
     if local_fm:
         attachment_filename = (local_fm.attachment_filename or "").strip()
         body_status = local_fm.body_status
@@ -2340,7 +2319,6 @@ async def handle_stream_inbox_open(fm_id: str) -> ApiResponse:
         hub_data = await HubProxy.try_call("GET", BuiltinEntityType.FLOW_MESSAGE, fm_id)
         attachment_filename = ((hub_data or {}).get("attachment_filename") or "").strip()
         body_status = (hub_data or {}).get("body_status")
-        hub_updated = (hub_data or {}).get("updated_date")
         # Tolerate both new and legacy hub field names during transition.
         raw_context = (hub_data or {}).get("shared_context_entities") or (hub_data or {}).get("context_entities") or []
 
@@ -2359,7 +2337,7 @@ async def handle_stream_inbox_open(fm_id: str) -> ApiResponse:
     needs_task_bundle = bool(task_id) and not await Task.get_one({"id": task_id})
     needs_fm_bundle = local_fm is None
     if attachment_filename and (needs_task_bundle or needs_fm_bundle):
-        await _download_and_unpack_bundle(fm_id, attachment_filename, body_status=body_status, hub_updated=hub_updated)
+        await _download_and_unpack_bundle(fm_id, attachment_filename, body_status=body_status, hub_row=hub_data)
 
     return ApiSuccessResponse(data={"task_id": task_id, "conversation_id": conv_id})
 
@@ -2426,11 +2404,43 @@ async def _conversations_matching(needle: str, *fields: str) -> set[str]:
 async def _conversations_from(needle: str) -> set[str]:
     """Conversations a matching person wrote in — by name, or by the address ``sender_id`` carries
     (``email:a@b.c``) — or is in without having written: a member, or whom it is addressed to."""
+    from flow_sdk.builtin.conversation_channel import AUTOMATIONS  # noqa: PLC0415
+
     messages, with_them = await asyncio.gather(
         _find(FlowMessage, any_like(("sender_name", needle), ("sender_id", needle)), hydrate=False),
         _conversations_matching(needle, "members", "address"),
     )
-    return _conversation_ids(messages) | with_them
+    # What an automation wrote is from Flowpad, whoever it ran for.
+    ours = await _conversations_matching(AUTOMATIONS.name, "channel") if needle.lower() in "flowpad" else set()
+    return _conversation_ids(messages) | with_them | ours
+
+
+async def _conversations_automated(name: str, kinds: list[str]) -> set[str]:
+    """Conversations whose row says this about an automation (``AutomationMark``): its name, or one of ``kinds`` -- what
+    it does, or how the newest message ended."""
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+    marked = ExpressionNode(op=QueryOp.OR, operands=[any_like(("automation.name", name)), *(
+        ExpressionNode(op=QueryOp.IN, operands=[field, kinds])
+        for field in ("automation.action", "automation.status", "app.status") if kinds
+    )])
+    said = [m for m in await _find(FlowMessage, marked, hydrate=False) if m.automation and m.conversation_id]
+    of_them = ExpressionNode(op=QueryOp.IN, operands=["id", list({str(m.conversation_id) for m in said})])
+    refs = [conv.latest_message_ref() for conv in (await _find(Conversation, of_them) if said else [])]
+    newest = {ref.id for ref in refs if ref}
+
+    def on_the_row(m: FlowMessage) -> bool:
+        ended = m.app.status if m.app else m.automation.status
+        return (name.lower() in m.automation.name.lower() or m.automation.action in kinds
+                or (ended in kinds and str(m.id) in newest))
+
+    return {str(m.conversation_id) for m in said if on_the_row(m)}
+
+
+async def _conversations_about(subject: str, kinds: list[str]) -> set[str]:
+    titled, automated = await asyncio.gather(_conversations_matching(subject, "title"),
+                                             _conversations_automated(subject, kinds))
+    return titled | automated
 
 
 async def _messages_saying(needle: str, tagged=None) -> list:
@@ -2471,7 +2481,8 @@ async def stream_inbox_search() -> ApiResponse:
     """Full-stream-inbox search → conversation ids.
 
     One optional text per column of the list — ``from`` (who wrote or is in it, by name or address),
-    ``subject`` (the title), ``q`` (a message body) — and any-of ``tags``. A conversation is a hit when
+    ``subject`` (the title, and what the row says of an automation: its name, and ``automation``, the kinds the
+    screen's words for them hold), ``q`` (a message body) — and any-of ``tags``. A conversation is a hit when
     it matches every one given; none given matches nothing. Substring (`$LIKE`) throughout.
     """
     try:
@@ -2486,7 +2497,7 @@ async def stream_inbox_search() -> ApiResponse:
         selected_tags = wanted_tags(body.get("tags"))
         lanes = [
             *([_conversations_from(sender)] if sender else []),
-            *([_conversations_matching(subject, "title")] if subject else []),
+            *([_conversations_about(subject, [str(kind) for kind in body.get("automation") or []])] if subject else []),
             *([_conversations_saying(needle, selected_tags)] if needle or selected_tags else []),
         ]
         if not lanes:
@@ -3544,7 +3555,7 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
                 # READY-body recovery is independent. Push is best-effort; an
                 # exact pull must still download a missing body or heal a local
                 # pack-time UPLOADING marker after the Hub reached READY.
-                local = await FlowMessage.get_one({"id": fm_id})
+                local = await FlowMessage.row_for_hub(raw_fm)
                 hub_body_status = _body_status_value(raw_fm.get("body_status"))
                 local_body_status = _body_status_value(getattr(local, "body_status", None))
                 attachment_filename = (raw_fm.get("attachment_filename") or "").strip()
@@ -3793,10 +3804,7 @@ async def _pull_bundle_for_hub_fm(conv_id: str, raw_fm: dict) -> None:
             raw_fm["id"],
             attachment_filename,
             body_status=raw_fm.get("body_status"),
-            # Hub's delivery clock — see the note at the other catch-up call site.
-            # Without it a legacy bundle lands with its send-time as recency and
-            # the conversation dives until the following merge corrects it.
-            hub_updated=raw_fm.get("updated_date"),
+            hub_row={**raw_fm, "conversation_id": raw_fm.get("conversation_id") or conv_id},
         )
     except Exception as b_err:  # noqa: BLE001
         logger.warning(
@@ -4858,18 +4866,7 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                 try:
                     fm_data = await HubProxy.try_call("GET", BuiltinEntityType.FLOW_MESSAGE, linked_fm_id)
                     if isinstance(fm_data, dict):
-                        # 1. Top-level field (older shape / direct mirror).
-                        cid = (fm_data.get("conversation_id") or "").strip()
-                        # 2. ``shared_context_entities`` (canonical shape).
-                        if not cid:
-                            conv_prefix_str = f"{BuiltinEntityType.CONVERSATION.value}-"
-                            for raw in fm_data.get("shared_context_entities") or []:
-                                s = raw if isinstance(raw, str) else str(raw)
-                                if s.startswith(conv_prefix_str):
-                                    cid = s[len(conv_prefix_str) :]
-                                    break
-                        if cid:
-                            linked_conv_id = cid
+                        linked_conv_id = conversation_named_in(fm_data)
                 except Exception as fetch_err:
                     logger.debug("[invitation-accept] fm lookup for conv resolution failed: %s", fetch_err)
         except Exception as parse_err:
@@ -5075,7 +5072,7 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                     linked_fm_id,
                     attachment_filename,
                     body_status=(hub_fm or {}).get("body_status"),
-                    hub_updated=(hub_fm or {}).get("updated_date"),
+                    hub_row=hub_fm,
                 )
         except Exception as e:
             logger.warning("[invitation-accept] bundle download failed: %s", e)

@@ -8,6 +8,10 @@ interface ErrorDetailsState {
   close: () => void;
 }
 
+/** The details window comes over a card and gives it back: what holds the card neither closes nor shows meanwhile. */
+export const useDetailsShown = () => useErrorDetailsStore((s) => s.shown !== null);
+export const detailsShown = () => useErrorDetailsStore.getState().shown !== null;
+
 export const useErrorDetailsStore = create<ErrorDetailsState>((set) => ({
   shown: null,
   open: (shown) => set({ shown }),

@@ -200,6 +200,7 @@ export function messageRuleFields(rule: MessageRule, agentName = ''): Partial<IT
 }
 
 export interface ITrigger extends IEntity {
+  ended_reason?: AutomationSummary['ended_reason'];
   message_tags?: string[];
   name: string;
   description?: string;
@@ -335,6 +336,8 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
   expr?: string;
   sched_trigger_type?: 'cron' | 'interval' | 'date';
   timezone?: string | null;
+  /** Why it will not run again; empty while it still may. */
+  ended_reason?: AutomationSummary['ended_reason'];
   /** The place (Deployment id) a schedule runs on; empty = every machine (legacy). */
   runs_on?: string | null;
   deliver_to?: string | null;
@@ -381,6 +384,7 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     this.expr = entity.expr;
     this.sched_trigger_type = entity.sched_trigger_type;
     this.timezone = entity.timezone ?? null;
+    this.ended_reason = entity.ended_reason ?? null;
     this.runs_on = entity.runs_on ?? null;
     this.deliver_to = entity.deliver_to ?? null;
     this.next_run = entity.next_run;

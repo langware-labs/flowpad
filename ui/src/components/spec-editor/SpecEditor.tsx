@@ -14,7 +14,7 @@
  */
 
 import { CopyButton } from '@src/components/ui/copy-button';
-import { AgenticProcess, ComputeNode, Bookmark, BookmarkType, Plan, QueryRequest, Spec, TypeId, VFSPath } from '@sdk';
+import { AgenticProcess, Bookmark, BookmarkType, Plan, QueryRequest, Spec, TypeId, VFSPath } from '@sdk';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
 import { useContext, useEntity } from '@sdk/react/hooks';
 import { EditorWithSidePanel } from '@src/components/milkdown-editor/EditorWithSidePanel';
@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { notify } from '@src/notifications';
 import './milkdown.css';
+import { useStartWorker } from '@src/components/workers/context-worker';
 import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
 import type { WorkerType } from '@src/components/workers/worker-types';
 import { planNotePlugins } from './plan-note-plugin';
@@ -218,36 +219,22 @@ const PlanFileEditor: React.FC = () => {
     [agenticProcess, filePath, fs, isDirty, navigation, plan],
   );
 
-  const reviewLaunching = useRef(false);
-  const reviewPlan = useCallback(
-    async (workerType: WorkerType) => {
-      if (!filePath || !computeNodeTypeId || !fs || reviewLaunching.current || isExecuting) return;
-      reviewLaunching.current = true;
-      setIsExecuting(true);
-      try {
+  // A plan can be read by several workers: each click starts another one.
+  const { start: startReview, starting: reviewStarting } = useStartWorker();
+  const reviewPlan = (worker: WorkerType) => {
+    if (!filePath || !fs || isExecuting) return;
+    void startReview(plan?.typeId ?? (canRunPlan ? agenticProcess.typeId : null), {
+      worker,
+      fresh: true,
+      prompt: async () => {
         if (isDirty) {
           await fs.writeBack(filePath);
           plan?.markEdit();
         }
-        const computeNode = await ComputeNode.getById<ComputeNode>(computeNodeTypeId.id);
-        if (!computeNode) throw new Error('Plan compute node is unavailable');
-        await AgenticProcess.launch({
-          workerType,
-          computeNode,
-          workdir: canRunPlan ? (agenticProcess?.workdir ?? undefined) : undefined,
-          projectId: canRunPlan ? agenticProcess?.project_id : undefined,
-          launchPrompt: `Review the plan:${filePath}`,
-        });
-      } catch (error) {
-        console.error('[SpecEditor] Plan review launch failed:', error);
-        notify.error({ title: t`Failed to start session` });
-      } finally {
-        reviewLaunching.current = false;
-        setIsExecuting(false);
-      }
-    },
-    [filePath, computeNodeTypeId, fs, isExecuting, isDirty, plan, canRunPlan, agenticProcess, t],
-  );
+        return `Review the plan:${filePath}`;
+      },
+    });
+  };
 
   // Cancel — discard dirty cache and navigate back. Prefer the owning process'
   // terminal; fall back to the stream inbox when the plan was opened without a process
@@ -380,7 +367,7 @@ const PlanFileEditor: React.FC = () => {
             <ContextWorkerToolbar
               mode="all"
               onLaunch={reviewPlan}
-              starting={isExecuting || fetchState !== 'loaded'}
+              starting={isExecuting || reviewStarting || fetchState !== 'loaded'}
               testIdPrefix="plan-review"
             />
           </div>
@@ -414,6 +401,7 @@ const PlanFileEditor: React.FC = () => {
               content={displayContent}
               onChange={handleContentChange}
               editorMode="editor"
+              projectId={agenticProcess?.project_id}
               plugins={planNotePlugins}
             />
           ) : fetchState === 'error' ? (
@@ -448,6 +436,7 @@ const PlanFileEditor: React.FC = () => {
  */
 const SpecEntityEditor: React.FC = () => {
   const { t } = useLingui();
+  const { project } = useContext(); // a spec names none of its own
   const { navigation, currentDock } = useDockNavigation();
   const specId = useMemo(() => {
     const head = currentDock?.pointer?.split('/')[0];
@@ -561,7 +550,12 @@ const SpecEntityEditor: React.FC = () => {
       <div className="min-h-0 flex-1">
         <EditorWithSidePanel target={chatTarget}>
           <div className="plan-milkdown-editor h-full overflow-auto">
-            <MilkdownEditor content={localContent ?? ''} onChange={handleContentChange} editorMode="editor" />
+            <MilkdownEditor
+              content={localContent ?? ''}
+              onChange={handleContentChange}
+              editorMode="editor"
+              projectId={project?.id}
+            />
           </div>
         </EditorWithSidePanel>
       </div>

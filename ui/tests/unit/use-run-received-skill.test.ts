@@ -1,90 +1,58 @@
-/**
- * useRunReceivedSkill — the low-level install-then-run sequence for a received
- * skill in a KNOWN project. Project RESOLUTION (conversation → active → prompt)
- * lives in useRunSkillWithProjectPrompt and is covered via resolveRunProjectId
- * in skill-test-prompt.test.ts.
- *
- * Asserts the exact ordering + arguments so a regression (running from the
- * staged path, by path not name, or skipping install) is caught.
- */
+/** Run a received skill (`useRunReceivedSkill`): a new session, the skill installed in its project, then run by NAME. */
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { MessageAttachment, TypeId } from '@sdk';
 
-vi.mock('@src/pages/flow-page/use-start-vibe-session', () => ({
-  launchVibeSessionForProject: vi.fn().mockResolvedValue('proc-1'),
+const h = vi.hoisted(() => ({
+  start: vi.fn(),
+  process: { id: 'proc-1', project_id: 'proj-1', prompt: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) },
+  enterVibe: vi.fn(),
+  error: vi.fn(),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn() } }),
-}));
-// Picker deps pulled in by the .tsx module — stub so the low-level hook renders.
-vi.mock('@sdk/react/hooks', () => ({ useProject: () => ({ project: null }) }));
-vi.mock('@src/components/project-selector', () => ({
-  ProjectSelectorModal: () => null,
-  projectListToSelectorItems: () => [],
-}));
-vi.mock('@src/components/project-selector/use-ensure-project', () => ({ useEnsureProject: () => vi.fn() }));
-vi.mock('@src/hooks/use-all-projects', () => ({ useAllProjects: () => ({ projects: [], isLoading: false }) }));
-vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
-// Do NOT mock '@lingui/react/macro' or '@sdk' wholesale (breaks the lingui Vite
-// plugin / starves locale-context). Use the real @sdk + spy the one method.
+vi.mock('@src/components/workers/context-worker', () => ({ startContextWorker: h.start }));
+vi.mock('@src/components/agents/use-agent-launcher', () => ({ prepareAgentSession: async () => h.process }));
+vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { enterVibe: h.enterVibe } }) }));
+vi.mock('@src/notifications', () => ({ notify: { error: h.error } }));
 
-const RUN_PROJ = '11111111-1111-4111-8111-111111111111';
-
-import { dataManager } from '@sdk';
-import { launchVibeSessionForProject } from '@src/pages/flow-page/use-start-vibe-session';
 import { useRunReceivedSkill } from '@src/components/conversation/asset-review/useRunReceivedSkill';
 
-const mockedLaunch = vi.mocked(launchVibeSessionForProject);
+const typeId = new TypeId(MessageAttachment.type, '11111111-1111-4111-8111-111111111111');
+const attachment = (over = {}) => ({ typeId, installed: false, name: 'find-it', install: vi.fn(async () => undefined), ...over });
+const run = (skill: ReturnType<typeof attachment>, prompt?: string) =>
+  renderHook(() => useRunReceivedSkill()).result.current(skill as never, prompt);
 
-function fakeAttachment(over: Partial<{ installed: boolean; name: string | null }> = {}) {
-  return {
-    installed: over.installed ?? false,
-    name: over.name ?? 'find-me-a-product',
-    install: vi.fn().mockResolvedValue(undefined),
-  };
-}
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.start.mockResolvedValue({ status: 'started', process_id: 'proc-1' });
+});
 
-function run(args: Parameters<ReturnType<typeof useRunReceivedSkill>>[0]) {
-  const { result } = renderHook(() => useRunReceivedSkill());
-  result.current(args);
-}
+it('installs it in the project of the session, then runs it', async () => {
+  const skill = attachment();
+  await run(skill, 'find shoes');
+  expect(h.start).toHaveBeenCalledWith(typeId, expect.objectContaining({ fresh: true, canSkip: false }));
+  expect(skill.install).toHaveBeenCalledWith('project', 'proj-1');
+  expect(h.enterVibe).toHaveBeenCalledWith({ processId: 'proc-1' });
+  expect(h.process.prompt).toHaveBeenCalledWith('use the skill find-it in order to:\nfind shoes');
+  expect(skill.install.mock.invocationCallOrder[0]).toBeLessThan(h.process.prompt.mock.invocationCallOrder[0]);
+});
 
-describe('useRunReceivedSkill (low level — known project)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockedLaunch.mockResolvedValue('proc-1');
-    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue({ fs_storage_mount_path: '/proj/mount' } as never);
-  });
+it('does not install it twice', async () => {
+  const skill = attachment({ installed: true });
+  await run(skill);
+  expect(skill.install).not.toHaveBeenCalled();
+  expect(h.process.prompt).toHaveBeenCalledWith('run the skill find-it');
+});
 
-  it('not installed → installs into the given project, then runs BY NAME', async () => {
-    const attachment = fakeAttachment();
-    run({ attachment: attachment as never, projectId: RUN_PROJ });
+it('leaves no empty session when it cannot be installed', async () => {
+  await run(attachment({ install: vi.fn(async () => Promise.reject(new Error('a skill of that name is there'))) }));
+  expect(h.process.delete).toHaveBeenCalledOnce();
+  expect(h.enterVibe).not.toHaveBeenCalled();
+  expect(h.error).toHaveBeenCalledOnce();
+});
 
-    await vi.waitFor(() => expect(mockedLaunch).toHaveBeenCalledTimes(1));
-    expect(attachment.install).toHaveBeenCalledWith('project', RUN_PROJ);
-    expect(mockedLaunch).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: RUN_PROJ, workdir: '/proj/mount', message: 'run the skill find-me-a-product' }),
-    );
-  });
-
-  it('already installed → does NOT re-install; still runs by name', async () => {
-    const attachment = fakeAttachment({ installed: true });
-    run({ attachment: attachment as never, projectId: RUN_PROJ });
-
-    await vi.waitFor(() => expect(mockedLaunch).toHaveBeenCalledTimes(1));
-    expect(attachment.install).not.toHaveBeenCalled();
-    expect(mockedLaunch).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: RUN_PROJ, message: 'run the skill find-me-a-product' }),
-    );
-  });
-
-  it('with a user prompt → "use the skill … in order to:" form', async () => {
-    const attachment = fakeAttachment();
-    run({ attachment: attachment as never, projectId: RUN_PROJ, userPrompt: 'find running shoes' });
-
-    await vi.waitFor(() => expect(mockedLaunch).toHaveBeenCalledTimes(1));
-    expect(mockedLaunch).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'use the skill find-me-a-product in order to:\nfind running shoes' }),
-    );
-  });
+it('does nothing when no project was picked', async () => {
+  h.start.mockResolvedValue(null);
+  await run(attachment());
+  expect(h.process.prompt).not.toHaveBeenCalled();
+  expect(h.error).not.toHaveBeenCalled();
 });

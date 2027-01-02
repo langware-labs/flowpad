@@ -42,11 +42,7 @@ async function evaluateClosedRun(processId: string): Promise<void> {
     const targetSkill = byName.get(name);
     if (!targetSkill?.isEval) continue;
     // Fire-and-forget; never block tab close on the analysis.
-    void launchSkillEval({
-      targetSkill,
-      sourceProcessId: proc.id,
-      sessionId: proc.session_id,
-    });
+    void launchSkillEval(targetSkill, proc);
   }
 }
 

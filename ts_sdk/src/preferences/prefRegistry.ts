@@ -65,6 +65,7 @@ export enum PrefKey {
   PROJECT_LOCALES = 'preferences.i18n.project_locales',
   VIEW_MODE = 'preferences.ui.view_mode',
   DEV_MODE = 'preferences.ui.dev_mode',
+  RELATED_AUTOMATION_HIDDEN = 'preferences.ui.related_automation_hidden',
   RELATED_DRAFT_CLOSED = 'preferences.ui.related_draft_closed',
   RELATED_DRAFT_HIDDEN = 'preferences.ui.related_draft_hidden',
   RELATED_TASK_HIDDEN = 'preferences.ui.related_task_hidden',
@@ -107,9 +108,6 @@ export enum PrefKey {
   AGENT_TRACE_TAB = 'preferences.assets.agent_trace_tab',
   SKILL_FAVORITE_INDICES = 'preferences.skills.favorite_indices',
   // errors
-  ERROR_TIME_SPAN = 'preferences.errors.time_span',
-  ERROR_STATUS_FILTER = 'preferences.errors.status_filter',
-  ERROR_DEDUPLICATE = 'preferences.errors.deduplicate',
   // debug
   // Dev-only: which SPA page the local desktop server serves — 'desk' (default)
   // or 'hub'. Toggled from the version modal; read by the backend at bootstrap
@@ -540,6 +538,14 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     defaultValue: false,
   },
   // What a Related list leaves out; null until the person chooses. Boot keys: the list must not repaint.
+  [PrefKey.RELATED_AUTOMATION_HIDDEN]: {
+    key: PrefKey.RELATED_AUTOMATION_HIDDEN,
+    boot: true,
+    category: 'ui',
+    label: 'Hidden in Related on an automation',
+    dataType: PrefDataType.JSON,
+    defaultValue: null,
+  },
   [PrefKey.RELATED_DRAFT_HIDDEN]: {
     key: PrefKey.RELATED_DRAFT_HIDDEN,
     boot: true,
@@ -790,32 +796,6 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     label: 'Skill favorite order',
     dataType: PrefDataType.JSON,
     defaultValue: {},
-  },
-  [PrefKey.ERROR_TIME_SPAN]: {
-    key: PrefKey.ERROR_TIME_SPAN,
-    legacyLocalStorageKey: 'flowpad-error-timespan',
-    category: 'errors',
-    label: 'Error time span',
-    dataType: PrefDataType.STRING,
-    defaultValue: '24h',
-  },
-  [PrefKey.ERROR_STATUS_FILTER]: {
-    key: PrefKey.ERROR_STATUS_FILTER,
-    legacyLocalStorageKey: 'flowpad-error-status',
-    category: 'errors',
-    label: 'Error status filter',
-    dataType: PrefDataType.STRING,
-    defaultValue: 'open',
-  },
-  [PrefKey.ERROR_DEDUPLICATE]: {
-    key: PrefKey.ERROR_DEDUPLICATE,
-    surfaced: true,
-    legacyLocalStorageKey: 'flowpad-error-dedup',
-    category: 'errors',
-    label: 'Deduplicate errors',
-    description: 'Collapse repeated error records into a single row.',
-    dataType: PrefDataType.BOOL,
-    defaultValue: true,
   },
   [PrefKey.SNIFFER_MAX_EVENTS]: {
     key: PrefKey.SNIFFER_MAX_EVENTS,

@@ -6,10 +6,12 @@ import {
   ConnectionStatus,
   type Credential,
   FSRef,
+  dataContext,
   TypeId,
   type OAuthConnection,
   type OAuthDetachResult,
   type OAuthFlowKind,
+  type OAuthProvider,
   type OAuthTestResult,
   type Project,
   credentialsService,
@@ -43,6 +45,9 @@ import { methodForOAuthFlow, SignInMethodIcon } from './connections-manager/sign
 import { STATE_VISUAL } from './connections-manager/connection-state-visual';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { useConnections } from '@src/hooks/use-connections';
+import { placeOf } from './errors/app-error';
+import { ErrorChip } from './errors/ErrorChip';
+import { useErrorAt } from './errors/use-error-at';
 import { useRefreshStatusOnArrival } from '@src/components/status/use-status-record';
 import { openLlmSources } from './llm-sources/llm-sources-pointer';
 import { openInbound } from './inbound/inbound-pointer';
@@ -57,7 +62,7 @@ import {
   valuesDraft,
   type CredentialDraft,
 } from './credentials/credential-draft';
-import { AddConnectionDialog } from './connections-manager/add-connection-dialog';
+import { AddConnectionDialog, type AddableSignIn } from './connections-manager/add-connection-dialog';
 import { Plus, Webhook } from 'lucide-react';
 import { useProjects } from '@src/hooks/use-projects';
 import { CredentialTestButton, CredentialTestDrawer } from '@src/components/credentials/CredentialTestButton';
@@ -96,26 +101,60 @@ export interface ConnectionsManagerProps {
  */
 export const CONNECTIONS_COLUMN_COUNT = 6;
 
-/** A provider's rows, as the backend lists them: the provider's own (its default group, first account), then one
- *  per further scope group and per further account, each its own sign-in. Project placement is the first row's;
- *  the others have none. */
+type SignInRow = Pick<
+  ConnectionSpec,
+  'group' | 'display_name' | 'state' | 'connected' | 'identity' | 'account_key' | 'scopes' | 'granted_scopes'
+>;
+
+/** The hub has no connection list of its own: what is signed in to there is the provider's accounts. */
+function hubRows({ groups = [], accounts = [], display_name }: OAuthProvider): SignInRow[] {
+  return groups.flatMap((group) => {
+    const held = accounts.filter((account) => account.group === group.name);
+    return (held.length ? held : [null]).map((account) => ({
+      group: group.name,
+      display_name: `${display_name} — ${group.title}`,
+      connected: !!account && !account.needs_reauth,
+      state: account?.needs_reauth
+        ? ConnectionState.NeedsReauth
+        : account
+          ? ConnectionState.Connected
+          : ConnectionState.Disconnected,
+      identity: account?.identity ?? '',
+      account_key: account?.account_key ?? '',
+      scopes: group.scopes ?? [],
+      granted_scopes: account?.granted_scopes ?? [],
+    }));
+  });
+}
+
+/** A provider's rows: the provider's own (its default group, first account), then one per further scope group and
+ *  per further account, each its own sign-in. Project placement is the provider's own row's; the others have none.
+ *  A group nobody can sign in to now is a row only while a sign-in to it is held. None held at all: no rows, and
+ *  the add dialog offers them. */
 function providerRows(
   rows: ConnectionSpec[] | null | undefined,
+  provider: OAuthProvider,
   base: ExtendedOAuthConnection,
 ): ExtendedOAuthConnection[] {
-  const mine = (rows ?? []).filter((r) => r.kind === ConnectionKind.OAuth && r.provider === base.providerName);
-  if (!mine.length) return [base];
+  const listed: SignInRow[] = rows
+    ? rows.filter((r) => r.kind === ConnectionKind.OAuth && r.provider === base.providerName)
+    : !dataContext.caps.localFiles
+      ? hubRows(provider)
+      : [];
+  const closed = new Set((provider.groups ?? []).filter((g) => g.offered === false).map((g) => g.name));
+  const ownGroup = provider.groups?.find((g) => g.default)?.name ?? listed[0]?.group ?? '';
   const seen = new Set<string>();
-  return mine.map((row, index) => {
+  const all = listed.map((row) => {
     const group = row.group ?? '';
+    const own = group === ownGroup && !seen.has(group);
     const suffix = seen.has(group) ? `${group}:${row.account_key}` : group;
     seen.add(group);
     const grant = row.connected ? GrantStatus.HELD : GrantStatus.NONE;
     return {
       ...base,
-      id: index ? `${base.id}:${suffix}` : base.id,
-      provider: index ? row.display_name : base.provider,
-      status: index ? ConnectionStatus.DISCONNECTED : base.status,
+      id: own ? base.id : `${base.id}:${suffix}`,
+      provider: own ? base.provider : row.display_name,
+      status: own ? base.status : ConnectionStatus.DISCONNECTED,
       scopes: row.scopes,
       grantedScopes: row.granted_scopes,
       group: row.group,
@@ -124,6 +163,9 @@ function providerRows(
       grant: row.state === ConnectionState.NeedsReauth ? GrantStatus.NEEDS_REAUTH : grant,
     };
   });
+  const held = (row: ExtendedOAuthConnection) => row.grant !== GrantStatus.NONE;
+  const shown = (all.length ? all : [base]).filter((row) => held(row) || !closed.has(row.group ?? ''));
+  return shown.some(held) ? shown : [];
 }
 
 interface ExtendedOAuthConnection extends OAuthConnection {
@@ -356,6 +398,23 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
    * `state` field collapses.
    */
   const { connections: consolidated } = useConnections(projectTypeId);
+  const errorAt = useErrorAt();
+  /** A sign-in that stopped working: its provider let it go, or refused a source that reads with it. */
+  const errorOf = ({ providerName, group, account, who, provider, scopes, grant }: ExtendedOAuthConnection) =>
+    errorAt(placeOf.signIn(providerName, group, account), {
+      connections: [
+        {
+          kind: ConnectionKind.OAuth,
+          provider: providerName,
+          group: group ?? '',
+          account_key: account ?? '',
+          identity: who ?? '',
+          display_name: provider,
+          state: grant === GrantStatus.NEEDS_REAUTH ? ConnectionState.NeedsReauth : ConnectionState.Connected,
+          scopes,
+        },
+      ],
+    });
   // This screen is where a person comes to find out whether they are signed in,
   // so it is the screen that asks. The rows read "Not checked" until something
   // does.
@@ -386,12 +445,11 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   };
   const credentialRows = React.useMemo(() => buildCredentialRows(credentialStatus), [credentialStatus]);
 
-  // The OAuth rows: every grant held. One nobody holds is the add dialog's (`addableProviders`), never a row;
+  // The OAuth rows: every grant held. One nobody holds is the add dialog's (`addableSignIns`), never a row;
   // one a project needs and nobody holds yet is asked by that project's setup.
   const allConnections: ExtendedOAuthConnection[] = React.useMemo(() => {
-    return availableProviders
-      .filter((provider) => (grantStatuses[provider.name] ?? GrantStatus.NONE) !== GrantStatus.NONE)
-      .map((provider) => ({
+    return availableProviders.flatMap((provider) =>
+      providerRows(consolidated, provider, {
         id: provider.name.toLowerCase(),
         provider: provider.display_name,
         providerName: provider.name, // Keep the actual provider name for API calls
@@ -399,10 +457,10 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
         connectedAt: connectionTimestamps[provider.name.toLowerCase()],
         kind: provider.kind,
         scopes: provider.scopes,
-        grant: grantStatuses[provider.name],
+        grant: grantStatuses[provider.name] ?? GrantStatus.NONE,
         icon: provider.icon,
-      }))
-      .flatMap((row) => providerRows(consolidated, row));
+      }),
+    );
   }, [availableProviders, providerStatuses, connectionTimestamps, grantStatuses, consolidated]);
 
   // URL-first selection: the row the dock names is scrolled into view once, when it is first on screen — not
@@ -517,14 +575,18 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
     // From the CATALOGUE, not the rendered rows: the table no longer holds
     // unconnected providers, so the everyday first-time connect is exactly the
     // case `allConnections` does not contain.
-    const provider = availableProviders.find((p) => p.name.toLowerCase() === connectionId.split(':')[0]);
+    const [providerId, askedGroup] = connectionId.split(':');
+    const provider = availableProviders.find((p) => p.name.toLowerCase() === providerId);
     if (!provider) return;
     const displayName = provider.display_name || provider.name;
 
     const row = allConnections.find((c) => c.id === connectionId);
     // First sign-in comes from Add. Only a named group's scopes describe the user's token:
     // an ungrouped provider can publish application permissions instead.
-    const request = row ?? consolidated?.find((r) => r.kind === ConnectionKind.OAuth && r.provider === provider.name);
+    const request =
+      row ??
+      provider.groups?.map((g) => ({ group: g.name, scopes: g.scopes })).find((g) => g.group === askedGroup) ??
+      consolidated?.find((r) => r.kind === ConnectionKind.OAuth && r.provider === provider.name);
     const group = request?.group;
     const scopes = group && request?.scopes?.length ? request.scopes : undefined;
     // Adding an account names none: the provider asks which.
@@ -632,15 +694,22 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
     const added = new Set(credentialRows.map((r) => r.name));
     return credentialTemplates.filter((spec) => !added.has(String(spec.name ?? '')));
   }, [credentialRows, credentialTemplates]);
-  // The exact complement of the OAuth rows: not held.
-  const addableProviders = React.useMemo(
-    () => availableProviders.filter((p) => (grantStatuses[p.name] ?? GrantStatus.NONE) === GrantStatus.NONE),
-    [availableProviders, grantStatuses],
-  );
+  // The exact complement of the OAuth rows: each thing a person can sign in to at a provider that has no row yet.
+  const addableSignIns = React.useMemo(() => {
+    const listed = new Set(allConnections.flatMap((c) => [c.providerName, `${c.providerName}:${c.group ?? ''}`]));
+    return availableProviders.flatMap((provider): AddableSignIn[] => {
+      const signIns = provider.groups?.length
+        ? provider.groups
+            .filter((g) => g.offered !== false)
+            .map((g) => ({ id: `${provider.name}:${g.name}`, label: g.title, provider }))
+        : [{ id: provider.name, label: provider.display_name || provider.name, provider }];
+      return signIns.filter((signIn) => !listed.has(signIn.id));
+    });
+  }, [availableProviders, allConnections]);
 
-  const pickProvider = (providerName: string) => {
+  const pickSignIn = (id: string) => {
     setAddOpen(false);
-    void handleConnect(providerName.toLowerCase());
+    void handleConnect(id.toLowerCase());
   };
 
   const pickCredential = (spec: Credential) => {
@@ -704,9 +773,9 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
       <AddConnectionDialog
         open={addOpen}
         onOpenChange={setAddOpen}
-        providers={addableProviders}
+        signIns={addableSignIns}
         specs={addableSpecs}
-        onPickProvider={pickProvider}
+        onPickSignIn={pickSignIn}
         onPickCredential={pickCredential}
         onPickCustom={pickCustom}
       />
@@ -784,6 +853,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
               // credential at all (answerable with no project); `status` says
               // what the selected project sees.
               const { grant } = connection;
+              const problem = errorOf(connection);
               const held = grant !== GrantStatus.NONE;
               const attachedProjects = usage[connection.providerName] ?? NO_PROJECTS;
               return (
@@ -824,6 +894,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
 
                   <TableCell>
                     {(() => {
+                      if (problem) return <ErrorChip shown={problem} align="end" />;
                       const dot = STATE_VISUAL[GRANT_STATE[grant]].dot;
                       const connecting = connectingConnectionId === connection.id;
                       return (
@@ -922,8 +993,9 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                       )}
                       {/* The grant itself. Offered when there is no usable
                           credential — including NEEDS_REAUTH, where attaching
-                          would re-share a refused token and report success. */}
-                      {grant !== GrantStatus.HELD && (
+                          would re-share a refused token and report success. One that
+                          stopped working is reconnected from its error's card. */}
+                      {grant !== GrantStatus.HELD && !problem && (
                         <Button
                           variant="outline"
                           size="sm"

@@ -34,14 +34,14 @@ collaborator's machine, and it is a session.
    PENDING from it and is notified like an opening prompt; that line is the
    session's `starting_message_id`). The guest lands in the session view with
    the cursor in a terminal-style `❯` input; prompts are typed there.
-   **"No project"** at Approve (`scratch: true`) runs the session in the
+   **Where it runs** is decided once, at Approve, by the rule every start uses
+   ([Starting work on an item](../interface/agentic-process.md#starting-work-on-an-item))
+   and kept on the row. With no project for the conversation, Approve answers
+   `needs_project`, approves nothing, and the host is asked. Their
+   **"Run (Skip project)"** (`skip_project: true`) runs the session in the
    instance's one temp folder, `<instance_dir>/live-session-scratch` (host-only
-   `workdir`; protected, so no Project is minted; never machine-wide).
-   **A session always has a folder** (2026-11-25): that temp folder is also the
-   default. `RemoteWorkerSession.place_to_run` decides it at Approve and again at
-   every turn — the session's project, else the conversation's, each only when it
-   has a folder on the host, else the temp folder. Approve is never refused, and
-   no turn fails, for want of a place to run.
+   `workdir`; protected, so no Project is minted; never machine-wide). That
+   folder is never used without the host saying so.
 3. **Follow-up prompts never render in the main thread** — only in the session
    view (`/dock/live_session/<id>`).
 4. **Replies never render in the main thread** either, including review drafts.

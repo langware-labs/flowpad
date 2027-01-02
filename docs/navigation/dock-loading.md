@@ -173,6 +173,16 @@ Nothing after it → the checkpoint IS the screen, no replay at all.
   FLOWPAD-2193). The root route now answers `shouldRevalidate: () => false`
   (`ui/tests/unit/root-loader-revalidation.test.ts`).
 
+## Why did it navigate
+
+Every navigation has one **cause** (`NavigationCause`: id, who, how, what, why). A click handler passes nothing:
+the last real click or key press is the cause. Code that navigates with nobody clicking passes its own
+(`openDock(dock, undefined, { cause: { actor: 'system', trigger: 'sync' } })`); without one it is logged as
+`unknown` with its caller. The cause travels beside the `DockPointer`, never in it, is sent when the tab is
+opened, and is stored on the tab. A loader takes `currentNavigation()` once at its start, so a slow one never
+writes under a newer click's id, and a redirect keeps the id. Lines and how to read them: the `navigation` tag
+in `.claude/skills/toplog/tags.md`.
+
 ## Speed budgets
 
 Measured from the app's own `tab_switch` trail (`start` → `ready` for a terminal,

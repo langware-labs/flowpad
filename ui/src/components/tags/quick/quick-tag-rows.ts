@@ -77,7 +77,7 @@ function withPlaces(rows: QuickTagRow[], path: string[]): QuickTagRow[] {
  * The rows of the quick tag menu.
  *
  * Nothing typed: the tags around `value` (what is above it, what is beside each of those, and what is right under
- * it), its own branch first, with the places for a new one; or, with no value, the top level with the most used
+ * it), its own branch first, with the places for a new one; or, with no value, every tag, the most used branch
  * first. Typed: the tags that match, then the typed name at each place it can go, from under `value` up to the top.
  *
  * `root` is the branch this place picks from; a value from outside it is shown in the whole tree.
@@ -88,6 +88,8 @@ export function quickTagRows({
   value,
   others = [],
   text = '',
+  usable = () => true,
+  pickOnly,
 }: {
   tags: Pick<TagNode, 'name' | 'count' | 'system'>[];
   root?: string;
@@ -95,6 +97,10 @@ export function quickTagRows({
   /** Tags the thing has besides `value`: shown, not to be picked again. */
   others?: string[];
   text?: string;
+  /** Whether a name can be picked here; one that cannot only shows the way to those under it. */
+  usable?: (name: string) => boolean;
+  /** No place for a new tag. */
+  pickOnly?: boolean;
 }): QuickTagList {
   const top = value && root && !tagIsWithin(value, root) ? '' : root;
   // Flowpad's own event names are tags too: they show where they are used, or where their branch is the one picked from.
@@ -105,22 +111,19 @@ export function quickTagRows({
   }
   const names = new Set([...used.keys(), ...(value ? levels(value, top) : [])]);
   const mostUsed = (a: string, b: string) => (used.get(b) ?? 0) - (used.get(a) ?? 0) || a.localeCompare(b);
+  const canPick = new Set([...names].filter((name) => isTag(name) && usable(name)));
 
   if (!text.trim()) {
-    const tree = tagTree([...names]);
     if (value) {
+      const tree = tagTree([...names]);
       const path = levels(value, top);
       // In a branch of its own (a message's), the branch is the top: what is beside the first level shows too.
       const near = [...path, ...(top ? [top, ...path] : path).flatMap((level) => tree[level] ?? [])];
       const own = (name: string) => (tagIsWithin(value, name) ? 0 : 1);
-      const rows = outline(near, top, new Set([...names].filter(isTag)), own);
+      const rows = outline(near, top, canPick, own);
       return { rows: withPlaces(rows, path), first: null, more: 0 };
     }
-    const rows = (tree[top] ?? [])
-      .filter(isTag)
-      .sort(mostUsed)
-      .map((name) => ({ kind: 'tag' as const, name, depth: 0 }));
-    return { rows, first: null, more: 0 };
+    return { rows: outline([...canPick], top, canPick, (name) => -(used.get(name) ?? 0)), first: null, more: 0 };
   }
 
   const written = toTag(text);
@@ -129,8 +132,8 @@ export function quickTagRows({
   const typed = underTop ? written.slice(top.length + 1) : written;
   const below = (name: string) => (top ? name.slice(top.length + 1) : name);
   const near = (name: string) => distance(below(name), typed);
-  const all = [...names]
-    .filter((name) => isTag(name) && below(name).includes(typed))
+  const all = [...canPick]
+    .filter((name) => below(name).includes(typed))
     .sort((a, b) => near(a) - near(b) || mostUsed(a, b));
   const matches = all.slice(0, MAX_MATCHES);
   const best = (name: string) => matches.findIndex((match) => tagIsWithin(match, name));
@@ -140,7 +143,7 @@ export function quickTagRows({
   // A path written in full (`sales.pricing`) says where it goes.
   const head = typed.split('.')[0];
   const inFull = underTop || (head !== typed && [...names].some((name) => below(name).split('.')[0] === head));
-  const places = (inFull ? [top] : parents)
+  const places = (pickOnly ? [] : inFull ? [top] : parents)
     .map((parent) => ({ parent, name: parent ? `${parent}.${typed}` : typed }))
     .filter(({ name }) => !names.has(name) && canHold(name));
   if (places.length) {

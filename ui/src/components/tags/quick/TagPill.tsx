@@ -1,6 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, X } from 'lucide-react';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { cn } from '@src/lib/utils';
 import { tagChipStyle } from '../tag-chip';
@@ -66,6 +66,21 @@ export const TagPill = forwardRef<HTMLButtonElement, PillProps>(function TagPill
     </span>
   );
 });
+
+/** The × that takes a tag off. */
+export function TagRemove({ name, onClick }: { name: string; onClick: () => void }) {
+  const { t } = useLingui();
+  return (
+    <button
+      type="button"
+      aria-label={t`Remove tag ${name}`}
+      onClick={onClick}
+      className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:p-1.5"
+    >
+      <X className="size-3" />
+    </button>
+  );
+}
 
 /** The + that adds a tag. */
 export function TagAdd({ quick }: { quick: Omit<QuickTagProps, 'value'> }) {

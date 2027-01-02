@@ -118,8 +118,10 @@ export async function bulkUpdateMessages(
 export interface StreamInboxSearch {
   /** Who wrote in the conversation or is in it, by name or address. */
   from: string;
-  /** The conversation's title. */
+  /** The conversation's title, or the name of the automation that wrote in it. */
   subject: string;
+  /** What `subject` may also mean of an automation (`useAutomationKinds`): what it does, how it ended. */
+  automation?: string[];
   /** A message's body. */
   q: string;
 }

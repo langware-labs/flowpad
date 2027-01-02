@@ -72,7 +72,7 @@ const GOOGLE = {
   file: false,
   command: '',
   provider: 'google',
-  scopes: ['https://mail.google.com/'],
+  scopes: ['https://www.googleapis.com/auth/gmail.modify'],
 };
 const APP_PASSWORD = {
   value: 'GMAIL_APP_PASSWORD',

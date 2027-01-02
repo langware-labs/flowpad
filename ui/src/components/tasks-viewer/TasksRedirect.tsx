@@ -18,6 +18,7 @@ export function TasksRedirect() {
     const typeId = head ? (isTypeId(head) ? new TypeId(head) : new TypeId(Task.type, head)) : null;
     navigation.replaceDock(
       typeId ? DockPointer.forAssetEditorByTypeId('task', typeId) : DockPointer.forAssetList('task'),
+      { actor: 'system', trigger: 'redirect', source: 'old tasks address' },
     );
   }, [pointer, navigation]);
 

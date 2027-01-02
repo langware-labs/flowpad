@@ -4,7 +4,6 @@ import { ActionInfo, dataManager, hasWorker, ProcessKind, type APIEntity, type T
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel';
 import { runSkillWorker } from '@src/components/assets/editor/skill/skill-eval-analysis';
-import { useProject } from '@src/hooks/useProject';
 import { notify } from '@src/notifications';
 
 const TRANSLATOR_SKILL_NAME = 'translator';
@@ -69,7 +68,6 @@ interface UseTranslationsResult {
  */
 export function useTranslations({ entity, chatTarget, assetRef }: UseTranslationsArgs): UseTranslationsResult {
   const { navigation, currentDock } = useDockNavigation();
-  const { project } = useProject();
   const [isAdding, setIsAdding] = useState(false);
 
   // Raw `?lang=` from the URL. It's only *effective* if THIS doc actually has a
@@ -124,6 +122,7 @@ export function useTranslations({ entity, chatTarget, assetRef }: UseTranslation
 
   const addTranslation = useCallback(
     async (lang: string) => {
+      if (isAdding) return; // a double click
       const typeId = entity?.typeId;
       if (!typeId || !chatTarget) {
         notify.error({ title: t`Cannot translate`, message: t`This file has no backing entity yet.` });
@@ -131,38 +130,20 @@ export function useTranslations({ entity, chatTarget, assetRef }: UseTranslation
       }
       setIsAdding(true);
       try {
-        // 1. Create the placeholder + entry; get the exact output ref back.
-        const create = new ActionInfo('add_translation', typeId.type, typeId.id, 'POST');
-        create.bodyParameters = { lang };
-        const created = await dataManager.callAction<{ lang: string }, AddTranslationResult>(create);
-
-        // 2. Open the (empty) pending doc immediately — same tab.
-        openTranslation(lang);
-
-        // 3. Launch the headless translator worker (shared create→attach→prompt
-        //    triad — same one skill-eval/session-analysis use, incl. worker naming).
-        const prompt = `translate ${assetRef ?? ''} to language ${lang} and save it to ${created.ref.path} using the translator skill`;
-        const proc = await runSkillWorker(
-          TRANSLATOR_SKILL_NAME,
-          {
-            workdir: project?.fs_storage_mount_path ?? undefined,
-            projectId: project?.id,
-            targetVfsPath: chatTarget,
-            processType: ProcessKind.Execution,
-            outputFormat: 'stream-json',
-            permissionMode: 'bypassPermissions',
+        // A headless translator, in the doc's project. Once it is there: the placeholder and its entry, which names it
+        // (its status survives a reload), opened empty in this same tab. The exact output ref is the prompt.
+        await runSkillWorker(TRANSLATOR_SKILL_NAME, typeId, {
+          prompt: async (proc) => {
+            const create = new ActionInfo('add_translation', typeId.type, typeId.id, 'POST');
+            create.bodyParameters = { lang, process_id: proc.id };
+            const created = await dataManager.callAction<unknown, AddTranslationResult>(create);
+            openTranslation(lang);
+            return `translate ${assetRef ?? ''} to language ${lang} and save it to ${created.ref.path} using the translator skill`;
           },
-          prompt,
-          'Translator skill missing',
-          `Translate → ${lang}`,
-        );
-
-        // 4. Record the worker's process_id so status/auto-refresh survive reload.
-        if (proc) {
-          const attach = new ActionInfo('add_translation', typeId.type, typeId.id, 'POST');
-          attach.bodyParameters = { lang, process_id: proc.id };
-          await dataManager.callAction(attach);
-        }
+          notInstalled: 'Translator skill missing',
+          target: chatTarget,
+          name: `Translate → ${lang}`,
+        });
       } catch (err) {
         console.error('[translations] addTranslation failed', err);
         notify.error({ title: t`Failed to start translation` });
@@ -170,7 +151,7 @@ export function useTranslations({ entity, chatTarget, assetRef }: UseTranslation
         setIsAdding(false);
       }
     },
-    [entity, chatTarget, assetRef, project, openTranslation],
+    [isAdding, entity, chatTarget, assetRef, openTranslation],
   );
 
   return { translations, activeLang, activeRef, activeStatus, isAdding, openTranslation, addTranslation };

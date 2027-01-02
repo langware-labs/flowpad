@@ -3,28 +3,23 @@
 ``_FM_FIELDS`` gained ``created_date`` on 2026-06-30 (624103f99), but that only
 fixed what NEW senders ship. Bundles packed by older builds carry no send-time and
 are frozen that way on the hub forever — 81 of the 116 bundles on a real machine,
-spanning 2026-05-19 to 2026-07-09. When one is downloaded, ``unpack_bundle`` falls
-back to ``now()`` and the message lands stamped with the sync instant, which is
+spanning 2026-05-19 to 2026-07-09. A message stamped ``now()`` for want of one is
 what throws the stream inbox order out.
 
-Two independent routes recover the true time. These tests enter through a
-different one each, so each pins its own fix:
+Each way a message comes gets its time from another place:
 
-  1. ``unpack_bundle`` — the bundle carries the send-time in its own
+  0. A pull stores the hub's own row, so the message is born with the hub's clocks
+     and the bundle is not asked.
+
+  1. A file opened by hand has no hub row. The bundle carries the send-time in its own
      ``conversation.jsonl`` pointer (verified 32/32 on the messages that landed in
-     one real catch-up). The receiver used to download it, unpack it, and ignore it.
+     one real catch-up).
 
   2. ``_process_single_hub_message`` — the hub payload carries the true
      ``created_date``, but it cannot ride the LWW gate: the row's fresh ``now()``
      stamp always looks newer than the hub, so a staleness-gated repair is never
      reached and the wrong value defends itself. ``adopt_hub_created_date`` runs
      ahead of that gate, which is what ``Conversation`` already does.
-
-Route 2's precondition is a bundle carrying NEITHER a header send-time NOR a
-pointer index — a real shape (the sender's conversation had no local record, so
-``_pack_conversation_attachment`` returned early). Such a bundle is unrecoverable
-from its own contents, making the hub the only remaining source. That keeps the
-two routes independent: fixing one cannot silently satisfy the other's test.
 """
 
 from __future__ import annotations
@@ -33,20 +28,23 @@ import contextlib
 import json
 import zipfile
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock
 
 import pytest
 
-from flow_sdk.app.actions.flow_message_action import _process_single_hub_message
+from flow_sdk.app.actions.flow_message_action import _download_and_unpack_bundle, _process_single_hub_message
 from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.flow_message_bundle import pack_bundle, unpack_bundle
+from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.fs_store.operations.conversation import (
     append_message_pointer,
     default_jsonl_path,
     from_jsonl,
 )
 from flow_sdk.fs_store.record_types import RecordType
+from tests.unit.test_unpack_bundle_attachment_paths import _flowmsg
 
 # The message's real send-time, as the sender's pointer index recorded it.
 _SENT_AT = datetime(2026, 7, 5, 7, 37, 15, tzinfo=timezone.utc)
@@ -75,11 +73,8 @@ def _records_root(monkeypatch, tmp_path):
 def _legacy_sender_message(fm_id: str, conv_id: str) -> FlowMessage:
     """The message as it exists on the SENDER, carrying both TYPE_ID attachments.
 
-    The self-referential ``flow_message-<own id>`` matters: it is what makes the
-    packer emit ``attachment/flow_message-<id>/header.json``, and THAT entry — not
-    the top-level header — is where the receiver's row is born. 103 of 108 real
-    bundles on a live machine carry it. A fixture without it exercises a path the
-    product almost never takes, and will pass with the fix deleted.
+    The self-referential ``flow_message-<own id>`` is what 103 of 108 real bundles on a
+    live machine carry: the packer emits ``attachment/flow_message-<id>/header.json`` for it.
     """
     from flow_sdk.builtin.flow_message import Attachment, AttachmentType
 
@@ -156,33 +151,21 @@ async def _seed_sender_pointer_index(fm_id: str, conv_id: str, prior_id: str) ->
     append_message_pointer(rec, fm_id, _SENT_AT.isoformat())
 
 
-async def _receive_legacy_bundle(
-    n: int, tmp_path, monkeypatch, *, with_pointer_index: bool = True, hub_updated: str | None = None
-):
-    """Pack a pre-fix bundle and receive it through the real unpack path.
-
-    ``with_pointer_index=False`` models the sender whose conversation has no local
-    record — ``_pack_conversation_attachment`` returns early for those, so the
-    bundle ships neither a header send-time nor a pointer index. That bundle is
-    genuinely unrecoverable from its own contents, which is what makes it the
-    honest precondition for the hub-repair route.
+async def _legacy_bundle(n: int, tmp_path, monkeypatch):
+    """Pack a pre-fix bundle of a message this machine does not have. Returns ``(message id, conversation id, zip)``.
 
     Asserts the artifact really has the shape claimed, so neither test can pass or
     fail against a fixture that isn't the real thing.
     """
     fm_id, conv_id, prior_id = _ids(n)
-    if with_pointer_index:
-        await _seed_sender_pointer_index(fm_id, conv_id, prior_id)
+    await _seed_sender_pointer_index(fm_id, conv_id, prior_id)
 
-    # The sender HAS the row — ``_pack_flow_message_entry`` looks it up by id and
-    # emits nothing for a message it can't find. Saving it is what makes the
-    # per-message entry appear in the bundle at all.
+    # The sender HAS the row: ``_pack_flow_message_entry`` emits nothing for a message it can't find.
     sender_fm = _legacy_sender_message(fm_id, conv_id)
     await sender_fm.save()
     with _sender_on_a_pre_fix_build(monkeypatch):
         zip_path = await pack_bundle(sender_fm, dest_dir=tmp_path)
-    # The receiver does NOT have it. Drop the local row so unpack materializes it
-    # fresh, which is the situation every affected message was actually in.
+    # The receiver does NOT have it, which is the situation every affected message was actually in.
     await sender_fm.delete()
 
     with zipfile.ZipFile(zip_path) as zf:
@@ -191,43 +174,43 @@ async def _receive_legacy_bundle(
         header = json.loads(zf.read(header_name))
         jsonl_name = next((n_ for n_ in names if n_.endswith("conversation.jsonl")), None)
         assert not header.get("created_date"), "fixture is not a legacy bundle — the header carries a send-time"
-        # The entry the row is actually born from — 103 of 108 real bundles have it.
-        entry = next((n_ for n_ in names if n_.startswith("attachment/flow_message") and n_.endswith(".json")), None)
-        assert entry, (
-            "fixture is missing attachment/flow_message-<id>/header.json — without it "
-            "the test exercises the top-level path, not the one the row is born from, "
-            "and passes with the fix deleted"
+        assert jsonl_name, "fixture is not like the real bundles — no pointer index inside"
+        ptr_ts = [
+            json.loads(line)["ts"]
+            for line in zf.read(jsonl_name).decode().splitlines()
+            if line.strip() and fm_id in line
+        ]
+        assert ptr_ts and ptr_ts[0].startswith("2026-07-05T07:37:15"), (
+            f"fixture pointer index lost the send-time: {ptr_ts}"
         )
-        assert not json.loads(zf.read(entry)).get("created_date"), (
-            "the per-message entry carries a send-time — not a legacy bundle"
-        )
-        if with_pointer_index:
-            assert jsonl_name, "fixture is not like the real bundles — no pointer index inside"
-            ptr_ts = [
-                json.loads(line)["ts"]
-                for line in zf.read(jsonl_name).decode().splitlines()
-                if line.strip() and fm_id in line
-            ]
-            assert ptr_ts and ptr_ts[0].startswith("2026-07-05T07:37:15"), (
-                f"fixture pointer index lost the send-time: {ptr_ts}"
-            )
-        else:
-            assert not jsonl_name, "fixture was meant to carry no pointer index"
 
-    await unpack_bundle(zip_path, "local-user-id", hub_updated=hub_updated)
-    return fm_id, conv_id, str(zip_path)
+    return fm_id, conv_id, zip_path
+
+
+def _hub_row(fm_id: str, conv_id: str) -> dict:
+    """Exactly what the hub returns for this message in the conversation listing."""
+    return {
+        "id": fm_id,
+        "type": "flow_message",
+        "text": _TEXT,
+        "conversation_id": conv_id,
+        "sender_id": "5e5e5e5e-1111-4111-8111-000000000001",
+        "sender_name": "Erin Example",
+        "created_date": _SENT_AT.isoformat(),
+        "updated_date": _SENT_AT.isoformat(),
+    }
 
 
 # ---------------------------------------------------------------------------
-# Route 1 — entry point: unpack_bundle
-# (real path: _process_single_hub_message -> _download_and_unpack_bundle -> here)
+# A pull, and a file opened by hand
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_legacy_bundle_message_keeps_its_send_time(tmp_path, monkeypatch):
-    fm_id, _, _ = await _receive_legacy_bundle(1, tmp_path, monkeypatch)
+    fm_id, _, zip_path = await _legacy_bundle(1, tmp_path, monkeypatch)
+    await unpack_bundle(zip_path, "local-user-id")
 
     fm = await FlowMessage.get_one({"id": fm_id})
     assert fm is not None, "message was not materialised on unpack"
@@ -240,24 +223,22 @@ async def test_legacy_bundle_message_keeps_its_send_time(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
-async def test_unrecoverable_bundle_takes_the_hub_clock(tmp_path, monkeypatch):
-    """A bundle with neither a header send-time nor a pointer index still has one
-    clock to go on: the hub's ``updated_date``, which the download caller passes in.
-    Without it the row is born ``now()`` and its conversation tops the stream inbox
-    although nothing happened in it (prod: a June diagnostic message, re-pulled in
+async def test_a_pull_takes_the_hub_clock(tmp_path, monkeypatch):
+    """The hub's row, which the pull stores, has both clocks, and the bundle is not asked. Born ``now()`` instead, its
+    conversation tops the stream inbox although nothing happened in it (prod: a June diagnostic message, re-pulled in
     October, sat at #1)."""
-    hub_updated = _SENT_AT.isoformat()
-    fm_id, conv_id, _ = await _receive_legacy_bundle(
-        31, tmp_path, monkeypatch, with_pointer_index=False, hub_updated=hub_updated
-    )
+    fm_id, conv_id, _ = _ids(31)
+    undated = _flowmsg(tmp_path / "a.flowmsg", {"id": fm_id, "type": "flow_message", "conversation_id": conv_id}, {})
+    monkeypatch.setattr(HubProxy, "download", AsyncMock(return_value=undated.read_bytes()))
+    assert await _download_and_unpack_bundle(fm_id, "body.flowmsg", hub_row=_hub_row(fm_id, conv_id))
 
     fm = await FlowMessage.get_one({"id": fm_id})
     conv = await Conversation.get_one({"id": conv_id})
     assert Conversation._as_datetime(fm.updated_date) == _SENT_AT, (
-        f"the message was born stamped {fm.updated_date!r} instead of the hub clock {hub_updated!r}"
+        f"the message was born stamped {fm.updated_date!r} instead of the hub clock {_SENT_AT!r}"
     )
     assert Conversation._as_datetime(conv.updated_date) == _SENT_AT, (
-        f"the conversation floated to {conv.updated_date!r} instead of the hub clock {hub_updated!r}"
+        f"the conversation floated to {conv.updated_date!r} instead of the hub clock {_SENT_AT!r}"
     )
 
 
@@ -270,36 +251,18 @@ async def test_unrecoverable_bundle_takes_the_hub_clock(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_hub_sync_repairs_a_now_stamped_message(tmp_path, monkeypatch):
-    """A row already damaged by route 1 must be healed by the next hub sync.
+    """A row an older app stored with the sync instant must be healed by the next hub sync.
 
-    ``Conversation`` has exactly this repair — "always-adopt the hub's created_date
-    … repairs rows that were re-created locally with a bogus created_date"
-    (flow_message_action.py:3373-3379). ``FlowMessage`` has no equivalent, and the
-    LWW gate makes sure it never gets one by accident: the bogus ``now()`` stamp is
-    newer than the hub's clock, so ``is_stale`` says "nothing to do".
+    ``Conversation`` has exactly this repair. Without it here the LWW gate protects the damage: the bogus ``now()``
+    stamp is newer than the hub's clock, so ``is_stale`` says "nothing to do".
     """
-    fm_id, conv_id, _ = await _receive_legacy_bundle(2, tmp_path, monkeypatch, with_pointer_index=False)
+    fm_id, conv_id, _ = _ids(2)
+    raw = _hub_row(fm_id, conv_id)
+    now = datetime.now(timezone.utc).isoformat()
+    await materialize_flow_message({**raw, "created_date": now, "updated_date": now}, conv_id, someone_typeid=None)
 
-    damaged = await FlowMessage.get_one({"id": fm_id})
-    assert damaged is not None
-    assert Conversation._as_datetime(damaged.created_date) != _SENT_AT, (
-        "precondition: a bundle with neither a header send-time nor a pointer index "
-        "is unrecoverable from its own contents, so the row must land stamped with "
-        "the sync instant — the hub is the only remaining source"
-    )
-
-    # Exactly what the hub returns for this message in the conversation listing.
     # No ``attachment_filename`` — a text-only message, so this drives the real
     # handler with no network and nothing stubbed.
-    raw = {
-        "id": fm_id,
-        "type": "flow_message",
-        "text": _TEXT,
-        "conversation_id": conv_id,
-        "sender_name": "Erin Example",
-        "created_date": _SENT_AT.isoformat(),
-        "updated_date": _SENT_AT.isoformat(),
-    }
     await _process_single_hub_message(raw)
 
     fm = await FlowMessage.get_one({"id": fm_id})

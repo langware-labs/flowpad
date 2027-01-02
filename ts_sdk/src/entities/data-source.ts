@@ -54,6 +54,8 @@ export interface IDataSource extends IEntity {
   provider?: string;
   channel?: string;
   account_key?: string;
+  /** Which of the person's sign-ins it reads with (its key or its address), when several are held; empty: the first. */
+  connection_account?: string;
   account_identities?: string[];
   allowed_senders?: string[];
   open_to_all?: boolean;
@@ -63,6 +65,7 @@ export interface IDataSource extends IEntity {
   status?: SourceStatus;
   setup_detail?: string;
   setup_needs?: SetupNeed[];
+  held_answers?: HeldAnswer[];
   verified_at?: string | null;
   poll_interval_seconds?: number;
   window_days?: number;
@@ -170,7 +173,21 @@ export interface DataSourceChoiceSet {
 export interface DataSourceWriteBack {
   item_id: string;
   origin: { kind: string; namespace: string; key: string; url?: string | null };
-  status: 'created' | 'updated' | 'deleted';
+  status: 'created' | 'updated' | 'deleted' | 'answered';
+}
+
+/** An answer to an invitation that its calendar did not take, kept until it does (`held_answer_spec.py`). */
+export interface HeldAnswer {
+  item_id: string;
+  /** Set when the answer was for every date of a repeating meeting: which one. */
+  series?: string;
+  answer: Exclude<CalendarAnswer, 'none'>;
+  title?: string;
+  at: string;
+  code?: string;
+  detail?: string;
+  /** It goes by itself once the calendar works again; false: the calendar refused the answer itself. */
+  sends_itself?: boolean;
 }
 
 // The decorator binds to the declaration IMMEDIATELY below it. Anything slipped in
@@ -190,6 +207,7 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  driver on every poll, so never set it from a form. */
   channel: string = '';
   account_key: string = '';
+  connection_account: string = '';
   /** Whose source this is — a user or agent typeid string, or null on rows
    *  written before ownership existed (read as the local user's). */
   owner: string | null = null;
@@ -210,6 +228,9 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
   /** The same, as data: what `setup` waits on — a sign-in (`connection`) or the driver's own check (`setup`).
    *  A surface names it ("Needs GitHub sign-in") without parsing a sentence or knowing a provider. */
   setup_needs: SetupNeed[] = [];
+
+  /** Answers to invitations this calendar did not take yet. */
+  held_answers: HeldAnswer[] = [];
   verified_at: string | null = null;
   poll_interval_seconds: number = 300;
   window_days: number = 7;
@@ -241,6 +262,7 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.provider = entity.provider ?? this.provider;
     this.channel = entity.channel ?? this.channel;
     this.account_key = entity.account_key ?? this.account_key;
+    this.connection_account = entity.connection_account ?? this.connection_account;
     this.owner = entity.owner ?? this.owner;
     this.account_identities = entity.account_identities ?? this.account_identities;
     this.allowed_senders = entity.allowed_senders ?? this.allowed_senders;
@@ -249,6 +271,7 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.status = entity.status ?? this.status;
     this.setup_detail = entity.setup_detail ?? this.setup_detail;
     this.setup_needs = entity.setup_needs ?? this.setup_needs;
+    this.held_answers = entity.held_answers ?? this.held_answers;
     this.verified_at = entity.verified_at ?? this.verified_at;
     this.poll_interval_seconds = entity.poll_interval_seconds ?? this.poll_interval_seconds;
     this.window_days = entity.window_days ?? this.window_days;
@@ -493,13 +516,19 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
   }
 
   /** Answer an invitation on this calendar, at its provider (as `updateItem`). `wholeSeries`: the answer is for
-   *  every occurrence of the repeating meeting the entry is one of. 422 the provider refused it. */
+   *  every occurrence of the repeating meeting the entry is one of. `held`: the provider did not take it, so it is
+   *  kept here (`held_answers`) with why. */
   async answerItem(
     itemId: string,
     answer: Exclude<CalendarAnswer, 'none'>,
     wholeSeries = false,
-  ): Promise<DataSourceWriteBack> {
+  ): Promise<DataSourceWriteBack | { item_id: string; status: 'held'; detail: string }> {
     return this.post('answer_item', { item_id: itemId, answer, whole_series: wholeSeries });
+  }
+
+  /** Take back an answer this calendar holds: the entry asks for one again. */
+  async dropAnswer(itemId: string): Promise<void> {
+    await this.post('drop_answer', { item_id: itemId });
   }
 
   /** Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as `updateItem`). */

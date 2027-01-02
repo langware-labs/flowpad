@@ -8,7 +8,6 @@
 - Three entity creation paths exist with different indexing behavior: ComputeNode fs-records (full), Listen webhook (no FTS), MCP plugin_records (separate system entirely).
 - Webhook-created entities via `_reflect_entity()` do NOT get FTS-indexed — invisible to `/api/v1/search`.
 - `TypeId` is a plain Python class with Pydantic v2 compat hooks, NOT a Pydantic BaseModel.
-- `error`/`claude_error` record types are NOT in `_BUILTIN_DEFAULT_TYPES` — they use a parallel discovery path via `ClaudeErrorRecordList._do_sync()` with 30s throttle.
 - `docs/discovery.md` (PropertyRecord TTL) and `flow_sdk/discovery/` (app-level Flowpad discovery) are completely different systems — neither references the other.
 - MEMORY.md references `POST /fs-records/index?limit_per_type=N` and `GET /fs-records/scan?limit_types=N` which do not exist in the codebase — remove or update.
 - Entity registry (`entity_factory.py`) does NOT delegate to SchemaRegistry — they are fully independent. Types registered only in SchemaRegistry won't be found by the Entity factory.

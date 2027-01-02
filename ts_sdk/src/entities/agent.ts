@@ -651,18 +651,10 @@ export class Agent extends APIEntity<Agent> {
    * queued, not sent: start it with `drainQueue()` (the UI's
    * `prepareAgentSession` does, after the vibe embed) BEFORE sending your own
    * prompt, or the auto prompt runs second.
-   *
-   * `start` is what the session starts with beyond the agent: the task a button gave it.
    */
-  async use(
-    projectId?: string | null,
-    autoPrompt = false,
-    workerType?: string,
-    start?: SessionStart,
-  ): Promise<AgentUseResult> {
+  async use(projectId?: string | null, autoPrompt = false, workerType?: string): Promise<AgentUseResult> {
     return (await this.post('use', {
       project_id: projectId ?? null,
-      ...(start ? { start } : {}),
       ...(workerType ? { worker_type: workerType } : {}),
       ...autoPromptBody(autoPrompt),
       ...launchSurfaceField(),

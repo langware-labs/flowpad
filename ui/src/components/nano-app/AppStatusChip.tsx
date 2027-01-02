@@ -1,5 +1,10 @@
 import { useLingui } from '@lingui/react/macro';
+import { Badge } from '@src/components/ui/badge';
 import { cn } from '@src/lib/utils';
+
+/** A square chip that holds a word: how it ended here, what an automation does in `AutomationPrefix`. */
+export const WORD_CHIP =
+  'gap-0.5 rounded border py-0 align-middle min-h-5 border-border bg-muted px-1.5 text-[10px] font-semibold';
 
 // The tones the automation result card uses for the same words (`automation-result-viewer/viewer.js`).
 const TONE: Record<string, string> = {
@@ -10,11 +15,10 @@ const TONE: Record<string, string> = {
   missed: 'border-amber-500/60 bg-amber-500/15',
 };
 
-/** Where an app message's work stands (`MessageApp.status`), as a chip; nothing for no status. */
-export function AppStatusChip({ status, className }: { status?: string | null; className?: string }) {
+/** How a run or an app message's work stands (`AutomationResultStatus`), in a word; '' for no status. */
+export function useOutcomeWords(): Record<string, string> {
   const { t } = useLingui();
-  if (!status) return null;
-  const label: Record<string, string> = {
+  return {
     done: t`Done`,
     expired: t`Expired`,
     cancelled: t`Cancelled`,
@@ -22,17 +26,20 @@ export function AppStatusChip({ status, className }: { status?: string | null; c
     failed: t`Failed`,
     missed: t`Missed`,
   };
+}
+
+/** The same as a chip; nothing for no status. */
+export function AppStatusChip({ status, className }: { status?: string | null; className?: string }) {
+  const words = useOutcomeWords();
+  if (!status) return null;
   return (
-    <span
+    <Badge
+      variant="outline"
       data-testid="app-status-chip"
       data-status={status}
-      className={cn(
-        'inline-block rounded-full border border-border bg-muted px-2 align-middle text-[11px] font-medium text-foreground',
-        TONE[status],
-        className,
-      )}
+      className={cn(WORD_CHIP, TONE[status], className)}
     >
-      {label[status] ?? status}
-    </span>
+      {words[status] ?? status}
+    </Badge>
   );
 }

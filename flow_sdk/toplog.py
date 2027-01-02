@@ -213,7 +213,7 @@ def persist(value: bool = True) -> None:
 
 
 #: Tags a fresh boot turns on (still gated by the master switch).
-DEFAULT_ON_TAGS: tuple[str, ...] = ("flow_show",)
+DEFAULT_ON_TAGS: tuple[str, ...] = ("navigation",)
 
 #: Every tag the code logs under, with one line saying what it traces -- what the Preferences
 #: "Trace logging" tab lists. ``.claude/skills/toplog/tags.md`` holds the long form; the toplog
@@ -223,11 +223,10 @@ TAG_CATALOG: dict[str, str] = {
     "chat_delivery": "How each assistant message reaches the chat pane.",
     "claude_debug_session_log": "Claude CLI debug file: one per session instead of one per turn.",
     "conversation.send": "Sending a message into a conversation.",
-    "flow_show": "Every flow show: which session showed what, why, and on which page.",
     "http": "Backend HTTP requests and their timing.",
     "hub": "Calls to and from the hub.",
     "loop_stall": "Backend event-loop stalls.",
-    "navigation": "Smart navigation decisions.",
+    "navigation": "Why each page and tab opened: one line per navigation, show and tab change, with who did it.",
     "project_load": "Loading a project: each step of its load, to see where one waits.",
     "process_load": "Opening a session tab: loader steps and replay.",
     "pty": "Terminal processes: spawn, resize, attach, exit.",

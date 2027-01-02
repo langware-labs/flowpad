@@ -92,7 +92,7 @@ for (const mode of MODES) {
         await expect(page.locator('html')).toHaveAttribute('data-view', place.session ? mode : PAGE_LOOK);
         // (A document a Vibe workspace hosts is its child, and shows in its host's mode.)
         if (!place.session && !/\/process\/|[?&]host=/.test(page.url())) expect(page.url()).not.toContain('viewMode=');
-        const redirects = toplog.slice(before).filter((l) => l.includes('loader_redirect'));
+        const redirects = toplog.slice(before).filter((l) => /\bredirect nav=/.test(l));
         expect(redirects.length, `more than one redirect for ${place.name}:\n${redirects.join('\n')}`).toBeLessThanOrEqual(1);
         expect(await nothingToDisplaySightings(page), `"nothing to display" at ${place.name}`).toEqual([]);
       });

@@ -65,7 +65,8 @@ async def test_pack_unpack_session_roundtrip(tmp_path):
     rws = _make_session()
     await rws.save(notify=False)
 
-    zip_path = await pack_bundle(_session_fm(rws.id), dest_dir=tmp_path)
+    message = _session_fm(rws.id)
+    zip_path = await pack_bundle(message, dest_dir=tmp_path)
 
     with zipfile.ZipFile(zip_path) as zf:
         header_name = f"attachment/{EntityType.REMOTE_WORKER_SESSION.value}-{rws.id}/header.json"
@@ -81,7 +82,7 @@ async def test_pack_unpack_session_roundtrip(tmp_path):
     await rws.delete()
     assert await RemoteWorkerSession.get_one({"id": rws.id}) is None
 
-    await unpack_bundle(zip_path, local_user_id="receiver")
+    await unpack_bundle(zip_path, local_user_id="receiver", message=message)
 
     restored = await RemoteWorkerSession.get_one({"id": rws.id})
     assert restored is not None
@@ -135,10 +136,8 @@ async def test_unpack_never_regresses_host_row(tmp_path):
     sender = _make_session(status=S.ERROR.value,
                            last_activity_at="2026-07-14T12:00:00+00:00")
     await sender.save(notify=False)
-    zip_path = await pack_bundle(
-        _session_fm(sender.id, fm_id="f5f5f5f5-0000-4000-8000-0000000000e3"),
-        dest_dir=tmp_path,
-    )
+    message = _session_fm(sender.id, fm_id="f5f5f5f5-0000-4000-8000-0000000000e3")
+    zip_path = await pack_bundle(message, dest_dir=tmp_path)
     await sender.delete()
 
     host_row = _make_session(status=S.RUNNING.value,
@@ -147,7 +146,7 @@ async def test_unpack_never_regresses_host_row(tmp_path):
     host_row.id = sender.id
     await host_row.save(notify=False)
 
-    await unpack_bundle(zip_path, local_user_id="host")
+    await unpack_bundle(zip_path, local_user_id="host", message=message)
 
     after = await RemoteWorkerSession.get_one({"id": sender.id})
     assert after is not None
@@ -162,10 +161,8 @@ async def test_unpack_guest_row_adopts_fresher_snapshot(tmp_path):
     sender = _make_session(status=S.ENDED.value,
                            last_activity_at="2026-07-14T12:00:00+00:00")
     await sender.save(notify=False)
-    zip_path = await pack_bundle(
-        _session_fm(sender.id, fm_id="f5f5f5f5-0000-4000-8000-0000000000e4"),
-        dest_dir=tmp_path,
-    )
+    message = _session_fm(sender.id, fm_id="f5f5f5f5-0000-4000-8000-0000000000e4")
+    zip_path = await pack_bundle(message, dest_dir=tmp_path)
     await sender.delete()
 
     guest_row = RemoteWorkerSession(
@@ -174,7 +171,7 @@ async def test_unpack_guest_row_adopts_fresher_snapshot(tmp_path):
     )
     await guest_row.save(notify=False)
 
-    await unpack_bundle(zip_path, local_user_id="guest")
+    await unpack_bundle(zip_path, local_user_id="guest", message=message)
 
     after = await RemoteWorkerSession.get_one({"id": sender.id})
     assert after is not None

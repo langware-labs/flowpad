@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Switch } from '@src/components/ui/switch';
 import { sentenceOf, useAutomationWords } from './automation-words';
-import { LineShell, RunNow } from './AutomationRow';
+import { hoverOf, LineShell, RunNow } from './AutomationRow';
 import { IfThenLine } from './IfThenLine';
 
 export function PackageRow({
@@ -65,6 +65,7 @@ export function PackageRow({
     <div data-testid={`package-${parentTypeId}`}>
       <LineShell
         testId={`package-row-${parentTypeId}`}
+        name={name}
         title={t`${name}: ${members.length} automations, on or off together`}
         on={on}
         onOpen={() => setOpen((v) => !v)}
@@ -93,7 +94,7 @@ export function PackageRow({
       {open && (
         <div className="ps-14" data-testid={`package-members-${parentTypeId}`}>
           {members.map((m, i) => (
-            <LineShell key={m.id} testId={`package-member-${m.id}`} title={m.description || m.name} on={m.enabled}>
+            <LineShell key={m.id} testId={`package-member-${m.id}`} name={m.name} title={hoverOf(m)} on={m.enabled}>
               <IfThenLine when={sentences[i].when} then={sentences[i].then} />
             </LineShell>
           ))}

@@ -70,7 +70,7 @@ async def add_drafts(
     page = await dock_target(page_address(drafts.target, drafts.tab))
     shown = (process.context_data or {}).get("last_shown") or {}
     if (shown.get("view_type"), shown.get("options") or {}) != (page["view_type"], page.get("options") or {}):
-        await process.on_show(page)
+        await process.on_show(page, trigger="icon_draft")
     return drafts
 
 

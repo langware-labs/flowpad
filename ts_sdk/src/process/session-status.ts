@@ -3,7 +3,7 @@
  *
  * A dot path whose first segment is the family; the rest picks the action:
  *
- *     starting · working · waiting.question · waiting.plan
+ *     starting · working · waiting.question · waiting.plan · waiting.permission
  *     ready · ready.done · ready.goal · ready.interrupted · ready.background
  *     ready.interrupted.<cause>   what cut the turn: user · app_closed · process_closed
  *     error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
@@ -21,6 +21,7 @@ export const SessionStatus = {
   WORKING: 'working',
   WAITING_QUESTION: 'waiting.question',
   WAITING_PLAN: 'waiting.plan',
+  WAITING_PERMISSION: 'waiting.permission',
   READY: 'ready',
   READY_DONE: 'ready.done',
   READY_GOAL: 'ready.goal',
@@ -122,6 +123,8 @@ export function isStartable(s: StatusCarrier | string | null | undefined): boole
 /** A new prompt can be sent now. */
 export function acceptsPrompt(s: StatusCarrier): boolean {
   const fam = statusFamily(s);
+  // Typed into a permission prompt, a message would answer it.
+  if (statusOf(s) === SessionStatus.WAITING_PERMISSION) return false;
   if (fam === 'ready' || fam === 'waiting' || isTurnError(s)) return true;
   return statusOf(s) === SessionStatus.CLOSED && !ptyOf(s) && !!s.session_id;
 }

@@ -9,6 +9,8 @@
  * a (type-only, but real) circular import.
  */
 
+import type { NavigationCause } from '../tabs/navigation-cause';
+
 /**
  * Where a show is presented — decided by the backend (`tab.show_placement`) and
  * stamped on the live `on_show` event (`placement`) and, for a client that mounts
@@ -25,6 +27,8 @@ export interface ShowPlacement {
   enter?: boolean;
   /** Live only. Answer this request once tab placement completes. */
   request_id?: string;
+  /** Why it is shown: the tab it opens has the same one. */
+  cause?: NavigationCause;
 }
 
 /**
@@ -33,6 +37,8 @@ export interface ShowPlacement {
  * (flow_sdk/core/display_target.py). Discriminated by `kind`.
  */
 export interface ShowTarget {
+  /** Live `on_show` only: the durable copy keeps it beside the target (`show_placement`). */
+  placement?: ShowPlacement;
   /** Mirrors python `DisplayTargetKind` (flow_sdk/core/display_target.py). */
   kind?: 'entity' | 'vfs' | 'app' | 'shell' | string;
   /** entity: canonical `<type>-<id>` string. */

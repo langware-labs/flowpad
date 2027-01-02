@@ -70,6 +70,7 @@ def _fake_process(shell, *, driver, running: bool):
 
     fake = SimpleNamespace(
         id="proc-gated-prompt",
+        status="ready",
         driver=driver,
         pty_mode=True,
         context_data={},  # prompt() drops a saved question before it routes
@@ -108,6 +109,23 @@ async def test_cold_launch_dropping_vendor_launches_blank_and_types_after_the_co
 
     assert shell.submitted == [MESSAGE], "the prompt is typed exactly once, verbatim"
     assert shell.glued == []
+
+
+async def test_a_message_whose_terminal_closes_first_goes_with_the_next_start():
+    """The "Trust folder" button restarts a session that waits on its launch question, with the message unsent."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess as Process
+
+    process = Process(worker_type="codex")
+    process.queue.enqueue("sent after it")
+
+    async def _closes(message, *, landed):
+        return False
+
+    process.__dict__["_typed_pty_delivery"] = _closes
+    process._schedule_gated_pty_delivery(MESSAGE)
+    await _settle()
+
+    assert process.queue.prompts == [MESSAGE, "sent after it"]
 
 
 async def test_hot_launch_dropping_vendor_types_through_the_gate_not_a_raw_paste():

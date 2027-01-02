@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, Forward, Loader2, Play, X } from 'lucide-react';
-import type { OpenerDescriptor } from '@src/components/terminal/openers/tab_opener_types';
+import { ChevronRight, Forward, Play, X } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { useIsDev } from '@src/components/view-mode';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -21,7 +20,7 @@ const MESSAGE_ROW_ICON_BUTTON_CLASS =
   'rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100';
 
 /** Row style for the `menu-list` variant — shared by the vendor rows, the
- *  "More…" reveal, the extra openers, and the footer funding chip's menus, so
+ *  "More…" reveal, and the footer funding chip's menus, so
  *  they can't drift apart. */
 export const MENU_ITEM_CLASS =
   'flex w-full items-center gap-2 rounded px-2 py-1.5 text-start transition-colors hover:bg-muted disabled:opacity-50';
@@ -37,15 +36,6 @@ interface ContextWorkerToolbarProps {
   sessionName?: string;
   /** Disable launch buttons while a launch is in flight. */
   starting?: boolean;
-  /**
-   * Non-vendor spawn affordances to render after the workers, as the same
-   * `OpenerDescriptor`s `useTerminalStripController` already builds (label,
-   * icon, `pendingInline`, `disabled`). The project home passes `terminal` this
-   * way: it isn't a coding-agent vendor, so it must stay out of
-   * `LAUNCHABLE_WORKERS` (which every other surface renders) — the host opts in
-   * per-surface instead. Adding sandbox/docker/history later costs no new prop.
-   */
-  extraOpeners?: OpenerDescriptor[];
   /**
    * Display mode. Defaults to `lastOpened` (only the last-used worker, others
    * behind a chevron), except in Dev view where it defaults to `all`. An
@@ -80,7 +70,6 @@ export function ContextWorkerToolbar({
   openTitle = 'Open the session',
   sessionName,
   starting = false,
-  extraOpeners = [],
   mode,
   variant = 'icon-row',
   testIdPrefix = 'worker',
@@ -120,32 +109,6 @@ export function ContextWorkerToolbar({
   const visibleWorkers: WorkerType[] = effectiveMode === 'all' || expanded ? [primary, ...rest] : [primary];
   const showChevron = effectiveMode === 'lastOpened' && !expanded && rest.length > 0;
 
-  // Extra openers render from their descriptor in both variants — one source for
-  // the label, glyph and in-flight spinner, so they match the vendor buttons.
-  const renderExtra = (opener: OpenerDescriptor, menu: boolean) => {
-    const Icon = opener.Icon;
-    const size = menu ? 'h-3 w-3' : 'h-3.5 w-3.5';
-    return (
-      <button
-        key={opener.id}
-        type="button"
-        onClick={opener.onActivate}
-        disabled={opener.disabled}
-        data-testid={`${testIdPrefix}-launch-${opener.id}`}
-        title={menu ? undefined : opener.label}
-        className={menu ? cn(MENU_ITEM_CLASS, 'text-foreground') : WORKER_ICON_BUTTON_CLASS}
-      >
-        {opener.pendingInline ? (
-          <Loader2 className={cn(size, 'animate-spin')} />
-        ) : (
-          <Icon className={cn(size, opener.iconClassName)} />
-        )}
-        {menu && <span>{opener.label}</span>}
-      </button>
-    );
-  };
-  const availableExtras = extraOpeners.filter((o) => o.available);
-
   if (variant === 'menu-list') {
     return (
       <div className="flex flex-col" data-testid={`${testIdPrefix}-launch-menu`}>
@@ -177,7 +140,6 @@ export function ContextWorkerToolbar({
             <Trans>More…</Trans>
           </button>
         )}
-        {availableExtras.map((o) => renderExtra(o, true))}
       </div>
     );
   }
@@ -211,7 +173,6 @@ export function ContextWorkerToolbar({
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
       )}
-      {availableExtras.map((o) => renderExtra(o, false))}
     </div>
   );
 }

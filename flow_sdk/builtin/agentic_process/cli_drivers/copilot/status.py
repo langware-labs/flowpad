@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from flow_sdk.builtin.agentic_process.cli_drivers.transcript_tail_status import tail_error_detail, tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.transcript_tail_status import tail_error_detail, tail_rows, tail_status
 from flow_sdk.builtin.process_lifecycle import is_recoverable_worker_interruption
 from flow_sdk.core.capabilities.models import CapabilityKind
 from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
@@ -19,6 +19,22 @@ def copilot_tail_status(path: str | Path) -> WorkerStatus:
 def copilot_error_detail(path: str | Path) -> StatusDetail | None:
     """What the CLI said about the turn that failed."""
     return tail_error_detail(path, "user.message")
+
+
+def copilot_open_permission(path: str | Path) -> dict[str, Any] | None:
+    """The call this turn asks permission for: a ``permission.requested`` that no ``permission.completed`` follows."""
+    answered = set()
+    for raw in tail_rows(path):
+        event_type, data = raw.get("type"), raw.get("data") or {}
+        if event_type == "permission.completed":
+            answered.add(data.get("requestId"))
+        elif event_type == "permission.requested" and data.get("requestId") not in answered:
+            request = data.get("permissionRequest") or {}
+            command = request.get("fullCommandText") or request.get("intention") or ""
+            return {"tool_name": str(request.get("kind") or ""), "input": {"command": command}}
+        elif event_type in {"user.message", "session.resume", "session.shutdown", "abort"}:
+            return None
+    return None
 
 
 class _Walk:

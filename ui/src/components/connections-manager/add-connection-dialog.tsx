@@ -3,8 +3,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { KeyRound, KeySquare } from 'lucide-react';
 import type { Credential, OAuthProvider } from '@sdk';
 import { lucideByName } from '@src/lib/lucide-by-name';
-import { getIconPacks, resolveIcon } from '@sdk/icons';
 import { flowIconComponent } from '@sdk/react/FlowIcon';
+import { brandRef, providerIcon } from '@src/components/oauth/provider-icon';
 import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreatePanel';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 
@@ -19,14 +19,21 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
  * same shape rather than inventing a second look for the same kind of act", and
  * adding a connection is the same kind of act as adding an asset.
  */
+export interface AddableSignIn {
+  /** The provider's name, or `<provider>:<group>` for one of its sign-ins (`google:gmail`). */
+  id: string;
+  label: string;
+  provider: OAuthProvider;
+}
+
 export interface AddConnectionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** OAuth providers with no credential held yet. */
-  providers: OAuthProvider[];
+  /** The sign-ins with no credential held yet. */
+  signIns: AddableSignIn[];
   /** Credential definitions with nothing declared or detected yet. */
   specs: Credential[];
-  onPickProvider: (providerName: string) => void;
+  onPickSignIn: (id: string) => void;
   onPickCredential: (spec: Credential) => void;
   /** Declare your own set of environment variables. */
   onPickCustom: () => void;
@@ -38,23 +45,6 @@ export interface AddConnectionDialogProps {
  *  icon, so `iconForType` is the wrong registry here. */
 function specIcon(iconName?: string) {
   return iconName ? lucideByName(iconName) : KeyRound;
-}
-
-/** The ref a brand answers to: its own name if the packs know it, else whatever
- *  the backend published.
- *
- *  The provider's NAME first — going straight to the published icon is what put
- *  a generic key on the Google tile and a theme-blind octocat on GitHub's. The
- *  packs carry those brands under their own names, so asking by name is both
- *  the override and the fix.
- */
-function brandRef(name: string, published?: string): string | undefined {
-  return resolveIcon(name, getIconPacks()).kind !== 'none' ? name : published;
-}
-
-function providerIcon(provider: OAuthProvider) {
-  const ref = brandRef(provider.name, provider.icon);
-  return ref ? flowIconComponent(ref) : KeyRound;
 }
 
 /** A credential definition's glyph, brand first.
@@ -70,9 +60,9 @@ function credentialIcon(spec: Credential) {
 export function AddConnectionDialog({
   open,
   onOpenChange,
-  providers,
+  signIns,
   specs,
-  onPickProvider,
+  onPickSignIn,
   onPickCredential,
   onPickCustom,
   busyKey,
@@ -92,21 +82,18 @@ export function AddConnectionDialog({
         </DialogHeader>
 
         <div className="space-y-5">
-          {providers.length > 0 && (
+          {signIns.length > 0 && (
             <TileSection title={<Trans>Sign in with a provider</Trans>}>
-              {providers.map((p) => {
-                const Icon = providerIcon(p);
-                return (
-                  <DesktopTile
-                    key={p.name}
-                    Icon={Icon}
-                    label={p.display_name || p.name}
-                    loading={busyKey === p.name}
-                    data-testid={`add-connection-${p.name}`}
-                    onClick={() => onPickProvider(p.name)}
-                  />
-                );
-              })}
+              {signIns.map(({ id, label, provider }) => (
+                <DesktopTile
+                  key={id}
+                  Icon={providerIcon(provider)}
+                  label={label}
+                  loading={busyKey === id}
+                  data-testid={`add-connection-${id}`}
+                  onClick={() => onPickSignIn(id)}
+                />
+              ))}
             </TileSection>
           )}
 

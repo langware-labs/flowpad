@@ -329,15 +329,6 @@ export interface SessionRecapSuggestion {
 }
 
 /** A `session.recap` value: one status line and at most three suggestions. */
-/** A person's waiting reminder on a session ("Remind me" in the "Needs you" menu). */
-export interface SessionReminder {
-  trigger_id: string;
-  /** When it fires, ISO. */
-  at: string;
-  /** Sent into the session as the person's words when it fires; empty for none. */
-  prompt: string;
-}
-
 export interface SessionRecap {
   summary: string;
   suggestions?: SessionRecapSuggestion[];
@@ -405,8 +396,6 @@ export interface IAgenticProcess extends IEntity {
   readonly needs_you?: boolean;
   /** ``closed`` with its last turn unfinished (an exit, a tab close, a typed quit). */
   readonly turn_cut?: boolean;
-  /** When the person's waiting reminder fires (ISO), or null. */
-  readonly reminder_at?: string | null;
   /** Where the session stands and what could come next, while it needs its person. */
   readonly recap?: SessionRecap | null;
   /** ``status === working`` — kept on the wire for older readers. */
@@ -712,15 +701,13 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     workerType: WorkerType,
     prompt?: string,
     project?: { id?: string; fs_storage_mount_path?: string | null } | null,
-    opts?: { ptyMode?: boolean },
   ): Promise<AgenticProcess> {
     const computeNode = dataContext.computeNode;
     if (!computeNode) throw new Error('[AgenticProcess.openTab] No local compute node');
     const proj = project ?? dataContext.project;
-    // Transport intent: `defaultPtyMode` unless stated. `ptyMode:false` →
-    // headless launch: `visible:false` so the backend skips the PTY auto-start;
-    // the seeded first prompt drains headlessly server-side.
-    const ptyMode = opts?.ptyMode ?? AgenticProcess.defaultPtyMode();
+    // Headless: `visible:false` so the backend skips the PTY auto-start; the
+    // seeded first prompt drains headlessly server-side.
+    const ptyMode = AgenticProcess.defaultPtyMode();
     // Seed the prompt onto the queue via createProcess (`launchPrompt`), which
     // enqueues it server-side BEFORE the visible auto-start. The worker then
     // boots with the queued head as its launch instruction — deterministic,
@@ -741,87 +728,16 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   }
 
   /**
-   * Launch a visible agentic worker in an explicit project workdir — the
-   * single seam for "start a session for *this* thing in *its* project".
-   *
-   * Unlike {@link openTab} (which falls back to the global `dataContext.project`
-   * and never touches the assistant flag), `launch` runs in the caller's
-   * `workdir` and can mount the Flowpad Assistant skills via the per-process
-   * `load_flowpad_assistant` flag — so a conversation session runs in the
-   * conversation's OWN project while still discovering the assistant, instead of
-   * switching the cwd to the `@flowpad_assistant` system project.
-   *
-   * The first prompt rides the prompt queue (`launchPrompt`), enqueued
-   * server-side BEFORE the auto-start: the fresh spawn pops the head as its
-   * launch instruction (deterministic, no post-spawn stdin race). The assistant
-   * flag and provenance links are applied on the same createProcess round-trip,
-   * before the worker boots, so the driver's `--add-dir` set is correct on the
-   * first launch.
-   *
-   * @returns The launched AgenticProcess (terminal dock already opened, unless `background` or `open: false`).
+   * Run a prompt in the background, outside any project: no tab, no terminal. The caller shows the run (found again by
+   * `target`) and its way in. Work on an item goes through `startWorker`, which knows its project.
    */
-  static async launch(opts: {
-    workerType?: WorkerType;
-    /** Omit to use the compute node’s default working directory. */
-    workdir?: string;
-    /** Host of the asset being opened; defaults to the active compute node. */
-    computeNode?: ComputeNode;
-    projectId?: string | null;
-    /** No project: run in the instance's temp folder (backend picks it). */
-    scratch?: boolean;
-    /** First prompt — placed on the queue, popped as the launch instruction. */
-    launchPrompt?: string;
-    /** Tab title — pinned, so the worker's auto-naming never replaces it. */
-    title?: string;
-    /** Mount the Flowpad Assistant skills/agents for this worker. */
-    enableAssistant?: boolean;
-    /** String TypeIds stamped onto the process's `shared_context_entities`. */
-    sharedContextEntities?: string[];
-    /** What an entry is for: its sidecar data, by TypeId string. Stamped with it, before the worker starts. */
-    sharedContextEntityData?: Record<string, Record<string, unknown>>;
-    /** Discriminator stamped on the new process (e.g. ProcessKind.Conversation). */
-    processType?: ProcessKind;
-    /** Attachment key stamped onto `target_typeid_str` — entity-scoped
-     *  (`TypeId#toString()`) or surface-scoped (`<typeid>/<sub_path>`). Lets
-     *  `useProcessesForTarget` find this process later (e.g. the analyzer for a
-     *  received transcript, keyed `claude_session/<sessionId>`). */
-    target?: string;
-    /** Transport intent: true → interactive PTY, false → headless JSON-stream
-     *  (no PTY/xterm). Omitted → {@link AgenticProcess.defaultPtyMode}. */
-    ptyMode?: boolean;
-    /** Run headless (whatever `ptyMode` says) and open no tab; the caller shows the run (found again by
-     *  `target`) and its way in. */
-    background?: boolean;
-    /** False: start it and open no tab — the caller opens it (`openTerminalDock`) when it chooses. */
-    open?: boolean;
-  }): Promise<AgenticProcess> {
-    const computeNode = opts.computeNode ?? dataContext.computeNode;
-    if (!computeNode) throw new Error('[AgenticProcess.launch] No local compute node');
-    const ptyMode = opts.background ? false : (opts.ptyMode ?? AgenticProcess.defaultPtyMode());
-    const process = await computeNode.createProcess(
-      {
-        workdir: opts.workdir,
-        ...(opts.projectId ? { projectId: opts.projectId } : {}),
-        ...(opts.scratch ? { scratch: true } : {}),
-        ...(opts.workerType ? { workerType: opts.workerType } : {}),
-        ...(opts.enableAssistant ? { loadFlowpadAssistant: true } : {}),
-        ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
-        ...(opts.sharedContextEntityData ? { sharedContextEntityData: opts.sharedContextEntityData } : {}),
-        ...(opts.processType ? { processType: opts.processType } : {}),
-        ...(opts.target ? { targetVfsPath: opts.target } : {}),
-        ...headlessOutput(ptyMode),
-      },
-      {
-        visible: ptyMode,
-        pty_mode: ptyMode,
-        // A background run has no terminal to stream into; the row that shows it reads the stream.
-        watchProcess: !!opts.background,
-        ...(opts.launchPrompt ? { launchPrompt: opts.launchPrompt } : {}),
-        ...(opts.title ? { title: opts.title } : {}),
-      },
+  static async runInBackground(opts: { prompt: string; target: string; title: string }): Promise<AgenticProcess> {
+    const computeNode = dataContext.computeNode;
+    if (!computeNode) throw new Error('[AgenticProcess.runInBackground] No local compute node');
+    return computeNode.createProcess(
+      { scratch: true, targetVfsPath: opts.target, ...headlessOutput(false) },
+      { visible: false, pty_mode: false, launchPrompt: opts.prompt, title: opts.title },
     );
-    if (!opts.background && opts.open !== false) process.openTerminalDock();
-    return process;
   }
 
   /**
@@ -1055,11 +971,9 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     return new TargetedDock(ViewType.SHELL, `${AgenticProcess.type}${TypeId.DELIMITER}${this.id}`);
   }
 
-  openTerminalDock(extraOptions?: Record<string, string>): void {
-    const nav = (window as any).navigation as
-      | { openDock: (pointer: DockPointerData, extraOptions?: Record<string, string>) => void }
-      | undefined;
-    nav?.openDock(this.terminalDockPointer, extraOptions);
+  openTerminalDock(): void {
+    const nav = (window as any).navigation as { openDock: (pointer: DockPointerData) => void } | undefined;
+    nav?.openDock(this.terminalDockPointer);
   }
 
   /**
@@ -1238,9 +1152,15 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    * The question the worker is blocked on, as its `PreToolUse` hook reported it
    * (`AskUserQuestion` / `ExitPlanMode`). Claude may keep such a call out of
    * its transcript until it is answered, so this is how a chat surface can show
-   * it at all. Null once answered; computed on every process payload.
+   * it at all. `kind: 'permission'` is a permission prompt open in its terminal, about that tool and input.
+   * Null once answered; computed on every process payload.
    */
-  pending_user_input?: { tool_use_id: string; tool_name: string; input: Record<string, unknown> } | null;
+  pending_user_input?: {
+    kind?: string;
+    tool_use_id?: string;
+    tool_name: string;
+    input: Record<string, unknown>;
+  } | null;
   /** The worker's `/goal` was judged met (newest goal check in its transcript). */
   goal_met?: boolean;
   /** The person reviewed the current status: it is off the "Needs you" menu. */
@@ -1249,8 +1169,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   needs_you?: boolean;
   /** ``closed`` with its last turn unfinished. */
   turn_cut?: boolean;
-  /** When the person's waiting reminder fires (ISO), or null: "Remind me" in the "Needs you" menu. */
-  reminder_at?: string | null;
   /** The person's reminder fired: on top of "Needs you" until they dismiss or open it. */
   remind_due?: boolean;
   /** The session runs on the hub (a deployed agent's): actions here relay there; "Remind me" is not offered. */
@@ -1967,7 +1885,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if ('recap' in wire) this.recap = wire.recap ?? null;
     if ('pending_user_input' in wire) this.pending_user_input = wire.pending_user_input ?? null;
     if ('worker_status_detail' in wire) this.worker_status_detail = wire.worker_status_detail ?? null;
-    if ('reminder_at' in wire) this.reminder_at = wire.reminder_at ?? null;
     if ('remind_due' in wire) this.remind_due = wire.remind_due ?? false;
     if ('hub_route' in wire) this.hub_route = wire.hub_route ?? false;
   }
@@ -3085,22 +3002,6 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   /** The person reviewed this session: it leaves the "Needs you" menu; its status is unchanged. */
   async dismiss(): Promise<void> {
     await this.post('dismiss');
-  }
-
-  /** "Remind me": off the "Needs you" menu now, back at `at` (ISO), with `prompt` (optional) sent first. Replaces the waiting one. */
-  async remind(at: string, prompt?: string): Promise<SessionReminder> {
-    return this.post<SessionReminder>('remind', { at, ...(prompt ? { prompt } : {}) });
-  }
-
-  /** The person's waiting reminder on this session, or null. */
-  async reminder(): Promise<SessionReminder | null> {
-    const actionInfo = new ActionInfo('reminder', AgenticProcess.type, this.id, 'GET');
-    return (await dataManager.callAction<void, SessionReminder | null>(actionInfo)) ?? null;
-  }
-
-  /** Remove the person's waiting reminder. */
-  async cancelReminder(): Promise<void> {
-    await this.post('remind-cancel');
   }
 
   async cancelPrompt(): Promise<void> {

@@ -57,6 +57,20 @@ app waits for that transaction, so no file read and no wait belongs in it, nor a
 fields. A tab that is open and needs no change is answered without the writer
 (documents always take it: their aliases fold).
 
+## Why a tab is open
+
+`Tab.opened_by` is the cause of the navigation that opened the tab, and `Tab.tab_events` the last
+`MAX_TAB_EVENTS` times it was reopened, moved into a workspace or moved out, each with its own cause
+(`NavigationCause`, `TabEvent`). They are stored and never sent to windows, and a save of an older copy cannot
+erase them. `_event_fields` is the one writer of the events; the same cause is recorded once, so three windows
+answering one show are one event. Visits are not kept: a warm switch writes nothing.
+
+Code that opens or moves a tab for a reason of its own wraps the call in `caused_by(...)`
+(`flow_sdk/request_context/navigation_cause.py`); otherwise the calling session is the cause, else `unknown`. A
+missing or unreadable cause never stops a tab from opening.
+
+`load_timeline.py <instance log> --tabs` lists every open tab with who opened it; `--tab <id>` shows one.
+
 ## History (the tabs last used)
 
 The top bar's More menu has **History**: the last 30 top-level tabs by `last_active_at`, newest first, open

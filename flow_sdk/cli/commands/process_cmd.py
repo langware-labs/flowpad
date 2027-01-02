@@ -33,10 +33,11 @@ flow_sdk installed answers with no flags at all.
 Open a NEW interactive session the user can see: its own tab beside the calling session's, with
 the prompt already running in it. ``start`` is the headless twin, which opens no tab.
 
-``flow process schedule "<prompt>" --at <ISO time> | --in <2h>``
+``flow process schedule "<prompt>" --name "<short name>" --at <ISO time> | --in <2h>``
 
 Set a one-time callback into THIS session: at that time the session is started if it is stopped
-and, once idle, receives the prompt. ``flow process schedules`` lists the ones still waiting;
+and, once idle, receives the prompt. ``--name`` is what the Automations list calls it (default: the
+start of the prompt). ``flow process schedules`` lists the ones still waiting;
 ``flow process unschedule <id>`` removes one.
 
 ``flow process recap [--process <id>] [--json]``
@@ -273,7 +274,7 @@ def open_process(
         )
 
     shown = _post_graph_json(
-        _graph_url(port, f"agentic_process/{beside}/show"), {"view": f"shell/{typeid}"}, on_error=_not_shown
+        _graph_url(port, f"agentic_process/{beside}/show"), {"view": f"shell/{typeid}", "trigger": "process_open"}, on_error=_not_shown
     )
     _ok({"process_id": typeid, "delivered": bool(shown.get("delivered")), "detail": shown.get("detail") or ""})
 
@@ -336,13 +337,18 @@ def schedule_prompt(
         Optional[str], typer.Option("--for", help="With --every: end after this long (8h). Default 1d.")
     ] = None,
     until: Annotated[Optional[str], typer.Option("--until", help="With --every: end at this ISO time.")] = None,
+    name: Annotated[
+        Optional[str],
+        typer.Option("--name", help='What the Automations list calls it: "Deploy check". Default: the start of PROMPT.'),
+    ] = None,
     process: Annotated[Optional[str], typer.Option("--process", "-p", help="Defaults to the current session.")] = None,
 ) -> None:
     from datetime import datetime, timedelta  # noqa: PLC0415
 
     process_id = _resolve_process_id(process)
     action = {"action_type": "prompt_process", "target_type_id": f"agentic_process-{process_id}", "prompt": prompt}
-    body: dict = {"name": " ".join(prompt.split())[:60], "trigger_type": "schedule", "actions": [action]}
+    called = " ".join((name or "").split()) or " ".join(prompt.split())
+    body: dict = {"name": called[:60], "trigger_type": "schedule", "actions": [action]}
     if every:
         if at or in_:
             _fail(EXIT_INVALID_ARG, "BAD_TIME", "Give --every, or --at / --in — not both.")

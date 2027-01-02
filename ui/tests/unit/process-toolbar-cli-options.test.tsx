@@ -181,13 +181,28 @@ describe('ProcessToolbar — one bar for every surface', () => {
     standalone('advanced');
     const bar = screen.getByTestId('process-toolbar');
     expect(bar.firstElementChild?.contains(screen.getByTestId('entity-execution-new'))).toBe(true);
-    const title = screen.getByTestId('process-header-name').parentElement!;
+    const title = bar.children[1];
+    expect(title.contains(screen.getByTestId('process-header-name'))).toBe(true);
     expect(title.contains(screen.getByTestId('process-toolbar-restart-button'))).toBe(true);
     expect(screen.queryByRole('button', { name: 'Debug' }), 'no Debug button on the bar').toBeNull();
     expect(screen.getByTestId('process-toolbar-fork')).toBeTruthy();
 
     await openActions();
     expect(screen.getByTestId('session-action-debug')).toBeTruthy();
+  });
+
+  it('a click on the name renames the session', async () => {
+    const rename = vi.spyOn(AgenticProcess, 'renameById').mockResolvedValue();
+    const process = Object.assign(makeProcess('claude'), { markEdit: vi.fn() });
+    renderToolbar('claude', process, false);
+
+    await userEvent.click(screen.getByTestId('process-header-name'));
+    const input = screen.getByTestId('process-header-rename-input');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Upload fix{Enter}');
+
+    expect(rename.mock.calls).toEqual([[process.id, 'Upload fix']]);
+    rename.mockRestore();
   });
 
   it('a session that needs its person gets no Dismiss on the bar: it is in the tab card', () => {

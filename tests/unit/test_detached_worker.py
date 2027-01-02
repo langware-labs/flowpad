@@ -75,6 +75,7 @@ async def test_a_missed_trigger_is_said_once_per_streak_with_run_now():
     [conv] = await Conversation.get_all({"channel": AUTOMATIONS.name, "channel_source_id": str(rule.typeid)})
     [message] = await conv.messages()
     card = message.card()
-    assert card["status"] == "missed" and card["summary"] == "Missed trigger"
+    assert card["status"] == "missed" and card["summary"] == f"{DETACHED_REASON}, so this run did not happen."
+    assert message.text == f"{DETACHED_REASON}."
     assert {"label": "Reason", "value": DETACHED_REASON} in card["details"]
     assert card["actions"] == [{"label": "Run now", "path": f"/api/v1/graph/trigger/{rule.id}/run-now"}]

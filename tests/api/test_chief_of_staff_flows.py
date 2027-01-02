@@ -196,7 +196,7 @@ async def test_every_worker_with_and_without_chief_of_staff(vendor, cos, project
         written = sorted(str(p.relative_to(project.fs_storage_mount_path)) for p in
                          Path(project.fs_storage_mount_path).rglob("*") if p.is_file())
         assert not [f for f in written if "/task/" in f or "task.md" in f or "/work/" in f], written
-        assert task.placement == "instance" and not task.asset_ref
+        assert task.placement == "instance"
 
 
 @pytest.mark.long  # 2.2–2.5s: 5 turns, 7 messages

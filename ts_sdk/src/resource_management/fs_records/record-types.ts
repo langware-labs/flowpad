@@ -21,8 +21,6 @@ export enum RecordType {
   CLAUDE_SESSION = 'claude_session',
   CLAUDE_HOOK = 'claude_hook',
 
-  CLAUDE_DEBUG_LOG = 'claude_debug_log',
-  CLAUDE_ERROR = 'claude_error',
 
   // ── Claude settings sub-record types ─────────────────
   CLAUDE_SETTINGS = 'claude_settings',

@@ -286,7 +286,7 @@ async def test_seven_per_id_registries_are_empty_after_use(tmp_path):
             await diagnosis_request.DiagnosisRequest.take_hub_update(key, {})
             async with rag_index.RagIndex.open_store(types.SimpleNamespace(id=key, store_dir=roots[i] / "store")):
                 pass
-            await ingest_sync.sync_source(types.SimpleNamespace(id=key))
+            await ingest_sync.sync_source(types.SimpleNamespace(id=key, held_answers=[]))
             await docs_graph.docs_graph_stamp(root=str(roots[i]))
             await project_dependencies.resolve(Project(id=key, name=key, fs_storage_mount_path=str(roots[i])), fetch=False)
             async with hub_repo_sync._lock(roots[i]):

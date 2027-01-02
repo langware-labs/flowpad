@@ -32,6 +32,7 @@ vi.mock('@src/hooks/entity-hooks', () => ({
 vi.mock('@src/components/conversation/useLocalUser', () => ({ useLocalUser: () => ({ localUser: { id: 'me' } }) }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({
   useAutomation: (id: string) => ({ automation: state.automations[id] ?? state.automation, isLoading: false, error: null }),
+  useAutomations: () => ({ data: Object.entries(state.automations).map(([id, a]) => ({ ...(a as object), id })) }),
   useSetAutomationEnabled: () => ({ mutate: state.setEnabled, isPending: false }),
   useRunOnce: () => ({ mutate: state.runOnce, isPending: false }),
   useCancelAutomation: () => ({ mutate: state.cancel, isPending: false }),
@@ -177,6 +178,19 @@ describe('ProcessSourceChips', () => {
     expect(row(1).dataset.ended).toBeUndefined();
     expect(row(2).textContent).toBe('Check the commitsCancelled · 2/4');
     expect(row(2).dataset.ended).toBe('true');
+  });
+
+  it('lists the callbacks still on before the ended ones', () => {
+    state.automations = {
+      [trig(1).id]: { ended_reason: 'max_runs' },
+      [trig(2).id]: { ended_reason: 'cancelled' },
+      [trig(3).id]: { enabled: true },
+      [trig(4).id]: { enabled: false },
+    };
+    render(<ProcessSourceChips process={proc([trig(1), trig(2), trig(3), trig(4)])} />);
+    expect(listed('triggers', /^process-source-trigger-/)).toEqual(
+      [3, 4, 1, 2].map((n) => `process-source-trigger-${trig(n).id}`),
+    );
   });
 
   it('says what each callback is and when it runs next: once, repeating, on reply', () => {

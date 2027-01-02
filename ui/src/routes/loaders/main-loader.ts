@@ -24,7 +24,7 @@ import { isEmbeddedView, setEmbeddedTab } from '@src/tabs/embedded-tab';
 import { setupTabAndAdopt } from '@src/tabs/tab-content-lifecycle';
 import { ViewType } from '@src/types/ViewType';
 import { TimeIt } from '@src/utils/timeit';
-import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
+import { currentNavigation, sinceTabSwitch, type Navigation } from '@src/navigation/tab-switch-state';
 import { redirect, type LoaderFunctionArgs as LoaderArgs } from 'react-router';
 import { ProjectLoadError, loadProject } from './load-project';
 import { describeProcessStartError } from './load-process';
@@ -114,9 +114,9 @@ export function redirectLegacyAssetFsDock(dock: DockPointer, requestPath: string
 }
 
 /**
- * The dock loader, with its outcome on the `tab_switch` trail: one line per run —
- * `loader` (resolved), `loader_redirect` (a thrown redirect Response) or
- * `loader_error` — carrying the loader's own `ms` next to the switch's `+ms`.
+ * The dock loader, with its outcome on the `tab_switch` trail: `loader` (resolved) or `loader_error`,
+ * carrying the loader's own `ms` next to the switch's `+ms` (a redirect is `redirectHistoryStrategy`'s line).
+ * It keeps the navigation it started for: a newer click may own the current one by the time it ends.
  * A run with no switch before it is a revalidation (search-param write, etc.).
  */
 export async function loadAgentApp(args: LoaderArgs) {
@@ -124,31 +124,26 @@ export async function loadAgentApp(args: LoaderArgs) {
   // loader starts before toplog has fetched its state.
   const started = performance.now();
   const kind = args.params.viewType ?? '-';
+  const nav = currentNavigation();
   try {
-    const result = await loadAgentAppBody(args);
+    const result = await loadAgentAppBody(args, nav);
     if (toplog.isOn('tab_switch')) {
       toplog.log(
         'tab_switch',
-        `loader ${sinceTabSwitch()} kind=${kind} ms=${Math.round(performance.now() - started)} path=${new URL(args.request.url).pathname}`,
+        `loader ${sinceTabSwitch(nav)} kind=${kind} ms=${Math.round(performance.now() - started)} path=${new URL(args.request.url).pathname}`,
       );
     }
     return result;
   } catch (err) {
-    if (!toplog.isOn('tab_switch')) throw err;
-    const ms = Math.round(performance.now() - started);
-    if (err instanceof Response) {
-      toplog.log(
-        'tab_switch',
-        `loader_redirect ${sinceTabSwitch()} kind=${kind} ms=${ms} status=${err.status} to=${err.headers.get('Location') ?? '-'}`,
-      );
-    } else {
-      toplog.log('tab_switch', `loader_error ${sinceTabSwitch()} kind=${kind} ms=${ms} err:`, err);
+    if (!(err instanceof Response) && toplog.isOn('tab_switch')) {
+      const ms = Math.round(performance.now() - started);
+      toplog.log('tab_switch', `loader_error ${sinceTabSwitch(nav)} kind=${kind} ms=${ms} err:`, err);
     }
     throw err;
   }
 }
 
-async function loadAgentAppBody(args: LoaderArgs) {
+async function loadAgentAppBody(args: LoaderArgs, nav: Navigation) {
   const { params } = args;
   const requestUrl = new URL(args.request.url);
   // Start fetching the active route's lazy view/editor chunks immediately so
@@ -323,7 +318,7 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // Timed: tab materialization gates the URL commit, so a slow ensure-tab
       // is felt as a slow navigation.
       if (dockForSetup)
-        await perfTime('setupTabAndAdopt', () => setupTabAndAdopt(dockForSetup, { setupContent: wrappedSetup }));
+        await perfTime('setupTabAndAdopt', () => setupTabAndAdopt(dockForSetup, { setupContent: wrappedSetup, cause: nav.cause }));
       else await wrappedSetup();
       // A throw before the callback ran would otherwise leave the slow table
       // empty — the one case where you most want to see where the time went.

@@ -13,6 +13,7 @@ import {
 import { toplog } from './services/toplog';
 import { defineGlobal } from './utils/globals';
 import type { InstallRequest } from './models/project-manifest';
+import type { NavigationCause } from './tabs/navigation-cause';
 
 type MessageType =
   | 'data_op_msg'
@@ -157,6 +158,8 @@ export interface UiCommandMessage extends BaseMessage {
   message_type: 'ui_command';
   /** Discriminator for the specific action the UI should perform. */
   kind: 'navigate_entity' | 'navigate_vfs' | 'navigate_dock' | string;
+  /** For what moves this window: who asked, and why. */
+  cause?: NavigationCause;
   /** For `navigate_entity`: the entity's type (e.g. "shell", "project"). */
   type?: string;
   /** For `navigate_entity`: the entity's id. */

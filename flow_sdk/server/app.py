@@ -559,6 +559,7 @@ async def _run_boot_lifts() -> None:
     await _boot_lift("migration_2026_12_agent_phone_identity", "Agent phone identity")
     await _boot_lift("migration_2026_12_statement_docs", "Statement docs")
     await _boot_lift("migration_2026_12_join_contacts", "Joined contacts")
+    await _boot_lift("migration_2026_12_automation_marks", "Automation messages")
     await _lift_credential_stores()
     await _lift_place_settings()
     await _lift_credential_guides()

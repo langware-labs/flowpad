@@ -4,7 +4,6 @@ import {
   applyProjectToConversation,
   applyProjectToTask,
   rememberProject,
-  savedProjectId,
 } from '@src/components/conversation/apply-project-choice';
 
 const ID = {
@@ -73,7 +72,7 @@ describe('applyProjectToConversation', () => {
 
     const result = await applyProjectToConversation(ID.conv, project);
 
-    expect(result).toEqual({ saved: true, wasReplacement: false });
+    expect(result).toBe(true);
     expect(putSpy).toHaveBeenCalledTimes(1);
     expect(putSpy.mock.calls[0][0]).toBe(`${GRAPH_API_PREFIX}/conversation/${ID.conv}`);
     expect(putSpy.mock.calls[0][1]).toEqual(
@@ -118,7 +117,7 @@ describe('applyProjectToConversation', () => {
 
     const result = await applyProjectToConversation(ID.conv, null);
 
-    expect(result).toEqual({ saved: true, wasReplacement: false });
+    expect(result).toBe(true);
     expect(putSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ id: ID.conv, project_id: null }));
   });
 
@@ -130,7 +129,7 @@ describe('applyProjectToConversation', () => {
 
     const result = await applyProjectToConversation(ID.conv, project);
 
-    expect(result).toEqual({ saved: false, wasReplacement: false });
+    expect(result).toBe(false);
     expect(putSpy).not.toHaveBeenCalled();
   });
 });
@@ -201,15 +200,5 @@ describe('rememberProject', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(rememberProject({ task, conversation }, makeProject())).resolves.toBe(false);
-  });
-});
-
-describe('savedProjectId', () => {
-  it('reads the task, then the conversation, then the sender mapping', () => {
-    const remote = { id: ID.conv, project_id: null, remote_project_id: 'remote-1' };
-    expect(savedProjectId({ task: { id: 't', project_id: 'on-task' }, conversation: remote }, {})).toBe('on-task');
-    expect(savedProjectId({ conversation: { ...remote, project_id: 'on-conv' } }, { 'remote-1': 'mapped' })).toBe('on-conv');
-    expect(savedProjectId({ conversation: remote }, { 'remote-1': 'mapped' })).toBe('mapped');
-    expect(savedProjectId({ conversation: remote }, {})).toBeNull();
   });
 });

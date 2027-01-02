@@ -35,6 +35,7 @@ gets deleted by accident.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -46,6 +47,7 @@ from typing import Any, Iterable, Optional
 
 import tomllib as _tomllib
 
+from flow_sdk.capsules.atomic import atomic_write, capsule_lock
 from flow_sdk.config import all_workspace_roots
 from flow_sdk.fs_store.gitignore import is_denylisted
 from flow_sdk.fs_store.path_utils import (
@@ -466,34 +468,51 @@ def drop_codex_config_entry(cwd: str) -> bool:
         return False
     config = get_instance_settings().codex_config_path
     try:
-        lines = config.read_text(encoding="utf-8").splitlines(keepends=True)
+        text = config.read_text(encoding="utf-8")
     except OSError:
         return False
+    kept = _without_codex_entry(text, key)
+    if kept == text:
+        return False
+    try:
+        config.write_text(kept, encoding="utf-8")
+    except OSError as exc:
+        logger.warning("cleanup: could not rewrite %s: %s", config, exc)
+        return False
+    return True
 
+
+def _without_codex_entry(text: str, key: str) -> str:
     # Either quoting style is legal for the key's own header line.
-    headers = {f'[projects."{key}"]', f"[projects.'{key}']"}
+    headers = {f"[projects.{json.dumps(key, ensure_ascii=False)}]", f"[projects.'{key}']"}
     out: list[str] = []
     dropping = False
-    dropped = False
-    for line in lines:
+    for line in text.splitlines(keepends=True):
         stripped = line.strip()
         if stripped in headers:
             dropping = True
-            dropped = True
             continue
         # Any following table header ends the one being dropped.
         if dropping and stripped.startswith("["):
             dropping = False
         if not dropping:
             out.append(line)
-    if not dropped:
-        return False
-    try:
-        config.write_text("".join(out), encoding="utf-8")
-    except OSError as exc:
-        logger.warning("cleanup: could not rewrite %s: %s", config, exc)
-        return False
-    return True
+    return "".join(out)
+
+
+def trust_codex_project(folder: str) -> None:
+    """Save what Codex itself saves for "Trust and continue", as the same kind of line-level edit. A result that
+    does not parse raises, and the file stays as it was."""
+    folder = str(Path(folder).resolve())  # the key Codex looks up
+    config = get_instance_settings().codex_config_path.resolve()
+    with capsule_lock(config):
+        text = config.read_text(encoding="utf-8") if config.is_file() else ""
+        if key := codex_config_entry(folder):
+            text = _without_codex_entry(text, key)
+        header = f"[projects.{json.dumps(folder, ensure_ascii=False)}]"
+        text = f'{text.rstrip()}\n\n{header}\ntrust_level = "trusted"\n'.lstrip()
+        _tomllib.loads(text)
+        atomic_write(config, text.encode())
 
 
 # ── assessment ─────────────────────────────────────────────────────────────
@@ -677,6 +696,7 @@ __all__ = [
     "codex_config_entry",
     "count_files",
     "drop_codex_config_entry",
+    "trust_codex_project",
     "git_detail",
     "guard_deletable",
     "harness_uses",

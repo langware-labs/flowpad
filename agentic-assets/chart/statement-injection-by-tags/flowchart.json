@@ -1,0 +1,35 @@
+{
+ "title": "Real-time statement injection by tags",
+ "nodes": [
+  {"id": "start", "kind": "start", "label": "The agent's hook reports to the sidecar", "note": "The hook fires by itself; the agent does nothing"},
+  {"id": "when", "kind": "question", "label": "After a step, or about to finish?", "state": "The event the hook sent"},
+  {"id": "files", "kind": "step", "label": "Find the files this step touched", "note": "Files the tool opened or patched, and files a shell command names"},
+  {"id": "crumb", "kind": "question", "label": "Breadcrumb in one of them?", "state": "The tag comments inside the touched files", "note": "The whole file is searched, even when the agent read only a few lines. Each tag found goes on by itself"},
+  {"id": "changed", "kind": "question", "label": "Files changed since its last finish?", "state": "The session's changed mark, and the hook's already-continued flag", "note": "If the agent is only going on because of an earlier injection, the answer is no: that stops an endless loop"},
+  {"id": "done", "kind": "step", "label": "Take the tag for finishing work", "note": "Finishing opens no file, so the event itself is the trigger. The tag is work.done"},
+  {"id": "recent", "kind": "question", "label": "Said in the last 40 steps?", "state": "The step number at which this session last got this tag", "note": "The rule is not repeated on every read, but comes back later in a long session"},
+  {"id": "written", "kind": "question", "label": "A statement written for this tag?", "state": "The statements blocks in the project's docs"},
+  {"id": "quiet", "kind": "outcome", "label": "Say nothing", "note": "By far the most common answer"},
+  {"id": "inject", "kind": "outcome", "label": "The agent reads it before its next move", "note": "After a step it sits next to the tool's result; at the finish it keeps the agent working. It names the doc and why it matters now"}
+ ],
+ "edges": [
+  {"from": "start", "to": "when"},
+  {"from": "when", "to": "files", "label": "after a step"},
+  {"from": "when", "to": "changed", "label": "about to finish"},
+  {"from": "files", "to": "crumb"},
+  {"from": "crumb", "to": "recent", "label": "yes"},
+  {"from": "crumb", "to": "quiet", "label": "no"},
+  {"from": "changed", "to": "done", "label": "yes"},
+  {"from": "changed", "to": "quiet", "label": "no"},
+  {"from": "done", "to": "recent"},
+  {"from": "recent", "to": "written", "label": "no"},
+  {"from": "recent", "to": "quiet", "label": "yes"},
+  {"from": "written", "to": "inject", "label": "yes"},
+  {"from": "written", "to": "quiet", "label": "no"}
+ ],
+ "notes": [
+  "No model is involved: every answer is a plain rule",
+  "One sidecar serves all sessions. Claude Code and Codex reach it through its MCP tool, Copilot through an HTTP hook, OpenCode through a small plugin",
+  "In the POC all 74 statements in the counted sessions landed before the agent's next move"
+ ]
+}

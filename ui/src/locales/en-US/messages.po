@@ -436,15 +436,13 @@ msgstr "[[{name}]] is ambiguous"
 msgid "[[{name}]] not found"
 msgstr "[[{name}]] not found"
 
-#. placeholder {0}: error.session_ids.length
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{0, plural, one {{occurrences} occurrences across # session} other {{occurrences} occurrences across # sessions}}"
-msgstr "{0, plural, one {{occurrences} occurrences across # session} other {{occurrences} occurrences across # sessions}}"
+#~ msgid "{0, plural, one {{occurrences} occurrences across # session} other {{occurrences} occurrences across # sessions}}"
+#~ msgstr "{0, plural, one {{occurrences} occurrences across # session} other {{occurrences} occurrences across # sessions}}"
 
-#. placeholder {0}: error.session_ids.length
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{0, plural, one {{occurrences}× across # session} other {{occurrences}× across # sessions}}"
-msgstr "{0, plural, one {{occurrences}× across # session} other {{occurrences}× across # sessions}}"
+#~ msgid "{0, plural, one {{occurrences}× across # session} other {{occurrences}× across # sessions}}"
+#~ msgstr "{0, plural, one {{occurrences}× across # session} other {{occurrences}× across # sessions}}"
 
 #. placeholder {0}: kids.length
 #: src/components/token-plan/TokenSourcesTree.tsx
@@ -494,7 +492,9 @@ msgstr "{0, plural, one {# conversation} other {# conversations}}"
 msgid "{0, plural, one {# entity in this context} other {# entities in this context}}"
 msgstr "{0, plural, one {# entity in this context} other {# entities in this context}}"
 
+#. placeholder {0}: errors.length
 #. placeholder {0}: hookErrors.length
+#: src/components/errors/SourcesMark.tsx
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "{0, plural, one {# error} other {# errors}}"
 msgstr "{0, plural, one {# error} other {# errors}}"
@@ -572,7 +572,7 @@ msgstr "{0, plural, one {# new message since} other {# new messages since}}"
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
 msgstr "{0, plural, one {# package is behind} other {# packages are behind}}"
 
-#. placeholder {0}: entries.length
+#. placeholder {0}: items.length
 #: src/components/calendar-view/PendingEventsMenu.tsx
 msgid "{0, plural, one {# pending event} other {# pending events}}"
 msgstr "{0, plural, one {# pending event} other {# pending events}}"
@@ -793,10 +793,9 @@ msgstr "{0} archived"
 msgid "{0} auto-launched"
 msgstr "{0} auto-launched"
 
-#. placeholder {0}: failing.length
 #: src/components/automations/AutomationsList.tsx
-msgid "{0} automations failed last time they ran."
-msgstr "{0} automations failed last time they ran."
+#~ msgid "{0} automations failed last time they ran."
+#~ msgstr "{0} automations failed last time they ran."
 
 #. placeholder {0}: s.count
 #: src/components/harness-login/HarnessLoginModal.tsx
@@ -984,11 +983,9 @@ msgstr "{0} files named {name}"
 msgid "{0} files over {MAX_FILE_SIZE_LABEL} were not attached: {1}."
 msgstr "{0} files over {MAX_FILE_SIZE_LABEL} were not attached: {1}."
 
-#. placeholder {0}: fixResults.length
-#. placeholder {1}: fixResults.length !== 1 ? 'es' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{0} fix{1} available"
-msgstr "{0} fix{1} available"
+#~ msgid "{0} fix{1} available"
+#~ msgstr "{0} fix{1} available"
 
 #. placeholder {0}: '{status}'
 #: src/components/conversation-app/shipped-words.ts
@@ -1259,7 +1256,7 @@ msgstr "{0} never went live there, so people still have {has}"
 
 #. placeholder {0}: report.created
 #. placeholder {0}: result.created
-#: src/components/data-sources/source-parts.tsx
+#: src/components/data-sources/source-pull.ts
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} new"
 msgstr "{0} new"
@@ -1340,11 +1337,9 @@ msgstr "{0} of {1} used"
 msgid "{0} of {1} would be caught. Change the sentence and try again. Hover a caught row to run it for real, once."
 msgstr "{0} of {1} would be caught. Change the sentence and try again. Hover a caught row to run it for real, once."
 
-#. placeholder {0}: a.recent_failures
-#. placeholder {1}: a.recent_runs
 #: src/components/automations/AutomationRow.tsx
-msgid "{0} of the last {1} runs failed"
-msgstr "{0} of the last {1} runs failed"
+#~ msgid "{0} of the last {1} runs failed"
+#~ msgstr "{0} of the last {1} runs failed"
 
 #. placeholder {0}: tile.issueCount
 #: src/components/home-tiles/HomeTiles.tsx
@@ -1425,7 +1420,7 @@ msgid "{0} related sessions"
 msgstr "{0} related sessions"
 
 #. placeholder {0}: report.removed
-#: src/components/data-sources/source-parts.tsx
+#: src/components/data-sources/source-pull.ts
 msgid "{0} removed"
 msgstr "{0} removed"
 
@@ -1504,6 +1499,12 @@ msgstr "{0} set by default · {toFill} to fill"
 msgid "{0} shared {name} with you"
 msgstr "{0} shared {name} with you"
 
+#. placeholder {0}: stopped.length
+#. placeholder {1}: source?.provider ?? ''
+#: src/components/errors/errors-of.ts
+msgid "{0} sources of {1}"
+msgstr "{0} sources of {1}"
+
 #. placeholder {0}: number(total)
 #: src/components/tags/tag-browser-parts.tsx
 msgid "{0} statements"
@@ -1574,7 +1575,7 @@ msgid "types_time"
 msgstr "{0} types · {1}"
 
 #. placeholder {0}: report.updated
-#: src/components/data-sources/source-parts.tsx
+#: src/components/data-sources/source-pull.ts
 msgid "{0} updated"
 msgstr "{0} updated"
 
@@ -1590,6 +1591,11 @@ msgstr "{0} values"
 
 #~ msgid "{0} vault"
 #~ msgstr "{0} vault"
+
+#. placeholder {0}: waiting.length
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "{0} waiting"
+msgstr "{0} waiting"
 
 #. placeholder {0}: row.title
 #: src/components/connections-manager.tsx
@@ -1831,6 +1837,14 @@ msgstr "{baseTitle} · {0}"
 msgid "{behind} new changes in the cloud — pull them"
 msgstr "{behind} new changes in the cloud — pull them"
 
+#: src/components/errors/errors-of.ts
+msgid "{calendar} did not answer. It is sent at its next read."
+msgstr "{calendar} did not answer. It is sent at its next read."
+
+#: src/components/errors/errors-of.ts
+msgid "{calendar} did not take it"
+msgstr "{calendar} did not take it"
+
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "{changedCount} changed"
 msgstr "{changedCount} changed"
@@ -1905,18 +1919,17 @@ msgstr "{count, plural, one {You have # error to handle} other {You have # error
 msgid "{count} {0} attached"
 msgstr "{count} {0} attached"
 
-#: src/components/calendar-view/CalendarEntryList.tsx
-#: src/components/calendar-view/CalendarGrid.tsx
+#: src/components/calendar-view/run-words.ts
 msgid "{count} automations"
 msgstr "{count} automations"
 
 #: src/components/calendar-view/CalendarGrid.tsx
-msgid "{count} automations · {failed} failed"
-msgstr "{count} automations · {failed} failed"
+#~ msgid "{count} automations · {failed} failed"
+#~ msgstr "{count} automations · {failed} failed"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
-msgid "{count} channels need attention"
-msgstr "{count} channels need attention"
+#~ msgid "{count} channels need attention"
+#~ msgstr "{count} channels need attention"
 
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "{count} deployments"
@@ -1938,6 +1951,10 @@ msgstr "{count} parts"
 msgid "{count} pending change(s) — click to view diff"
 msgstr "{count} pending change(s) — click to view diff"
 
+#: src/components/calendar-view/run-words.ts
+msgid "{count} reminders"
+msgstr "{count} reminders"
+
 #: src/components/schema-tree/SchemaTreeView.tsx
 msgid "{count} rows"
 msgstr "{count} rows"
@@ -1946,9 +1963,17 @@ msgstr "{count} rows"
 msgid "{count} skills"
 msgstr "{count} skills"
 
+#: src/components/errors/errors-of.ts
+msgid "{count} things waiting"
+msgstr "{count} things waiting"
+
 #: src/components/conversation/trust-marks.tsx
 msgid "{count} untrusted"
 msgstr "{count} untrusted"
+
+#: src/components/calendar-view/CalendarGrid.tsx
+msgid "{counted} · {failed} failed"
+msgstr "{counted} · {failed} failed"
 
 #: src/components/machine-overview/machine-overview.tsx
 msgid "{cpuCount} cores"
@@ -2100,8 +2125,8 @@ msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_byp
 msgstr "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} dismiss_auto_mode_suggestions {Keep full access} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
 
 #: src/components/calendar-view/CalendarView.tsx
-msgid "{flaggedCount} calendars need attention"
-msgstr "{flaggedCount} calendars need attention"
+#~ msgid "{flaggedCount} calendars need attention"
+#~ msgstr "{flaggedCount} calendars need attention"
 
 #: src/components/share-to-conversation/GitShareGateDialog.tsx
 msgid "{folderName} has changes that haven't been pushed yet. The receiver can only pull what's on the remote."
@@ -2130,6 +2155,10 @@ msgstr "{harnessCount, plural, one {Clear harness history for # project?} other 
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "{headline} usage"
 msgstr "{headline} usage"
+
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "{hidden} more"
+msgstr "{hidden} more"
 
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "{hiddenTeams} teams without a budget are hidden."
@@ -2179,10 +2208,9 @@ msgstr "{hours} h {rest} min left"
 msgid "{idle} — open Records Scanner"
 msgstr "{idle} — open Records Scanner"
 
-#. placeholder {0}: ignored !== 1 ? 's' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{ignored} issue{0} auto-resolved"
-msgstr "{ignored} issue{0} auto-resolved"
+#~ msgid "{ignored} issue{0} auto-resolved"
+#~ msgstr "{ignored} issue{0} auto-resolved"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "{indexedCount} indexed"
@@ -2296,12 +2324,12 @@ msgid "{listed} to invite"
 msgstr "{listed} to invite"
 
 #: src/components/automations/AutomationsList.tsx
-msgid "{loneName} failed last time it ran."
-msgstr "{loneName} failed last time it ran."
+#~ msgid "{loneName} failed last time it ran."
+#~ msgstr "{loneName} failed last time it ran."
 
 #: src/components/automations/AutomationsList.tsx
-msgid "{loneName} failed: {loneWhy}"
-msgstr "{loneName} failed: {loneWhy}"
+#~ msgid "{loneName} failed: {loneWhy}"
+#~ msgstr "{loneName} failed: {loneWhy}"
 
 #: src/components/automations/automation-words.ts
 msgid "{m}m {rest}s"
@@ -2438,10 +2466,19 @@ msgstr "{name} (you)"
 msgid "{name} avatar"
 msgstr "{name} avatar"
 
+#: src/components/errors/errors-of.ts
+msgid "{name} cannot be read"
+msgstr "{name} cannot be read"
+
 #: src/components/footer/BrowserChip.tsx
 msgid "{name} cannot be used by this session's worker. Select a browser it can use."
 msgstr "{name} cannot be used by this session's worker. Select a browser it can use."
 
+#: src/components/errors/errors-of.ts
+msgid "{name} cannot run"
+msgstr "{name} cannot run"
+
+#: src/components/errors/errors-of.ts
 #: src/components/tags/MessageTags.tsx
 msgid "{name} failed"
 msgstr "{name} failed"
@@ -2490,6 +2527,10 @@ msgstr "{name} is left out"
 msgid "{name} is not on this computer. Select another browser."
 msgstr "{name} is not on this computer. Select another browser."
 
+#: src/components/errors/errors-of.ts
+msgid "{name} is not set up"
+msgstr "{name} is not set up"
+
 #: src/components/footer/BrowserChip.tsx
 msgid "{name} is not set up yet."
 msgstr "{name} is not set up yet."
@@ -2497,6 +2538,15 @@ msgstr "{name} is not set up yet."
 #: src/hooks/use-rag-roots.tsx
 msgid "{name} is ready to search"
 msgstr "{name} is ready to search"
+
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+msgid "{name} is signed out"
+msgstr "{name} is signed out"
+
+#: src/components/errors/errors-of.ts
+msgid "{name} is still on the list"
+msgstr "{name} is still on the list"
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "{name} isn't installed on this computer yet."
@@ -2536,6 +2586,10 @@ msgstr "{name} not found"
 #: src/pages/hub-home/PhoneMachineCard.tsx
 msgid "{name} shows this code."
 msgstr "{name} shows this code."
+
+#: src/components/errors/errors-of.ts
+msgid "{name} waits for you"
+msgstr "{name} waits for you"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "{name} was added"
@@ -2625,6 +2679,7 @@ msgstr "{off} are IT Disabled"
 msgid "{off} off"
 msgstr "{off} off"
 
+#: src/components/automations/MessageAutomationPanel.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 msgid "{often} at {time}"
 msgstr "{often} at {time}"
@@ -2635,12 +2690,12 @@ msgid "{onCount} of {0} on"
 msgstr "{onCount} of {0} on"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{openDisplayCount, plural, one {grouped open error in the last 24 hours} other {grouped open errors in the last 24 hours}}"
-msgstr "{openDisplayCount, plural, one {grouped open error in the last 24 hours} other {grouped open errors in the last 24 hours}}"
+#~ msgid "{openDisplayCount, plural, one {grouped open error in the last 24 hours} other {grouped open errors in the last 24 hours}}"
+#~ msgstr "{openDisplayCount, plural, one {grouped open error in the last 24 hours} other {grouped open errors in the last 24 hours}}"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
-msgstr "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
+#~ msgid "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
+#~ msgstr "{openDisplayCount, plural, one {open error in the last 24 hours} other {open errors in the last 24 hours}}"
 
 #: src/components/remote-control/UnlockRemoteControlSheet.tsx
 msgid "{option} h"
@@ -2743,10 +2798,9 @@ msgstr "{readLimit} · {channelTitle} default"
 msgid "{registeredCount, plural, one {# watcher active.} other {# watchers active.}}"
 msgstr "{registeredCount, plural, one {# watcher active.} other {# watchers active.}}"
 
-#. placeholder {0}: remaining !== 1 ? 's' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{remaining} issue{0} need investigation"
-msgstr "{remaining} issue{0} need investigation"
+#~ msgid "{remaining} issue{0} need investigation"
+#~ msgstr "{remaining} issue{0} need investigation"
 
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
 msgid "{removed} assets removed."
@@ -2970,11 +3024,9 @@ msgstr "{totalOrphans} orphan record{0} pending review."
 msgid "orphans_count"
 msgstr "{totalOrphans} orphan{0}"
 
-#. placeholder {0}: totalResolved !== 1 ? 's' : ''
-#. placeholder {1}: totalResolved !== 1 ? 'them' : 'it'
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "{totalResolved} issue{0} matched — saving you the time to debug {1} manually."
-msgstr "{totalResolved} issue{0} matched — saving you the time to debug {1} manually."
+#~ msgid "{totalResolved} issue{0} matched — saving you the time to debug {1} manually."
+#~ msgstr "{totalResolved} issue{0} matched — saving you the time to debug {1} manually."
 
 #: src/components/organization/organization-page.tsx
 msgid "{trimmed} is ready."
@@ -3134,6 +3186,10 @@ msgstr "{version} runs once the agent has been quiet for 10 minutes, or sooner i
 #~ msgid "{waiting, plural, one {# value waits} other {# values wait}}"
 #~ msgstr "{waiting, plural, one {# value waits} other {# values wait}}"
 
+#: src/components/errors/errors-of.ts
+msgid "{what} not sent"
+msgstr "{what} not sent"
+
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
 msgstr "{who} allowance"
@@ -3199,8 +3255,8 @@ msgstr "{who} requested this {word}"
 #~ msgstr "{who}: message rejected"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
-msgstr "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
+#~ msgid "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
+#~ msgstr "{widerCount, plural, one {# error in the last {widerSpanLabel} — switch} other {# errors in the last {widerSpanLabel} — switch}}"
 
 #: src/components/project-plugins/PluginTests.tsx
 msgid "{without} of {cases}"
@@ -3209,6 +3265,12 @@ msgstr "{without} of {cases}"
 #: src/components/footer/MdSyncChip.tsx
 msgid "{written, plural, one {# file updated} other {# files updated}}"
 msgstr "{written, plural, one {# file updated} other {# files updated}}"
+
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+msgid "{yes} not sent"
+msgstr "{yes} not sent"
 
 #: src/components/cron-view/CronForm.tsx
 msgid "* * * * *"
@@ -3605,8 +3667,8 @@ msgid "1 allowed sender"
 msgstr "1 allowed sender"
 
 #: src/components/calendar-view/CalendarView.tsx
-msgid "1 calendar needs attention"
-msgstr "1 calendar needs attention"
+#~ msgid "1 calendar needs attention"
+#~ msgstr "1 calendar needs attention"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "1 change not applied"
@@ -3645,7 +3707,6 @@ msgstr "1 exception"
 msgid "1 file needs merging — let the assistant merge it"
 msgstr "1 file needs merging — let the assistant merge it"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "1 hour"
 msgstr "1 hour"
@@ -3739,8 +3800,8 @@ msgid "1 statement"
 msgstr "1 statement"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "1 week"
-msgstr "1 week"
+#~ msgid "1 week"
+#~ msgstr "1 week"
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "1. Copy this code"
@@ -3759,16 +3820,16 @@ msgid "15 minutes"
 msgstr "15 minutes"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "1h"
-msgstr "1h"
+#~ msgid "1h"
+#~ msgstr "1h"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "1m"
-msgstr "1m"
+#~ msgid "1m"
+#~ msgstr "1m"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "1w"
-msgstr "1w"
+#~ msgid "1w"
+#~ msgstr "1w"
 
 #~ msgid "2 Setup"
 #~ msgstr "2 Setup"
@@ -3790,13 +3851,12 @@ msgid "2. You get a webhook URL. Your server sends every message there, signed w
 msgstr "2. You get a webhook URL. Your server sends every message there, signed with the app secret — unsigned messages are refused."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "24 hours"
 msgstr "24 hours"
 
 #: src/hooks/useClaudeErrorRecords.ts
-msgid "24h"
-msgstr "24h"
+#~ msgid "24h"
+#~ msgstr "24h"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 msgid "24h+ idle"
@@ -3815,7 +3875,6 @@ msgstr "3 more"
 msgid "3. Your browser will show a code — paste it here"
 msgstr "3. Your browser will show a code — paste it here"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 msgid "4 hours"
 msgstr "4 hours"
@@ -4221,6 +4280,10 @@ msgstr "A stack of cards"
 #: src/components/automations/blocks/WhenBlock.tsx
 msgid "A subject such as task:* or data_source:<id>. Empty = any."
 msgstr "A subject such as task:* or data_source:<id>. Empty = any."
+
+#: src/components/milkdown-editor/MilkdownEditor.tsx
+msgid "A tag cannot be in code, in a link or across paragraphs"
+msgstr "A tag cannot be in code, in a link or across paragraphs"
 
 #: src/components/automations/KindGallery.tsx
 msgid "A task is assigned, the app opens, an agent finishes."
@@ -5007,15 +5070,15 @@ msgstr "Add step"
 msgid "Add tab"
 msgstr "Add tab"
 
+#: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/tags/quick/TagPill.tsx
 #: src/components/tags/quick/TagPill.tsx
-#: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add tag"
 msgstr "Add tag"
 
 #: src/components/tags/TagInput.tsx
-msgid "Add tag…"
-msgstr "Add tag…"
+#~ msgid "Add tag…"
+#~ msgstr "Add tag…"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #~ msgid "Add the people you picked, or remove them"
@@ -5206,6 +5269,14 @@ msgstr "Address bar"
 #: src/components/stakeholders/PeoplePanel.tsx
 msgid "Address book"
 msgstr "Address book"
+
+#: src/components/errors/errors-of.ts
+msgid "Address not found"
+msgstr "Address not found"
+
+#: src/components/errors/errors-of.ts
+msgid "Address refused"
+msgstr "Address refused"
 
 #: src/components/items/role.ts
 #: src/components/top-nav-bar/AppButton.tsx
@@ -5509,7 +5580,6 @@ msgstr "all"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 #: src/components/tags/map/TagMapScreen.tsx
 #: src/components/tags/TagBrowserView.tsx
-#: src/hooks/useClaudeErrorRecords.ts
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "All"
@@ -5567,7 +5637,6 @@ msgstr "All data cleared. Redirecting..."
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/run-rows.tsx
 msgid "All day"
 msgstr "All day"
@@ -5587,8 +5656,8 @@ msgid "All env files"
 msgstr "All env files"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "All errors have been triaged."
-msgstr "All errors have been triaged."
+#~ msgid "All errors have been triaged."
+#~ msgstr "All errors have been triaged."
 
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "All events"
@@ -5848,7 +5917,7 @@ msgstr "Already attached to this project."
 #~ msgid "Already connected"
 #~ msgstr "Already connected"
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "Already diagnosed — see the conversation"
 msgstr "Already diagnosed — see the conversation"
 
@@ -6746,6 +6815,7 @@ msgstr "Architecture chart"
 
 #: src/components/account/system-log.tsx
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
+#: src/components/automations/automation-words.ts
 #: src/components/automations/ThenStepsEditor.tsx
 #: src/components/project-activity-strip/LearningCard.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
@@ -7459,6 +7529,7 @@ msgstr "Automating…"
 #: src/components/calendar-view/CalendarView.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
 #: src/components/conversation/ConversationAutomationChip.tsx
+#: src/components/conversation/ConversationPanel.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/project-setup/setup-labels.ts
 #: src/components/related-items/RelatedItems.tsx
@@ -7494,6 +7565,8 @@ msgid "Automation ready"
 msgstr "Automation ready"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationPrefix.tsx
+#: src/components/automations/AutomationPrefix.tsx
 #: src/components/automations/BusView.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -8221,6 +8294,10 @@ msgstr "Built-in"
 msgid "Built-in email is off on this hub"
 msgstr "Built-in email is off on this hub"
 
+#: src/components/automations/automation-words.ts
+msgid "Built-in step"
+msgstr "Built-in step"
+
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Bullet list"
 msgstr "Bullet list"
@@ -8255,6 +8332,10 @@ msgstr "By child"
 #: src/components/login-required-dialog.tsx
 msgid "By continuing, you agree to our <0>Terms</0> and <1>Privacy Policy</1>."
 msgstr "By continuing, you agree to our <0>Terms</0> and <1>Privacy Policy</1>."
+
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "By default this stays on your computer."
+msgstr "By default this stays on your computer."
 
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "By model"
@@ -8444,8 +8525,8 @@ msgid "Can't launch this project: it doesn't exist, or you don't have access to 
 msgstr "Can't launch this project: it doesn't exist, or you don't have access to it."
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "Can't open terminal"
-msgstr "Can't open terminal"
+#~ msgid "Can't open terminal"
+#~ msgstr "Can't open terminal"
 
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/organization/member-list.tsx
@@ -8513,6 +8594,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/data-sources/ReplayDialog.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
+#: src/components/errors/ErrorCard.tsx
 #: src/components/favorites/FavoriteStar.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/git/GitTargetDialog.tsx
@@ -8528,8 +8610,6 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/InboundView.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
@@ -8541,6 +8621,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/notes/NoteViews.tsx
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
 #: src/components/oauth/OAuthCodeFlowModal.tsx
+#: src/components/oauth/SignInNoticeModal.tsx
 #: src/components/organization/budgets/AddPeopleDialog.tsx
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
@@ -8714,6 +8795,11 @@ msgstr "Cannot resolve media source: {path}"
 msgid "Cannot resolve PDF source: {path}"
 msgstr "Cannot resolve PDF source: {path}"
 
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+msgid "Cannot run"
+msgstr "Cannot run"
+
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 msgid "Cannot run rebuild"
 msgstr "Cannot run rebuild"
@@ -8808,6 +8894,10 @@ msgstr "Change"
 msgid "Change {number}: {text}"
 msgstr "Change {number}: {text}"
 
+#: src/components/errors/errors-of.ts
+msgid "Change address"
+msgstr "Change address"
+
 #~ msgid "Change allocation"
 #~ msgstr "Change allocation"
 
@@ -8873,6 +8963,10 @@ msgstr "Change project"
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 msgid "Change request"
 msgstr "Change request"
+
+#: src/components/errors/errors-of.ts
+msgid "Change settings"
+msgstr "Change settings"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
@@ -9220,6 +9314,10 @@ msgstr "Checked channels · {total} of {total} done"
 
 #~ msgid "Checked for new messages"
 #~ msgstr "Checked for new messages"
+
+#: src/components/errors/ErrorsProvider.tsx
+msgid "Checked with the new settings: still the same."
+msgstr "Checked with the new settings: still the same."
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Checking"
@@ -9700,7 +9798,6 @@ msgstr "Clear {0} index"
 msgid "Clear all"
 msgstr "Clear all"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 msgid "Clear All"
 msgstr "Clear All"
@@ -9712,8 +9809,8 @@ msgid "Clear All Data"
 msgstr "Clear All Data"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Clear all debug data?"
-msgstr "Clear all debug data?"
+#~ msgid "Clear all debug data?"
+#~ msgstr "Clear all debug data?"
 
 #: src/components/entity-execution-panel/EntityExecutionPanel.tsx
 msgid "Clear all past chats"
@@ -9762,6 +9859,7 @@ msgid "Clear Index"
 msgstr "Clear Index"
 
 #: src/components/asset-counters/AssetItems.tsx
+#: src/components/automations/AutomationsList.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/tags/tag-browser-parts.tsx
@@ -9787,8 +9885,8 @@ msgid "Clear the list without waiting for the worker"
 msgstr "Clear the list without waiting for the worker"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Cleared"
-msgstr "Cleared"
+#~ msgid "Cleared"
+#~ msgstr "Cleared"
 
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 msgid "clearing harness history removes sessions for: {harnessNames}"
@@ -9969,10 +10067,8 @@ msgstr "Cloning…"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
-#: src/components/calendar-view/AutomationRunPanel.tsx
-#: src/components/calendar-view/AutomationRunPanel.tsx
-#: src/components/calendar-view/CalendarEntryPanel.tsx
-#: src/components/calendar-view/CalendarEntryPanel.tsx
+#: src/components/calendar-view/PanelClose.tsx
+#: src/components/calendar-view/PanelClose.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -9982,7 +10078,6 @@ msgstr "Cloning…"
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/inbound/RouteCheck.tsx
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
-#: src/components/lens-viewer/CloudSearchResultsModal.tsx
 #: src/components/login-required-dialog.tsx
 #: src/components/notes/IconColorPicker.tsx
 #: src/components/notes/IconColorPicker.tsx
@@ -10248,8 +10343,8 @@ msgid "Cloud Sandbox"
 msgstr "Cloud Sandbox"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Cloud search failed"
-msgstr "Cloud search failed"
+#~ msgid "Cloud search failed"
+#~ msgstr "Cloud search failed"
 
 #: src/notifications/ingest.ts
 msgid "Cloud service is having trouble"
@@ -10366,8 +10461,8 @@ msgid "Collapse navigator"
 msgstr "Collapse navigator"
 
 #: src/i18n/pref-labels.ts
-msgid "Collapse repeated error records into a single row."
-msgstr "Collapse repeated error records into a single row."
+#~ msgid "Collapse repeated error records into a single row."
+#~ msgstr "Collapse repeated error records into a single row."
 
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Collapse side window"
@@ -10749,9 +10844,10 @@ msgid "Connect"
 msgstr "Connect"
 
 #. placeholder {0}: CHANNEL_TITLE[channel]
+#. placeholder {0}: ask.title
 #. placeholder {0}: choice.label
-#. placeholder {0}: signIn.title
 #: src/components/calendar-view/CalendarView.tsx
+#: src/components/oauth/SignInNoticeModal.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Connect {0}"
@@ -11050,6 +11146,10 @@ msgstr "Continue"
 #: src/journey/JourneyViewer.tsx
 msgid "Continue journey"
 msgstr "Continue journey"
+
+#: src/components/automations/automation-words.ts
+msgid "Continue session"
+msgstr "Continue session"
 
 #. placeholder {0}: pending.label
 #: src/components/setup-wizard/SetupStagesButton.tsx
@@ -11479,8 +11579,8 @@ msgstr "Copy user ID"
 
 #: src/components/warnings-popover/warnings-popover.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
-msgid "Copy warning text"
-msgstr "Copy warning text"
+#~ msgid "Copy warning text"
+#~ msgstr "Copy warning text"
 
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
@@ -11896,7 +11996,7 @@ msgstr "Could not deny"
 #~ msgid "Could not deploy on your machine"
 #~ msgstr "Could not deploy on your machine"
 
-#: src/components/conversation/useConversationSession.ts
+#: src/components/conversation/detach-message.ts
 msgid "Could not detach the message from the session"
 msgstr "Could not detach the message from the session"
 
@@ -12287,7 +12387,6 @@ msgstr "Could not open the link"
 #~ msgid "Could not open the machine"
 #~ msgstr "Could not open the machine"
 
-#: src/components/conversation-app/shipped-actions.ts
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Could not open the session"
 msgstr "Could not open the session"
@@ -12387,8 +12486,8 @@ msgid "Could not read remote control on this machine."
 msgstr "Could not read remote control on this machine."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
-msgid "Could not read the diagnosis"
-msgstr "Could not read the diagnosis"
+#~ msgid "Could not read the diagnosis"
+#~ msgstr "Could not read the diagnosis"
 
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Could not read the file"
@@ -12555,6 +12654,10 @@ msgstr "Could not rename context"
 #: src/components/project-home/ProjectNameTitle.tsx
 msgid "Could not rename project"
 msgstr "Could not rename project"
+
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
+msgid "Could not rename session"
+msgstr "Could not rename session"
 
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Could not rename the access key"
@@ -12915,7 +13018,6 @@ msgstr "Could not skip {name}"
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
-#: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/navigation/open-new-chat.ts
 #: src/pages/flow-page/use-new-build.ts
 #: src/pages/flow-page/use-start-vibe-session.ts
@@ -12967,7 +13069,7 @@ msgstr "Could not start the diagnosis"
 #~ msgid "Could not start the fix"
 #~ msgstr "Could not start the fix"
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/use-warning-action.ts
 msgid "Could not start the install"
 msgstr "Could not start the install"
 
@@ -12989,6 +13091,7 @@ msgid "Could not start the setup"
 msgstr "Could not start the setup"
 
 #: src/components/ask/AskChoiceBlock.tsx
+#: src/components/errors/ErrorsProvider.tsx
 msgid "Could not start the sign-in."
 msgstr "Could not start the sign-in."
 
@@ -13182,7 +13285,7 @@ msgstr "Couldn't finish preparing your workspace"
 msgid "Couldn't finish setting up the sandbox."
 msgstr "Couldn't finish setting up the sandbox."
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "Couldn't fix it here — report it from the conversation"
 msgstr "Couldn't fix it here — report it from the conversation"
 
@@ -14068,8 +14171,8 @@ msgid "Declined {fullName}"
 msgstr "Declined {fullName}"
 
 #: src/i18n/pref-labels.ts
-msgid "Deduplicate errors"
-msgstr "Deduplicate errors"
+#~ msgid "Deduplicate errors"
+#~ msgstr "Deduplicate errors"
 
 #: src/i18n/type-labels.ts
 msgid "DeepAgents Session"
@@ -14918,6 +15021,7 @@ msgstr "Detail"
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/diagnose/diagnosis-details.tsx
+#: src/components/errors/ErrorCard.tsx
 #: src/components/graph-view/ui/NodePanel.tsx
 #: src/components/harness-login/StatusRow.tsx
 #: src/components/my-tasks/MobileTasks.tsx
@@ -14982,7 +15086,7 @@ msgstr "Devices and access keys"
 msgid "Diagnose"
 msgstr "Diagnose"
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/errors-of.ts
 msgid "Diagnose & fix"
 msgstr "Diagnose & fix"
 
@@ -14999,7 +15103,7 @@ msgid "Diagnose this warning"
 msgstr "Diagnose this warning"
 
 #. placeholder {0}: d.summary
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "Diagnosed: {0}"
 msgstr "Diagnosed: {0}"
 
@@ -15014,7 +15118,7 @@ msgstr "Diagnosing"
 msgid "Diagnosing…"
 msgstr "Diagnosing…"
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "Diagnosing… you'll get a message when it's done"
 msgstr "Diagnosing… you'll get a message when it's done"
 
@@ -15075,6 +15179,10 @@ msgstr "Diagram"
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "did not finish"
 msgstr "did not finish"
+
+#: src/components/automations/MessageAutomationPanel.tsx
+msgid "Did not run"
+msgstr "Did not run"
 
 #: src/components/credentials/access-look.ts
 msgid "Did not sign in"
@@ -15294,25 +15402,24 @@ msgstr "Disk I/O backend"
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/errors/ErrorCard.tsx
 #: src/components/needs-you/NeedsYouDismiss.tsx
 #: src/components/needs-you/NeedsYouList.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
-#: src/components/warnings-popover/warnings-popover.tsx
-#: src/components/warnings-popover/warnings-popover.tsx
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
 #: src/notifications/NotificationOutlet.tsx
 msgid "Dismiss"
 msgstr "Dismiss"
 
 #: src/components/warnings-popover/warnings-popover.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
-msgid "Dismiss {alertTitle}"
-msgstr "Dismiss {alertTitle}"
+#~ msgid "Dismiss {alertTitle}"
+#~ msgstr "Dismiss {alertTitle}"
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorsList.tsx
 #: src/pages/home-landing/feed/HomeFeedColumn.tsx
 msgid "Dismiss all"
 msgstr "Dismiss all"
@@ -16047,6 +16154,10 @@ msgstr "Edit API key"
 msgid "Edit app"
 msgstr "Edit app"
 
+#: src/components/calendar-view/AutomationRunPanel.tsx
+msgid "Edit automation"
+msgstr "Edit automation"
+
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Edit data source"
 msgstr "Edit data source"
@@ -16403,6 +16514,10 @@ msgstr "ended"
 msgid "Ended"
 msgstr "Ended"
 
+#: src/components/automations/MessageAutomationPanel.tsx
+msgid "Ended · {day}"
+msgstr "Ended · {day}"
+
 #: src/components/conversation/ConversationActions.tsx
 msgid "Ended · {when}"
 msgstr "Ended · {when}"
@@ -16665,11 +16780,16 @@ msgstr "errors"
 #: src/components/asset-counters/issue-counters.tsx
 #: src/components/asset-counters/issue-counters.tsx
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
+#: src/components/errors/ErrorsList.tsx
 #: src/components/llm-endpoints/UsageByChildTable.tsx
 #: src/components/llm-endpoints/UsagePanel.tsx
-#: src/i18n/pref-labels.ts
+#: src/components/warnings-popover/warnings-popover.tsx
 msgid "Errors"
 msgstr "Errors"
+
+#: src/components/warnings-popover/warnings-popover.tsx
+msgid "Errors: {count}"
+msgstr "Errors: {count}"
 
 #: src/components/assets/editor/agent-trace/CallTreeView.tsx
 #: src/components/assets/editor/skill/SkillAssetEditor.tsx
@@ -17254,6 +17374,7 @@ msgid "Explain"
 msgstr "Explain"
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
+#: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Explain the result"
 msgstr "Explain the result"
 
@@ -17331,6 +17452,8 @@ msgstr "failed"
 #: src/components/calendar-view/run-words.ts
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/SessionCard.tsx
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/nano-app/AppStatusChip.tsx
 #: src/components/project-activity-strip/LearningCard.tsx
 #: src/components/project-plugins/plugin-words.tsx
@@ -17340,6 +17463,14 @@ msgstr "failed"
 #: src/components/tags/MessageTags.tsx
 msgid "Failed"
 msgstr "Failed"
+
+#: src/components/errors/errors-of.ts
+msgid "failed at {at}"
+msgstr "failed at {at}"
+
+#: src/components/errors/errors-of.ts
+msgid "Failed at {at}"
+msgstr "Failed at {at}"
 
 #: src/components/git/InvitationsStrip.tsx
 msgid "Failed to accept invitation"
@@ -17383,8 +17514,8 @@ msgid "Failed to clear database"
 msgstr "Failed to clear database"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Failed to clear errors"
-msgstr "Failed to clear errors"
+#~ msgid "Failed to clear errors"
+#~ msgstr "Failed to clear errors"
 
 #: src/components/project-selector/NewProjectFromGitDialog.tsx
 msgid "Failed to clone repository"
@@ -17503,8 +17634,8 @@ msgid "Failed to install package"
 msgstr "Failed to install package"
 
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
-msgid "Failed to launch"
-msgstr "Failed to launch"
+#~ msgid "Failed to launch"
+#~ msgstr "Failed to launch"
 
 #: src/components/browseable-tree/BrowseableTree.tsx
 msgid "Failed to load"
@@ -17594,8 +17725,8 @@ msgid "Failed to open folder picker"
 msgstr "Failed to open folder picker"
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "Failed to open in terminal"
-msgstr "Failed to open in terminal"
+#~ msgid "Failed to open in terminal"
+#~ msgstr "Failed to open in terminal"
 
 #: src/components/account/system-log.tsx
 msgid "Failed to open log file"
@@ -17701,22 +17832,15 @@ msgid "Failed to send the comments"
 msgstr "Failed to send the comments"
 
 #: src/components/conversation/useConversationSession.ts
-msgid "Failed to send to the session"
-msgstr "Failed to send to the session"
+#~ msgid "Failed to send to the session"
+#~ msgstr "Failed to send to the session"
 
 #: src/components/conversation/ConversationRoute.tsx
 msgid "Failed to set project"
 msgstr "Failed to set project"
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
-#: src/components/conversation/useConversationSession.ts
-#: src/components/conversation/useImplementPlan.ts
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-#: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-#: src/components/notes/useNoteWorker.ts
-#: src/components/spec-editor/SpecEditor.tsx
-#: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
-#: src/components/terminal/interactive-terminal/useChainSession.tsx
+#: src/components/workers/context-worker.ts
 msgid "Failed to start session"
 msgstr "Failed to start session"
 
@@ -18041,7 +18165,10 @@ msgstr "Filter by status"
 msgid "Filter by subject"
 msgstr "Filter by subject"
 
+#: src/components/assets/TagFilterBar.tsx
 #: src/components/stream-inbox-view/TagFilterButton.tsx
+#: src/components/tags/quick/QuickTag.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "Filter by tag"
 msgstr "Filter by tag"
 
@@ -18159,6 +18286,10 @@ msgstr "Find or create a tag…"
 msgid "Find or type an organization…"
 msgstr "Find or type an organization…"
 
+#: src/components/automations/automation-words.ts
+msgid "Find pull request"
+msgstr "Find pull request"
+
 #: src/components/tags/BlockSelector.tsx
 msgid "Find statements"
 msgstr "Find statements"
@@ -18175,12 +18306,10 @@ msgstr "find the pull request it links to"
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "Fingerprint confirmed. Go back to Flowpad to finish."
 
-#. placeholder {0}: error.fingerprint
-#. placeholder {0}: parentError.fingerprint
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "fingerprint: {0}"
-msgstr "fingerprint: {0}"
+#~ msgid "fingerprint: {0}"
+#~ msgstr "fingerprint: {0}"
 
 #~ msgid "Finish adding the key in your browser, then come back here."
 #~ msgstr "Finish adding the key in your browser, then come back here."
@@ -18354,8 +18483,8 @@ msgid "Fix all"
 msgstr "Fix all"
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Fix All"
-msgstr "Fix All"
+#~ msgid "Fix All"
+#~ msgstr "Fix All"
 
 #: src/components/project-plugins/PluginChecks.tsx
 msgid "Fix both"
@@ -18369,12 +18498,12 @@ msgstr "Fix it"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Fix It"
-msgstr "Fix It"
+#~ msgid "Fix It"
+#~ msgstr "Fix It"
 
 #: src/components/data-sources/source-attention.ts
-msgid "Fix the configuration — credentials or settings — then press Verify to resume polling."
-msgstr "Fix the configuration — credentials or settings — then press Verify to resume polling."
+#~ msgid "Fix the configuration — credentials or settings — then press Verify to resume polling."
+#~ msgstr "Fix the configuration — credentials or settings — then press Verify to resume polling."
 
 #~ msgid "Fix…"
 #~ msgstr "Fix…"
@@ -18392,7 +18521,7 @@ msgid "Fixed once created, and you must be able to administer it — this endpoi
 msgstr "Fixed once created, and you must be able to administer it — this endpoint spends its budget."
 
 #. placeholder {0}: d.fix || d.summary
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "Fixed: {0}"
 msgstr "Fixed: {0}"
 
@@ -18459,8 +18588,12 @@ msgid "Flowpad — standard messages"
 msgstr "Flowpad — standard messages"
 
 #: src/components/calendar-view/CalendarView.tsx
-msgid "Flowpad — your own events"
-msgstr "Flowpad — your own events"
+#~ msgid "Flowpad — your own events"
+#~ msgstr "Flowpad — your own events"
+
+#: src/components/calendar-view/CalendarView.tsx
+msgid "Flowpad — your own events and reminders"
+msgstr "Flowpad — your own events and reminders"
 
 #: src/components/token-plan/TokenPlanView.tsx
 #: src/components/token-plan/TokenPlanView.tsx
@@ -18512,8 +18645,8 @@ msgid "Flowpad cloud can run a schedule that runs an agent with a prompt."
 msgstr "Flowpad cloud can run a schedule that runs an agent with a prompt."
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Flowpad Cloud Results"
-msgstr "Flowpad Cloud Results"
+#~ msgid "Flowpad Cloud Results"
+#~ msgstr "Flowpad Cloud Results"
 
 #: src/components/account/user-info.tsx
 msgid "Flowpad Cloud:"
@@ -18957,6 +19090,11 @@ msgstr "From <0>{from}</0> · not in {here}"
 #: src/components/task-bar/SharedTaskView.tsx
 msgid "From <0>{senderName}</0>"
 msgstr "From <0>{senderName}</0>"
+
+#: src/components/contacts/FromFile.tsx
+#: src/components/conversation/participant-display.ts
+msgid "From a file"
+msgstr "From a file"
 
 #: src/components/assets/editor/wizard/WizardDebugger.tsx
 msgid "From a previous version of this document"
@@ -19446,8 +19584,8 @@ msgstr "Go to previous page"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Go to session"
-msgstr "Go to session"
+#~ msgid "Go to session"
+#~ msgstr "Go to session"
 
 #: src/routes/loaders/load-conversation.ts
 msgid "Go to stream inbox"
@@ -19482,6 +19620,7 @@ msgstr "Going"
 msgid "Going out"
 msgstr "Going out"
 
+#: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/ics-viewer/AnswerRow.tsx
 msgid "Going?"
 msgstr "Going?"
@@ -19604,8 +19743,8 @@ msgid "Group"
 msgstr "Group"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Group Events"
-msgstr "Group Events"
+#~ msgid "Group Events"
+#~ msgstr "Group Events"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Group keys into a credential"
@@ -19849,7 +19988,7 @@ msgstr "Help desk files removed"
 msgid "Help desk on or off"
 msgstr "Help desk on or off"
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "Help desk replied"
 msgstr "Help desk replied"
 
@@ -20175,8 +20314,8 @@ msgid "Hooks Manager"
 msgstr "Hooks Manager"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Hooks:"
-msgstr "Hooks:"
+#~ msgid "Hooks:"
+#~ msgstr "Hooks:"
 
 #: src/components/collaboration/SessionRoleBadge.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -20487,16 +20626,16 @@ msgid "Ignore"
 msgstr "Ignore"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Ignore permanently"
-msgstr "Ignore permanently"
+#~ msgid "Ignore permanently"
+#~ msgstr "Ignore permanently"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Ignore till now"
-msgstr "Ignore till now"
+#~ msgid "Ignore till now"
+#~ msgstr "Ignore till now"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Ignored"
-msgstr "Ignored"
+#~ msgid "Ignored"
+#~ msgstr "Ignored"
 
 #: src/components/ui/agent-avatar-picker.tsx
 msgid "Image"
@@ -20970,13 +21109,13 @@ msgstr "inside"
 #: src/components/assets/editor/wizard/wizard-texts.ts
 #: src/components/credentials/access-look.ts
 #: src/components/credentials/SecretVaultPicker.tsx
+#: src/components/errors/ErrorsList.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/install/AddAssetDialog.tsx
 #: src/components/install/InstallButton.tsx
 #: src/components/project-home/ProjectDependenciesCard.tsx
 #: src/components/project-plugins/PublishedPluginView.tsx
-#: src/components/warnings-popover/warnings-popover.tsx
 msgid "Install"
 msgstr "Install"
 
@@ -21493,6 +21632,10 @@ msgstr "It did not install."
 #~ msgid "It did not start on this computer."
 #~ msgstr "It did not start on this computer."
 
+#: src/components/errors/errors-of.ts
+msgid "It did not take what Flowpad asked for"
+msgstr "It did not take what Flowpad asked for"
+
 #: src/components/asset-exchange/AssetExchangeLine.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -21670,6 +21813,10 @@ msgstr "IT messages: on"
 msgid "It needs no credentials."
 msgstr "It needs no credentials."
 
+#: src/components/errors/errors-of.ts
+msgid "It refused Flowpad"
+msgstr "It refused Flowpad"
+
 #: src/components/needs-you/event-items.tsx
 msgid "It repeats: your answer is for all its dates."
 msgstr "It repeats: your answer is for all its dates."
@@ -21804,6 +21951,10 @@ msgstr "Items"
 msgid "Its address"
 msgstr "Its address"
 
+#: src/components/errors/errors-of.ts
+msgid "Its address refused Flowpad"
+msgstr "Its address refused Flowpad"
+
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "Its agent"
 msgstr "Its agent"
@@ -21818,6 +21969,11 @@ msgstr "Its contents look like binary data (for example an image), so it can't b
 
 #~ msgid "its conversations go to {0}"
 #~ msgstr "its conversations go to {0}"
+
+#. placeholder {0}: source.provider
+#: src/components/errors/errors-of.ts
+msgid "Its driver, {0}, is not installed"
+msgstr "Its driver, {0}, is not installed"
 
 #: src/components/top-nav-bar/ProjectSetupButton.tsx
 msgid "Its files are not on this computer yet"
@@ -21837,6 +21993,10 @@ msgstr "Its folder is removed too. Past runs stay in the history."
 #: src/components/project-plugins/plugin-words.tsx
 msgid "Its hooks run everywhere"
 msgstr "Its hooks run everywhere"
+
+#: src/components/errors/errors-of.ts
+msgid "Its last run failed"
+msgstr "Its last run failed"
 
 #: src/components/footer/BrowserChip.tsx
 msgid "its launch names it"
@@ -22185,8 +22345,8 @@ msgid "Known by user id only"
 msgstr "Known by user id only"
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Known false positives — marked as ignored."
-msgstr "Known false positives — marked as ignored."
+#~ msgid "Known false positives — marked as ignored."
+#~ msgstr "Known false positives — marked as ignored."
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Known projects (click to clone alongside):"
@@ -23167,8 +23327,8 @@ msgid "Loading earlier messages…"
 msgstr "Loading earlier messages…"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Loading errors..."
-msgstr "Loading errors..."
+#~ msgid "Loading errors..."
+#~ msgstr "Loading errors..."
 
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
 msgid "Loading feed item"
@@ -23565,7 +23725,6 @@ msgid "Logical line"
 msgstr "Logical line"
 
 #: src/components/credentials-view/LoginRequiredPanel.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/llm-sources/LoginsTable.tsx
 #: src/components/login-required-overlay.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -23594,14 +23753,13 @@ msgid "Login failed — try again."
 msgstr "Login failed — try again."
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Login is required to search Flowpad database"
-msgstr "Login is required to search Flowpad database"
+#~ msgid "Login is required to search Flowpad database"
+#~ msgstr "Login is required to search Flowpad database"
 
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Login model settings"
 msgstr "Login model settings"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/login-required-overlay.tsx
 #: src/i18n/cli-messages.ts
 msgid "Login required"
@@ -23812,8 +23970,8 @@ msgstr "Make project default"
 #~ msgstr "Make the new tags the messages' tags. No automation runs."
 
 #: src/components/data-sources/source-attention.ts
-msgid "Make the two the same — edit either one — then Pull, or wait for the next sync."
-msgstr "Make the two the same — edit either one — then Pull, or wait for the next sync."
+#~ msgid "Make the two the same — edit either one — then Pull, or wait for the next sync."
+#~ msgstr "Make the two the same — edit either one — then Pull, or wait for the next sync."
 
 #~ msgid "Make this the conversation's tag. No automation runs."
 #~ msgstr "Make this the conversation's tag. No automation runs."
@@ -23887,8 +24045,8 @@ msgid "Map remote project"
 msgstr "Map remote project"
 
 #: src/components/conversation/useImplementPlan.ts
-msgid "Map this conversation to a local project first."
-msgstr "Map this conversation to a local project first."
+#~ msgid "Map this conversation to a local project first."
+#~ msgstr "Map this conversation to a local project first."
 
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Mark all read"
@@ -23898,6 +24056,7 @@ msgstr "Mark all read"
 msgid "Mark as live"
 msgstr "Mark as live"
 
+#: src/components/automations/automation-words.ts
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Mark as read"
 msgstr "Mark as read"
@@ -24086,6 +24245,7 @@ msgstr "Maximum tokens per model response"
 
 #: src/components/calendar-view/CalendarEntryList.tsx
 #: src/components/calendar-view/use-calendar.ts
+#: src/components/errors/errors-of.ts
 #: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
 #: src/components/needs-you/event-items.tsx
@@ -25107,6 +25267,10 @@ msgstr "Needs {0} sign-in"
 msgid "Needs {title} sign-in"
 msgstr "Needs {title} sign-in"
 
+#: src/components/errors/errors-of.ts
+msgid "Needs a browser"
+msgstr "Needs a browser"
+
 #: src/components/assets/editor/agent-trace/simple/report-language.ts
 msgid "Needs a look"
 msgstr "Needs a look"
@@ -25127,8 +25291,8 @@ msgid "Needs attention"
 msgstr "Needs attention"
 
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
-msgid "Needs attention · {count}"
-msgstr "Needs attention · {count}"
+#~ msgid "Needs attention · {count}"
+#~ msgstr "Needs attention · {count}"
 
 #: src/components/asset-counters/agent-counters.tsx
 msgid "Needs git"
@@ -25170,6 +25334,7 @@ msgstr "Needs the agent's project on this hub."
 msgid "Needs values"
 msgstr "Needs values"
 
+#: src/components/errors/errors-of.ts
 #: src/components/my-tasks/MobileTasks.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/phone-shell/MobileChats.tsx
@@ -25752,6 +25917,7 @@ msgstr "no"
 #: src/components/calendar-view/use-calendar.ts
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/errors/errors-of.ts
 #: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/needs-you/event-items.tsx
 msgid "No"
@@ -25790,10 +25956,6 @@ msgstr "No access keys. A passkey lets you open remote control of your machines.
 msgid "No access to this repository. Connect GitHub if it's private, or check the URL."
 msgstr "No access to this repository. Connect GitHub if it's private, or check the URL."
 
-#: src/components/assets/editor/changes/useDocChangesWorker.ts
-#: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-#: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-#: src/components/notes/useNoteWorker.ts
 #: src/components/terminal/HistoryModal.tsx
 msgid "No active project"
 msgstr "No active project"
@@ -25895,6 +26057,10 @@ msgstr "No assistant is installed on this computer."
 #: src/components/stream-inbox-view/ConversationAttachmentsButton.tsx
 msgid "No attachments"
 msgstr "No attachments"
+
+#: src/components/automations/AutomationsList.tsx
+msgid "No automations match “{search}”"
+msgstr "No automations match “{search}”"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "No automations run when a message lands here."
@@ -26239,6 +26405,10 @@ msgstr "No Document Selected"
 msgid "No document to show here."
 msgstr "No document to show here."
 
+#: src/components/errors/errors-of.ts
+msgid "No driver"
+msgstr "No driver"
+
 #: src/components/data-sources/DataDriversView.tsx
 msgid "No driver named {name} is installed."
 msgstr "No driver named {name} is installed."
@@ -26284,12 +26454,12 @@ msgid "No environment variables yet."
 msgstr "No environment variables yet."
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "No errors found"
-msgstr "No errors found"
+#~ msgid "No errors found"
+#~ msgstr "No errors found"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "No errors match the current filters."
-msgstr "No errors match the current filters."
+#~ msgid "No errors match the current filters."
+#~ msgstr "No errors match the current filters."
 
 #: src/components/assets/editor/app-profile/AppSetupTab.tsx
 msgid "No errors recorded."
@@ -26479,8 +26649,8 @@ msgid "No known event matches. Type the event name under Advanced."
 msgstr "No known event matches. Type the event name under Advanced."
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "No known fix yet — use \"Fix It\" to start a session."
-msgstr "No known fix yet — use \"Fix It\" to start a session."
+#~ msgid "No known fix yet — use \"Fix It\" to start a session."
+#~ msgstr "No known fix yet — use \"Fix It\" to start a session."
 
 #: src/components/assets/editor/translations/DocLanguageSwitcher.tsx
 #: src/components/assets/editor/translations/TranslationsPanel.tsx
@@ -26605,8 +26775,8 @@ msgid "No matches for “{query}”."
 msgstr "No matches for “{query}”."
 
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "No matches found in the Flowpad known-issues database."
-msgstr "No matches found in the Flowpad known-issues database."
+#~ msgid "No matches found in the Flowpad known-issues database."
+#~ msgstr "No matches found in the Flowpad known-issues database."
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/navigator-panel/NavigatorSearch.tsx
@@ -26635,6 +26805,7 @@ msgstr "No matching sessions"
 msgid "No matching statements"
 msgstr "No matching statements"
 
+#: src/components/tags/quick/QuickTag.tsx
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagTree.tsx
 msgid "No matching tags"
@@ -27285,6 +27456,7 @@ msgid "No tags — add one"
 msgstr "No tags — add one"
 
 #: src/components/tags/MessageTags.tsx
+#: src/components/tags/quick/QuickTag.tsx
 msgid "No tags yet"
 msgstr "No tags yet"
 
@@ -27656,6 +27828,7 @@ msgstr "Not changed yet. Try again to finish:"
 
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/connections-manager/connection-state-visual.ts
+#: src/components/errors/errors-of.ts
 #: src/components/harness-login/funding-pill.ts
 msgid "Not checked"
 msgstr "Not checked"
@@ -27727,7 +27900,7 @@ msgstr "Not duplicated"
 msgid "Not evaluated yet — nothing has decided how this source starts, so it is not polled."
 msgstr "Not evaluated yet — nothing has decided how this source starts, so it is not polled."
 
-#: src/components/data-sources/source-parts.tsx
+#: src/components/data-sources/source-pull.ts
 msgid "Not fetched"
 msgstr "Not fetched"
 
@@ -27748,6 +27921,8 @@ msgstr "not found"
 
 #: src/components/asset-exchange/AssetExchangeLine.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/tags/BlockBrowserView.tsx
 #: src/pages/entry/entry-shell.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -27981,6 +28156,7 @@ msgstr "Not running"
 
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/automations/TagAutomations.tsx
+#: src/components/errors/errors-of.ts
 msgid "Not saved"
 msgstr "Not saved"
 
@@ -27991,6 +28167,10 @@ msgstr "Not saved."
 #: src/components/icons/IconBuilderPage.tsx
 msgid "Not saved. {why}"
 msgstr "Not saved. {why}"
+
+#: src/components/errors/errors-of.ts
+msgid "not sent"
+msgstr "not sent"
 
 #: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/MessageBubble.tsx
@@ -28012,6 +28192,10 @@ msgstr "not set"
 #: src/components/credentials/CredentialEditDialog.tsx
 msgid "Not set"
 msgstr "Not set"
+
+#: src/components/errors/errors-of.ts
+msgid "Not set up"
+msgstr "Not set up"
 
 #: src/lib/publish-state.ts
 msgid "Not set up for publishing"
@@ -28169,9 +28353,13 @@ msgstr "Nothing — this wizard is run by hand. Add a trigger asset under its ag
 msgid "Nothing allocated from this source yet."
 msgstr "Nothing allocated from this source yet."
 
+#: src/components/errors/errors-of.ts
+msgid "Nothing answers at its address"
+msgstr "Nothing answers at its address"
+
 #: src/components/data-sources/source-attention.ts
-msgid "Nothing arrives until {title} is connected. Press Setup — it takes a minute."
-msgstr "Nothing arrives until {title} is connected. Press Setup — it takes a minute."
+#~ msgid "Nothing arrives until {title} is connected. Press Setup — it takes a minute."
+#~ msgstr "Nothing arrives until {title} is connected. Press Setup — it takes a minute."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 msgid "Nothing attached."
@@ -28269,6 +28457,10 @@ msgstr "Nothing indexed yet. <0>Refresh Index</0> to populate."
 msgid "Nothing is asked: every step runs, and the result is always sent to you."
 msgstr "Nothing is asked: every step runs, and the result is always sent to you."
 
+#: src/components/errors/ErrorsList.tsx
+msgid "Nothing is broken"
+msgstr "Nothing is broken"
+
 #: src/components/project-plugins/plugin-words.tsx
 msgid "Nothing is in it"
 msgstr "Nothing is in it"
@@ -28306,6 +28498,10 @@ msgstr "Nothing named \"{0}\" on this machine — the step will fail when it run
 msgid "Nothing needs you"
 msgstr "Nothing needs you"
 
+#: src/components/errors/errors-of.ts
+msgid "nothing new since then"
+msgstr "nothing new since then"
+
 #: src/components/assets/PushContextFolderDialog.tsx
 msgid "Nothing new to push — message sent"
 msgstr "Nothing new to push — message sent"
@@ -28329,6 +28525,10 @@ msgstr "Nothing published yet — publish an asset below, or from its editor."
 #: src/pages/discover-page/discover-page.tsx
 msgid "Nothing published yet by the projects you can see."
 msgstr "Nothing published yet by the projects you can see."
+
+#: src/components/errors/errors-of.ts
+msgid "nothing read yet"
+msgstr "nothing read yet"
 
 #: src/components/related-items/RelatedItems.tsx
 msgid "Nothing related yet"
@@ -28365,8 +28565,8 @@ msgid "Nothing to display yet — try one to get started"
 msgstr "Nothing to display yet — try one to get started"
 
 #: src/components/data-sources/source-attention.ts
-msgid "Nothing to do unless it keeps failing; Pull tries again now."
-msgstr "Nothing to do unless it keeps failing; Pull tries again now."
+#~ msgid "Nothing to do unless it keeps failing; Pull tries again now."
+#~ msgstr "Nothing to do unless it keeps failing; Pull tries again now."
 
 #: src/components/ui/bulk-confirm-dialog.tsx
 msgid "Nothing to do."
@@ -28492,6 +28692,10 @@ msgstr "Notifications"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Notifies the inviter"
 msgstr "Notifies the inviter"
+
+#: src/components/automations/automation-words.ts
+msgid "Notify"
+msgstr "Notify"
 
 #: src/components/automations/automation-words.ts
 msgid "notify {name}"
@@ -29031,6 +29235,7 @@ msgstr "Oops! Page not found"
 #: src/components/assets/editor/WikiResolveView.tsx
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/calendar-view/MeetingReminders.tsx
+#: src/components/calendar-view/ReminderPanel.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
@@ -29048,6 +29253,8 @@ msgstr "Oops! Page not found"
 #: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/footer/ActivityDetailsModal.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/help/AskForHelpDialog.tsx
@@ -29183,16 +29390,16 @@ msgid "Open a project before starting a collaboration."
 msgstr "Open a project before starting a collaboration."
 
 #: src/components/lens-viewer/shared/transcript-features/useTranscriptSession.ts
-msgid "Open a project to analyze this transcript."
-msgstr "Open a project to analyze this transcript."
+#~ msgid "Open a project to analyze this transcript."
+#~ msgstr "Open a project to analyze this transcript."
 
 #: src/components/machine-overview/node-secrets.tsx
 msgid "Open a project to choose which of its secrets this machine can see."
 msgstr "Open a project to choose which of its secrets this machine can see."
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
-msgid "Open a project to run these changes."
-msgstr "Open a project to run these changes."
+#~ msgid "Open a project to run these changes."
+#~ msgstr "Open a project to run these changes."
 
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Open a project to save it there"
@@ -29211,12 +29418,12 @@ msgid "Open a project to see its deployments"
 msgstr "Open a project to see its deployments"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
-msgid "Open a project to send these comments."
-msgstr "Open a project to send these comments."
+#~ msgid "Open a project to send these comments."
+#~ msgstr "Open a project to send these comments."
 
 #: src/components/notes/useNoteWorker.ts
-msgid "Open a project to work on this note."
-msgstr "Open a project to work on this note."
+#~ msgid "Open a project to work on this note."
+#~ msgstr "Open a project to work on this note."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
@@ -29330,8 +29537,8 @@ msgstr "Open Context"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
 #: src/components/calendar-view/CalendarEntryPanel.tsx
+#: src/components/errors/ErrorCard.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
-#: src/components/warnings-popover/warnings-popover.tsx
 msgid "Open conversation"
 msgstr "Open conversation"
 
@@ -29598,6 +29805,7 @@ msgstr "Open in Tag Browser"
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
+#: src/components/diagnose/open-in-terminal-button.tsx
 #: src/tabs/doc-tab-card.tsx
 msgid "Open in terminal"
 msgstr "Open in terminal"
@@ -29855,7 +30063,6 @@ msgstr "Open tasks"
 msgid "Open team"
 msgstr "Open team"
 
-#: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/terminal/interactive-terminal/PlanInteractionBar.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Open terminal"
@@ -29903,8 +30110,7 @@ msgstr "Open the app"
 msgid "Open the assistant in its own window, beside Flowpad"
 msgstr "Open the assistant in its own window, beside Flowpad"
 
-#: src/components/conversation-app/shipped-words.ts
-#: src/components/conversation/FlowMessageBubble.tsx
+#: src/components/automations/AutomationPrefix.tsx
 msgid "Open the automation"
 msgstr "Open the automation"
 
@@ -30028,6 +30234,7 @@ msgstr "Open the session"
 msgid "Open the session in Vibe"
 msgstr "Open the session in Vibe"
 
+#: src/components/conversation/MessageActionsMenu.tsx
 #: src/components/conversation/MessageBubble.tsx
 msgid "Open the session started from this message"
 msgstr "Open the session started from this message"
@@ -30522,6 +30729,10 @@ msgstr "OS:"
 #: src/components/llm-endpoints/ApiEndpointFields.tsx
 msgid "Other"
 msgstr "Other"
+
+#: src/components/errors/errors-of.ts
+msgid "Other account"
+msgstr "Other account"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Other assets"
@@ -31419,8 +31630,12 @@ msgid "Pick the file or folder to watch."
 msgstr "Pick the file or folder to watch."
 
 #: src/components/open-project-component/open-project-component.tsx
-msgid "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
-msgstr "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
+#~ msgid "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
+#~ msgstr "Pick the local project folder this conversation should run in. We'll use it as the working directory for Claude Code sessions."
+
+#: src/components/open-project-component/open-project-component.tsx
+msgid "Pick the local project folder this should run in. It is the session's working folder."
+msgstr "Pick the local project folder this should run in. It is the session's working folder."
 
 #: src/components/assets/editor/task/OwnerButton.tsx
 msgid "Pick the owner"
@@ -31826,16 +32041,16 @@ msgid "Preparing…"
 msgstr "Preparing…"
 
 #: src/components/data-sources/source-attention.ts
-msgid "Press Resume to listen again."
-msgstr "Press Resume to listen again."
+#~ msgid "Press Resume to listen again."
+#~ msgstr "Press Resume to listen again."
 
 #: src/components/data-sources/source-attention.ts
-msgid "Press Setup to finish it."
-msgstr "Press Setup to finish it."
+#~ msgid "Press Setup to finish it."
+#~ msgstr "Press Setup to finish it."
 
 #: src/components/data-sources/source-attention.ts
-msgid "Press Verify to evaluate it now."
-msgstr "Press Verify to evaluate it now."
+#~ msgid "Press Verify to evaluate it now."
+#~ msgstr "Press Verify to evaluate it now."
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Prevent use of bypass permissions mode"
@@ -31934,6 +32149,10 @@ msgstr "primary"
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Priority"
 msgstr "Priority"
+
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "Privacy policy"
+msgstr "Privacy policy"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/graph-context/ContextGraphCanvas.tsx
@@ -32742,8 +32961,8 @@ msgid "Publishing…"
 msgstr "Publishing…"
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
+#: src/components/errors/errors-of.ts
 #: src/components/status-bar/GitPullButton.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Pull"
 msgstr "Pull"
 
@@ -32933,6 +33152,10 @@ msgstr "RAM:"
 msgid "Ran · {at}"
 msgstr "Ran · {at}"
 
+#: src/components/automations/MessageAutomationPanel.tsx
+msgid "Ran · {day}"
+msgstr "Ran · {day}"
+
 #. placeholder {0}: row.fires
 #. placeholder {0}: trigger.counter
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
@@ -33023,6 +33246,7 @@ msgstr "read only"
 msgid "Read only"
 msgstr "Read only"
 
+#: src/components/conversation/PromptCallCard.tsx
 #: src/components/conversation/PromptCallCard.tsx
 msgid "Read the full prompt"
 msgstr "Read the full prompt"
@@ -33359,6 +33583,10 @@ msgstr "Recommended automations"
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Reconnect"
 msgstr "Reconnect"
@@ -33497,7 +33725,6 @@ msgstr "Refill the LLM budget of {0} machines?"
 #: src/components/html-preview/HtmlPreview.tsx
 #: src/components/html-preview/HtmlPreview.tsx
 #: src/components/lens-viewer/ClaudeContextViewer.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
@@ -33623,6 +33850,10 @@ msgstr "Refreshing…"
 msgid "Refund requests → an agent"
 msgstr "Refund requests → an agent"
 
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/llm-endpoints/UsageByChildTable.tsx
 #: src/components/llm-endpoints/UsagePanel.tsx
 msgid "Refused"
@@ -33756,6 +33987,21 @@ msgstr "Remind me"
 #: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Remind me: off the list now, back at the time you pick"
 msgstr "Remind me: off the list now, back at the time you pick"
+
+#: src/components/calendar-view/ReminderPanel.tsx
+msgid "Reminded · {at}"
+msgstr "Reminded · {at}"
+
+#: src/components/calendar-view/CalendarEntryList.tsx
+#: src/components/calendar-view/CalendarView.tsx
+#: src/components/calendar-view/MobileAgenda.tsx
+#: src/components/calendar-view/run-words.ts
+msgid "Reminder"
+msgstr "Reminder"
+
+#: src/components/calendar-view/ReminderPanel.tsx
+msgid "Reminder · {at}"
+msgstr "Reminder · {at}"
 
 #: src/components/needs-you/NeedsYouRemind.tsx
 msgid "Reminder at {when}: edit or remove"
@@ -34082,13 +34328,13 @@ msgid "Remove step {number}"
 msgstr "Remove step {number}"
 
 #: src/components/tags/MessageTags.tsx
-#: src/components/tags/quick/TagField.tsx
+#: src/components/tags/quick/TagPill.tsx
 msgid "Remove tag {name}"
 msgstr "Remove tag {name}"
 
-#: src/components/tags/TagInput.tsx
-msgid "Remove tag {tag}"
-msgstr "Remove tag {tag}"
+#: src/components/assets/TagFilterBar.tsx
+#~ msgid "Remove tag {tag}"
+#~ msgstr "Remove tag {tag}"
 
 #: src/components/tabs/SessionTabLine.tsx
 msgid "Remove the browser from this session"
@@ -34271,6 +34517,7 @@ msgstr "Rename failed"
 
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/project-home/ProjectNameTitle.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "Rename failed."
 msgstr "Rename failed."
 
@@ -34302,7 +34549,6 @@ msgstr "Renew key"
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation-app/shipped-words.ts
 #: src/components/conversation/TicketClosedBar.tsx
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 msgid "Reopen"
 msgstr "Reopen"
 
@@ -34427,6 +34673,7 @@ msgstr "Replies:"
 #: src/components/assets/editor/office/CommentsPanel.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/needs-you/NeedsYouList.tsx
+#: src/components/needs-you/NeedsYouList.tsx
 #: src/components/stream-inbox-view/MobileStreamInbox.tsx
 msgid "Reply"
 msgstr "Reply"
@@ -34507,6 +34754,10 @@ msgstr "Report"
 #: src/components/assets/editor/app-profile/AppEditor.tsx
 msgid "Report page errors"
 msgstr "Report page errors"
+
+#: src/components/automations/automation-words.ts
+msgid "Report usage"
+msgstr "Report usage"
 
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Reported by"
@@ -34951,7 +35202,6 @@ msgstr "Results"
 #: src/components/project-deployments/DeploymentRow.tsx
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/workers/ContextWorkerToolbar.tsx
 #: src/journey/JourneyViewer.tsx
@@ -35120,8 +35370,8 @@ msgstr "Reveal the message this task was derived from"
 #: src/components/assets/editor/revisions/AssetDiffTabs.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
 #: src/components/conversation/PromptCallCard.tsx
+#: src/components/errors/ErrorsList.tsx
 #: src/components/help/AskForHelpDialog.tsx
-#: src/components/warnings-popover/warnings-popover.tsx
 msgid "Review"
 msgstr "Review"
 
@@ -35367,7 +35617,6 @@ msgstr "Run"
 msgid "Run — once its steps are set up"
 msgstr "Run — once its steps are set up"
 
-#: src/components/collaboration/useApproveLiveSession.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Run (Skip project)"
 msgstr "Run (Skip project)"
@@ -35429,6 +35678,7 @@ msgid "Run a specific commit"
 msgstr "Run a specific commit"
 
 #: src/components/conversation/SessionCard.tsx
+#: src/components/errors/errors-of.ts
 #: src/components/setup-wizard/SetupWizardDialog.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/MessageTags.tsx
@@ -35439,6 +35689,10 @@ msgstr "Run again"
 #: src/components/automations/RunDetail.tsx
 msgid "Run again with this event"
 msgstr "Run again with this event"
+
+#: src/components/automations/automation-words.ts
+msgid "Run agent"
+msgstr "Run agent"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run always"
@@ -35531,8 +35785,8 @@ msgid "Run it once now, even if it is off. It shows up in Runs as a test."
 msgstr "Run it once now, even if it is off. It shows up in Runs as a test."
 
 #: src/components/collaboration/useApproveLiveSession.tsx
-msgid "Run it without a project, in this machine's live-session temp folder — always the same folder"
-msgstr "Run it without a project, in this machine's live-session temp folder — always the same folder"
+#~ msgid "Run it without a project, in this machine's live-session temp folder — always the same folder"
+#~ msgstr "Run it without a project, in this machine's live-session temp folder — always the same folder"
 
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Run it without a project, in this machine's temp folder"
@@ -35596,11 +35850,13 @@ msgstr "run process {name} with prompt"
 msgid "run process <0/> with <1><2>prompt</2><3>{0}</3></1>"
 msgstr "run process <0/> with <1><2>prompt</2><3>{0}</3></1>"
 
+#: src/components/automations/automation-words.ts
 #: src/components/code-editor/EditorPane.tsx
 msgid "Run script"
 msgstr "Run script"
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
+#: src/components/automations/automation-words.ts
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "Run setup"
 msgstr "Run setup"
@@ -35624,8 +35880,8 @@ msgid "Run skill"
 msgstr "Run skill"
 
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
-msgid "Run skill in project"
-msgstr "Run skill in project"
+#~ msgid "Run skill in project"
+#~ msgstr "Run skill in project"
 
 #: src/components/automations/automation-words.ts
 msgid "run the {skill} skill"
@@ -35668,8 +35924,8 @@ msgid "Run this credential's test"
 msgstr "Run this credential's test"
 
 #: src/components/collaboration/useApproveLiveSession.tsx
-msgid "Run this live session in which project?"
-msgstr "Run this live session in which project?"
+#~ msgid "Run this live session in which project?"
+#~ msgstr "Run this live session in which project?"
 
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 msgid "Run this on your machine"
@@ -35719,8 +35975,8 @@ msgid "Running"
 msgstr "Running"
 
 #: src/components/data-sources/source-parts.tsx
-msgid "Running · needs you"
-msgstr "Running · needs you"
+#~ msgid "Running · needs you"
+#~ msgstr "Running · needs you"
 
 #. placeholder {0}: process?.pid
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
@@ -36305,6 +36561,10 @@ msgstr "Say what to catch."
 msgid "Say which command to run."
 msgstr "Say which command to run."
 
+#: src/components/contacts/FromFile.tsx
+msgid "says {claimed}"
+msgstr "says {claimed}"
+
 #: src/pages/entry/MessageLanding.tsx
 msgid "says:"
 msgstr "says:"
@@ -36353,10 +36613,9 @@ msgstr "Scan with your phone"
 msgid "scan: {scanLabel}"
 msgstr "scan: {scanLabel}"
 
-#. placeholder {0}: totalScanned !== 1 ? 's' : ''
 #: src/components/lens-viewer/CloudSearchResultsModal.tsx
-msgid "Scanned <0>{totalScanned}</0> open issue{0} against the known-issues database."
-msgstr "Scanned <0>{totalScanned}</0> open issue{0} against the known-issues database."
+#~ msgid "Scanned <0>{totalScanned}</0> open issue{0} against the known-issues database."
+#~ msgstr "Scanned <0>{totalScanned}</0> open issue{0} against the known-issues database."
 
 #: src/components/assets/editor/asset-cleanup/AssetCleanupReportAssetEditor.tsx
 msgid "Scanned roots"
@@ -36640,8 +36899,8 @@ msgid "Search files…"
 msgstr "Search files…"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Search Flowpad"
-msgstr "Search Flowpad"
+#~ msgid "Search Flowpad"
+#~ msgstr "Search Flowpad"
 
 #: src/components/graph-workflows/GraphWorkflowsNavigator.tsx
 msgid "Search flows…"
@@ -36933,8 +37192,8 @@ msgid "See this day"
 msgstr "See this day"
 
 #: src/components/automations/AutomationsList.tsx
-msgid "See what went wrong"
-msgstr "See what went wrong"
+#~ msgid "See what went wrong"
+#~ msgstr "See what went wrong"
 
 #: src/components/automations/BusView.tsx
 #: src/components/conversation-app/shipped-words.ts
@@ -37419,7 +37678,7 @@ msgstr "Sent to {everyone}"
 msgid "Sent to the agent as the first message of every new session."
 msgstr "Sent to the agent as the first message of every new session."
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "Sent to the help desk"
 msgstr "Sent to the help desk"
 
@@ -37434,6 +37693,10 @@ msgstr "Sent to your desktop — confirm it there."
 #: src/pages/entry/MessageLanding.tsx
 msgid "Sent via FlowPad"
 msgstr "Sent via FlowPad"
+
+#: src/components/errors/errors-of.ts
+msgid "sent when fixed"
+msgstr "sent when fixed"
 
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "Sent when you publish. A secret manager is safer."
@@ -37624,8 +37887,8 @@ msgid "Session End"
 msgstr "Session End"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Session Errors"
-msgstr "Session Errors"
+#~ msgid "Session Errors"
+#~ msgstr "Session Errors"
 
 #: src/components/lens-viewer/shared/transcript-features/TranscriptStats.tsx
 msgid "Session ID"
@@ -37665,8 +37928,8 @@ msgid "Session Start"
 msgstr "Session Start"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Session started"
-msgstr "Session started"
+#~ msgid "Session started"
+#~ msgstr "Session started"
 
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "Session Tasks"
@@ -37809,6 +38072,8 @@ msgstr "Set the value in the agent's Settings, under Environment."
 #: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/footer/BrowserChip.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
@@ -37967,7 +38232,6 @@ msgstr "Settings changed since this session started."
 #: src/components/setup-wizard/SetupStagesButton.tsx
 #: src/components/setup-wizard/SetupStagesButton.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
 msgid "Setup"
 msgstr "Setup"
 
@@ -38724,6 +38988,8 @@ msgstr "Sign {title} out on this computer, in every terminal"
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/channel-browser.ts
 #: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/help/AskForHelpDialog.tsx
@@ -38874,6 +39140,11 @@ msgstr "Sign in to your Flowpad Cloud account to view your stream inbox and conv
 msgid "Sign in with"
 msgstr "Sign in with"
 
+#. placeholder {0}: ask.providerTitle
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "Sign in with {0}"
+msgstr "Sign in with {0}"
+
 #: src/components/connections-manager/add-connection-dialog.tsx
 msgid "Sign in with a provider"
 msgstr "Sign in with a provider"
@@ -38995,6 +39266,10 @@ msgstr "Signed in to Flowpad."
 msgid "Signed in to the remote"
 msgstr "Signed in to the remote"
 
+#: src/components/errors/ErrorsProvider.tsx
+msgid "Signed in, and still refused: {detail}"
+msgstr "Signed in, and still refused: {detail}"
+
 #: src/components/harness-login/funding-pill.ts
 #: src/pages/hub-home/HubHome.tsx
 msgid "signed out"
@@ -39002,6 +39277,9 @@ msgstr "signed out"
 
 #: src/components/credentials/access-look.ts
 #: src/components/credentials/access-look.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/harness-login/funding-pill.ts
 #: src/components/llm-sources/llm-source-visuals.ts
 msgid "Signed out"
@@ -39064,6 +39342,10 @@ msgstr "Since"
 #: src/components/data-sources/ReplayDialog.tsx
 msgid "Since (optional)"
 msgstr "Since (optional)"
+
+#: src/components/errors/errors-of.ts
+msgid "since {when}"
+msgstr "since {when}"
 
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
 #: src/components/terminal/interactive-terminal/pty-viewer/PTYViewer.tsx
@@ -39308,7 +39590,6 @@ msgstr "Smart Navigation Log"
 msgid "Smart navigation requires sign-in"
 msgstr "Smart navigation requires sign-in"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/project-activity-strip/BookmarkCard.tsx
 msgid "Snooze"
 msgstr "Snooze"
@@ -39322,8 +39603,8 @@ msgid "Snooze bookmark"
 msgstr "Snooze bookmark"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Snoozed"
-msgstr "Snoozed"
+#~ msgid "Snoozed"
+#~ msgstr "Snoozed"
 
 #. placeholder {0}: signIn.title
 #: src/components/setup-wizard/SourceSetupDialog.tsx
@@ -39847,6 +40128,10 @@ msgstr "Start time"
 msgid "Start with an empty chat or carry this conversation into the new worker. The current chat stays in Recent."
 msgstr "Start with an empty chat or carry this conversation into the new worker. The current chat stays in Recent."
 
+#: src/components/automations/automation-words.ts
+msgid "Start workflow"
+msgstr "Start workflow"
+
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #~ msgid "start, replies, abilities"
 #~ msgstr "start, replies, abilities"
@@ -40265,6 +40550,7 @@ msgid "Stop recording"
 msgstr "Stop recording"
 
 #: src/components/calendar-view/CalendarEntryPanel.tsx
+#: src/components/top-nav-bar/NowMeetingIndicator.tsx
 msgid "Stop showing this meeting as on now"
 msgstr "Stop showing this meeting as on now"
 
@@ -40285,6 +40571,7 @@ msgstr "stopped"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
 #: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/errors/errors-of.ts
 #: src/components/project-plugins/PluginReleases.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/tags/ClassifyTable.tsx
@@ -40292,8 +40579,8 @@ msgid "Stopped"
 msgstr "Stopped"
 
 #: src/components/data-sources/source-parts.tsx
-msgid "Stopped — needs a fix"
-msgstr "Stopped — needs a fix"
+#~ msgid "Stopped — needs a fix"
+#~ msgstr "Stopped — needs a fix"
 
 #. placeholder {0}: formatElapsed(shellRun.lastExit.durationS * 1000)
 #: src/components/code-editor/SnippetView.tsx
@@ -40865,6 +41152,10 @@ msgstr "Tag graph"
 msgid "Tag Graph"
 msgstr "Tag Graph"
 
+#: src/components/automations/automation-words.ts
+msgid "Tag messages"
+msgstr "Tag messages"
+
 #: src/components/tags/TagBrowserView.tsx
 #: src/components/tags/TagMap.tsx
 msgid "Tag path"
@@ -41025,8 +41316,8 @@ msgid "Task unavailable"
 msgstr "Task unavailable"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Tasked"
-msgstr "Tasked"
+#~ msgid "Tasked"
+#~ msgstr "Tasked"
 
 #. placeholder {0}: task.title
 #: src/components/conversation/task-it.tsx
@@ -41752,7 +42043,7 @@ msgstr "The desktop update could not be started."
 msgid "The diagnosis came back. Open it in FlowPad to read every run, or have an agent explain it."
 msgstr "The diagnosis came back. Open it in FlowPad to read every run, or have an agent explain it."
 
-#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/errors/ErrorCard.tsx
 msgid "The diagnosis could not run — you can report it from the conversation"
 msgstr "The diagnosis could not run — you can report it from the conversation"
 
@@ -42372,8 +42663,8 @@ msgid "The selected entity has no name yet. Choose one — it will be saved to t
 msgstr "The selected entity has no name yet. Choose one — it will be saved to the entity AND used as the link text."
 
 #: src/components/diagnose/open-in-terminal-button.tsx
-msgid "The selected project has no folder on this machine."
-msgstr "The selected project has no folder on this machine."
+#~ msgid "The selected project has no folder on this machine."
+#~ msgstr "The selected project has no folder on this machine."
 
 #: src/components/conversation/SealedTypedCard.tsx
 #: src/components/conversation/SealedValuesPanel.tsx
@@ -42439,6 +42730,7 @@ msgstr "The shared standard has no subagents."
 #: src/components/ask/AskChoiceBlock.tsx
 #: src/components/data-sources/ChoiceField.tsx
 #: src/components/data-sources/SignInStep.tsx
+#: src/components/errors/ErrorsProvider.tsx
 #: src/components/oauth/ConnectButton.tsx
 msgid "The sign-in did not finish."
 msgstr "The sign-in did not finish."
@@ -42451,11 +42743,11 @@ msgstr "The skill matches HEAD."
 msgid "The slide you were commenting on is no longer in the presentation."
 msgstr "The slide you were commenting on is no longer in the presentation."
 
-#: src/components/data-sources/source-parts.tsx
+#: src/components/data-sources/source-pull.ts
 msgid "The source could not be pulled"
 msgstr "The source could not be pulled"
 
-#: src/components/data-sources/source-parts.tsx
+#: src/components/data-sources/source-pull.ts
 msgid "The source did not answer"
 msgstr "The source did not answer"
 
@@ -42728,6 +43020,10 @@ msgstr "They can no longer view this agent. To give access again, share one of i
 msgid "They can open the project and run its agents on their own computer."
 msgstr "They can open the project and run its agents on their own computer."
 
+#: src/components/needs-you/NeedsYouList.tsx
+msgid "They come back at the time you picked"
+msgstr "They come back at the time you picked"
+
 #: src/components/calendar-view/NewEventDialog.tsx
 msgid "They get the invitation as a message."
 msgstr "They get the invitation as a message."
@@ -42902,6 +43198,10 @@ msgstr "This asset has no file path."
 
 #~ msgid "This asset is not part of this project"
 #~ msgstr "This asset is not part of this project"
+
+#: src/components/calendar-view/AutomationRunPanel.tsx
+msgid "This automation was deleted."
+msgstr "This automation was deleted."
 
 #: src/pages/hub-home/DeviceSetupPage.tsx
 msgid "This browser cannot keep a device key. Open the link in Safari or Chrome."
@@ -43915,8 +44215,8 @@ msgid "This Wiki target has no readable content."
 msgstr "This Wiki target has no readable content."
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "This will delete all debug logs from <0>~/.claude/debug/</0> and all parsed error records."
-msgstr "This will delete all debug logs from <0>~/.claude/debug/</0> and all parsed error records."
+#~ msgid "This will delete all debug logs from <0>~/.claude/debug/</0> and all parsed error records."
+#~ msgstr "This will delete all debug logs from <0>~/.claude/debug/</0> and all parsed error records."
 
 #: src/components/top-nav-bar/RecordScreenButton.tsx
 msgid "this window"
@@ -44438,12 +44738,10 @@ msgstr "Trace view"
 msgid "Trace: <0>{traceVerdict}</0> · {0, plural, one {# finding} other {# findings}}"
 msgstr "Trace: <0>{traceVerdict}</0> · {0, plural, one {# finding} other {# findings}}"
 
-#. placeholder {0}: error.traceback.length
-#. placeholder {0}: occurrence.traceback.length
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Traceback ({0} lines)"
-msgstr "Traceback ({0} lines)"
+#~ msgid "Traceback ({0} lines)"
+#~ msgstr "Traceback ({0} lines)"
 
 #. placeholder {0}: data.upstreamCandidate
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
@@ -44467,8 +44765,8 @@ msgid "Transcript"
 msgstr "Transcript"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "Transcript not found"
-msgstr "Transcript not found"
+#~ msgid "Transcript not found"
+#~ msgstr "Transcript not found"
 
 #: src/components/lens-viewer/CliLogViewer.tsx
 msgid "transcript:"
@@ -44513,6 +44811,10 @@ msgstr "Tree — hierarchy only"
 #: src/components/graph-view/GraphView.tsx
 msgid "Tree layout"
 msgstr "Tree layout"
+
+#: src/components/errors/ErrorsProvider.tsx
+msgid "Tried just now: still the same."
+msgstr "Tried just now: still the same."
 
 #: src/components/graph-workflows/canvas/nodes.tsx
 msgid "trigger"
@@ -44574,6 +44876,9 @@ msgstr "Try"
 #: src/components/cost-dashboard/CostDashboard.tsx
 #: src/components/credentials-view/RefusedFiles.tsx
 #: src/components/credentials/access-look.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/icons/IconBuilderPage.tsx
 #: src/components/icons/IconBuilderPage.tsx
 #: src/components/icons/IconBuilderPage.tsx
@@ -44685,6 +44990,7 @@ msgstr "Turn failed"
 #: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/errors/errors-of.ts
 msgid "Turn off"
 msgstr "Turn off"
 
@@ -45097,8 +45403,9 @@ msgstr "Untitled automation"
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/MeetingReminders.tsx
 #: src/components/calendar-view/MobileAgenda.tsx
-#: src/components/calendar-view/PendingEventsMenu.tsx
 #: src/components/calendar-view/use-calendar.ts
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 #: src/components/ics-viewer/IcsViewer.tsx
 #: src/components/needs-you/event-items.tsx
 #: src/components/top-nav-bar/NowMeetingIndicator.tsx
@@ -45147,7 +45454,7 @@ msgstr "up to {0} machines"
 msgid "up to date"
 msgstr "up to date"
 
-#: src/components/data-sources/source-parts.tsx
+#: src/components/data-sources/source-pull.ts
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
@@ -45312,6 +45619,12 @@ msgstr "Updated to the latest version"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Updated: {0}"
 msgstr "Updated: {0}"
+
+#: src/components/errors/ErrorsList.tsx
+#: src/components/warnings-popover/warnings-popover.tsx
+#: src/components/warnings-popover/warnings-popover.tsx
+msgid "Updates"
+msgstr "Updates"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Updates & Maintenance"
@@ -45937,8 +46250,8 @@ msgstr "Verified"
 
 #: src/components/account/user-info.tsx
 #: src/components/ask/AskForm.tsx
-#: src/components/data-sources/source-parts.tsx
-#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+#: src/components/errors/errors-of.ts
+#: src/components/errors/errors-of.ts
 msgid "Verify"
 msgstr "Verify"
 
@@ -45951,8 +46264,8 @@ msgid "Verify token: when you save the URL, your server calls it once with this 
 msgstr "Verify token: when you save the URL, your server calls it once with this word and the hub echoes back a challenge only if the word matches. It proves you own the URL; it is not a password for messages — those are checked with the app secret."
 
 #: src/components/data-sources/source-parts.tsx
-msgid "Verifying…"
-msgstr "Verifying…"
+#~ msgid "Verifying…"
+#~ msgstr "Verifying…"
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -46092,8 +46405,8 @@ msgstr "View hook"
 
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
-msgid "View hook config"
-msgstr "View hook config"
+#~ msgid "View hook config"
+#~ msgstr "View hook config"
 
 #: src/i18n/pref-labels.ts
 msgid "View mode"
@@ -46126,7 +46439,6 @@ msgstr "View Session"
 msgid "View session tasks"
 msgstr "View session tasks"
 
-#: src/components/lens-viewer/ClaudeErrorsViewer.tsx
 #: src/components/lens-viewer/ClaudeTasksViewer.tsx
 msgid "View session transcript"
 msgstr "View session transcript"
@@ -46207,6 +46519,10 @@ msgstr "visible"
 msgid "Visitor"
 msgstr "Visitor"
 
+#: src/components/automations/automation-words.ts
+msgid "Wait for reply"
+msgstr "Wait for reply"
+
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "waiting"
 msgstr "waiting"
@@ -46217,6 +46533,11 @@ msgstr "Waiting"
 
 #~ msgid "Waiting for {0}"
 #~ msgstr "Waiting for {0}"
+
+#. placeholder {0}: row?.display_name || name
+#: src/components/errors/errors-of.ts
+msgid "Waiting for {0}…"
+msgstr "Waiting for {0}…"
 
 #: src/components/help/help-request.tsx
 msgid "Waiting for {asker}"
@@ -46237,6 +46558,10 @@ msgstr "Waiting for {other}"
 #: src/components/conversation/MessageFormCard.tsx
 msgid "Waiting for {otherName} to answer"
 msgstr "Waiting for {otherName} to answer"
+
+#: src/components/errors/errors-of.ts
+msgid "Waiting for {title}…"
+msgstr "Waiting for {title}…"
 
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Waiting for a free worker"
@@ -46271,6 +46596,10 @@ msgstr "Waiting for Flowpad's setup"
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "waiting for input"
 msgstr "waiting for input"
+
+#: src/components/errors/ErrorCard.tsx
+msgid "Waiting for it"
+msgstr "Waiting for it"
 
 #: src/pages/keychain-approval.tsx
 msgid "Waiting for keychain approval…"
@@ -46643,6 +46972,10 @@ msgstr "What it does"
 msgid "What it is"
 msgstr "What it is"
 
+#: src/components/errors/errors-of.ts
+msgid "What it reads is not there"
+msgstr "What it reads is not there"
+
 #: src/components/assets/editor/compute-op/ComputeOpViewer.tsx
 msgid "What it runs"
 msgstr "What it runs"
@@ -46821,6 +47154,10 @@ msgstr "When a message arrives"
 msgid "When a message is tagged {tags}"
 msgstr "When a message is tagged {tags}"
 
+#: src/components/automations/MessageAutomationPanel.tsx
+msgid "When a reply arrives"
+msgstr "When a reply arrives"
+
 #: src/components/project-plugins/plugin-words.tsx
 msgid "when a session starts"
 msgstr "when a session starts"
@@ -46839,6 +47176,10 @@ msgstr "When an agent does something"
 #: src/components/automations/automation-words.ts
 msgid "When an agent reports {events}"
 msgstr "When an agent reports {events}"
+
+#: src/components/oauth/SignInNoticeModal.tsx
+msgid "When an agent works on it, it goes to the AI model you chose. Flowpad never uses it to train AI models."
+msgstr "When an agent works on it, it goes to the AI model you chose. Flowpad never uses it to train AI models."
 
 #~ msgid "When any of these message tags is assigned"
 #~ msgstr "When any of these message tags is assigned"
@@ -47069,6 +47410,7 @@ msgstr "Whole image"
 msgid "Whose it is"
 msgstr "Whose it is"
 
+#: src/components/automations/AutomationPrefix.tsx
 #: src/components/project-plugins/WithdrawDialog.tsx
 msgid "Why"
 msgstr "Why"
@@ -47488,6 +47830,7 @@ msgstr "yes"
 #: src/components/conversation/CredentialValueLock.tsx
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/errors/errors-of.ts
 #: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/needs-you/event-items.tsx
 #: src/components/open-project-component/open-project-component.tsx
@@ -47807,6 +48150,18 @@ msgstr "Your {0} API key"
 msgid "Your {title} sign-in does not let Flowpad show this list."
 msgstr "Your {title} sign-in does not let Flowpad show this list."
 
+#: src/components/errors/errors-of.ts
+msgid "Your {what} to {name} was not sent"
+msgstr "Your {what} to {name} was not sent"
+
+#: src/components/errors/errors-of.ts
+msgid "Your {yes} to {title}"
+msgstr "Your {yes} to {title}"
+
+#: src/components/errors/errors-of.ts
+msgid "Your {yes} to {title} was not sent"
+msgstr "Your {yes} to {title} was not sent"
+
 #: src/pages/entry/AgentLaunchLanding.tsx
 msgid "your account"
 msgstr "your account"
@@ -47821,6 +48176,7 @@ msgstr "Your agent is live"
 
 #: src/components/conversation/SessionCard.tsx
 #: src/components/ics-viewer/AnswerRow.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 msgid "Your answer"
 msgstr "Your answer"
 
@@ -47830,6 +48186,10 @@ msgstr "Your answer · not sent to {guest}"
 
 #~ msgid "Your answer · not sent to {guest} yet"
 #~ msgstr "Your answer · not sent to {guest} yet"
+
+#: src/components/ics-viewer/AnswerRow.tsx
+msgid "Your answer is on its way"
+msgstr "Your answer is on its way"
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
 msgid "Your API key for authenticating API requests to FlowPad"

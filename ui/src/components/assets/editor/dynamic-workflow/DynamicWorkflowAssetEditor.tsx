@@ -1,10 +1,10 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { useState } from 'react';
 import { DynamicWorkflow, FSRef, ProcessKind } from '@sdk';
 import { AssetEditorHeader } from '@src/components/assets/editor/AssetEditorHeader';
 import { EntityExecutionPanel } from '@src/components/entity-execution-panel/EntityExecutionPanel';
 import { Button } from '@src/components/ui/button';
+import { useStartWorker } from '@src/components/workers/context-worker';
 import { useFSRefContent } from '@src/hooks/use-fs-ref-content';
 import { notify } from '@src/notifications';
 import { Boxes, Play, Save, Zap } from 'lucide-react';
@@ -18,9 +18,7 @@ interface DynamicWorkflowAssetEditorProps {
  * DynamicWorkflow viewer/editor — an authored dynamic-workflow `.js` script
  * asset (advanced mode only). Edits the script in place (Save → fsRef.write)
  * and offers a Run affordance that launches a Claude worker to execute it
- * (visible PTY or headless background) via the existing worker launcher. The
- * component only reads/writes the file and calls the entity's `run()` action
- * (slick P1 — it never decides routing).
+ * (visible PTY or headless background) through the one worker start.
  */
 export function DynamicWorkflowAssetEditor({ fsRef, workflow }: DynamicWorkflowAssetEditorProps) {
   // Manual save only — a workflow script must not be written mid-keystroke.
@@ -34,8 +32,8 @@ export function DynamicWorkflowAssetEditor({ fsRef, workflow }: DynamicWorkflowA
   } = useFSRefContent(fsRef, {
     autoSave: false,
   });
-  const [launching, setLaunching] = useState(false);
-  const busy = saving || launching;
+  const { start, starting } = useStartWorker();
+  const busy = saving || starting;
 
   const fileName = fsRef.path.split('/').pop() ?? 'workflow.js';
   const dirPath = fsRef.path.slice(0, -fileName.length - 1);
@@ -49,17 +47,19 @@ export function DynamicWorkflowAssetEditor({ fsRef, workflow }: DynamicWorkflowA
     }
   };
 
+  // Every click is another run; each is listed with the workflow's runs.
   const run = async (ptyMode: boolean) => {
-    setLaunching(true);
-    try {
-      if (dirty) await writeScript();
-      await workflow.run(undefined, { ptyMode });
-      if (!ptyMode) notify.success({ title: t`Workflow launched`, message: t`Running in the background.` });
-    } catch (err) {
-      notify.error({ title: t`Failed to launch`, message: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setLaunching(false);
-    }
+    const opened = await start(workflow.typeId, {
+      kind: ProcessKind.Execution,
+      worker: 'claude_code',
+      pty_mode: ptyMode,
+      fresh: true,
+      prompt: async () => {
+        if (dirty) await writeScript();
+        return workflow.runPrompt;
+      },
+    });
+    if (opened && !ptyMode) notify.success({ title: t`Workflow launched`, message: t`Running in the background.` });
   };
 
   return (

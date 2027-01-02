@@ -12,6 +12,7 @@ import { isHubOnly } from '../utils/hub-runtime';
 import { normalizeRetiredDockPointer } from '../utils/ui/retired-views';
 import { normalizeWorldViewDockPointer } from '../worldview/dock-pointer';
 import { Project } from './project';
+import { causeNow, type NavigationCause } from '../tabs/navigation-cause';
 
 /** A terminal target's display fields, read off the (cached/resolved) entity. */
 interface TerminalTargetFields {
@@ -183,6 +184,8 @@ export interface IEnsureTabOpts {
   worktree?: boolean;
   /** Mark the new/reopened tab a child of this tab (the opener). See ITab. */
   parentTabId?: string | null;
+  /** Why it opens, kept on the tab. Default: the click it follows (`causeNow`). */
+  cause?: NavigationCause;
 }
 
 /** A get-or-create's render list, and whether the call minted the tab's row. */
@@ -208,6 +211,11 @@ export interface INewTabOpts extends IEnsureTabOpts {
   /** False: this caller re-reads the list itself (`applyPingCaller`). */
   pingCaller?: boolean;
 }
+
+/** What an open of a dock may say about its tab; the rest is read from the dock. */
+export type OpenDockOpts = Pick<INewTabOpts, 'parentTabId' | 'afterTabId' | 'pingCaller' | 'cause'> & {
+  viewMode?: string | null;
+};
 
 export type VibeMode = 'auto' | 'on' | 'off';
 
@@ -511,6 +519,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
       worktree: opts.worktree ?? false,
       after_tab_id: opts.afterTabId ?? null,
       parent_tab_id: opts.parentTabId ?? null,
+      cause: opts.cause ?? causeNow(),
     };
     applyPingCaller(info, opts.pingCaller);
     const res = await dataManager.callAction<unknown, { tabs: ITab[]; created?: boolean }>(info);
@@ -567,7 +576,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
 
   static async getFromDockPointer(
     dock: IDockPointer,
-    opts: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean; viewMode?: string | null } = {},
+    opts: OpenDockOpts = {},
   ): Promise<TabEnsureResult> {
     const pointerJson = dock.toJSON?.();
     if (!pointerJson) return { tabs: [], created: false };
@@ -592,6 +601,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
       // the tab it belongs beside.
       afterTabId: opts.afterTabId ?? null,
       pingCaller: opts.pingCaller,
+      cause: opts.cause,
     });
   }
 
@@ -640,9 +650,15 @@ export class Tab extends APIEntity<Tab> implements ITab {
   }
 
   /** A switch is acknowledged by the server before navigation. Never emulate one by opening a tab. */
-  static async transition(id: string, mode: string, intent: 'auto' | 'switch', revision: number): Promise<void> {
+  static async transition(
+    id: string,
+    mode: string,
+    intent: 'auto' | 'switch',
+    revision: number,
+    cause: NavigationCause = causeNow(),
+  ): Promise<void> {
     const info = new ActionInfo('transition', Tab.type, id, 'POST');
-    info.bodyParameters = { mode, intent, expected_revision: revision };
+    info.bodyParameters = { mode, intent, expected_revision: revision, cause };
     const result = await dataManager.callAction<unknown, { tabs: ITab[] }>(info);
     if (!result?.tabs?.some((row) => row.id === id && row.session_mode === mode)) {
       throw new Error('Session switch was not confirmed');
@@ -655,7 +671,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
   static async moveOutById(id: string, afterId: string | null, beforeId: string | null): Promise<string | null> {
     const info = new ActionInfo('move_out', Tab.type, id, 'POST');
     // The caller re-reads the list itself (`TabManager.moveOut`).
-    info.bodyParameters = { after_tab_id: afterId, before_tab_id: beforeId, ping_caller: false };
+    info.bodyParameters = { after_tab_id: afterId, before_tab_id: beforeId, ping_caller: false, cause: causeNow() };
     const res = await dataManager.callAction<unknown, { tab_id: string }>(info);
     return res?.tab_id ?? null;
   }

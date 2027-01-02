@@ -38,8 +38,8 @@ from flow_sdk.assets.directory import AssetDir
 from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
+from flow_sdk.builtin.agentic_process import idle_rest, permission_wait, transcript_cache, turn_cut, worker_identity
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import idle_rest, transcript_cache, turn_cut, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -103,6 +103,7 @@ from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer.functions.claude_sessions import get_claude_session
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
+from flow_sdk.request_context.navigation_cause import caused_by, current_cause
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.mcp_spec import McpSpec
 from flow_sdk.stream_inbox._locks import any_keyed_lock_held, keyed_lock_held, keyed_loop_lock, new_registry
@@ -150,8 +151,6 @@ async def _owner_name(owner: str) -> str:
     return str(getattr(row, "name", "") or owner.partition("-")[0].replace("_", " "))
 
 
-#: toplog tag for `flow show`: who showed what, when, why, and on which page.
-SHOW_TAG = "flow_show"
 
 # Detached background tasks that must outlive the request that spawned them
 # (e.g. ``self-restart``, which kills the very worker — and therefore the CLI
@@ -163,7 +162,7 @@ _DETACHED_TASKS: set["asyncio.Task"] = set()
 _TRANSCRIPT_READS = SharedReads()
 
 #: Why a trigger's prompt did not reach its session: a worker runs it with no terminal attached.
-DETACHED_REASON = "Detached process"
+DETACHED_REASON = "The session was still running in the background"
 
 # Grace period before a detached self-restart tears down the worker, giving the
 # HTTP response time to flush back to the (about-to-die) caller.
@@ -214,6 +213,7 @@ PENDING_USER_INPUT_KEY = "pending_user_input"
 #: The background work a worker's last ``Stop`` hook said is still running.
 BACKGROUND_TASKS_KEY = "background_tasks"
 _LAUNCH_WATCHES: set = set()  # keeps watcher tasks alive
+_ANNOUNCEMENT_BYTES = 4096  # an announcement split over two chunks of terminal output is still read whole
 # Gap ``submit`` leaves between staged input and Enter for TUIs that don't submit on paste
 # (claude/codex/copilot). A vendor that submits on paste gets no gap.
 _PTY_SUBMIT_SETTLE_S = 0.4
@@ -679,6 +679,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     forget_recovered(key)
     forget_subagents(key)
     turn_cut.forget(key)
+    permission_wait.forget(key)
     session_ended(key)  # it waits for no vault any more
     task = _DEBOUNCE_TASKS.pop(key, None)
     # A flush that releases its own process must not cancel itself.
@@ -1031,8 +1032,6 @@ class AgenticProcess(Entity):
     turn_cut: bool = APIField(default=False)
     #: A person's reminder fired: on top of "Needs you" whatever the status, until they dismiss or open the session.
     remind_due: bool = APIField(default=False)
-    #: When the person's waiting reminder fires (``Trigger.remind``); None when there is none.
-    reminder_at: datetime | None = APIField(default=None)
     #: Where the session stands and what its person could do next (a ``session.recap`` value), while it
     #: needs them. Written and cleared only by ``recap_trigger``.
     recap: dict | None = APIField(default=None)
@@ -1322,7 +1321,10 @@ class AgenticProcess(Entity):
         )
 
     def _asked_event(self) -> StatusEvent:
-        tool = (self.pending_user_input() or {}).get("tool_name")
+        pending = self.pending_user_input() or {}
+        if pending.get("kind") == "permission":
+            return StatusEvent.PERMISSION_ASKED
+        tool = pending.get("tool_name")
         if tool:  # the hook reported it
             plan = tool == "ExitPlanMode"
         else:  # the driver read it from the transcript
@@ -1351,17 +1353,12 @@ class AgenticProcess(Entity):
         return True
 
     async def set_remind_due(self, due: bool = True) -> None:
-        """A person's reminder fired (``due``): back on "Needs you" whatever the status. Its time is spent."""
-        self.remind_due, self.reminder_at = due, None
+        """A person's reminder fired (``due``): back on "Needs you" whatever the status."""
+        self.remind_due = due
         self.needs_you = self._needs_you(self.status, self.dismissed)
         await self._db.update_existing_data_fields(
-            self.id, self.type, {"remind_due": due, "reminder_at": None, "needs_you": self.needs_you}
+            self.id, self.type, {"remind_due": due, "needs_you": self.needs_you}
         )
-        await self.notify_updated()
-
-    async def _set_reminder_at(self, at: datetime | None) -> None:
-        self.reminder_at = at
-        await self._db.update_existing_data_fields(self.id, self.type, {"reminder_at": at.isoformat() if at else None})
         await self.notify_updated()
 
     async def session_browser(self, *, ordered: bool = False) -> str:
@@ -1530,48 +1527,6 @@ class AgenticProcess(Entity):
                 }
             )
         return ApiSuccessResponse(data={"browser": browser, "tabs": tabs})
-
-    @action.post(action_name="remind")
-    async def _remind_action(self) -> ApiSuccessResponse | ApiFailResponse:
-        """POST /graph/agentic_process/<id>/remind ``{at: ISO, prompt?: str}`` — "Remind me": off "Needs you"
-        now, back at ``at``, with ``prompt`` sent first. Replaces the reminder already waiting."""
-        if self.hub_route:
-            return self._remote_refusal("remind")
-        body = await _read_json_body()
-        if isinstance(body, ApiFailResponse):
-            return body
-        try:
-            at = datetime.fromisoformat(str(body.get("at") or ""))
-        except ValueError:
-            return ApiFailResponse(message="Give the time as ISO: 2026-12-22T09:00.")
-        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
-
-        try:
-            rule = await Trigger.remind(self, at, str(body.get("prompt") or ""))
-        except ValueError as exc:
-            return ApiFailResponse(message=str(exc))
-        await self.set_dismissed(True)
-        await self._set_reminder_at(at if at.tzinfo else at.astimezone())
-        return ApiSuccessResponse(data=_reminder_value(rule))
-
-    @action.get(action_name="reminder")
-    async def _reminder_action(self) -> ApiSuccessResponse:
-        """GET /graph/agentic_process/<id>/reminder — the person's waiting reminder ``{trigger_id, at, prompt}``, or null."""
-        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
-
-        rule = await Trigger.reminder_of(self)
-        return ApiSuccessResponse(data=_reminder_value(rule) if rule else None)
-
-    @action.post(action_name="remind-cancel")
-    async def _remind_cancel_action(self) -> ApiSuccessResponse:
-        """POST /graph/agentic_process/<id>/remind-cancel — remove the person's waiting reminder."""
-        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
-
-        rule = await Trigger.reminder_of(self)
-        if rule is not None:
-            await rule.cancel()
-        await self._set_reminder_at(None)
-        return ApiSuccessResponse(data=None)
 
     async def on_activated(self) -> None:
         """The person is looking at this session — opened it, or has it on screen when its status
@@ -2120,21 +2075,38 @@ class AgenticProcess(Entity):
         """Launch prompts until the composer, then done. Screen text after that is the transcript,
         which a TUI repaints on resume and resize, so nothing after the composer is read: a quoted
         "401" in the history is not a refusal. Detection only reports; it never stops the worker."""
-        from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import strip_pty_controls
+        from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
+            _COMPOSER_SCAN_WINDOW,
+            strip_pty_controls,
+        )
 
         async with shell._output_feed() as feed:
-            text, shown = strip_pty_controls(feed.initial[-16384:]) if feed else "", None
+            held, shown = feed.initial if feed else b"", None
             while feed is not None:
+                # The bytes are held, not the text: a read may end inside an escape sequence.
+                held = held[-_COMPOSER_SCAN_WINDOW:]
+                text = strip_pty_controls(held)
                 if (verdict := screen.classify(text)) != shown:
                     if verdict in BLOCKING_CODES or shown in BLOCKING_CODES:
                         await self._apply_launch_screen(verdict, text, screen)
                     if verdict == "ready":
                         return
                     shown = verdict
-                chunk = await feed.next()
+                held += await feed.next()
                 if feed.closed:
                     return
-                text = (text + strip_pty_controls(chunk))[-16384:]
+
+    async def _watch_permission_prompts(self, shell: "Shell") -> None:
+        """For a worker whose only sign of a permission prompt is what it announces in its terminal (Codex)."""
+        async with shell._output_feed() as feed:
+            held = b""
+            while feed is not None and not feed.closed:
+                held += await feed.next()
+                while said := self.driver.pty_permission_pattern.search(held):
+                    held = held[said.end() :]
+                    process = await AgenticProcess.get_by_id(self.id) or self
+                    await process.permission_asked("shell", {"command": said[1].decode("utf-8", "replace")})
+                held = held[-_ANNOUNCEMENT_BYTES:]
 
     async def _apply_launch_screen(self, verdict: str | None, text: str, screen) -> None:
         proc = await AgenticProcess.get_by_id(self.id) or self
@@ -2672,6 +2644,10 @@ class AgenticProcess(Entity):
                         task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))
                     )
                     task.add_done_callback(_LAUNCH_WATCHES.discard)
+                if shell is not None and hasattr(self.driver, "pty_permission_pattern") and self._may_ask_permission():
+                    from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+                    create_detached_task(self._watch_permission_prompts(shell), name=f"permission-watch-{self.id}")
 
             # Completion detection is now driven by the TranscriptStreamer
             # subscriber (transcript_subscriber.py → on_transcript_change →
@@ -3563,6 +3539,7 @@ class AgenticProcess(Entity):
         *,
         reason: str = "boot failed; re-queued",
         source: str = "launch-requeue",
+        first: bool = False,
     ) -> None:
         """Put a consumed prompt back when it never reached the worker.
 
@@ -3574,7 +3551,8 @@ class AgenticProcess(Entity):
 
         Re-queues at the TAIL, which can reorder against prompts added while
         the failed delivery was in flight. Losing FIFO position is strictly
-        better than losing the prompt.
+        better than losing the prompt. ``first`` puts it at the head: a first
+        prompt that was still waiting to be typed.
 
         Best-effort — a re-queue failure must not mask the original error.
         """
@@ -3582,7 +3560,7 @@ class AgenticProcess(Entity):
             return
         try:
             self.queue.log("error", source, entry_id=head.get("id"), error=reason)
-            self.queue.enqueue(str(head.get("prompt", "")), source=source)
+            self.queue.enqueue(str(head.get("prompt", "")), source=source, first=first)
         except Exception:
             pass
 
@@ -3708,7 +3686,10 @@ class AgenticProcess(Entity):
 
             await report_missed(trigger, DETACHED_REASON, due=getattr(trigger, "next_run", None))
             return PromptResult.not_yet(DETACHED_REASON, ran=False, executor=executor)
-        if await reopen_process_tab(self) and not self.visible:
+        rule = str(trigger.typeid) if trigger is not None else source
+        with caused_by(actor="system", trigger="callback", source=rule, why=prompt):
+            reopened = await reopen_process_tab(self)
+        if reopened and not self.visible:
             self.visible = True
             await self.save()
         if not self.pty_mode or self.hub_route or await self.is_running():
@@ -3999,7 +3980,7 @@ class AgenticProcess(Entity):
 
         shown = None
         if bool(body.get("show", True)):
-            await self.on_show(payload)
+            await self.on_show(payload, trigger="app")
             shown = payload
 
         return ApiSuccessResponse(data={"artifact": artifact.model_dump(mode="json"), "shown": shown})
@@ -4227,7 +4208,7 @@ class AgenticProcess(Entity):
                 shown = await resolve_display_target(artifact_id=artifact.id)
             except InvalidDisplayTarget as e:
                 return ApiFailResponse(message=str(e), status_code=400)
-            await self.on_show(shown)
+            await self.on_show(shown, trigger="app")
 
         return ApiSuccessResponse(
             data={
@@ -4251,7 +4232,7 @@ class AgenticProcess(Entity):
                 shown = await resolve_display_target(typeid=str(app.typeid))  # places + loads the asset
             except InvalidDisplayTarget as e:
                 return ApiFailResponse(message=str(e), status_code=400)
-            await self.on_show(shown)
+            await self.on_show(shown, trigger="app")
         else:
             await webapp_placement.show_webapp_locally(app)
         routes = await webapp_placement.webapp_routes(str(app.id))
@@ -4265,7 +4246,7 @@ class AgenticProcess(Entity):
             }
         )
 
-    async def on_show(self, payload: dict, *, request_id: str = "", receiver: str = "") -> dict:
+    async def on_show(self, payload: dict, *, request_id: str = "", receiver: str = "", trigger: str = "show") -> dict:
         """Present *payload* to this process's watchers — the ``flow show`` verb.
 
         Unlike ``flow navigate`` (which steers the browser tab's URL via a
@@ -4282,6 +4263,8 @@ class AgenticProcess(Entity):
         target with ``show_placement`` beside it — placement is a fact about NOW.
         Returns the placement, so the caller can say where the target went.
         A page is shown with its state key, however it came to be shown (``navigate.with_state_key``).
+        Why it is shown (``current_cause``, else this session's ``trigger``) rides in the placement, live and
+        durable, so the tab it opens records the same cause in every window, also one that attaches later.
 
         The payload is appended to ``context_data.display_stack`` (the show
         HISTORY, newest last) and mirrored to ``context_data.last_shown`` (the
@@ -4312,7 +4295,19 @@ class AgenticProcess(Entity):
         stack = _append_display_entry(base, payload, shown_at)
         from flow_sdk.builtin.tab import show_placement
 
-        placement = await show_placement(self.id)
+        cause = current_cause(actor="session", trigger=trigger, source=str(self.typeid))
+        placement = {**await show_placement(self.id), "cause": cause.model_dump(mode="json")}
+        if toplog.is_on("navigation"):
+            on_page = context.get(DISPLAY_CONTEXT_KEY)
+            toplog.log(
+                "navigation",
+                "show %s target=%s page=%s tab=%s",
+                cause.label(),
+                payload.get("typeid") or payload.get("path") or payload.get("url")
+                or f"{payload.get('view_type')}/{payload.get('pointer') or ''}",
+                on_page.get("address") if isinstance(on_page, dict) else None,
+                placement["tab_id"],
+            )
         # A context speaks only for the page it was written on. ``last_shown`` stays
         # the bare target; its placement rides beside it for a client that mounts later.
         self.context_data = without_stale_display_context(
@@ -4348,19 +4343,28 @@ class AgenticProcess(Entity):
         the stale-port-as-identity failure ``_app_payload`` derives the runtime to
         avoid.
         """
+        body = await _read_json_body()
+        if isinstance(body, ApiFailResponse):
+            return body
+        if link := str(body.get("link") or "").strip():
+            cause = {"actor": "user", "trigger": "link", "source": link}
+        else:
+            opening = body.get("trigger") == "process_open"  # `flow process open`: a new session's tab
+            cause = {
+                "actor": "session", "trigger": "process_open" if opening else "show",
+                "source": str(self.typeid), "why": str(body.get("why") or ""),
+            }
+        with caused_by(**cause):
+            return await self._show_requested(body, link)
+
+    async def _show_requested(self, body: dict, link: str) -> ApiSuccessResponse | ApiFailResponse:
         from flow_sdk.core.display_target import (  # noqa: PLC0415
             DisplayTargetNotFound,
             InvalidDisplayTarget,
             resolve_display_target,
         )
 
-        body = await _read_json_body()
-        if isinstance(body, ApiFailResponse):
-            return body
-        self._log_show_request(body)
-
         try:
-            link = str(body.get("link") or "").strip()
             if link:
                 # A link clicked in this process's text: resolved where the process
                 # lives, exactly as the same click opening a tab would be.
@@ -4392,34 +4396,12 @@ class AgenticProcess(Entity):
         except DisplayTargetNotFound as e:
             from flow_sdk.schema.data_spec.returned_value_spec import NavigateResult  # noqa: PLC0415
 
-            toplog.log(SHOW_TAG, "show not_found process=%s error=%s", self.id, e)
+            toplog.log("navigation", "show failed %s verdict=not_found error=%s", current_cause().label(), e)
             return ApiSuccessResponse(
                 data=NavigateResult.not_found(str(e), verdict="not_found").model_dump(mode="json")
             )
 
         return await self._show_answer(payload)
-
-    def _log_show_request(self, body: dict) -> None:
-        """One ``flow_show`` line per show: who asked, what, why, and the page it lands on."""
-        if not toplog.is_on(SHOW_TAG):
-            return
-        ctx = self.context_data if isinstance(self.context_data, dict) else {}
-        target = {k: body[k] for k in ("typeid", "path", "port", "artifact_id", "view", "url", "link") if body.get(k)}
-        last = ctx.get("last_shown")
-        display = ctx.get(DISPLAY_CONTEXT_KEY)
-        toplog.log(
-            SHOW_TAG,
-            "show request process=%s name=%r worker=%s project=%s via=%s target=%s why=%r page=%s last_shown=%s",
-            self.id,
-            getattr(self, "name", None),
-            getattr(self, "worker_type", None),
-            getattr(self, "project_id", None),
-            "link-click" if body.get("link") else "cli",
-            target,
-            body.get("why"),
-            display.get("address") if isinstance(display, dict) else None,
-            (last.get("kind") or last.get("type")) if isinstance(last, dict) else None,
-        )
 
     async def _show_answer(self, payload: dict) -> ApiSuccessResponse:
         """Show *payload* in this process's display and answer a ``NavigateResult``
@@ -4428,13 +4410,8 @@ class AgenticProcess(Entity):
         from flow_sdk.core.navigate import show_target  # noqa: PLC0415
 
         result = await show_target(payload, process=self)
-        toplog.log(
-            SHOW_TAG,
-            "show done process=%s kind=%s verdict=%s",
-            self.id,
-            payload.get("kind") or payload.get("type"),
-            getattr(result, "verdict", None),
-        )
+        if not result.ok:
+            toplog.log("navigation", "show failed %s verdict=%s", current_cause().label(), result.verdict)
         return ApiSuccessResponse(data=result.model_dump(mode="json"))
 
     # ── Agent-facing terminal ───────────────────────────────────────────────
@@ -4497,7 +4474,7 @@ class AgenticProcess(Entity):
             await self.save()
 
         payload = shell_target(shell)
-        await self.on_show(payload)
+        await self.on_show(payload, trigger="terminal")
 
         command = str(body.get("command") or "").strip()
         if command:
@@ -4665,6 +4642,9 @@ class AgenticProcess(Entity):
         Args:
             instruction: The prompt text to send.
         """
+        if self.status == ss.WAITING_PERMISSION:  # typed now, it would answer the permission prompt
+            entry = await self._enqueue(instruction, source="prompt")
+            return ApiSuccessResponse(data={"status": "queued", "entry_id": entry.get("id")})
         # A new turn answers (or moves past) any question the hook reported.
         if PENDING_USER_INPUT_KEY in (self.context_data or {}) and not self.launch_blocked():
             self._clear_pending_input()
@@ -4744,6 +4724,10 @@ class AgenticProcess(Entity):
         headless queue), so the two can't drift."""
         return self.pty_mode and await self.is_running()
 
+    async def _takes_typing(self) -> bool:
+        """Its live PTY takes text as a message. On a permission prompt it would be the answer: it is queued."""
+        return self.status != ss.WAITING_PERMISSION and await self._is_live_pty()
+
     async def input(self, text: str, options: dict[str, Any] | None = None) -> ApiSuccessResponse | ApiFailResponse:
         """Stage input WITHOUT submitting — "type" *text* into the input, no Enter.
 
@@ -4762,7 +4746,7 @@ class AgenticProcess(Entity):
         through to the queue (e.g. ``{"source": "..."}``) for the headless path.
         """
         options = options or {}
-        if await self._is_live_pty():
+        if await self._takes_typing():
             # A raw PTY write bypasses shell.write()'s readiness gate, so a
             # freshly-(re)booted TUI (e.g. right after switch→Interactive resumes
             # the session) would DROP these keystrokes. Wait for the prompt to be
@@ -4811,7 +4795,7 @@ class AgenticProcess(Entity):
             staged = await self.input(instruction, options=options)
             if isinstance(staged, ApiFailResponse):
                 return staged
-        if await self._is_live_pty():
+        if await self._takes_typing():
             # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) take an Enter glued to
             # the typed text as input, so the box settles first.
             if not self.driver.pty_submits_on_paste:
@@ -5306,15 +5290,17 @@ class AgenticProcess(Entity):
                 status_code=409,
             )
 
-        if self._deployment_in_standby():
-            if _turn_permission_mode is not None:  # the queue carries text only: the turn would run in another mode
-                return ApiFailResponse(
-                    message="the agent is being updated: send this again when that is done", status_code=409
-                )
+        standby = self._deployment_in_standby()
+        if standby and _turn_permission_mode is not None:
+            # The queue carries text only: the turn would run in another mode.
+            return ApiFailResponse(
+                message="the agent is being updated: send this again when that is done", status_code=409
+            )
+        if standby or self.status == ss.WAITING_PERMISSION:  # typed now, it would answer the permission prompt
             await self._enqueue(message, source="ui")
             held = StreamingResponseHandler()
             await held.on_end()
-            return _sse_response(held)  # no turn to follow yet: it runs, like any queued one, after the standby
+            return _sse_response(held)  # no turn to follow yet: it runs, like any queued one, once that is over
 
         lock = keyed_loop_lock(_PROMPT_LOCKS, str(self.id))
         if lock.locked():
@@ -5569,6 +5555,7 @@ class AgenticProcess(Entity):
             # stopping the turn. Default stays Ctrl-C for every vendor that
             # doesn't declare otherwise. Each key press is its own write.
             turn_cut.note_press(str(self.shell_id))
+            permission_wait.forget(str(self.id))  # the interrupt keys close it
             try:
                 for key in getattr(self.driver, "pty_interrupt_sequence", (b"\x03",)):
                     await self.send(key)
@@ -5614,8 +5601,8 @@ class AgenticProcess(Entity):
         turn landed while we waited (e.g. the launch-arg path already injected
         it), nothing is typed (no duplicate). Returns False when the gate could
         not confirm composer-readiness (no shell, or the PTY closed before the
-        marker appeared) — the caller then falls back to a blind, last-resort
-        delivery rather than dead-ending the turn with the prompt undelivered.
+        marker appeared) — the caller then decides where the undelivered prompt
+        goes: a blind, last-resort delivery, or back to the queue.
         """
         shell = await self.shell()
         if shell is None:
@@ -5624,8 +5611,7 @@ class AgenticProcess(Entity):
         if pattern is not None:
             if not await shell.wait_for_composer_ready(pattern):
                 logger.warning(
-                    "prompt-pty: composer never became ready for %s — gated delivery "
-                    "skipped; caller will fall back to blind delivery",
+                    "prompt-pty: composer never became ready for %s — gated delivery skipped",
                     self.id,
                 )
                 return False
@@ -5672,12 +5658,15 @@ class AgenticProcess(Entity):
         _TRANSCRIPT_SIZE_AT_PROMPT[str(self.id)] = size
 
     def _schedule_gated_pty_delivery(self, message: str) -> None:
-        """Type ``message`` once the composer is ready, without blocking ``prompt()``."""
+        """Type ``message`` once the composer is ready, without blocking ``prompt()``. When the terminal closes
+        before that (a launch question whose fix restarts it), the next start takes it from the queue."""
         from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
 
         async def _deliver() -> None:
             if not await self._typed_pty_delivery(message, landed=asyncio.Event()):
-                logger.warning("prompt: PTY for %s closed before its composer was ready — prompt not typed", self.id)
+                self._requeue_undelivered(
+                    {"prompt": message}, reason="terminal closed before its composer was ready", first=True
+                )
 
         create_detached_task(_deliver(), name=f"pty-prompt-delivery-{self.id}")
 
@@ -6966,8 +6955,8 @@ class AgenticProcess(Entity):
     def enable_worker_report_hooks(self) -> None:
         """Have the worker report what its transcript does not show in time, where
         its driver can: the moment it blocks on a question (``PreToolUse`` for
-        ``USER_INPUT_TOOLS``), and the background work still running when a turn
-        ends (``Stop``).
+        ``USER_INPUT_TOOLS``) or on a permission prompt (``PermissionRequest``), and the
+        background work still running when a turn ends (``Stop``).
 
         Set by every launch of a person's session (``prepare_process_assets``),
         before the restart snapshot is taken, so it never flips ``restart_required``.
@@ -6976,6 +6965,8 @@ class AgenticProcess(Entity):
 
         supported = self.hooks.supported_events(HookScope.PROCESS)
         wanted = {e.value for e in (HookEventType.PRE_TOOL_USE, HookEventType.STOP) if e in supported}
+        if HookEventType.PERMISSION_REQUEST in supported and self._may_ask_permission():
+            wanted.add(HookEventType.PERMISSION_REQUEST.value)
         events = set(self.process_hook_events or [])
         if not wanted <= events:
             self.process_hook_events = sorted(events | wanted)
@@ -7000,6 +6991,29 @@ class AgenticProcess(Entity):
         await self._note_in_context(PENDING_USER_INPUT_KEY, pending)
         # The hook is the moment it asks: the status says so now, not at the next transcript flush.
         await self.transition(self._asked_event())
+
+    def _may_ask_permission(self) -> bool:
+        """Its worker can stop on a permission prompt: always with Claude, whose safety check asks even with full
+        access; the others only without it."""
+        full_access = (self.cli_config or {}).get("permission_mode", "bypassPermissions") == "bypassPermissions"
+        return not full_access or getattr(self.driver, "asks_with_full_access", False)
+
+    async def permission_asked(self, tool_name: str, tool_input: dict) -> None:
+        """The worker shows a permission prompt in its terminal. A question or a plan raises the same signal, and
+        is told by its own (``_note_pending_user_input``)."""
+        if tool_name in USER_INPUT_TOOLS or not (self.pty_mode and self.shell_id):
+            return
+        permission_wait.note(self, tool_name, tool_input)
+        await self.transition(StatusEvent.PERMISSION_ASKED)
+
+    @classmethod
+    async def permission_key(cls, shell_id: str, data: bytes) -> None:
+        """What the person typed in this terminal. A key that answers its permission prompt sends the worker back
+        to work: a command that runs for long writes nothing until it ends."""
+        process_id = permission_wait.answered_by(shell_id, data)
+        process = await cls.get_by_id(process_id) if process_id else None
+        if process is not None:
+            await process.transition(StatusEvent.TURN_STARTED)
 
     async def _note_background_tasks(self, raw: dict) -> None:
         """Record the background work a ``Stop`` hook says is still running.
@@ -7051,7 +7065,7 @@ class AgenticProcess(Entity):
         return list(reported.get("tasks") or [])
 
     def pending_user_input(self) -> dict | None:
-        """The hook-reported question still waiting for its answer, or None.
+        """The question or permission prompt still waiting for its answer, or None.
 
         Waiting means the transcript has no result for the call yet — an answer
         typed in the terminal lands there, and so does Claude's own
@@ -7060,6 +7074,8 @@ class AgenticProcess(Entity):
         pending = (self.context_data or {}).get(PENDING_USER_INPUT_KEY)
         if self.launch_blocked():
             return pending  # waits until the screen watcher sees the prompt leave
+        if (permission := permission_wait.open_for(self)) is not None:
+            return permission
         if not isinstance(pending, dict) or not pending.get("tool_use_id"):
             return None
         # Asked in an earlier session (or before the stamp existed): the next session never answers it.
@@ -7090,6 +7106,9 @@ class AgenticProcess(Entity):
             raise ValueError(f"process hook event is not configured: {event.value}")
         if event is HookEventType.PRE_TOOL_USE:
             await self._note_pending_user_input(data.hook_data.get("raw_hook_data") or {})
+        elif event is HookEventType.PERMISSION_REQUEST:
+            raw = data.hook_data.get("raw_hook_data") or {}
+            await self.permission_asked(str(raw.get("tool_name") or ""), raw.get("tool_input") or {})
         elif event is HookEventType.STOP:
             raw = data.hook_data.get("raw_hook_data") or {}
             idle_rest.note_turn_end(self.id)
@@ -7677,7 +7696,7 @@ class AgenticProcess(Entity):
             self.context_data = with_proposed_form(self.context_data, None)
             await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
         if beside:
-            await self.on_show(beside)
+            await self.on_show(beside, trigger="form")
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)
@@ -10482,7 +10501,7 @@ class AgenticProcess(Entity):
 
 
 #: The saved status and the two flags written with it (``_project_status``).
-_STATUS_FIELDS = ("status", "dismissed", "needs_you", "turn_cut", "remind_due", "reminder_at")
+_STATUS_FIELDS = ("status", "dismissed", "needs_you", "turn_cut", "remind_due")
 #: Sessions no person chats with: their results arrive elsewhere (a run, an analysis, a wizard).
 #: Not CONVERSATION: a background one has no tab (``visible`` keeps it out); one opened from a message is.
 #: ``ProcessKind`` is a str enum, so a stored plain value matches its member.
@@ -10506,9 +10525,3 @@ async def _latch_crash(proc: "AgenticProcess", detail: str) -> None:  # evidence
 
 
 AgenticProcess.on_event("wizard.close")(AgenticProcess.on_wizard_close)
-
-
-def _reminder_value(rule: Any) -> dict:
-    """A reminder rule as the menu reads it."""
-    prompt = next((a.prompt for a in rule.actions if a.prompt), "") or ""
-    return {"trigger_id": rule.id, "at": rule.expr, "prompt": prompt}

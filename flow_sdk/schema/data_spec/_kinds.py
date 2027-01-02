@@ -67,6 +67,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.api_endpoint_spec  # noqa: F401  — registers ``api_endpoint.offer``
     import flow_sdk.schema.data_spec.asset_exchange_spec  # noqa: F401  — registers ``message.asset`` / ``message.asset_need`` / ``message.asset_request`` / ``message.asset_share`` / ``asset_exchange.person`` / ``asset_exchange.line``
     import flow_sdk.schema.data_spec.asset_setup_spec  # noqa: F401  — registers ``asset.setup`` / ``setup.skip`` / ``setup.node`` / ``setup.tree``
+    import flow_sdk.schema.data_spec.author_spec  # noqa: F401  — registers ``core.author``
     import flow_sdk.schema.data_spec.automation_execution_spec  # noqa: F401 — automation wizard values
     import flow_sdk.schema.data_spec.automation_spec  # noqa: F401  — registers ``automation.*``
     import flow_sdk.schema.data_spec.browser_driver_spec  # noqa: F401  — registers ``browser.check``
@@ -83,6 +84,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.context_relation_spec  # noqa: F401  — registers ``context.relation``
     import flow_sdk.schema.data_spec.data_schema_spec  # noqa: F401  — registers ``data_schema.field`` / ``data_schema.rule``
     import flow_sdk.schema.data_spec.dataset_spec  # noqa: F401  — self-registering leaves
+    import flow_sdk.schema.data_spec.navigation_cause_spec  # noqa: F401
     import flow_sdk.schema.data_spec.decision_spec  # noqa: F401  — registers ``decision.spec`` / ``decision.result`` and their questions / answers
     import flow_sdk.schema.data_spec.deployment_check_spec  # noqa: F401  — registers ``deployment.facts`` / ``deployment.verdict`` / ``deployment.check``
     import flow_sdk.schema.data_spec.deployment_secrets_spec  # noqa: F401  — registers ``deployment.secrets``
@@ -99,6 +101,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.git_share_spec  # noqa: F401  — registers ``project.git_share``
     import flow_sdk.schema.data_spec.guest_message_spec  # noqa: F401  — registers ``message.guest_message`` / ``message.steer``
     import flow_sdk.schema.data_spec.health_spec  # noqa: F401  — registers ``health.endpoint`` / ``health.node``
+    import flow_sdk.schema.data_spec.held_answer_spec  # noqa: F401  — registers ``ingest.calendar.held_answer``
     import flow_sdk.schema.data_spec.help_request_spec  # noqa: F401  — registers ``help.recipient`` / ``help.request``
     import flow_sdk.schema.data_spec.helpdesk_agent_spec  # noqa: F401  — registers ``helpdesk.agent``
     import flow_sdk.schema.data_spec.hub_failure_spec  # noqa: F401  — registers ``hub.failure``
@@ -161,6 +164,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.webapp_spec  # noqa: F401  — registers ``webapp.mount`` / ``webapp.service``
     import flow_sdk.schema.data_spec.webhook_spec  # noqa: F401
     import flow_sdk.schema.data_spec.wizard_spec  # noqa: F401  — registers ``wizard`` / ``wizard.step`` / ``wizard.plan`` / ``wizard.issue`` / ``wizard.validation`` / ``wizard.run_detail``
+    import flow_sdk.schema.data_spec.worker_start_spec  # noqa: F401  — registers ``worker.*``
     import flow_sdk.secrets  # noqa: F401  — registers ``secrets.store_ref`` / ``secrets.vault``
     import flow_sdk.sources.calendar  # noqa: F401  — registers ``calendar.invite``
     import flow_sdk.sources.capabilities  # noqa: F401  — registers ``channel.capabilities``

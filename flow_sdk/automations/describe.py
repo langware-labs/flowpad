@@ -17,15 +17,18 @@ from typing import Any, Optional
 
 from flow_sdk.schema.data_spec.automation_spec import (
     READY_STEPS,
+    USAGE_SUMMARY_OP,
+    AutomationActionKind,
     AutomationKind,
     EventWhen,
     FileWhen,
     HookWhen,
+    ThenKind,
     ThenPart,
     WhenPart,
 )
 from flow_sdk.schema.data_spec.trigger_action import ActionType
-from flow_sdk.schema.data_spec.trigger_types import TriggerType
+from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER, TriggerType
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +42,22 @@ KIND_OF: dict[str, AutomationKind] = {
 
 #: Callbacks that open a wizard; their target is the wizard.
 WIZARD_CALLBACKS = frozenset({"builtin_run_wizard", "builtin_run_llm_setup"})
+
+
+#: What a step makes its automation do (``AutomationMark.action``), the main ones first: a rule that runs an agent
+#: and then archives is one that runs an agent.
+_ACTION_OF: dict[ThenKind, AutomationActionKind] = {
+    "run_agent": "run_agent",
+    "run_process": "continue_session",
+    "run_script": "run_script",
+    "workflow": "start_workflow",
+    "open_wizard": "run_setup",
+    "builtin_step": "builtin_step",
+    "notify": "notify",
+    "find_pull_requests": "find_pull_requests",
+    "archive": "archive",
+    "mark_read": "mark_read",
+}
 
 
 def kind_of(trigger: Any) -> AutomationKind:
@@ -252,10 +271,10 @@ async def _describe_actions(trigger: Any, names: _Names) -> list[ThenPart]:
             who = await names.name(target)
             parts.append(ThenPart(kind="run_process", text=f"Run process {who or 'a session'} with prompt",
                                   target=target, target_name=who, prompt=action.prompt))
-        elif atype == ActionType.REMIND_PROCESS.value:
+        elif atype == ActionType.REMIND.value:
             who = await names.name(target)
             then = ", then send the prompt" if action.prompt else ""
-            parts.append(ThenPart(kind="run_process", text=f"Put {who or 'a session'} back on Needs you{then}",
+            parts.append(ThenPart(kind="run_process", text=f"Put {who or 'it'} back on Needs you{then}",
                                   target=target, target_name=who, prompt=action.prompt))
         elif atype == ActionType.CALLBACK.value:
             cb = action.callback_name or ""
@@ -280,3 +299,32 @@ async def _describe_actions(trigger: Any, names: _Names) -> list[ThenPart]:
     if trigger.instruction:
         parts.append(ThenPart(kind="run_agent", text="Run an agent", prompt=trigger.instruction))
     return parts
+
+
+async def action_of(trigger: Any) -> Optional[AutomationActionKind]:
+    """What the rule does, as the one kind its messages start with; None for a rule that does nothing yet."""
+    from flow_sdk.automations.overview import workflows_by_trigger  # noqa: PLC0415
+    from flow_sdk.automations.then import step_refs  # noqa: PLC0415
+
+    if getattr(trigger, "awaits_reply", None):
+        return "wait_reply"
+    if trigger.uname == MESSAGE_CLASSIFIER:
+        return "tag_messages"
+    if USAGE_SUMMARY_OP in step_refs(trigger.then):
+        return "report_usage"
+    parts = await describe_then(trigger, workflows=(await workflows_by_trigger()).get(str(trigger.id)))
+    kinds = {part.kind for part in parts}
+    return next((action for kind, action in _ACTION_OF.items() if kind in kinds), None)
+
+
+async def why_of(trigger: Any) -> str:
+    """Why the person gets this rule's messages, in one sentence: "This automation runs every day at 9:00 AM."."""
+    if getattr(trigger, "awaits_reply", None):
+        from flow_sdk.builtin.reply_callbacks import why_waited  # noqa: PLC0415
+
+        return await why_waited(trigger)
+    from flow_sdk.automations.schedule import spoken_schedule  # noqa: PLC0415
+
+    when = describe_when(trigger)
+    said = spoken_schedule(when.schedule) if when.schedule else when.text
+    return f"This automation runs {said[:1].lower()}{said[1:]}."

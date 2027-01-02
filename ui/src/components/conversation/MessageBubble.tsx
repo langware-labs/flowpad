@@ -44,9 +44,16 @@ interface MessageBubbleProps {
   run?: AgenticProcess | null;
   task?: ITask;
   senderName: string;
+  /** Drawn in place of the name, when it takes more than text to say who wrote it. */
+  sender?: ReactNode;
   /** Flowpad wrote the message by itself, not a person: its avatar is `Icon`, and the sender line says "Automatic"
    *  and, when known, whose computer it ran on (`from`). */
-  automatic?: { Icon: LucideIcon; from?: string | null } | null;
+  automatic?: {
+    Icon: LucideIcon;
+    from?: string | null;
+    /** The sender's name is Flowpad's own, so nothing has to say that it is automatic. */
+    flowpad?: boolean;
+  } | null;
   /** When set, the sender's name and avatar open the sender — an agent's profile. */
   onSenderClick?: () => void;
   onEditName?: (newName: string) => void;
@@ -348,6 +355,7 @@ export function MessageBubble({
   flowMessage,
   run,
   senderName,
+  sender,
   automatic = null,
   onSenderClick,
   onEditName,
@@ -525,7 +533,11 @@ export function MessageBubble({
         tabIndex={continuation ? -1 : undefined}
         aria-label={onSenderClick && !continuation ? t`Open ${displayName}` : undefined}
         className={`${continuation ? 'invisible h-0' : 'h-8'} flex w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-          automatic ? 'bg-muted text-foreground' : `text-white ${avatarColorForMessage(message.role, message.sender_id)}`
+          automatic?.flowpad
+            ? 'border border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300'
+            : automatic
+              ? 'bg-muted text-foreground'
+              : `text-white ${avatarColorForMessage(message.role, message.sender_id)}`
         }`}
       >
         {automatic ? <automatic.Icon className="h-3.5 w-3.5" /> : initial}
@@ -562,10 +574,10 @@ export function MessageBubble({
               className={`text-sm font-semibold text-foreground ${automatic ? 'whitespace-nowrap' : ''} ${onSenderClick ? 'hover:underline' : ''}`}
               data-testid={onSenderClick ? 'message-sender-link' : undefined}
             >
-              {displayName}
+              {sender ?? displayName}
             </SenderTag>
           )}
-          {automatic && (
+          {automatic && !automatic.flowpad && (
             <>
               <span
                 className="whitespace-nowrap rounded border px-1 text-[10px] text-muted-foreground"
@@ -606,6 +618,7 @@ export function MessageBubble({
                 forwarded={!!flowMessage?.cloned_from_id}
                 onReact={onReact ? (emoji) => onReact(emoji, false) : undefined}
                 onLaunchWorker={onLaunchWorker}
+                session={messageSession}
                 extraItems={extraItems}
                 onTaskIt={taskIt && !taskIt.task ? taskIt.onClick : undefined}
                 onAutomate={!extraItems && vibe.available ? () => vibe.open() : undefined}

@@ -41,6 +41,18 @@ describe('automation result viewer', () => {
     expect(navigate).toHaveBeenCalledWith(session);
   });
 
+  it('says why the person got it, and its first button opens the automation', async () => {
+    const el = document.createElement('div');
+    const [why, automation] = ['This automation runs every day at 9:00 AM.', 'trigger-7fdc9435-e260-4d21-8bdd-9e4dccff8f33'];
+    const actions = [{ label: 'Run now', path: '/api/v1/anything' }];
+    await ctx.render(el, { kind: 'automation.result', value: { status: 'missed', summary: 'Missed', actions, why, automation } });
+    expect(el.textContent).toContain(why);
+    const [first, second] = [...el.querySelectorAll('button')];
+    expect([first.textContent?.trim(), second.textContent?.trim()]).toEqual(['Open the automation', 'Run now']);
+    first.click();
+    expect(navigate).toHaveBeenCalledWith(automation);
+  });
+
   it('has no button that calls this computer on a value somebody else wrote', async () => {
     const value = { status: 'expired', summary: 'Missed', actions: [{ label: 'Run now', path: '/api/v1/anything' }] };
     const buttons = async (over: Parameters<typeof createViewerContext>[0]) => {

@@ -161,7 +161,7 @@ Still open:
 | 5.7 | Done before |
 
 5.6, Google first: the shared HTTP table (`sources/http.py`) returns `SignInRefused` for a 401, or a 403 short
-of a scope, when the caller names its connection; Calendar, Drive and Gmail (its XOAUTH2 login) name theirs; Slack does when the token in use is
+of a scope, when the caller names its connection; Calendar, Drive and Gmail (the Gmail API, not an app password) name theirs; Slack does when the token in use is
 its sign-in's (a pasted app or bot token stays a refused Credential). GitHub's pull requests name theirs. Other
 drivers still say their own sentence.
 

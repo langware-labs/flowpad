@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { CalendarDays } from 'lucide-react';
-import { DataSource, SourceItem } from '@sdk';
+import { DataSource, NeedsYouMark, SourceItem } from '@sdk';
 import {
   attendeeName,
   type CalendarEntry,
@@ -14,12 +14,14 @@ import {
 } from '@src/components/calendar-view/calendar-entries';
 import { clearNow } from '@src/components/calendar-view/meeting-marks';
 import { NowChip } from '@src/components/calendar-view/run-rows';
+import { heldFor } from '@src/components/errors/errors-of';
+import { useErrors } from '@src/components/errors/ErrorsProvider';
 import { useAnswerEvent, useCalendarSources, useMeetingsSoon } from '@src/components/calendar-view/use-calendar';
 import { openExternal } from '@src/lib/open-external';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import type { NeedsYouAnswer, NeedsYouItem } from './item';
-import { putOff, type Marks } from './use-marks';
+import { dueFirst, putOff, type Marks } from './use-marks';
 
 const plain = (type: string, id: string) => `${type}-${id}`;
 const clock = (at: Date) => `${at.getHours()}:${at.getMinutes()}`;
@@ -40,12 +42,21 @@ export function useEventItems(marks: Marks) {
   const { sources, specFor } = useCalendarSources();
   const answerFor = useAnswerEvent();
   const { unanswered, running, now } = useMeetingsSoon();
+  const { errors } = useErrors();
 
   return useMemo(() => {
     const locale = i18n.locale || undefined;
     const time = (at: Date) => formatter(locale, { timeStyle: 'short' }).format(at);
+    /** The answer already pressed: not taken, or on its way. */
+    const heldOf = ({ entry }: Unanswered) =>
+      heldFor(
+        errors,
+        sources.find((s) => s.id === entry.sourceId),
+        entry,
+      );
     const answersTo = ({ entry, repeats }: Unanswered): NeedsYouAnswer[] => {
       const source = sources.find((s) => s.id === entry.sourceId);
+      if (heldFor(errors, source, entry)) return [];
       const answer = answerFor(entry, source, source && specFor(source.provider));
       if (!answer) return [];
       return [
@@ -74,8 +85,9 @@ export function useEventItems(marks: Marks) {
           ...(link ? [{ label: t`Join`, title: link, run: () => Promise.resolve(openExternal(link)) }] : []),
           ...(waits ? answersTo(waits) : []),
         ],
+        problem: (waits && heldOf(waits)?.problem) || undefined,
         dismiss: async () => {
-          if (waits) await putOff(...markOf(waits)).dismiss?.();
+          if (waits) await NeedsYouMark.hide(...markOf(waits));
           clearNow(entry);
         },
       };
@@ -97,8 +109,10 @@ export function useEventItems(marks: Marks) {
         : others
           ? t`You are invited, with ${others}.`
           : t`You are invited.`;
+      const item = common(entry);
+      const [target, basis] = markOf(waits);
       return {
-        ...common(entry),
+        ...item,
         mark: (
           <span className="flex" title={t`Not answered`}>
             <CalendarDays className="h-3.5 w-3.5 text-sky-500" />
@@ -107,7 +121,10 @@ export function useEventItems(marks: Marks) {
         line: repeats ? `${invites} ${t`It repeats: your answer is for all its dates.`}` : invites,
         when: entry.data.all_day ? nearDay(entry.start, now, locale) : dayAndTime(entry.start, now, locale),
         answers: answersTo(waits),
-        ...putOff(...markOf(waits)),
+        problem: heldOf(waits)?.problem,
+        ...putOff(marks, target, basis, { name: item.name, about: plain(SourceItem.type, entry.id) }),
+        // A repeating one is asked again with its next date.
+        laterBefore: repeats ? undefined : entry.end,
       };
     };
 
@@ -117,7 +134,7 @@ export function useEventItems(marks: Marks) {
     });
     const live = new Set(running.map((entry) => entry.id));
     return {
-      items: [...running.map(onNow), ...waiting.filter(({ entry }) => !live.has(entry.id)).map(invitation)],
+      items: [...running.map(onNow), ...dueFirst(waiting.filter(({ entry }) => !live.has(entry.id)).map(invitation))],
       /** The unanswered ones of the list, for the Calendar page's own menu. */
       pending: waiting.map(({ entry }) => entry),
       running,
@@ -125,5 +142,5 @@ export function useEventItems(marks: Marks) {
       /** Everything the list is about, put off or not: a message about one of them is not listed again. */
       about: [...running, ...unanswered.map(({ entry }) => entry)],
     };
-  }, [unanswered, running, now, marks, sources, specFor, answerFor, navigation, t, i18n.locale]);
+  }, [unanswered, running, now, marks, sources, specFor, answerFor, errors, navigation, t, i18n.locale]);
 }

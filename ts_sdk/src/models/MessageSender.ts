@@ -44,6 +44,13 @@ export function senderOf(message: {
   return message.sender ?? fromWire(message.sender_id);
 }
 
+/** Whether the message was opened from a file: nobody vouches for who wrote it, and its `sender_name` is only what the
+ *  file says — `MessageSender.is_file`. */
+export function openedFromFile(message: { sender?: IMessageSender | null; sender_id?: string | null }): boolean {
+  const sender = senderOf(message);
+  return sender?.kind === SenderKind.External && sender.channel === 'file';
+}
+
 /** Whether an agent wrote the message. A hub row's `sender_id` is a bare id for a person and an agent alike; the row's
  *  author (`created_by_principal`, a typeid) tells them apart. */
 export function agentWrote(message: {

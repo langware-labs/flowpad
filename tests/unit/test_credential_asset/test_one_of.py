@@ -236,7 +236,7 @@ async def test_the_setups_own_check_is_answered_in_process_on_every_os():
 
 # ── an oauth way: "Sign in with Google" or an app password, chosen per machine ──
 
-MAIL = "https://mail.google.com/"
+MAIL = "https://www.googleapis.com/auth/gmail.modify"
 ADDRESS, GOOGLE, APP_PASSWORD = "GMAIL_ADDRESS", "GMAIL_GOOGLE", "GMAIL_APP_PASSWORD"
 
 
@@ -605,7 +605,7 @@ async def test_a_source_reads_the_shipped_credentials_sign_in_when_nobody_declar
         return "ya29.token" if provider == "google" else None
 
     async def held_scopes(provider, _user, **_kw):
-        return ("https://mail.google.com/",) if provider == "google" else ()
+        return ("https://www.googleapis.com/auth/gmail.modify",) if provider == "google" else ()
 
     async def nobody(_row):
         return None

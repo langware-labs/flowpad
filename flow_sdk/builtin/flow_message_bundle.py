@@ -46,15 +46,16 @@ from flow_sdk.builtin.flow_message import (
     FILE_VFS_PREFIX,
     PROMPT_FILE_VFS_PREFIX,
     AttachmentType,
-    derive_from_hub,
     is_image_filename,
 )
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.origin.field import ORIGIN_ADAPTER
 from flow_sdk.fs_store.record_paths import parse_record_stem, record_stem
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.utils.archive import is_zip_filename
+from flow_sdk.utils.serialization import iso_to_utc
 
 logger = logging.getLogger(__name__)
 
@@ -110,8 +111,8 @@ _FS_ORIGINS_FILE = "fs_origins.json"
 _SHARE_OPTIONS_FILE = "share_options.json"
 # The portable entity-JSON envelope map: { "<type>-<id>": <common_json> } for
 # every involved entity (attachments + best-effort descendants). ALWAYS embedded,
-# independent of transfer mode — the metadata axis. The receiver overlays each
-# entry onto its materialized row by id (``apply_entities_overlay``).
+# independent of transfer mode — the metadata axis. An install overlays the
+# entries of what it brought onto their rows (``apply_entities_overlay``).
 _ENTITIES_FILE = "entities.json"
 # The top-level FlowMessage envelope, renamed from the legacy ``header.json`` for
 # clarity (the message is itself an entity). Readers accept both (legacy bundles).
@@ -1974,15 +1975,17 @@ def _zip_bundle(tmp_root: Path, dest_dir: Path | None, fm_id: str | None) -> Pat
 
 async def _stamp_sender_project(conversation_id: str | None, share_opts: dict, owner_typeid) -> None:
     """Record where a share came from on the receiver's conversation
-    (``remote_project_id``), unless it already says."""
-    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    (``remote_project_id``), unless it already says, and file it in ours for that project."""
+    from flow_sdk.builtin.conversation import Conversation, ConversationKind  # noqa: PLC0415
+    from flow_sdk.builtin.share_target import project_matched_to  # noqa: PLC0415
 
     project_id = share_opts.get("project_id")
     if not conversation_id or not project_id:
         return
     conv = await Conversation.get_one({"id": conversation_id})
-    if conv is None or conv.remote_project_id:
-        return
+    if conv is None or conv.remote_project_id or conv.kind != ConversationKind.DIRECT:
+        return  # a ticket's field names its desk
+    conv.project_id = conv.project_id or await project_matched_to(project_id)
     conv.remote_project_id = project_id
     conv.remote_project_name = share_opts.get("project_name") or conv.remote_project_name
     await conv.save(owner_typeid, notify=False)
@@ -2043,6 +2046,13 @@ async def _row_as_its_file_says(entry_type: str, ent):
         return ent
 
 
+def _rides_as_envelope(entry_type: str) -> bool:
+    """Whether an entity's JSON travels in ``entities.json``. Not the header-carried types (they have their own path),
+    and not org / team / project rows: only the hub membership mirror writes those, and an envelope would let an
+    install write the sender's copy over the recipient's (a project rides as its git reference instead)."""
+    return entry_type not in _HEADER_SERIALIZED_TYPES and entry_type not in MEMBERSHIP_CONTAINER_TYPES
+
+
 async def _collect_attachment_envelopes(entry, entities: dict) -> None:
     """Add ``to_common_json()`` for a TYPE_ID attachment entity + its nested
     repo descendants into ``entities`` (keyed ``<type>-<id>``). Best-effort:
@@ -2063,13 +2073,7 @@ async def _collect_attachment_envelopes(entry, entities: dict) -> None:
     entry_type, entry_id = tid.type, tid.id
     if not entry_type or not entry_id:
         return
-    if entry_type in _HEADER_SERIALIZED_TYPES:
-        return
-    if entry_type in MEMBERSHIP_CONTAINER_TYPES:
-        # Org / team / project rows are written only by the hub membership
-        # mirror; an envelope here would let the install overlay write the
-        # sender's copy over the recipient's. A project rides as its git
-        # reference instead.
+    if not _rides_as_envelope(entry_type):
         return
     cls = SchemaRegistry.get_entity_cls(entry_type)
     if cls is None:
@@ -2085,9 +2089,9 @@ async def _collect_attachment_envelopes(entry, entities: dict) -> None:
     await _collect_descendant_envelopes(entry_type, ent, entities)
 
 
-async def _collect_descendant_envelopes(entry_type: str, ent, entities: dict) -> None:
-    """Walk a folder-backed entity's on-disk subtree for nested repo assets and
-    add each one's ``to_common_json()``. Best-effort (wrapped)."""
+def _assets_inside(entry_type: str, ent) -> "list[tuple[str, type]]":
+    """The nested repo assets in a folder-backed entity's own folder, as ``(<type>-<id>, entity class)``.
+    Best-effort: a folder that cannot be walked has none."""
     try:
         from flow_sdk.fs_store.fs_ref import FSRef  # noqa: PLC0415
         from flow_sdk.fs_store.indexer.functions.repo_assets import repo_assets_fn  # noqa: PLC0415
@@ -2097,25 +2101,29 @@ async def _collect_descendant_envelopes(entry_type: str, ent, entities: dict) ->
         info = SchemaRegistry.get(entry_type)
         ar = getattr(ent, "asset_ref", None)
         if info is None or not ar or not isinstance(info.shape, Folder):
-            return
+            return []
         folder = info.storage_root_for(Path(ar))
         if not folder.is_dir():
-            return
-        for ref in repo_assets_fn([FSRef(folder)], IndexerOptions()):
-            key = ref_typeid(ref)  # <type>-<id>, shared resolver
-            if key is None:
-                continue
-            ccls = SchemaRegistry.get_entity_cls(str(ref.record_type))
-            if ccls is None:
-                continue
-            try:
-                cent = await ccls.get_one({"id": key.split("-", 1)[1]})
-                if cent is not None:
-                    entities[key] = cent.to_common_json()
-            except Exception:
-                continue
+            return []
+        found = [
+            (ref_typeid(ref), SchemaRegistry.get_entity_cls(str(ref.record_type)))
+            for ref in repo_assets_fn([FSRef(folder)], IndexerOptions())
+        ]
+        return [(key, cls) for key, cls in found if key is not None and cls is not None]
     except Exception:
-        logger.debug("[bundle] descendant envelope collection skipped for %s", entry_type, exc_info=True)
+        logger.debug("[bundle] nested assets not read for %s", entry_type, exc_info=True)
+        return []
+
+
+async def _collect_descendant_envelopes(entry_type: str, ent, entities: dict) -> None:
+    """Add ``to_common_json()`` of every asset nested in a folder-backed entity's folder. Best-effort."""
+    for key, cls in _assets_inside(entry_type, ent):
+        try:
+            nested = await cls.get_one({"id": key.split("-", 1)[1]})
+            if nested is not None:
+                entities[key] = nested.to_common_json()
+        except Exception:
+            continue
 
 
 def _read_entities_map(unpacked_root: Path) -> dict:
@@ -2125,39 +2133,43 @@ def _read_entities_map(unpacked_root: Path) -> dict:
 
 
 async def apply_entities_overlay(
-    unpacked_root: Path, owner_typeid: str | None, adopted: dict[str, str] | None = None
+    unpacked_root: Path, owner_typeid: str | None, entry_key: str, asset_id: str | None = None
 ) -> None:
-    """Overlay every ``entities.json`` envelope onto its materialized row by id.
+    """Overlay the portable JSON (``entities.json``) of what ONE install brought onto its rows: the installed asset
+    ``entry_key`` (``asset_id`` is the id it adopted here, when not the sender's) and the assets inside its folder.
 
     The metadata axis of receive: after bodies land + the tree is indexed, the
     portable entity JSON (parent_type_id, status, …) is applied on top of
     what the indexer rebuilt from the body. Sender-local fields never travel
-    (stripped at pack via ``to_common_json``, and refused here: the map is the
-    sender's word), so the receiver's own scope/project_id/asset_ref — set by the
-    indexer — are left intact. Entries
-    whose row does not exist yet (another attachment, not installed) are skipped;
-    the overlay is idempotent."""
+    (stripped at pack via ``to_common_json``, and refused here), so the receiver's own
+    scope/project_id/asset_ref — set by the indexer — are left intact.
+
+    The map is the sender's word and may name any row: one the install did not bring is never touched, nor a type that
+    does not travel this way (a message, a session, a person, a project). Idempotent."""
+    entities = _read_entities_map(unpacked_root)
+    if not entities:
+        return
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
-    for key, common in _read_entities_map(unpacked_root).items():
-        if not isinstance(common, dict):
-            continue
-        entry_type, _, entry_id = key.partition("-")
-        if not entry_type or not entry_id:
-            continue
-        entry_id = (adopted or {}).get(key, entry_id)  # the id its install adopted on this machine
-        cls = SchemaRegistry.get_entity_cls(entry_type)
-        if cls is None:
-            continue
-        try:
-            ent = await cls.get_one({"id": entry_id})
-        except Exception:
-            continue
-        if ent is None:
-            continue  # row not materialized yet — skip (idempotent)
-        private = cls.fields_not_in_bundle()
-        common = {k: v for k, v in common.items() if k not in private}
-        await _overlay_fields_on_row(ent, common, owner_typeid, label=key)
+    async def overlay(key: str, cls, entity_id: str):
+        ent = await cls.get_one({"id": entity_id})
+        common = entities.get(key)
+        if ent is not None and isinstance(common, dict) and _rides_as_envelope(cls.get_type()):
+            private = cls.fields_not_in_bundle()
+            await _overlay_fields_on_row(
+                ent, {k: v for k, v in common.items() if k not in private}, owner_typeid, label=key
+            )
+        return ent
+
+    parsed = _parse_entry_key(entry_key)
+    cls = SchemaRegistry.get_entity_cls(parsed[0]) if parsed else None
+    if cls is None:
+        return
+    installed = await overlay(entry_key, cls, asset_id or parsed[1])
+    if installed is None:
+        return
+    for key, nested_cls in _assets_inside(parsed[0], installed):
+        await overlay(key, nested_cls, key.split("-", 1)[1])
 
 
 def _gives_asset(attachments) -> bool:
@@ -2366,11 +2378,9 @@ def _rewrite_file_attachments(fm_data: dict, tmp_root: Path, fm_id: str) -> None
 def _send_time_from_pointer_index(tmp_root: Path, fm_id: str) -> str | None:
     """Recover a message's send-time from the pointer index inside the bundle.
 
-    ``_FM_FIELDS`` only gained ``created_date`` on 2026-06-30, so every bundle
-    packed by an older sender ships a header with no send-time — and those bundles
-    are frozen that way on the hub forever. Without a fallback the receiver stamps
-    ``now()``, which for a months-old message re-download throws the stream inbox order
-    out (and, once stamped, looks newer than the hub, so no later sync repairs it).
+    ``_FM_FIELDS`` only gained ``created_date`` on 2026-06-30, so a file saved by
+    an older sender has a header with no send-time. Without a fallback, opening it
+    would put a months-old message on top of the stream inbox.
 
     The time is not actually lost: ``_pack_conversation_attachment`` copies the
     sender's ``conversation.jsonl`` into the bundle, and its Pointer for this
@@ -2402,46 +2412,49 @@ def _send_time_from_pointer_index(tmp_root: Path, fm_id: str) -> str | None:
     return None
 
 
-def _restore_send_time(fm_data: dict, tmp_root: Path, fm_id: str, hub_updated: str | None = None) -> None:
-    """Fill a legacy bundle's missing send-time and hub clock on ``fm_data``, in place.
+def conversation_named_in(message: dict) -> str | None:
+    """The conversation a message says it is in: its own field, else its context, else the conversation it carries."""
+    from flow_sdk.builtin.conversation import _coerce_context_typeid  # noqa: PLC0415
 
-    THE one place that decides a message's send-time on receive. It must be
-    applied at EVERY site that can persist a FlowMessage out of a bundle — a
-    message rides a bundle twice (top-level header AND
-    ``attachment/flow_message-@<id>/header.json``), and the attachment entry is
-    written first. Restoring only at the top-level materialize is too late: the
-    row is already born stamped ``now()``, and the materialize then takes its
-    existing-row branch and never applies the recovered value.
+    own = (message.get("conversation_id") or "").strip()
+    if own:
+        return own
+    refs = list(message.get("shared_context_entities") or [])
+    refs += [
+        att.get("data")
+        for att in message.get("attachment") or []
+        if isinstance(att, dict) and att.get("attachment_type") == AttachmentType.TYPE_ID.value
+    ]
+    for ref in refs:
+        typeid = _coerce_context_typeid(ref)
+        if typeid is not None and typeid.type == BuiltinEntityType.CONVERSATION.value:
+            return typeid.id
+    return None
 
-    Both clocks: stream inbox recency is the newest message's ``created_date``, so one left at
-    ``now()`` drags the whole conversation to the sync instant; ``updated_date`` is the sync clock.
 
-    ``updated_date`` is NOT the send-time and must not be guessed from it.
-    ``created_date`` is when the message was written; ``updated_date`` is when
-    the delivery lifecycle last touched it — in practice when it reached the
-    recipient, which the hub stamps (``received_at`` is ``HUB_WRITE``). Those
-    diverge by however long the message sat undelivered: days, for a backlog.
-    The pointer index only knows the send-time, so filling ``updated_date`` from
-    it sends the conversation DAYS into the past until the hub corrects it a
-    beat later — measured live at 10–11 stream inbox positions, dipping and snapping
-    back. Hence ``hub_updated``: the caller passes the hub's authoritative value
-    when it has one (it is sitting in the same payload that triggered the
-    download), so the row is born correct instead of corrected afterwards.
+def _message_in_file(header: dict, tmp_root: Path, fm_id: str) -> dict:
+    """The message a .flowmsg opened by hand gives. No hub vouches for the file, so its author is the file
+    (``MessageSender.file``) and the header's word is taken for the content only: never for the kind, a live session to
+    join, or a time that has not come yet. ``sender_name`` stays, as what the file says."""
+    from flow_sdk._compat import UTC  # noqa: PLC0415
+    from flow_sdk.builtin.flow_message import has_session_carrier  # noqa: PLC0415
 
-    Falling back to the send-time is still right when there is no hub value — a
-    ``.flowmsg`` shared as a file has no delivery lifecycle and no second writer,
-    so nothing dips.
-    """
-    if fm_data.get("created_date"):
-        return
-    ts = _send_time_from_pointer_index(tmp_root, fm_id)
-    # No pointer index: the hub clock is the only one left. Not the send-time, but never ``now()`` --
-    # the conversation shows its newest message's ``created_date`` -- and the next hub sync replaces
-    # it with the real one (``adopt_hub_created_date``).
-    if ts or hub_updated:
-        fm_data["created_date"] = ts or hub_updated
-    if not fm_data.get("updated_date") and (hub_updated or ts):
-        fm_data["updated_date"] = hub_updated or ts
+    taken = ("instruction", "sender_name", "shared_context_entities", "conversation_id")
+    message = {"text": header.get("text") or "", **{k: header[k] for k in taken if header.get(k)}}
+    message["attachment"] = [
+        att for att in header.get("attachment") or [] if isinstance(att, dict) and not has_session_carrier([att])
+    ]
+    if not conversation_named_in(message):
+        packed = (_parse_entry_key(d.name) for d in sorted((tmp_root / "attachment").glob("*")) if d.is_dir())
+        message["conversation_id"] = next(
+            (key[1] for key in packed if key and key[0] == BuiltinEntityType.CONVERSATION.value), None
+        )
+    now = datetime.now(UTC)
+    # An old sender's header has no send-time; its pointer index does.
+    sent = iso_to_utc(header.get("created_date") or _send_time_from_pointer_index(tmp_root, fm_id)) or now
+    changed = iso_to_utc(header.get("updated_date")) or sent
+    message["created_date"], message["updated_date"] = (min(d, now).isoformat() for d in (sent, changed))
+    return {**message, "id": fm_id, "sender_id": MessageSender.file().wire_id}
 
 
 def _merge_conversation_jsonl(bundle_jsonl: Path, dest: Path) -> None:
@@ -2485,16 +2498,15 @@ class _UnpackCtx:
     """The unpack-time state the header-carried entry unpackers read: one
     object instead of a closure over ``unpack_bundle``'s locals."""
 
-    tmp_root: Path
     top_fm_id: str | None
     staging_conv_id: str | None
     bound_project_id: str | None
     overwrite: bool
     owner_typeid: str | None
     create_bookmark: bool
-    msg_data: dict
+    message: dict
+    from_hub: bool
     task_id: str | None
-    hub_updated: Any
     staged_mas: list
 
 
@@ -2551,11 +2563,11 @@ async def _unpack_auto_policy_entry(
 
 async def _unpack_remote_worker_session_entry(entry_dir: Path, entry_id: str, ctx: "_UnpackCtx") -> None:
     """Live-session snapshot: materialize/refresh the local session row from
-    the packed header, hub-free. Merge discipline lives in ``apply_snapshot``
+    the packed header, hub-free. A file opened by hand joins no session. Merge discipline lives in ``apply_snapshot``
     — a host row is never regressed by an inbound snapshot; a guest row adopts
     host-authoritative fields only when the snapshot's activity clock is
     fresher. The inverse of ``_pack_remote_worker_session_attachment``."""
-    rws_data = _read_entity_header(entry_dir)
+    rws_data = _read_entity_header(entry_dir) if ctx.from_hub else None
     if rws_data is not None:
         from flow_sdk.builtin.remote_worker_session import RemoteWorkerSession  # noqa: PLC0415
 
@@ -2565,22 +2577,27 @@ async def _unpack_remote_worker_session_entry(entry_dir: Path, entry_id: str, ct
         )
 
 
-async def _unpack_conversation_entry(entry_dir: Path, entry_id: str, ctx: "_UnpackCtx") -> str | None:
+async def _unpack_conversation_entry(entry_dir: Path, entry_id: str, ctx: "_UnpackCtx") -> None:
     """The inverse of ``_pack_conversation_attachment``: copy the shipped
     ``conversation.jsonl`` to its permanent task dir and materialize the local
-    Conversation (notify=False — the sync fires in step 7, after the referenced
-    FlowMessage exists). Returns the conversation id, or None."""
+    Conversation (notify=False — the sync fires in step 4, after the referenced
+    FlowMessage exists: before it, the UI fetches a message that is not here). A conversation that is already here is only filled in by
+    a message the hub put in it."""
     from flow_sdk.app.actions.notification_scanner import _create_conversation_from_disk  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.task import Task  # noqa: PLC0415
 
     jsonl_file = entry_dir / "conversation.jsonl"
     if not jsonl_file.exists():
-        return None
+        return
+    own = ctx.from_hub and entry_id == ctx.staging_conv_id
+    if not own and await Conversation.get_one({"id": entry_id}) is not None:
+        return
     task_id_for_conv = (
         next(
             (
                 TypeId(c).id
-                for c in ctx.msg_data.get("shared_context_entities", [])
+                for c in ctx.message.get("shared_context_entities") or []
                 if TypeId(c).type == BuiltinEntityType.TASK.value
             ),
             None,
@@ -2595,7 +2612,7 @@ async def _unpack_conversation_entry(entry_dir: Path, entry_id: str, ctx: "_Unpa
     conv_header = _read_entity_header(entry_dir) or {}
     bundle_remote_project_id = conv_header.get("project_id") or None
     bundle_remote_project_name = conv_header.get("project_name") or None
-    bundle_members = conv_header.get("members") or []
+    bundle_members = conv_header.get("members") or [] if ctx.from_hub else []
     bundle_title = (conv_header.get("title") or "").strip() or None
     # Copy conversation.jsonl to a permanent location before the
     # temp dir is cleaned up — _create_conversation_from_disk
@@ -2612,11 +2629,7 @@ async def _unpack_conversation_entry(entry_dir: Path, entry_id: str, ctx: "_Unpa
     perm_task_dir.mkdir(parents=True, exist_ok=True)
     perm_jsonl = perm_task_dir / "conversation.jsonl"
     _merge_conversation_jsonl(jsonl_file, perm_jsonl)
-    # notify=False — the conversation save would otherwise fire a
-    # sync notification before the referenced FlowMessage is saved
-    # (step 5), causing the UI to fetch a not-yet-saved FM (404).
-    # We send the conversation sync explicitly in step 7 instead.
-    conv = await _create_conversation_from_disk(
+    await _create_conversation_from_disk(
         task_dir=perm_task_dir,
         task_id=task_id_for_conv or "",
         conversation_id=entry_id,
@@ -2628,43 +2641,18 @@ async def _unpack_conversation_entry(entry_dir: Path, entry_id: str, ctx: "_Unpa
         members=bundle_members,
         title=bundle_title,
     )
-    # Frontend notification is deferred to step 7 — firing it here would
-    # tell the UI to refetch the conversation before the referenced
-    # FlowMessage is saved (step 5), causing 404s.
-    return conv.id if conv else None
-
-
-async def _unpack_flow_message_entry(entry_dir: Path, entry_id: str, ctx: "_UnpackCtx") -> None:
-    """The inverse of ``_pack_flow_message_entry``: this entry — not the
-    top-level materialize — is where a bundled message's row is born, so its
-    send-time is restored here (else it is stamped now() and every later
-    writer leaves the existing row alone). ``hub_updated`` describes the
-    TOP-level message only; a nested entry holds no hub payload."""
-    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
-
-    fm_data = _read_entity_header(entry_dir)
-    if fm_data is None:
-        return
-    fm_data.pop("metadata", None)  # as for the message itself
-    fm_id = fm_data.get("id") or entry_id
-    existing_fm = await FlowMessage.get_one({"id": fm_id})
-    if existing_fm is not None and not ctx.overwrite:
-        return  # already exists — skip without aborting the whole unpack
-    _rewrite_file_attachments(fm_data, ctx.tmp_root, fm_id)
-    _restore_send_time(fm_data, ctx.tmp_root, fm_id, ctx.hub_updated if fm_id == ctx.top_fm_id else None)
-    inner_fm = FlowMessage.model_validate(FlowMessage.accepted_from_hub(fm_data))
-    inner_fm.id = fm_id
-    derive_from_hub(inner_fm, fm_data)
-    await inner_fm.save(ctx.owner_typeid)
+    # A row the invitation left here knows nothing of the sender's project.
+    await _stamp_sender_project(entry_id, conv_header, ctx.owner_typeid)
 
 
 #: Header-carried families: the entry types packed as ``header.json`` (not
 #: bytes), keyed to their unpackers. ``_HEADER_SERIALIZED_TYPES`` is this
-#: table's keys plus flowpad_diagnosis, which unpacks through the auto policy.
+#: table's keys plus flowpad_diagnosis, which unpacks through the auto policy, and
+#: flow_message, which is never unpacked: a message packed beside another one is
+#: what the sender says of it, so it stays the chip it is attached as.
 _HEADER_UNPACKERS: dict[str, Any] = {
     EntityType.REMOTE_WORKER_SESSION.value: _unpack_remote_worker_session_entry,
     BuiltinEntityType.CONVERSATION.value: _unpack_conversation_entry,
-    BuiltinEntityType.FLOW_MESSAGE.value: _unpack_flow_message_entry,
 }
 
 
@@ -2673,12 +2661,14 @@ async def unpack_bundle(
     local_user_id: str,
     *,
     overwrite: bool = False,
-    hub_updated: str | None = None,
-    expected_id: str | None = None,
+    message: "FlowMessage | None" = None,
 ) -> "FlowMessage":
     """Extract .flowmsg into the message's STAGING area, return FlowMessage.
 
-    ``expected_id`` is the message a pull asked for: a bundle that names another one is refused.
+    ``message`` is the stored message a pull brings the files of. The bundle was packed by its sender, so everything
+    it says about the message (who, when, where, the text) is the hub's to say and is not read; a bundle that names
+    another message is refused. Without it the file was opened by hand: its header becomes a message from a file
+    (``_message_in_file``).
 
     File-backed assets (skill, agent, workflow, chart, spec, prompt,
     markdown, plan, command, rule) and git-transfer assets are NOT copied into
@@ -2699,16 +2689,15 @@ async def unpack_bundle(
     (claude_session, flowpad_diagnosis) are staged like every payload entry
     and then installed IMMEDIATELY through ``handle_attachment_install`` —
     'auto' waives the review gate for passive, non-executable content, not the
-    pipeline. TRANSPORT entries (conversation, its flow_messages,
-    remote_worker_session snapshots) are not attachments at all — they are the
-    message plumbing itself and always materialize here. TASK additionally
+    pipeline. TRANSPORT entries (conversation, remote_worker_session snapshots)
+    are not attachments at all — they are the message plumbing itself and
+    materialize here; a packed flow_message never does. TASK additionally
     materializes a slim row for the conversation branch, but its chip state
     follows the MessageAttachment (staged until reviewed+installed).
 
-    Raises ``FlowMessageExistsError`` on a FLOW_MESSAGE header conflict when
-    overwrite=False.
+    Raises ``FlowMessageExistsError``, before anything is written, for a file opened by hand whose message is already
+    here. ``overwrite`` opens again one that itself came from a file; nothing a file says replaces any other.
     """
-    from flow_sdk._compat import UTC
     from flow_sdk.builtin.conversation import Conversation
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.builtin.task import Task
@@ -2738,10 +2727,6 @@ async def unpack_bundle(
         msg_data = _read_top_level_header(tmp_root)
         if msg_data is None:
             raise ValueError("Invalid .flowmsg: missing flow_message.json/header.json")
-        msg_data.pop("expand", None)  # strip transient field before validation
-        msg_data.pop("metadata", None)  # what the hub writes on a message; this header is its sender's
-        gives_asset = _gives_asset(msg_data.get("attachment"))
-
         # Resolve owner
         local_user = await User.get_one({"uname": "local"})
         owner_typeid = local_user.typeid if local_user else None
@@ -2750,9 +2735,18 @@ async def unpack_bundle(
         # The sender wrote this id and it names the staging folder: it is an id, never a path, and
         # the one that was asked for, or the bundle is refused before anything is written.
         header_id = msg_data.get("id")
-        if header_id and not (is_valid_uuid(header_id) and expected_id in (None, header_id)):
+        if header_id and not (is_valid_uuid(header_id) and (message is None or message.id == header_id)):
             raise ValueError("Invalid .flowmsg: its message id is not the one that was asked for")
-        top_fm_id = header_id or FlowMessage.allocate_id(msg_data)
+        if message is not None:
+            top_fm_id = message.id
+            own = message.model_dump(mode="json")
+        else:
+            top_fm_id = header_id or FlowMessage.allocate_id(msg_data)
+            here = await FlowMessage.get_one({"id": top_fm_id})
+            if here is not None and not (overwrite and here.is_from_file):
+                raise FlowMessageExistsError([{"type": BuiltinEntityType.FLOW_MESSAGE.value, "id": top_fm_id}])
+            own = msg_data = _message_in_file(msg_data, tmp_root, top_fm_id)
+        gives_asset = _gives_asset(own.get("attachment"))
 
         # Persist the bundle into the message's record-data dir: raw zip under
         # download/, extracted tree under unpacked/ (the STAGING area install
@@ -2795,24 +2789,13 @@ async def unpack_bundle(
 
         attachment_dir = tmp_root / "attachment"
 
-        # 3. Conflict check: detect if the top-level FlowMessage already exists, but do NOT
-        # raise yet — we still need to process attachments (step 4) so the conversation.jsonl
-        # is merged and the Conversation entity is updated even on re-unpacks.
-        top_fm_id_check = msg_data.get("id")
-        top_fm_already_exists = False
-        if top_fm_id_check and not overwrite:
-            existing_top = await _check_entity_exists(BuiltinEntityType.FLOW_MESSAGE.value, top_fm_id_check)
-            if existing_top:
-                top_fm_already_exists = True
-
-        # 4. Materialize attachments
-        # Process in dependency order: prompt/spec → task → conversation → flow_message
+        # 3. Materialize attachments
+        # Process in dependency order: prompt/spec → task → conversation
         _TYPE_ORDER = {
             EntityType.PROMPT.value: 0,
             BuiltinEntityType.SPEC.value: 0,
             BuiltinEntityType.TASK.value: 1,
             BuiltinEntityType.CONVERSATION.value: 2,
-            BuiltinEntityType.FLOW_MESSAGE.value: 3,
         }
 
         def _entry_sort_key(p: Path) -> int:
@@ -2822,22 +2805,14 @@ async def unpack_bundle(
                 t = ""
             return _TYPE_ORDER.get(t, 99)
 
-        conversation_id: str | None = None
         task_id: str = ""
         from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
-        # The conversation this bundle belongs to (best-effort, for stamping
-        # conversation_id on the staged MessageAttachment rows so the UI can
-        # query them per conversation). No project is resolved here anymore —
-        # staging needs none; install resolves its target explicitly.
-        staging_conv_id = (msg_data.get("conversation_id") or "").strip() or next(
-            (
-                TypeId(c).id
-                for c in (msg_data.get("shared_context_entities") or [])
-                if TypeId(c).type == BuiltinEntityType.CONVERSATION.value
-            ),
-            None,
-        )
+        # The message's own conversation, whatever else is packed beside it. Also
+        # stamped on the staged MessageAttachment rows so the UI can query them per
+        # conversation. No project is resolved here anymore — staging needs none;
+        # install resolves its target explicitly.
+        staging_conv_id = conversation_named_in(own)
         # If the receiver already bound this conversation to a local project
         # (picked one for an earlier attachment), every attachment in it — now
         # and later — installs straight into that project instead of staying
@@ -2932,16 +2907,15 @@ async def unpack_bundle(
             )
 
         unpack_ctx = _UnpackCtx(
-            tmp_root=tmp_root,
             top_fm_id=top_fm_id,
             staging_conv_id=staging_conv_id,
             bound_project_id=bound_project_id,
             overwrite=overwrite,
             owner_typeid=owner_typeid,
             create_bookmark=create_bookmark,
-            msg_data=msg_data,
+            message=own,
+            from_hub=message is not None,
             task_id=task_id,
-            hub_updated=hub_updated,
             staged_mas=staged_mas,
         )
         if attachment_dir.exists():
@@ -2993,10 +2967,6 @@ async def unpack_bundle(
                         task_data = _read_task_md_header(entry_dir)
                         if task_data is not None:
                             task_id = task_data.get("id") or entry_id
-                            bundle_sender_email = task_data.get("sender_email") or ""
-                            bundle_sender_name = task_data.get("sender_name") or None
-                            if bundle_sender_email:
-                                await User.upsert_contact(email=bundle_sender_email, name=bundle_sender_name)
                             task_payload = {
                                 **task_data,
                                 "id": task_id,
@@ -3053,23 +3023,21 @@ async def unpack_bundle(
                 if getattr(SchemaRegistry.get(entry_type), "receive_policy", None) == "auto":
                     await _unpack_auto_policy_entry(entry_dir, name, entry_type, entry_id, unpack_ctx)
                 elif entry_type in _HEADER_UNPACKERS:
-                    result = await _HEADER_UNPACKERS[entry_type](entry_dir, entry_id, unpack_ctx)
-                    if entry_type == BuiltinEntityType.CONVERSATION.value and result:
-                        conversation_id = result
+                    await _HEADER_UNPACKERS[entry_type](entry_dir, entry_id, unpack_ctx)
 
-        # 5. Resolve FILE attachment paths and materialize the top-level FlowMessage
+        # 4. Resolve FILE attachment paths and materialize the top-level FlowMessage
         # via the unified write path. ``materialize_flow_message`` saves the
         # FM, appends a typed Pointer to conversation.jsonl, projects
         # message_ids/message_count, and dispatches WS sync (FM CREATE then
         # Conversation UPDATE) — same sequence every other producer uses.
         from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
 
-        # (top_fm_id was resolved early — the staging dirs are keyed by it.)
         # Stage raw FILE attachments (the OS-file-picker lane) as MessageAttachment
         # rows so they join the same download→review→install flow as asset
         # entities. Runs BEFORE _rewrite_file_attachments, which reads the FILE
         # sources from ``attachment/files/`` in tmp_root and then rewrites their
-        # ``data`` to the receiver-side embedded VFS subpath.
+        # ``data`` to the receiver-side embedded VFS subpath. The packed header is
+        # what knows those paths, for a pull too.
         staged_mas.extend(
             await _stage_file_attachments(
                 msg_data,
@@ -3080,118 +3048,31 @@ async def unpack_bundle(
             )
         )
         _rewrite_file_attachments(msg_data, tmp_root, top_fm_id)
-        msg_data["id"] = top_fm_id
-        if not msg_data.get("conversation_id") and conversation_id:
-            msg_data["conversation_id"] = conversation_id
-        target_conv_id = (
-            conversation_id
-            or msg_data.get("conversation_id")
-            or next(
-                (
-                    TypeId(c).id
-                    for c in msg_data.get("shared_context_entities", [])
-                    if TypeId(c).type == BuiltinEntityType.CONVERSATION.value
-                ),
-                None,
-            )
-        )
-        # Lightweight bundles (no Conversation attachment dir, no
-        # shared_context_entities entry) still reference the parent
-        # conversation as a TypeId attachment — recover it from there so the
-        # FM materializes via the conversation path instead of orphan-saving.
-        if not target_conv_id:
-            for att in msg_data.get("attachment", []) or []:
-                if not isinstance(att, dict):
-                    continue
-                if att.get("attachment_type") != "type_id":
-                    continue
-                ref = att.get("data") or ""
-                try:
-                    tid = TypeId(ref)
-                except Exception:
-                    continue
-                if tid.type == BuiltinEntityType.CONVERSATION.value:
-                    target_conv_id = tid.id
-                    if not msg_data.get("conversation_id"):
-                        msg_data["conversation_id"] = target_conv_id
-                    break
-        if top_fm_already_exists and not overwrite and not conversation_id:
-            # A body pull fills an already-received header. Header-only bundles
-            # need not include a Conversation payload to identify that same row.
-            # Keep the conflict for standalone imports or a different parent.
-            existing_top = await FlowMessage.get_one({"id": top_fm_id_check}) if target_conv_id else None
-            if existing_top is None or existing_top.conversation_id != target_conv_id:
-                raise FlowMessageExistsError([{"type": BuiltinEntityType.FLOW_MESSAGE.value, "id": top_fm_id_check}])
-        if not target_conv_id:
-            # Bundle has no conversation pointer — fall back to a bare save.
-            top_fm = FlowMessage.model_validate(FlowMessage.accepted_from_hub(msg_data))
-            top_fm.id = top_fm_id
-            derive_from_hub(top_fm, msg_data)
-            saved_fm = await top_fm.save(owner_typeid)
+        if not staging_conv_id:
+            # A message of no conversation: only its files are new, or its row is all there is.
+            if message is None:
+                message = await FlowMessage.store_from_hub(own, owner_typeid)
             await _notify_staged_attachments(staged_mas)
-            return saved_fm
+            return message
 
-        # Send-time precedence, one place: the header (post-2026-06-30 senders) →
-        # the pointer index the bundle already carries (pre-fix senders) → now().
-        # Recovered time goes onto the ROW too, not just the pointer: the row's
-        # ``created_date`` is what the stream inbox sorts on, and a ``now()`` there is
-        # self-sealing (it outranks the hub, so no later sync repairs it).
-        # Same restore as the attachment entry above — this path is reached when the
-        # bundle has no per-message attachment entry, so the row is born here instead.
-        _restore_send_time(msg_data, tmp_root, top_fm_id, hub_updated)
-        bundle_ts = msg_data.get("created_date") or datetime.now(UTC).isoformat()
+        # A pull's row is stored already: only its place in the conversation is made sure of.
         top_fm = await materialize_flow_message(
-            msg_data,
-            conversation_id=target_conv_id,
+            own,
+            conversation_id=staging_conv_id,
             someone_typeid=owner_typeid,
-            bundle_ts=bundle_ts,
+            bundle_ts=own.get("created_date"),
             # A .flowmsg bundle is a hub-delivered message; its row mirrors a
             # hub counterpart.
             remote=True,
         )
 
-        # Entity-event channel: useEntity hooks in the UI re-render on this,
-        # not just send_resource_sync. Keep the explicit notify in addition to
-        # the WS sync materialize_flow_message already dispatched.
-        try:
-            conv_to_notify = await Conversation.get_one({"id": target_conv_id})
-            if conv_to_notify:
-                await conv_to_notify.notify_updated()
-        except Exception:
-            pass
-
-        # 7. Announce the staged attachments LAST — after the FM CREATE and the
+        # 5. Announce the staged attachments LAST — after the FM CREATE and the
         # Conversation UPDATE above — so the message bubble exists before its
-        # chips flip from "Download" to staged. Backfill conversation_id on rows
-        # staged before the conversation resolved (lightweight bundles).
-        for ma in staged_mas:
-            if not getattr(ma, "conversation_id", None) and target_conv_id:
-                ma.conversation_id = target_conv_id
-                await ma.save(owner_typeid, notify=False)
+        # chips flip from "Download" to staged.
         await _notify_staged_attachments(staged_mas)
         return top_fm
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
-
-
-async def _check_entity_exists(entity_type: str, entity_id: str) -> bool:
-    """Return True if an entity of the given type+id already exists in the DB."""
-    from flow_sdk.builtin.conversation import Conversation
-    from flow_sdk.builtin.flow_message import FlowMessage
-    from flow_sdk.builtin.spec import Spec
-    from flow_sdk.builtin.task import Task
-
-    type_map = {
-        BuiltinEntityType.SPEC.value: Spec,
-        BuiltinEntityType.TASK.value: Task,
-        BuiltinEntityType.CONVERSATION.value: Conversation,
-        BuiltinEntityType.FLOW_MESSAGE.value: FlowMessage,
-    }
-    cls = type_map.get(entity_type)
-    if cls is None:
-        return False
-    result = await cls.get_one({"id": entity_id})
-    return result is not None
 
 
 # ---------------------------------------------------------------------------

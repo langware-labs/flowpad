@@ -5,6 +5,7 @@ import { cn } from '@src/lib/utils';
 import {
   byDay,
   formatter,
+  isReminder,
   isRun,
   othersOn,
   waitsForAnswer,
@@ -124,7 +125,7 @@ export function MobileAgenda({ view, rows, today, day, weekStart, onShow, onOpen
             const pending = !run && waitsForAnswer(entry);
             const ends = run ? undefined : endsIn(entry, now);
             const off = run && isOff(entry);
-            const note = run ? (off ? t`Automation · Off` : t`Automation`) : [
+            const note = run ? (isReminder(entry) ? t`Reminder` : off ? t`Automation · Off` : t`Automation`) : [
               ends,
               othersOn(entry.data) || entry.data.location || entry.data.text,
               pending && t`Please respond`,

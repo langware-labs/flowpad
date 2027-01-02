@@ -49,7 +49,7 @@ export function openConversation(
   const rows = messages.map((m) => ({ ...m, conversation_id: conversation.id }));
   const row = {
     type: Conversation.type,
-    message_ids: JSON.stringify(rows.map((m) => ({ id: m.id, type: FlowMessage.type, ts: m.created_date }))),
+    message_ids: JSON.stringify(rows.map((m) => ({ typeid: `${FlowMessage.type}-${m.id}`, ts: m.created_date }))),
     ...conversation,
   };
   let kept: unknown = null;

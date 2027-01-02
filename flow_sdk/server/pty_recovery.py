@@ -150,10 +150,8 @@ async def reconcile_orphaned_workers() -> None:
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.agentic_process.session_status import (
         CLOSING,
+        IN_TURN_STATUSES,
         STARTING,
-        WAITING_PLAN,
-        WAITING_QUESTION,
-        WORKING,
         StatusEvent,
     )
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
@@ -162,7 +160,7 @@ async def reconcile_orphaned_workers() -> None:
         # Only a status a restart can change (``StatusEvent.BACKEND_RESTARTED``); a route row's worker
         # lives elsewhere.
         procs = await AgenticProcess.local_rows(entities_filter=QueryFilter(
-            match=ExpressionNode(op=QueryOp.IN, operands=["status", [WORKING, STARTING, CLOSING, WAITING_QUESTION, WAITING_PLAN]])
+            match=ExpressionNode(op=QueryOp.IN, operands=["status", [*IN_TURN_STATUSES, STARTING, CLOSING]])
         ))
     except Exception:
         logger.exception("reconcile: failed to enumerate processes")

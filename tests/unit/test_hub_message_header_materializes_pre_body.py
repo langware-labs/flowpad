@@ -91,12 +91,13 @@ async def test_artifact_header_materializes_when_bundle_download_fails(
 
 @pytest.mark.asyncio
 async def test_artifact_success_does_not_double_persist(initialize_test_db) -> None:
-    """When the bundle download SUCCEEDS with no existing row, unpack already
-    materialised the row — the function returns without re-persisting a header."""
+    """When the bundle download SUCCEEDS with no existing row, the pull stored the
+    hub's row — the function returns without re-persisting a header."""
     save_spy = AsyncMock()
+    stored = FlowMessage.model_validate({**_artifact_hub_payload(), "remote": True})
 
     with (
-        patch.object(fma.FlowMessage, "get_one", new=AsyncMock(return_value=None)),
+        patch.object(fma.FlowMessage, "get_one", new=AsyncMock(side_effect=[None, stored])),
         patch.object(fma, "_download_and_unpack_bundle", new=AsyncMock(return_value=True)),
         patch.object(fma.FlowMessage, "save", new=save_spy),
         patch.object(fma, "from_jsonl", side_effect=RuntimeError("must not reach pointer-append")),
@@ -104,7 +105,7 @@ async def test_artifact_success_does_not_double_persist(initialize_test_db) -> N
         result = await fma._process_single_hub_message(_artifact_hub_payload())
 
     assert result == _FM_ID
-    # unpack owns the row on the success path — no second header save here.
+    # the pull owns the row on the success path — no second header save here.
     assert save_spy.await_count == 0
 
 

@@ -238,11 +238,11 @@ Columns:
 | 142 | /dock/machine/network | which of the project's secrets are actually attached to this box | /dock/machine/secrets |
 | 143 | /dock/machine/processes | is this sandbox running out of memory? I want the cpu and memory graphs | /dock/machine/metrics |
 | 144 | /dock/system_profile/plugins | ok and the github repos it knows about? | /dock/system_profile/repos |
-| 145 | /dock/lens/heartbeat/errors/open | now just the ones I snoozed | /dock/lens/heartbeat/errors/snoozed |
-| 146 | /dock/lens/heartbeat/errors/all | the same error shows up 20 times in this list, where do I stop it duplicating | /dock/preferences/errors |
+| 145 | /dock/lens/heartbeat/events/live | give me this as raw json instead | /dock/lens/heartbeat/events/json |
+| 146 | /dock/lens/heartbeat/events/live | it only keeps the last few hook events, where do I make it remember more | /dock/preferences/debug |
 | 147 | /dock/agentic_process/<id> | which flow comands got fired off lately? the whole command history | /dock/lens/cli/log/all |
 | 148 | /dock/capabilities | I skipped the first-run setup and half of this list is unavailable, walk me through that wizard again | ACTION: setup-wizard |
-| 149 | /dock/lens/heartbeat/errors/open | open the diagnosis report I made after these errors yesterday | entity:flowpad_diagnosis |
+| 149 | /dock/lens/cli/log/all | open the diagnosis report I made after these errors yesterday | entity:flowpad_diagnosis |
 | 150 | /dock/capabilities | github says unavailable here but gh is definitely installed, figure out why and fix it | AGENTIC |
 
 ### P. Preferences and settings (10)
@@ -256,7 +256,7 @@ Columns:
 | 155 | /dock/assets/project-home | which tools is claude code allowed to run for this project — the permissions in its settings.json | /dock/settings \| /dock/settings/permissions |
 | 156 | /dock/preferences | where do I stash an app secret so it lands in my keychain | ACTION: settings-secrets \| /dock/machine/secrets |
 | 157 | /dock/home | I want flowpad to use a different sqlite file than the default one, where's that | ACTION: settings-database |
-| 158 | /dock/lens/heartbeat/errors/<status> | this list shows the same failure a hundred times, can it colapse the duplicates | /dock/preferences/errors |
+| 158 | /dock/lens/heartbeat/events/live | the smart navigation log is too noisy, can i swich it off | /dock/preferences/advanced |
 | 159 | /dock/preferences/advanced | im handing this mac to someone else, sign me out of my account | ACTION: logout |
 | 160 | /dock/preferences/notifications | turn this off, and while you're at it switch everything to french and bump the scrollback to 20k | AGENTIC |
 

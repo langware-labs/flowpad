@@ -213,9 +213,9 @@ User-facing contract for laying out a **dataset** on disk: a folder under `agent
 
 ### [Scan and Discovery](data-management/scan-and-discovery.md)
 
-The filesystem scan layer: `FSRecord.discover(type)` (O(N) directory scan over `<records_root>/<type>/`) plus the indexer walkers in `flow_sdk/fs_store/indexer/` that orchestrate scan/index across types with JSONL logging (the older `SchemaRegistry.discover()`/`Record.discover_one()` no longer exist). Covers the `RecordQuery` filter/sort/paginate pipeline and the error/claude\_error parallel discovery path. (Note: scan API endpoints are driven through the index orchestration / system-tools layer, not a `POST /api/v1/search/reindex` route, which no longer exists.)
+The filesystem scan layer: `FSRecord.discover(type)` (O(N) directory scan over `<records_root>/<type>/`) plus the indexer walkers in `flow_sdk/fs_store/indexer/` that orchestrate scan/index across types with JSONL logging (the older `SchemaRegistry.discover()`/`Record.discover_one()` no longer exist). Covers the `RecordQuery` filter/sort/paginate pipeline. (Note: scan API endpoints are driven through the index orchestration / system-tools layer, not a `POST /api/v1/search/reindex` route, which no longer exists.)
 
-**Key source files:** `flow_sdk/fs_store/fs_record.py`, `flow_sdk/fs_store/schema_registry.py`, `flow_sdk/fs_store/indexer/`, `flow_sdk/builtin/claude_session.py`, `flow_sdk/fs_store/record_query.py`, `flow_sdk/fs_store/operations/record_error.py`, `flow_sdk/fs_store/operations/claude_error.py`
+**Key source files:** `flow_sdk/fs_store/fs_record.py`, `flow_sdk/fs_store/schema_registry.py`, `flow_sdk/fs_store/indexer/`, `flow_sdk/builtin/claude_session.py`, `flow_sdk/fs_store/record_query.py`, `flow_sdk/fs_store/operations/record_error.py`
 
 ***
 

@@ -4,7 +4,13 @@ import { dataContext } from '../../FlowSync/context';
 import { dataManager } from '../../APIEntity';
 import { OAuthMessage } from '../../websocket';
 import { TypeId } from '../../models/TypeId';
-import { EntityEnv, EnvVarType, oauthProviderDisplayName } from '../../models/env_var';
+import {
+  EntityEnv,
+  EnvVarType,
+  oauthProviderDisplayName,
+  type OAuthAccount,
+  type OAuthScopeGroup,
+} from '../../models/env_var';
 import { connectionManager } from '../../websocket';
 import { BrowserAuthWindow, MockAuthWindow, OAuthWindow } from './oauth-window';
 
@@ -42,6 +48,9 @@ export enum OAuthEventType {
    *  (RFC 8628). UI listens and renders a modal with `user_code` + verify URL. */
   DEVICE_FLOW_START = 'on_oauth_device_flow_start',
   CODE_FLOW_START = 'on_oauth_code_flow_start',
+  /** The provider's page is next, and there is something to say first: what is read and where it goes. The UI
+   *  shows it and calls `answer`; the page opens only on a yes. */
+  CONSENT_NOTICE = 'on_oauth_consent_notice',
 }
 
 /** What a sign-in was for. One provider has several (Google's Drive, Gmail), so its name alone does not say. */
@@ -104,6 +113,17 @@ export interface OAuthCodeFlowPayload extends OAuthFlowAsk {
   sharedEntityVarName?: string;
 }
 
+/** Payload emitted by CONSENT_NOTICE. The words are the provider's owner's (the hub's sign-in definition). */
+export interface OAuthConsentNoticePayload {
+  provider: string;
+  /** The provider's own name, for the button ("Google"). */
+  providerTitle: string;
+  /** What is connected ("Gmail"). */
+  title: string;
+  notice: string;
+  answer: (goOn: boolean) => void;
+}
+
 export interface OAuthProvider {
   name: string;
   display_name: string;
@@ -112,6 +132,10 @@ export interface OAuthProvider {
   kind?: OAuthFlowKind;
   /** Scopes the flow will request; empty when the owning side does not publish them. */
   scopes?: string[];
+  /** What a person connects at it, each with a sign-in of its own; none: the provider is one thing. */
+  groups?: OAuthScopeGroup[];
+  /** The accounts signed in to it, per group. */
+  accounts?: OAuthAccount[];
 }
 
 /** The OAuth grants a provider's flow can use. Mirrors the backend's
@@ -530,15 +554,34 @@ export class OAuthService {
       }
 
       // Loopback flow (Anthropic et al.): adapt to OAuthClientRequestInfo + popup.
-      const authUrl = String(raw.auth_url ?? raw.url ?? '');
-      if (!authUrl) {
-        throw new Error(`Invalid OAuth response for ${provider}: missing auth_url`);
-      }
-      const oauthRequestInfo: OAuthClientRequestInfo = {
-        provider,
-        auth_url: authUrl,
-        oauth_request_id: String(raw.oauth_request_id ?? raw.state ?? ''),
+      const toOpen = (answer: Record<string, unknown> | null): OAuthClientRequestInfo => {
+        const authUrl = String(answer?.auth_url ?? answer?.url ?? '');
+        if (!authUrl) {
+          throw new Error(`Invalid OAuth response for ${provider}: missing auth_url`);
+        }
+        return {
+          provider,
+          auth_url: authUrl,
+          oauth_request_id: String(answer?.oauth_request_id ?? answer?.state ?? ''),
+        };
       };
+      let oauthRequestInfo = toOpen(raw);
+      if (raw.notice) {
+        if (!(await this.saidFirst(provider, raw))) {
+          await this.cancelFlow(provider, oauthRequestInfo.oauth_request_id, targetEntity);
+          this.emitFlowComplete({
+            ...ask,
+            provider,
+            status: OAuthStatus.CANCELLED,
+            oauth_request_id: oauthRequestInfo.oauth_request_id,
+            targetEntity,
+            attachSuccess: null,
+          });
+          return null;
+        }
+        // The address passes this machine's gate for one minute only, and reading takes what it takes: open one made now.
+        oauthRequestInfo = toOpen(await dataManager.callAction<unknown, Record<string, unknown>>(actionInfo));
+      }
       const popupWindow = await this.createOAuthPopupWindow(oauthRequestInfo.auth_url, provider);
       if (!popupWindow) {
         console.error(`[OAuthService] Failed to create popup window`);
@@ -562,6 +605,20 @@ export class OAuthService {
       }
       throw Object.assign(new Error(oauthErrorText(error, `Could not connect to ${provider}.`)), { cause: error });
     }
+  }
+
+  /** Show the sign-in's notice and wait for the person. An app with no window for it goes straight on. */
+  private saidFirst(provider: string, raw: Record<string, unknown>): Promise<boolean> {
+    return new Promise((answer) => {
+      const shown = dataManager.emit(OAuthEventType.CONSENT_NOTICE, {
+        provider,
+        providerTitle: String(raw.provider_title || provider),
+        title: String(raw.title || raw.provider_title || provider),
+        notice: String(raw.notice),
+        answer,
+      } satisfies OAuthConsentNoticePayload);
+      if (!shown) answer(true);
+    });
   }
 
   public async submitAuthorizationCode(flow: OAuthCodeFlowPayload, code: string): Promise<void> {

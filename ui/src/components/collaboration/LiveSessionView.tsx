@@ -29,7 +29,7 @@ import { FileDropZone } from '@src/components/conversation/file-drop';
 import { LatestScroll } from '@src/components/conversation/LatestScroll';
 import { MarkdownView } from '@src/components/markdown-view';
 import { TurnKindTicks, useTurnKindLabels } from './TurnKinds';
-import { useApproveLiveSession } from './useApproveLiveSession';
+import { approveLiveSession } from './approve-live-session';
 import { SessionRoleBadge } from './SessionRoleBadge';
 import {
   failedPromptOf,
@@ -99,7 +99,7 @@ function statusLine(status: string | undefined, hostName: string, kinds: string)
  * session: a local session that starts at the session's latest message.
  */
 function SessionOnLatestMessage({ conversationId, messageId }: { conversationId: string; messageId: string }) {
-  const { conversation, task } = useConversation(conversationId);
+  const { conversation } = useConversation(conversationId);
   const buildPrompt = useCallback(
     () =>
       buildMessageStartPrompt(new TypeId(Conversation.type, conversationId), new TypeId(FlowMessage.type, messageId)),
@@ -108,7 +108,6 @@ function SessionOnLatestMessage({ conversationId, messageId }: { conversationId:
   return (
     <ConversationHeaderSession
       conversation={conversation ?? null}
-      task={task}
       buildPrompt={buildPrompt}
       testIdPrefix="live-session"
     />
@@ -162,7 +161,6 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
   // scan reads every message's attachments, on a list that grows.
   const firstPrompt = useMemo(() => messages.find((m) => isPromptMessage(m)) ?? null, [messages]);
 
-  const { approve, picker: approvePicker } = useApproveLiveSession();
   const [unticked, setUnticked] = useState<string[]>([]);
   const { line: kindsLine } = useTurnKindLabels();
   const retryFailedPrompt = useRetryFailedPrompt();
@@ -282,7 +280,6 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
 
   return (
     <FileDropZone className="flex h-full flex-col" data-testid="live-session-view">
-      {approvePicker}
       <div className="flex flex-shrink-0 items-center gap-2 border-b px-4 py-1.5">
         {conversationId && (
           <button
@@ -343,7 +340,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
                 <Button
                   size="sm"
                   className="bg-blue-600 text-white hover:bg-blue-500"
-                  onClick={() => void runAction('approve', () => approve(session, { turnKinds: ticked }))}
+                  onClick={() => void runAction('approve', () => approveLiveSession(session, { turnKinds: ticked }))}
                   disabled={!!busy}
                   title={t`Approve this live session only`}
                   data-testid="live-session-approve"

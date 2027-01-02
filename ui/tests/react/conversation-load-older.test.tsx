@@ -88,9 +88,11 @@ describe('a conversation longer than its window', () => {
     cleanup();
     const get = vi.spyOn(apiClient, 'get');
     render(
-      <MemoryRouter>
-        <ConversationContextPanel task={null} conversation={conversation} conversationId={conversation.id} />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ConversationContextPanel task={null} conversation={conversation} conversationId={conversation.id} />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     await waitFor(
       () =>

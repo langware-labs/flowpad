@@ -1,18 +1,34 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Conversation, FlowMessage, TypeId } from '@sdk';
 import { ActionButtons } from '@src/components/action-buttons/ActionButtons';
+import { AutomationPrefix } from '@src/components/automations/AutomationPrefix';
 import type { Viewer } from '@src/components/conversation-app/feed';
 import { useReadLongEnough } from '@src/lib/focused-for';
 import { useRunningApp } from '@src/components/conversation-app/useRunningApp';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useNavigationActions } from '@src/navigation/useDockNavigation';
-import type { NotificationWidgetProps } from '@src/notifications/widget-registry';
+import type { NotificationTitleProps, NotificationWidgetProps } from '@src/notifications/widget-registry';
 import { attachedEntities } from './useAttachments';
 
 /** A message that arrived is somebody else's, and its notice names them already. */
 const VIEWER: Viewer = { selfIds: [], nameOf: (message) => message.sender_name ?? '', entitiesOf: attachedEntities };
 const SLOTS = 'notification,block';
+
+/** The title of a message's arrival: of one an automation wrote, what the automation is and then its name. */
+export function NotificationTitle({ about, title }: NotificationTitleProps) {
+  const { data: message } = useEntity<FlowMessage>(new TypeId(FlowMessage.type, about.message), { watch: true });
+  const automation = message?.writtenByAutomation;
+  if (!automation) return <>{title}</>;
+  return (
+    <>
+      <div className="mb-1">
+        <AutomationPrefix mark={automation} closed />
+      </div>
+      <span dir="auto">{automation.name}</span>
+    </>
+  );
+}
 
 /**
  * What the conversation's app puts in the notice of a message's arrival (`show({ notification })`): a line, buttons

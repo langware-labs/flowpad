@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import AsyncIterator, List
 
 from starlette.datastructures import UploadFile
-from starlette.responses import Response, StreamingResponse
+from starlette.responses import FileResponse, Response, StreamingResponse
 
 from flow_sdk.api.fs.fs_api import EntityFSReqInfo, VFSPath
 from flow_sdk.assets.layout import File
@@ -568,7 +568,7 @@ async def watch_file(request_info: RequestInfo, fs_info: EntityFSReqInfo, *, on:
     return ApiSuccessResponse(data=True)
 
 
-async def download(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> StreamingResponse | ApiFailResponse:
+async def download(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> Response | ApiFailResponse:
     """Download file.
 
     Args:
@@ -576,7 +576,7 @@ async def download(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> Strea
         fs_info: Filesystem request info with file path
 
     Returns:
-        StreamingResponse with file contents or error response
+        The file (the asked part, 206, for a ``Range`` request) or error response
     """
     if request_info.method != "get":
         return ApiFailResponse(message="Download action requires GET method")
@@ -605,16 +605,6 @@ async def download(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> Strea
             ):
                 return ApiFailResponse(message="File not found", status_code=404)
 
-        # Pull the first chunk before answering: a path that exists but cannot be streamed (a folder) must fail
-        # here as a 404, not after a 200 has gone out and the stream dies mid-response.
-        chunks: AsyncIterator[bytes] = storage.stream(fs_info.vpath.abs_vfspath)
-        first = await anext(chunks, b"")
-
-        async def stream() -> AsyncIterator[bytes]:
-            yield first
-            async for chunk in chunks:
-                yield chunk
-
         filename = fs_info.vpath.filename
         media_type = _get_media_type(filename)
         # Use inline disposition for media so browsers can render them in
@@ -625,6 +615,27 @@ async def download(request_info: RequestInfo, fs_info: EntityFSReqInfo) -> Strea
         headers = {
             "Content-Disposition": make_content_disposition(filename, inline=is_inline),
         }
+
+        # A player jumps ahead by asking for part of the file; answered with the whole of it, the browser treats
+        # the video as unseekable. ``no-cache``: a part carries validators, which alone would let the browser
+        # keep an older version of an edited file.
+        if request_info.request is not None and "range" in request_info.request.headers:
+            local_path = storage._local_full_path(fs_info.vpath.abs_vfspath)
+            if not os.path.isfile(local_path):
+                raise FileNotFoundError(local_path)
+            open(local_path, "rb").close()  # unreadable must fail here, not after a 206 has gone out
+            return FileResponse(local_path, media_type=media_type, headers={**headers, "Cache-Control": "no-cache"})
+
+        # Pull the first chunk before answering: a path that exists but cannot be streamed (a folder) must fail
+        # here as a 404, not after a 200 has gone out and the stream dies mid-response.
+        chunks: AsyncIterator[bytes] = storage.stream(fs_info.vpath.abs_vfspath)
+        first = await anext(chunks, b"")
+
+        async def stream() -> AsyncIterator[bytes]:
+            yield first
+            async for chunk in chunks:
+                yield chunk
+
         return StreamingResponse(
             content=stream(),
             media_type=media_type,

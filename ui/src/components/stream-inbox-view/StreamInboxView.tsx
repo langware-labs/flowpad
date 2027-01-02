@@ -34,6 +34,7 @@ import { NewConversationDialog } from '@src/components/new-conversation-dialog/N
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
 import {
   Conversation,
+  Trigger,
   ticketOfTeamConversation,
   FlowMessage,
   Invitation,
@@ -52,6 +53,7 @@ import {
   unarchiveConversation,
   conversationRowMessageIds,
   type AgenticProcess,
+  type AutomationMark,
   type DataSource,
   drivenMachineOf,
   isDeploymentParticipant,
@@ -61,7 +63,11 @@ import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
 import { EntityBatchHydrator, useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
-import { automateState, useConversationAutomationMarks } from '@src/hooks/conversation/useMessageAutomationSessions';
+import {
+  automateState,
+  useConversationAutomationMarks,
+  usePrivateAnswers,
+} from '@src/hooks/conversation/useMessageAutomationSessions';
 import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
 import { DialogClose } from '@src/components/ui/dialog';
@@ -90,6 +96,13 @@ import { TagFilterButton } from './TagFilterButton';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { MessageTags } from '@src/components/tags/MessageTags';
 import { AppStatusChip } from '@src/components/nano-app/AppStatusChip';
+import {
+  AutomationPrefix,
+  PhoneAutomationKind,
+  PhoneAutomationOutcome,
+  automationOf,
+  useAutomationKinds,
+} from '@src/components/automations/AutomationPrefix';
 import { ClassifyDialog, useClassifyRun } from '@src/components/tags/ClassifyTable';
 import {
   type ChannelAttribution,
@@ -131,13 +144,14 @@ import {
   compareConversationsByRecency,
   isDeskTicket,
 } from '@src/components/conversation/conversation-category';
-import { agentWrote, authoredBy, senderOf } from '@sdk/models/MessageSender';
+import { agentWrote, authoredBy, openedFromFile, senderOf } from '@sdk/models/MessageSender';
 import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
 import { ContactName } from '@src/components/contacts/ContactName';
+import { FromFile } from '@src/components/contacts/FromFile';
 import { usePeople, writerOf, type PersonLookup } from '@src/components/contacts/person';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
@@ -239,6 +253,8 @@ function readStoredChannels(key: string | null): string[] {
 // On the desktop the three texts SEARCH the whole stream inbox (`stream-inbox-search`); the date narrows
 // the rows listed. The hub page has no search: From and Subject narrow the page it shows (sender names,
 // subject + preview) and there is no Message box.
+/** No conversations: the hub holds no private answers, they stay on the person's computer. */
+const NO_IDS: string[] = [];
 const NO_COLUMN_FILTER: StreamInboxColumns = { from: '', subject: '', q: '', date: 'any' };
 
 /** `ids` with `id` in or out; the same set when nothing changes, so a row's report costs no render. */
@@ -309,6 +325,8 @@ interface ConversationListRowProps extends StreamInboxGroupRow {
   automationMark?: AgenticProcess;
   /** The newest session asked to automate a message of this conversation. */
   automateSession?: AgenticProcess;
+  /** What an automation answered privately in this conversation, until it is shared or dismissed. */
+  privateAnswer?: AutomationMark;
   conv: Conversation;
   mobile?: boolean;
   /** What the row shows of `conv` and its two sessions, as one string (`rowRevision`). The store
@@ -378,8 +396,13 @@ function teamNotes(team: Conversation | undefined): number | null {
 /** `ConversationListRow`'s `revision`: everything stored on the row's conversation, plus its
  *  automation mark's state. A field the row reads through a hook (its messages, the viewer)
  *  re-renders it on its own. */
-export function rowRevision(conv: Conversation, automationMark?: AgenticProcess, automate?: AgenticProcess): string {
-  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}|${automate ? `${automate.id}:${automateState(automate)}` : ''}`;
+export function rowRevision(
+  conv: Conversation,
+  automationMark?: AgenticProcess,
+  automate?: AgenticProcess,
+  privateAnswer?: AutomationMark,
+): string {
+  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}|${automate ? `${automate.id}:${automateState(automate)}` : ''}|${privateAnswer?.trigger_id ?? ''}`;
 }
 
 /** Every own field of an entity (stored, projected and private alike), as JSON. One that cannot
@@ -433,6 +456,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   onOpenConversation,
   automationMark,
   automateSession,
+  privateAnswer,
   teamNotes: teamNoteCount = null,
 }: ConversationListRowProps) {
   const rowId = conv.id;
@@ -485,6 +509,8 @@ export const ConversationListRow = memo(function ConversationListRow({
   // is shared with RecentConversationsStrip. Viewer-relative facts (invitation,
   // unread) are resolved against the local user here. ``archived`` compares the
   // pointer ts (not the FlowMessage) so it doesn't race the async FM fetch.
+  // An automation's conversation: its row starts with the automation, not with a person or a channel.
+  const automation = automationOf(latestMessage, firstMessage);
   const facets = conversationFacets({
     conv,
     firstMessage,
@@ -577,10 +603,10 @@ export const ConversationListRow = memo(function ConversationListRow({
     const pushWriter = (m: FlowMessage | null | undefined) => {
       if (!m) return;
       const { name, isMe } = writerOf(known, m, conv);
-      pushName(name, isMe || authoredBy(senderOf(m), [cloudUserId, localUserId]));
+      pushName(name, isMe || (!m.writtenByAutomation && authoredBy(senderOf(m), [cloudUserId, localUserId])));
     };
     pushWriter(latestMessage);
-    if (conv.isChannel) {
+    if (conv.isChannel || conv.automationId) {
       // A channel's people are on the channel, not on the Flowpad roster: whoever opened it (the person,
       // usually) beside whoever spoke last (often the answering agent).
       pushWriter(firstMessage);
@@ -618,8 +644,13 @@ export const ConversationListRow = memo(function ConversationListRow({
   ]);
 
   const senderLabel = participantNames.join(', ');
+  // The last word was opened from a file: the row says so, beside the name the file claims.
+  const fromFile = latestMessage && openedFromFile(latestMessage) && (
+    <FromFile says={latestMessage.sender_name} dotted />
+  );
   // One sender from another channel: the row names their contact, where trust and the matcher live.
-  const sender = participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
+  const sender =
+    !fromFile && participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
   const convTypeId = useMemo(() => (conv.id ? new TypeId(Conversation.type, conv.id) : null), [conv.id]);
   const AppIcon = useAppIcon(conv);
   // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
@@ -631,6 +662,7 @@ export const ConversationListRow = memo(function ConversationListRow({
       members.some(isDeploymentParticipant) &&
       members.every((p) => isDeploymentParticipant(p) || known(p).isMe));
   const AgentIcon = drivenMachine ? Laptop : iconForType('agent');
+  const AutomationIcon = iconForType(Trigger.type);
   // The stream inbox subject is the conversation's own user-set / hub-synced title
   // (NewConversationDialog at creation; carried in the bundle on cross-user
   // send). A task that happens to sit in the conversation's shared context is
@@ -777,8 +809,14 @@ export const ConversationListRow = memo(function ConversationListRow({
             className="relative grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mobile-tint)] text-sm font-semibold text-[var(--mobile-brand)]"
             aria-hidden
           >
-            {withAgent || drivenMachine ? <AgentIcon className="size-5" /> : initialsFromLabel(senderLabel)}
-            {ChannelIcon && (
+            {automation ? (
+              <AutomationIcon className="size-5" />
+            ) : withAgent || drivenMachine ? (
+              <AgentIcon className="size-5" />
+            ) : (
+              initialsFromLabel(senderLabel)
+            )}
+            {ChannelIcon && !automation && (
               <ChannelIcon className="absolute -bottom-1 -end-1 size-5 rounded-full bg-background p-0.5 text-muted-foreground" />
             )}
           </span>
@@ -790,7 +828,7 @@ export const ConversationListRow = memo(function ConversationListRow({
                 className={cn('flex-1 truncate text-[15px] font-medium', isUnread && 'font-bold')}
                 data-testid="stream-inbox-row-sender"
               >
-                {senderLabel}
+                {automation ? <PhoneAutomationKind mark={automation} /> : fromFile || senderLabel}
               </span>
               {isFavorited && (
                 <Star className="size-3.5 shrink-0 fill-amber-500 text-amber-500" aria-label={t`Starred`} />
@@ -802,11 +840,18 @@ export const ConversationListRow = memo(function ConversationListRow({
               className={cn('block truncate text-sm', isUnread && 'font-semibold')}
               data-testid="stream-inbox-row-subject-line"
             >
+              {automation && <PhoneAutomationOutcome mark={automation} />}
               {subject}
             </span>
             <span dir="auto" className="mobile-subtitle block truncate">
               {appHeader ?? snippet}
             </span>
+            {privateAnswer && (
+              <span className="mt-1 block truncate text-sm" data-testid="stream-inbox-row-private-answer">
+                <AutomationPrefix mark={privateAnswer} />
+                <span dir="auto">{privateAnswer.name}</span>
+              </span>
+            )}
           </span>
         </button>
         <div className="flex shrink-0 flex-col items-center">
@@ -923,13 +968,13 @@ export const ConversationListRow = memo(function ConversationListRow({
             contact={{ name: sender.display_name, user_id: sender.id }}
             testId="stream-inbox-row-sender-name"
           />
-        ) : convId && !isInvitationRow ? (
+        ) : convId && !isInvitationRow && !fromFile ? (
           // The people of the thread: the names open the list of them, an entry opens that person's card.
           <PeopleMenu conversation={conv} typeId={convTypeId} className="flex-1">
             {senderLabel}
           </PeopleMenu>
         ) : (
-          <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
+          <span className="min-w-0 flex-1 truncate">{fromFile || senderLabel}</span>
         )}
         {/* Trust, the matcher at work and its question sit on the name; none of them opens the row. */}
         {!!conv.untrusted_count && (
@@ -957,7 +1002,7 @@ export const ConversationListRow = memo(function ConversationListRow({
           <ConversationAttachmentsButton conversationId={convId} count={fileCount} />
         )}
       </span>
-      <span className="min-w-0 flex-1 truncate" data-testid="stream-inbox-row-subject-line">
+      <span className={cn('min-w-0 truncate', !privateAnswer && 'flex-1')} data-testid="stream-inbox-row-subject-line">
         {/* Channel conversations carry exactly one compact source chip; hub
             rows have no origin and render none — absence means "ours". A
             source-backed ticket wears the source chip (the desk's name) instead of
@@ -978,7 +1023,7 @@ export const ConversationListRow = memo(function ConversationListRow({
           <RunSessionButton process={automationMark} size="row" testId="stream-inbox-row-automation" />
         )}
         {filesHere && parentId && convId && <GroupMark conversationId={convId} parentId={parentId} />}
-        <SourceChip attribution={attribution} className="me-1" expandOnHover room={conv.room?.name} />
+        {!automation && <SourceChip attribution={attribution} className="me-1" expandOnHover room={conv.room?.name} />}
         {filesHere && conv.project_id && convId && <RowProjectChip conversationId={convId} projectId={conv.project_id} />}
         <ConversationMarkChips marks={conv.marks} />
         {/* Accepted is the normal ending — only an unanswered or refused share earns a chip. */}
@@ -989,7 +1034,8 @@ export const ConversationListRow = memo(function ConversationListRow({
             className="me-1"
           />
         )}
-        {AppIcon && <AppIcon className="me-1.5 inline-block size-4 align-[-3px] text-muted-foreground" data-testid="stream-inbox-row-app" />}
+        {automation && <AutomationPrefix mark={automation} />}
+        {AppIcon && !automation && <AppIcon className="me-1.5 inline-block size-4 align-[-3px] text-muted-foreground" data-testid="stream-inbox-row-app" />}
         {/* dir="auto" isolates each part: an RTL subject + RTL snippet would otherwise
             merge into one RTL run that pushes the subject past the truncated edge. */}
         {toggleLabel ? (
@@ -1015,7 +1061,7 @@ export const ConversationListRow = memo(function ConversationListRow({
         {(appHeader ?? snippet) && (
           <>
             <span className="mx-1 text-muted-foreground">—</span>
-            <AppStatusChip status={latestMessage?.app?.status} className="me-1.5" />
+            {!automation && <AppStatusChip status={latestMessage?.app?.status} className="me-1.5" />}
             <span
               dir="auto"
               className="text-muted-foreground"
@@ -1026,6 +1072,14 @@ export const ConversationListRow = memo(function ConversationListRow({
           </>
         )}
       </span>
+      {privateAnswer && (
+        // Outside the line that is cut: a long message must not hide that it was answered.
+        <span className="-ms-2 min-w-0 flex-1 shrink-0 basis-auto truncate" data-testid="stream-inbox-row-private-answer">
+          <span className="me-1 text-muted-foreground">—</span>
+          <AutomationPrefix mark={privateAnswer} />
+          <span dir="auto" className="text-foreground/80">{privateAnswer.name}</span>
+        </span>
+      )}
       {latestMessage && <MessageTags message={latestMessage} compact automate={automateSession} />}
       <span className="shrink-0 text-xs text-muted-foreground transition-opacity group-hover:opacity-0 pointer-coarse:!opacity-100">
         {time}
@@ -1342,14 +1396,20 @@ export function StreamInboxView({
   // A single search field covers all three columns. Explicit From or Subject keeps
   // the column filters' usual "match all" semantics.
   const quickSearch = mobile && !search.from && !search.subject ? search.q : '';
+  const subjectKindsKey = useAutomationKinds(quickSearch || search.subject).join(',');
+  const subjectKinds = useMemo(() => subjectKindsKey.split(',').filter(Boolean), [subjectKindsKey]);
   const [searchError, setSearchError] = useState<unknown>(null);
   const [hitIds, setHitIds] = useState<string[]>([]);
   useEffect(() => {
     setSearchError(null);
     if (!searchActive) return;
     const findIds = async () => {
-      if (!quickSearch) return searchStreamInbox(search, agentId, tagFilters);
-      const queries = [search, { ...search, q: '', from: quickSearch }, { ...search, q: '', subject: quickSearch }];
+      if (!quickSearch) return searchStreamInbox({ ...search, automation: subjectKinds }, agentId, tagFilters);
+      const queries: StreamInboxSearch[] = [
+        search,
+        { ...search, q: '', from: quickSearch },
+        { ...search, q: '', subject: quickSearch, automation: subjectKinds },
+      ];
       const hits = await Promise.all(queries.map((query) => searchStreamInbox(query, agentId, tagFilters)));
       return [...new Set(hits.flat())];
     };
@@ -1388,7 +1448,7 @@ export function StreamInboxView({
       stale = true;
       unwatch?.();
     };
-  }, [agentId, search, searchActive, tagFilters, grouped, mobile, quickSearch]);
+  }, [agentId, search, subjectKinds, searchActive, tagFilters, grouped, mobile, quickSearch]);
   // Only flat lists still filter rows locally. Grouped pages already applied the date and channel.
   const rowFilter = useMemo(() => {
     if (grouped) return undefined;
@@ -1541,6 +1601,7 @@ export function StreamInboxView({
   // The sessions automations started on the visible conversations' messages — one query, the newest per row.
   const conversationIds = useMemo(() => sorted.map((c) => c.id ?? '').filter(Boolean), [sorted]);
   const automationMarks = useConversationAutomationMarks(conversationIds);
+  const privateAnswers = usePrivateAnswers(desktopStreamInbox ? conversationIds : NO_IDS);
   const invitationIds = useMemo(() => {
     const ids = new Set<string>();
     for (const msg of batchedMessages) {
@@ -2522,7 +2583,7 @@ export function StreamInboxView({
                 {...group}
                 onToggleChildren={rowToggleChildren}
                 isFocused={false}
-                revision={`${rowRevision(conv, automationMarks.runs.get(conv.id ?? ''), automationMarks.automate.get(conv.id ?? ''))}|${notes}`}
+                revision={`${rowRevision(conv, automationMarks.runs.get(conv.id ?? ''), automationMarks.automate.get(conv.id ?? ''), privateAnswers.get(conv.id ?? ''))}|${notes}`}
                 teamNotes={notes}
                 onArchive={rowArchive}
                 onUnarchive={rowUnarchive}
@@ -2544,6 +2605,7 @@ export function StreamInboxView({
                 onOpenConversation={onOpenConversation}
                 automationMark={automationMarks.runs.get(conv.id ?? '')}
                 automateSession={automationMarks.automate.get(conv.id ?? '')}
+                privateAnswer={privateAnswers.get(conv.id ?? '')}
               />
             );
           })}

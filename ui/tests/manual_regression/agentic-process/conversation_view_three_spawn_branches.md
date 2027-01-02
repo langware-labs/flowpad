@@ -14,8 +14,8 @@ id: 29430b8b-4024-5ed6-b018-2b2ea34b70d1
 >   has no reachable UI trigger and `task.my_process_id` is never read/written by
 >   any rendered component. The scenario could not pass as written.
 > - THIS REWRITE 2026-07-07 encodes the ACTUALLY-SHIPPED conversation-session
->   lifecycle: `useConversationSession.ts` (start/open) surfaced by
->   `ConversationHeaderSession.tsx` (header `ContextWorkerToolbar`) and the drawer's
+>   lifecycle: the one worker button (`ContextWorkerButton`) in
+>   `ConversationHeaderSession.tsx` (the header) and the drawer's
 >   `ConversationContextPanel.tsx` (Private Context "Add → Session"). The session
 >   is keyed to the CONVERSATION, not a task: one `AgenticProcess` with
 >   `process_type === 'conversation'` (`ProcessKind.Conversation`), linked onto
@@ -24,8 +24,8 @@ id: 29430b8b-4024-5ed6-b018-2b2ea34b70d1
 
 # Conversation session lifecycle — launch, open-reuse, no duplication
 
-Contract under test (`ui/src/components/conversation/useConversationSession.ts`,
-`ConversationHeaderSession.tsx`, `ts_sdk/.../agentic-process.ts::launch`):
+Contract under test (`ui/src/components/workers/`, `ConversationHeaderSession.tsx`,
+`start-worker`):
 
 - **Launch** on a conversation with a mapped project: the header
   `ContextWorkerToolbar` shows a launch button per worker. Launching spawns exactly one
@@ -76,6 +76,4 @@ process lifecycle itself (`existing.start()` / `openShellProcess` recovers the
 PTY; see terminal/pty recovery coverage). The headless Approve & Execute path
 (`execute-prompt` on a flow_message) is backend-owned and requires an inbound
 message fixture; it is covered at the API layer by the hub/message suites, not
-by this browser scenario. The dead `useMyProcess`/`OpenInClaudeButton`/
-`task.my_process_id` path is a reported finding for the design owner to delete
-or re-wire — it is intentionally NOT tested here because it renders nowhere.
+by this browser scenario.

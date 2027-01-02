@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 from typing import Any, ClassVar, FrozenSet, List, Optional
 
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
@@ -6,6 +7,7 @@ from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.own_icon import OwnIcon
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.fs_store.origin.field import OriginField
+from flow_sdk.fs_store.record_paths import shadow_dir_for
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.task_recap_spec import TaskSavedRecapSpec
@@ -102,9 +104,9 @@ class Task(ProjectedFields, OwnIcon, Entity):
     team_space_id: Optional[str] = APIField(None)
     worker_session_id: Optional[str] = APIField(None)
 
-    #: Where the row lives. ``repo`` (a person's task): a folder asset in the project, in git.
-    #: ``instance`` (a task an agent delegated): the DB and this machine's record shadow only —
-    #: runtime bookkeeping never touches the project's git tree. ``flow task keep`` promotes one.
+    #: Where the task's folder is kept. ``repo`` (a person's task): in the project, in git.
+    #: ``instance`` (one an agent delegated, a help desk ticket): in the record's own folder on this
+    #: machine, never in a project's git tree. ``flow task keep`` moves one into the project.
     placement: str = APIField("repo", persist=Persist.TRUE, sharing=Sharing.PRIVATE)
 
     #: This machine's last recap of the task, and the run working on the next one (or the last that
@@ -144,8 +146,8 @@ class Task(ProjectedFields, OwnIcon, Entity):
         """The person who asked is the person who does it: one author, nothing to hand over."""
         return bool(self.assignee_id or self.assignee) and self.is_assignee(self.reporter_id, self.reporter)
 
-    def is_file_backed(self) -> bool:
-        return bool(self.asset_ref) or self.placement != "instance"
+    def own_file_root(self) -> Optional[Path]:
+        return shadow_dir_for("task", self.id) if self.placement == "instance" else None
 
     async def save(self, owner=None, notify: bool = True) -> "Task":
         """Save, and record a local change of status, assignee, title or description as history

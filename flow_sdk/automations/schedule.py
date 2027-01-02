@@ -9,7 +9,7 @@ trigger the real job uses, without registering a job.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from typing import Optional
 
 from flow_sdk.schema.data_spec.automation_spec import ScheduleWhen
@@ -65,6 +65,11 @@ def read_schedule(expr: str, sched_type: Optional[str] = None, tz: Optional[str]
     return ScheduleWhen(preset="cron", **base)
 
 
+def clock(at: datetime | time) -> str:
+    """A time as a person reads it in a message: "9:00 AM"."""
+    return f"{at.hour % 12 or 12}:{at.minute:02d} {'AM' if at.hour < 12 else 'PM'}"
+
+
 def _every(seconds: int) -> str:
     for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
         if seconds % size == 0:
@@ -92,6 +97,20 @@ def schedule_text(when: ScheduleWhen) -> str:
     else:
         text = f"On the schedule {when.expr}"
     return text + zone
+
+
+def spoken_schedule(when: ScheduleWhen) -> str:
+    """The schedule as a sentence to a person says it: "Every day at 9:00 AM", "Once, on Dec 5 at 2:30 PM"."""
+    if when.preset == "once":
+        try:
+            at = datetime.fromisoformat(when.expr)
+        except ValueError:
+            return "Once"
+        at = at.astimezone() if at.tzinfo else at
+        return f"Once, on {at:%b} {at.day} at {clock(at)}"
+    if when.preset == "cron":
+        return "On a schedule"
+    return schedule_text(when.model_copy(update={"time": clock(time.fromisoformat(when.time))} if when.time else {}))
 
 
 def next_fire_times(expr: str, sched_type: Optional[str] = None, tz: Optional[str] = None,

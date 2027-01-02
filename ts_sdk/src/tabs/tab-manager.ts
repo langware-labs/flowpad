@@ -5,8 +5,9 @@ import { TypeId } from '../models/TypeId';
 import { EntityFactory } from '../schema/factory';
 import { EntityTypes } from '../schema/types';
 import { ViewType } from '../utils/ui/view-types';
-import { Tab, type ConfirmedStops, type INewTabOpts, type ITab, type TabEnsureResult, type VibeMode } from '../entities/tab';
+import { Tab, type ConfirmedStops, type INewTabOpts, type ITab, type OpenDockOpts, type TabEnsureResult, type VibeMode } from '../entities/tab';
 import { ConnectionManager, type BroadcastMessage, type DataOpType } from '../websocket';
+import type { NavigationCause } from './navigation-cause';
 import { TabLifecycleRegistry } from './tab-lifecycle-registry';
 import { computeReorder } from './tab-order';
 import { resolveNextTabPure } from './tab-selection';
@@ -30,7 +31,7 @@ export interface TabGateway {
   newTab(pointer: string, options?: INewTabOpts): Promise<Tab[]>;
   getFromDockPointer(
     dock: IDockPointer,
-    options?: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean; viewMode?: string | null },
+    options?: OpenDockOpts,
   ): Promise<TabEnsureResult>;
   resolveDockTarget(dock: IDockPointer): ReturnType<typeof Tab.resolveDockTarget>;
   activateById(tabId: string): Promise<void>;
@@ -313,12 +314,7 @@ export class TabManager {
   /** An open passes a mode only to initialize a new tab. */
   async ensureDock(
     dock: IDockPointer,
-    options: {
-      parentTabId?: string | null;
-      afterTabId?: string | null;
-      viewMode?: string | null;
-      pingCaller?: boolean;
-    } = {},
+    options: OpenDockOpts = {},
   ): Promise<TabEnsureResult> {
     return this.gateway.getFromDockPointer(dock, options);
   }
@@ -330,7 +326,7 @@ export class TabManager {
     return this.transitions.has(id);
   }
 
-  transition(tab: Tab, mode: string, intent: 'auto' | 'switch'): Promise<void> {
+  transition(tab: Tab, mode: string, intent: 'auto' | 'switch', cause?: NavigationCause): Promise<void> {
     const id = tab.id;
     const pending = this.transitions.get(id);
     if (pending) {
@@ -342,7 +338,7 @@ export class TabManager {
       const revision = tab.workspace_revision;
       let failure: unknown;
       try {
-        await Tab.transition(id, mode, intent, revision);
+        await Tab.transition(id, mode, intent, revision, cause);
       } catch (error) {
         failure = error;
       }

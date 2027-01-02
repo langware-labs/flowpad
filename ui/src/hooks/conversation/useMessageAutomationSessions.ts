@@ -8,6 +8,7 @@ import { useMemo, useRef } from 'react';
 import {
   AgenticProcess,
   Conversation,
+  ExpressionNode,
   FlowMessage,
   QueryFilter,
   QueryRequest,
@@ -19,11 +20,14 @@ import {
   isTurnError,
   isWorking,
   statusFamily,
+  type AutomationMark,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
-import { AUTOMATE_ROLE, SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
+import { AUTOMATE_ROLE, PLAN_ROLE, SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
 
 const NONE: AgenticProcess[] = [];
+const NO_ANSWERS: FlowMessage[] = [];
+const OWN_ROLES = new Set<unknown>([SESSION_ROLE.role, PLAN_ROLE.role]);
 
 /** What a session says about the rule that started it (`context_data["automation"]`, Python side). */
 export interface AutomationLineage {
@@ -63,7 +67,7 @@ const latestKey = () => LATEST;
 
 /** The newest session of a set (by `created_date`, as `newestBy` orders), or none. */
 export function latestSession(sessions: ReadonlyMap<string, AgenticProcess>): AgenticProcess | null {
-  return newestBy([...sessions.values()], latestKey).get('latest') ?? null;
+  return newestBy([...sessions.values()], latestKey, byRule).get('latest') ?? null;
 }
 
 const messageIdsWhere = (process: AgenticProcess, keep: (role: unknown) => boolean): string[] =>
@@ -110,19 +114,21 @@ function sessionConversationIds(process: AgenticProcess): string[] {
 
 const byRule = (p: AgenticProcess) => !!automationLineage(p);
 const byHand = (p: AgenticProcess) => !automationLineage(p);
+const openable = (p: AgenticProcess) => byHand(p) && !isSessionError(p.status);
 /** A chat automating a message like one of its own. One nobody wrote in yet says nothing on the message. */
 export const asksToAutomate = (p: AgenticProcess) => byHand(p) && automateMessageIds(p).length > 0 && !notBegun(p);
 
-/** The newest session per key among those `keep` admits (newest wins: a rule run twice on one message shows its latest). */
-export function newestBy(
-  processes: readonly AgenticProcess[],
-  keysOf: (p: AgenticProcess) => string[],
-  keep: (p: AgenticProcess) => boolean = byRule,
-): Map<string, AgenticProcess> {
-  const out = new Map<string, AgenticProcess>();
-  const started = processes.filter(keep);
-  started.sort((a, b) => String(a.created_date ?? '').localeCompare(String(b.created_date ?? '')));
-  for (const process of started) for (const key of keysOf(process)) out.set(key, process);
+/** The newest row per key (a session, a message) among those `keep` admits (newest wins: a rule run twice on one
+ *  message shows its latest). */
+export function newestBy<T extends Pick<AgenticProcess, 'created_date'>>(
+  rows: readonly T[],
+  keysOf: (row: T) => string[],
+  keep: (row: T) => boolean,
+): Map<string, T> {
+  const out = new Map<string, T>();
+  const kept = rows.filter(keep);
+  kept.sort((a, b) => String(a.created_date ?? '').localeCompare(String(b.created_date ?? '')));
+  for (const row of kept) for (const key of keysOf(row)) out.set(key, row);
   return out;
 }
 
@@ -165,38 +171,9 @@ function useConversationProcesses(conversationId: string | null | undefined): re
   return processes;
 }
 
-/** The sessions the conversation links with this role in its context (`SESSION_ROLE`: its own sessions; `PLAN_ROLE`:
- *  its plan-implementation sessions) — live, fetched by id. A session that wrote into the conversation from
- *  elsewhere (a chat running `flow conversation send`) is keyed to its own target, so a target query misses it;
- *  the conversation's link is what finds it. */
-export function useLinkedSessions(
-  conversationId: string | null | undefined,
-  role: string = SESSION_ROLE.role,
-): readonly AgenticProcess[] {
-  const convTypeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
-  const { data: conversation } = useEntity<Conversation>(convTypeId);
-  const key = (conversation?.contextOfType(AgenticProcess.type, 'shared') ?? [])
-    .filter((tid) => conversation?.getContextEntryData(tid)?.role === role)
-    .map((tid) => String(tid.id))
-    .sort()
-    .join(',');
-  const request = useMemo(
-    () =>
-      new QueryRequest({
-        type: AgenticProcess.type,
-        scope: [],
-        name: `${role}Sessions:${conversationId ?? 'none'}:${key}`,
-        query: { match: { op: '$IN', operands: ['id', key ? key.split(',') : []] } },
-      }),
-    [conversationId, key, role],
-  );
-  const { data: processes = NONE } = useEntitiesQuery<AgenticProcess>(request, { enabled: !!key });
-  return key ? processes : NONE;
-}
-
-/** The newest session per message: started by a rule (`automation`) and started by hand from the message's
- *  ⋮ menu (`manual`). The conversation's own session (`SESSION_ROLE`) is its header worker, never a message's:
- *  messages it was once reused from or wrote carry no chip for it. */
+/** The newest session per message: started by a rule (`automation`) and started by hand from the message (`manual`; not
+ *  one that failed, a click starts again). The conversation's own session (`SESSION_ROLE`) and the one that implements
+ *  its plan (`PLAN_ROLE`) are never a message's: messages they link carry no chip for them. */
 export function useMessageSessions(conversationId: string | null | undefined): {
   automation: ReadonlyMap<string, AgenticProcess>;
   manual: ReadonlyMap<string, AgenticProcess>;
@@ -208,7 +185,7 @@ export function useMessageSessions(conversationId: string | null | undefined): {
   const convTypeId = useMemo(() => (conversationId ? new TypeId(Conversation.type, conversationId) : null), [conversationId]);
   const { data: conversation } = useEntity<Conversation>(convTypeId);
   const ownKey = (conversation?.contextOfType(AgenticProcess.type, 'shared') ?? [])
-    .filter((tid) => conversation?.getContextEntryData(tid)?.role === SESSION_ROLE.role)
+    .filter((tid) => OWN_ROLES.has(conversation?.getContextEntryData(tid)?.role))
     .map((tid) => String(tid.id))
     .join(',');
   const processes = useMemo(() => {
@@ -216,7 +193,7 @@ export function useMessageSessions(conversationId: string | null | undefined): {
     return targeted.filter((p) => !own.has(p.id));
   }, [targeted, ownKey]);
   const automation = useNewestBy(processes, sessionMessageIds);
-  const manual = useNewestBy(processes, sessionMessageIds, byHand);
+  const manual = useNewestBy(processes, sessionMessageIds, openable);
   const automate = useNewestBy(processes, automateMessageIds, asksToAutomate);
   return { automation, manual, automate };
 }
@@ -236,7 +213,7 @@ const runIds = (p: AgenticProcess): string[] => {
  *  several): the tag menu shows a run by its session. No conversation id → no query. */
 export function useRunSessions(conversationId: string | null | undefined): ReadonlyMap<string, AgenticProcess> {
   const processes = useConversationProcesses(conversationId);
-  return useMemo(() => newestBy(processes, runIds), [processes]);
+  return useMemo(() => newestBy(processes, runIds, byRule), [processes]);
 }
 
 const NO_IDS: readonly string[] = [];
@@ -263,4 +240,33 @@ export function useConversationAutomationMarks(conversationIds: readonly string[
   const runs = useNewestBy(processes, sessionConversationIds);
   const automate = useNewestBy(processes, sessionConversationIds, asksToAutomate);
   return { runs, automate };
+}
+
+/** What an automation answered privately in these conversations and still waits for the person to share or dismiss: the
+ *  newest answer's mark, per conversation — ONE query, as above. */
+export function usePrivateAnswers(conversationIds: readonly string[]): ReadonlyMap<string, AutomationMark> {
+  const key = [...new Set(conversationIds)].sort().join(',');
+  const request = useMemo(
+    () =>
+      new QueryRequest({
+        type: FlowMessage.type,
+        scope: [],
+        name: `privateAnswers:${key.slice(0, 64)}`,
+        query: new QueryFilter({
+          match: new ExpressionNode({
+            op: '$AND',
+            operands: [
+              new ExpressionNode({ op: '$EQ', operands: ['draft_options.private', true] }),
+              new ExpressionNode({ op: '$IN', operands: ['conversation_id', key.split(',')] }),
+            ],
+          }),
+        }),
+      }),
+    [key],
+  );
+  const { data: answers = NO_ANSWERS } = useEntitiesQuery<FlowMessage>(request, { enabled: !!key });
+  return useMemo(() => {
+    const newest = newestBy(answers, (a) => (a.conversation_id ? [a.conversation_id] : []), (a) => !!a.writtenByAutomation);
+    return new Map([...newest].map(([id, answer]) => [id, answer.writtenByAutomation!]));
+  }, [answers]);
 }

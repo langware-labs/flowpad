@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import re
 import tomllib
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
@@ -35,6 +36,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     run_worker_auth_probe,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.codex import launch_screen
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.cli import CodexAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import (
     codex_transcript_path_for_process,
@@ -137,13 +139,15 @@ def _turn_model(event: dict) -> str | None:
     return None
 
 
-def _configured_model(process: "AgenticProcess") -> str | None:
-    """Read trusted project layers nearest first, then profile and user settings."""
+def _settings_layers(process: "AgenticProcess") -> list[tuple[Path, dict]]:
+    """Codex's settings for this session, each with its folder: trusted project layers nearest first, then the
+    user's profile, then the user's own."""
     from flow_sdk.assets.asset_discovery import project_ancestors
     from flow_sdk.instance_settings import get_instance_settings
 
     path = get_instance_settings().codex_config_path
     config = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    layers: list[tuple[Path, dict]] = []
     if process.workdir:
         directories = project_ancestors(process.workdir)
         projects = config.get("projects", {})
@@ -153,10 +157,28 @@ def _configured_model(process: "AgenticProcess") -> str | None:
         if trust == "trusted" or (process.pty_mode and mode == "bypassPermissions"):
             for directory in directories:
                 local = directory / ".codex" / "config.toml"
-                if local.is_file() and (model := tomllib.loads(local.read_text(encoding="utf-8")).get("model")):
-                    return model
-    profile = config.get("profile")
-    return config.get("profiles", {}).get(profile, {}).get("model") or config.get("model")
+                if local.is_file():
+                    layers.append((local.parent, tomllib.loads(local.read_text(encoding="utf-8"))))
+    profile = config.get("profiles", {}).get(config.get("profile"), {})
+    return [*layers, (path.parent, profile), (path.parent, config)]
+
+
+def _configured_model(process: "AgenticProcess") -> str | None:
+    return next((model for _, layer in _settings_layers(process) if (model := layer.get("model"))), None)
+
+
+def _user_writable_roots(process: "AgenticProcess") -> list[str] | None:
+    """The folders the user's settings let Codex write to; None when a permission profile decides instead."""
+    try:
+        layers = _settings_layers(process)
+    except (OSError, tomllib.TOMLDecodeError):
+        return []  # Codex reports its own broken settings when it starts
+    if any(layer.get("default_permissions") for _, layer in layers):
+        return None
+    for folder, layer in layers:
+        if (roots := layer.get("sandbox_workspace_write", {}).get("writable_roots")) is not None:
+            return [str(folder / Path(root).expanduser()) for root in roots]
+    return []
 
 
 class CodexDriver:
@@ -173,15 +195,15 @@ class CodexDriver:
     # Codex's TUI needs a discrete Enter after the paste settles, not a
     # trailing \r in the pasted text (Shell.paste_then_submit).
     pty_submits_on_paste = False
-    # Composer-ready marker (QA C09b). Empirically grounded on codex-cli
-    # 0.144.1 raw PTY captures (tests/unit/fixtures/codex_pty_*.bin): the
-    # ``>_ OpenAI Codex (vX.Y.Z)`` banner paints in the same frame as the
-    # composer input line, and never renders while the directory-trust
-    # interstitial is up (that screen has no banner — and paints its own ``›``
-    # cursor, so a prompt-glyph marker would false-positive). The banner text
-    # is painted contiguously, so it survives ``strip_pty_controls``.
-    launch_screen = None
-    pty_composer_ready_pattern = re.compile(r">_ OpenAI Codex")
+    launch_screen = launch_screen  # its question to trust the folder, and the card's fix
+    pty_composer_ready_pattern = launch_screen.READY
+    # What it announces when it asks for permission (OSC 9, turned on by ``_permission_announcement_flags``):
+    # ``Approval requested: <command>``, ``Codex wants to edit <files>``. The group is what it asks about.
+    pty_permission_pattern = re.compile(
+        rb"\x1b\]9;(?:Approval requested: |(?=Approval requested|Codex wants))([^\x07\x1b]+)(?:\x07|\x1b\\)"
+    )
+    # Its answers have letters beside the numbers: "Yes, proceed (y)", "don't ask again (p)".
+    pty_permission_letters = (b"y", b"p", b"a", b"d", b"n")
     # A PTY launch drops the prompt (codex reads it from stdin); prompt() types it.
     pty_launch_drops_prompt = True
     pins_resume_cwd = False  # codex mints its own rollout; no Claude transcript-cwd pinning
@@ -253,6 +275,8 @@ class CodexDriver:
         if process.pty_mode:
             cmd.json_stream = False
             cmd.ephemeral = False
+            if cmd.permission_mode != "bypassPermissions":
+                cmd.user_writable_roots = partial(_user_writable_roots, process)
         return cmd
 
     def restart_snapshot(

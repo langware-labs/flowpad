@@ -116,6 +116,8 @@ export interface AutomationRun {
   why: string;
   reason_code?: ReasonCode | null;
   error?: string | null;
+  /** The data source driver that failed it, when the error is a data source's own. */
+  data_driver?: string | null;
   duration_ms?: number | null;
   agentic_process_id?: string | null;
   process_status?: string | null;
@@ -210,6 +212,8 @@ export interface AutomationSummary {
   recent_runs: number;
   /** The last five real runs, newest first — the row's execution marks. */
   last_runs: RunMark[];
+  /** While its last run is a failed one: when it last ended well. */
+  last_ok?: string | null;
   /** Fires the gate declined. */
   passed_over: number;
   next_run?: string | null;
@@ -347,6 +351,38 @@ export interface BusMap {
   forwarded_patterns: string[];
 }
 
+/** What an automation does, as the one kind its messages start with. Mirrors `AutomationActionKind`. */
+export type AutomationActionKind =
+  | 'wait_reply'
+  | 'continue_session'
+  | 'run_agent'
+  | 'run_script'
+  | 'start_workflow'
+  | 'tag_messages'
+  | 'report_usage'
+  | 'run_setup'
+  | 'notify'
+  | 'mark_read'
+  | 'archive'
+  | 'find_pull_requests'
+  | 'builtin_step';
+
+/** The kind of the card that says how a run ended (`AutomationResult`). */
+export const AUTOMATION_RESULT_KIND = 'automation.result';
+
+/** What a message an automation wrote says before it is opened. Mirrors `AutomationMark`. */
+export interface AutomationMark {
+  trigger_id: string;
+  name: string;
+  /** Null when the automation is gone. */
+  action?: AutomationActionKind | null;
+  /** `AutomationResultStatus`: done | expired | cancelled | needs_review | failed | missed. */
+  status?: string | null;
+  /** Why the person got it, in one sentence. */
+  why?: string;
+  run_id?: string | null;
+}
+
 /** One run of a schedule as a calendar row: a fire at its time, or — for a schedule that fires several times a day —
  *  the whole day as one row (`all_day`, `runs` of them so far). Mirrors `AutomationOccurrence`. */
 export interface AutomationOccurrence {
@@ -368,4 +404,6 @@ export interface AutomationOccurrence {
   /** A one-time callback a session set for itself: that session, and its name. */
   session_type_id?: string | null;
   session_name?: string | null;
+  /** A person's reminder, no automation: what it is about (a TypeId). */
+  reminds?: string | null;
 }

@@ -55,7 +55,7 @@ describe('the scope-keyed Assets tab follows the asset its URL names', () => {
   it('a projectless asset does not leave the Assets chip pinned to the previous asset project', async () => {
     // ── Phase 1: open an asset that LIVES IN a project. This mints the single
     // scope-keyed Assets row and stamps it with that project — exactly how prod's
-    // row came to carry the `cloud-error-fixer` agent's project.
+    // row came to carry a built-in agent's project.
     const project = trackForCleanup(await new Project({ name: `/tmp/flow_assets_tab_${Date.now()}` }).save([]));
     const md = trackForCleanup(await new Markdown({ name: 'in-project-doc', project_id: project.id }).save([]));
 

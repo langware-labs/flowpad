@@ -39,6 +39,7 @@ from . import (  # noqa: F401
     source_message_action,
     source_route_action,
     source_setup_action,
+    start_worker_action,
     stream_inbox_action,
     tag_action,
     task_assign_action,

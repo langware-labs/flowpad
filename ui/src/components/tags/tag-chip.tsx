@@ -2,6 +2,7 @@ import { Tag as TagIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { FlowMessage } from '@sdk';
 import { profileLabel } from '@sdk/models/MessageEnvelope';
+import { fileSenderName } from '@src/components/conversation/participant-display';
 
 /** A tag colour remains readable in both themes; text uses the app foreground. */
 export function tagChipStyle(color?: string | null): CSSProperties | undefined {
@@ -31,5 +32,6 @@ export function TagChip({ name, color }: { name: string; color?: string | null }
 /** A message in one line: who sent it, and its subject (or the start of its text). */
 export function messageLabel(message: FlowMessage | null | undefined): [string, string] {
   const subject = message?.envelope?.subject || message?.text?.slice(0, 80) || '';
-  return [message?.sender_name || profileLabel(message?.envelope?.sender), subject];
+  const sender = message && (fileSenderName(message) || message.sender_name);
+  return [sender || profileLabel(message?.envelope?.sender), subject];
 }

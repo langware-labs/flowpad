@@ -1068,10 +1068,11 @@ class PtyActionsMixin:
         try:
             # Convert string to bytes
             data_bytes = data.encode("utf-8")
-            from flow_sdk.builtin.agentic_process import turn_cut  # noqa: PLC0415 -- cycle
+            from flow_sdk.builtin.agentic_process import AgenticProcess, turn_cut  # noqa: PLC0415 -- cycle
 
             turn_cut.note_key(shell_id, data_bytes)  # before the write: the worker can be gone right after it
             await pty.write(data_bytes)
+            await AgenticProcess.permission_key(shell_id, data_bytes)
             response_msg = ResponseMessage(
                 session_id=shell_id,
                 message_id=request_message_id,

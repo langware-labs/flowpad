@@ -1529,7 +1529,7 @@ the hand-written residue. Each is a table row, never an `if` — a missing row f
 
 ### Composer-ready marker
 - **Need:** A typed first prompt must wait for the composer, or a boot interstitial (directory-trust, login, migration screen) eats it.
-- **Claude:** `❯ Try "` / `❯ ───`; **Codex:** `>_ OpenAI Codex`; **Copilot:** `Session: <n> AIC used`. Declared as `pty_composer_ready_pattern` and matched against ANSI-stripped PTY output by `pump_composer_ready`; `None` falls back to legacy settle-then-type.
+- **Claude:** `❯ Try "` / `❯ ───`; **Codex:** its own state (OSC 7501 `state=idle`), or the status line before 0.178; **Copilot:** `Session: <n> AIC used`. Declared as `pty_composer_ready_pattern` and matched against ANSI-stripped PTY output by `pump_composer_ready`; `None` falls back to legacy settle-then-type.
 - **Required:** Yes (if interactive mode is supported)
 - **Vendor must expose:** a stable, greppable line printed exactly when the input composer is ready.
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A

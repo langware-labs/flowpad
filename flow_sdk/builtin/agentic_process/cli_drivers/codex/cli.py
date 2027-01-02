@@ -6,7 +6,7 @@ stream is what gets converted to FlowData.
 
 Notes on flag mapping:
 - ``--cd <workdir>``                       → workdir
-- ``--add-dir <dir>`` (repeatable)         → add_dirs
+- ``--add-dir <dir>`` (repeatable)         → add_dirs (a session that asks: ``_folder_flags``)
 - ``--skip-git-repo-check``                → allow workdirs outside git repositories
 - ``--dangerously-bypass-approvals-and-sandbox`` → permission_mode == "bypassPermissions"
 - ``--ephemeral``                          → don't persist codex's own session JSONL
@@ -22,6 +22,7 @@ lines are easy to filter independently of the Claude CLI lines.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +83,9 @@ class CodexAgentOptions(AgentOptions):
         # Allows process-scoped command hooks for this launch only. Deliberately
         # absent from ``to_json`` / ``from_json`` so trust is never persisted.
         self.bypass_hook_trust = bypass_hook_trust
+        # Reads the folders the user's own Codex settings let it write to, or None when they use a permission
+        # profile. Set for a session that asks, and called only when its command is written (``_folder_flags``).
+        self.user_writable_roots: Callable[[], list[str] | None] | None = None
 
     EXECUTABLE = "codex"
 
@@ -110,13 +114,24 @@ class CodexAgentOptions(AgentOptions):
         # rules or additional directories when forking a saved thread", and the saved session
         # already records its own.
         if self.json_stream or not (resuming or self.fork_session_id):
-            for d in self.add_dirs:
-                tail.extend(["--add-dir", d])
+            tail.extend(self._folder_flags())
         if self.fork_session_id:
             tail.extend(["fork", self.fork_session_id])
         elif resuming:
             tail.extend(["resume", self.session_id])  # positional subcommand, not a flag
         return tail
+
+    def _folder_flags(self) -> list[str]:
+        """The folders it may write to beside its own.
+
+        A terminal session that asks gets them as a setting: codex 0.180.0 exits on ``--add-dir`` while the
+        session is read-only, as it is in a folder it does not know yet, before it can ask to trust it. The
+        setting waits until writing is allowed. It replaces the user's own list, so that goes with it.
+        """
+        if self.add_dirs and self.user_writable_roots and (theirs := self.user_writable_roots()) is not None:
+            roots = list(dict.fromkeys([*theirs, *self.add_dirs]))
+            return ["-c", f"sandbox_workspace_write.writable_roots={serialize_toml_cli_value(roots)}"]
+        return [flag for folder in self.add_dirs for flag in ("--add-dir", folder)]
 
     def _developer_instruction_flags(self) -> list[str]:
         if not self.developer_instructions:
@@ -152,6 +167,20 @@ class CodexAgentOptions(AgentOptions):
         user's global Codex configuration.
         """
         return ["-c", "check_for_update_on_startup=false"]
+
+    def _permission_announcement_flags(self) -> list[str]:
+        """Have Codex announce a permission prompt in its terminal (``CodexDriver.pty_permission_pattern``).
+
+        Its record shows only a running command. Its ``PermissionRequest`` hook would need
+        ``--dangerously-bypass-hook-trust``, which also runs a project's own unapproved hooks.
+        """
+        if self.permission_mode == "bypassPermissions":
+            return []
+        return [
+            "-c", 'tui.notifications=["approval-requested"]',
+            "-c", 'tui.notification_method="osc9"',
+            "-c", 'tui.notification_condition="always"',
+        ]
 
     def _extra_config_override_flags(self) -> list[str]:
         """Explicit effort supersedes the provider fallback. With neither, Codex decides."""
@@ -208,6 +237,7 @@ class CodexAgentOptions(AgentOptions):
                 + bypass
                 + self._interactive_update_flags()
                 + self._interactive_trust_flags()
+                + self._permission_announcement_flags()
                 + cfg_overrides
                 + dev_flags
                 + self._common_tail()

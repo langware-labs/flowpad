@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dataManager } from '@sdk/index';
-import { OauthFlow, OAuthEventType, OAuthService, OAuthStatus } from '@sdk/services/oauth/oauth-service';
+import {
+  type OAuthConsentNoticePayload,
+  OauthFlow,
+  OAuthEventType,
+  OAuthService,
+  OAuthStatus,
+} from '@sdk/services/oauth/oauth-service';
 import type { OAuthWindow } from '@sdk/services/oauth/oauth-window';
 import { connectionManager } from '@sdk/websocket';
 
@@ -72,6 +78,48 @@ describe('OAuthService terminal completion', () => {
       expect.objectContaining({ provider: 'slack', status: OAuthStatus.SUCCESS }),
     );
   });
+
+  it.each([true, false])(
+    'says the sign-in’s notice first and opens the provider’s page only on a yes (%s)',
+    async (yes) => {
+      const answer = (id: string) => ({
+        auth_url: `https://provider.example/authorize?pass=${id}`,
+        oauth_request_id: id,
+        kind: 'code',
+        group: 'gmail',
+        title: 'Gmail',
+        provider_title: 'Google',
+        notice: 'Shows your mail.',
+      });
+      const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue(answer('later'));
+      call.mockResolvedValueOnce(answer('asked'));
+      const popup = vi.spyOn(service, 'createOAuthPopupWindow').mockResolvedValue(new TestWindow());
+      const said = vi.fn((ask: OAuthConsentNoticePayload) => {
+        expect(popup).not.toHaveBeenCalled();
+        ask.answer(yes);
+      });
+      const ended = vi.fn();
+      dataManager.on(OAuthEventType.CONSENT_NOTICE, said);
+      dataManager.on(OAuthEventType.OAUTH_FLOW_COMPLETE, ended);
+      try {
+        const flow = await service.connect('google', undefined, undefined, { group: 'gmail', requester: 'screen-1' });
+        expect(said).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Gmail', providerTitle: 'Google', notice: 'Shows your mail.' }),
+        );
+        expect(!!flow).toBe(yes);
+        expect(popup).toHaveBeenCalledTimes(yes ? 1 : 0);
+        // The first address may be stale once the notice is read (its pass lives a minute): a new one opens.
+        if (yes) return expect(popup).toHaveBeenCalledWith(answer('later').auth_url, 'google');
+        expect(call.mock.calls.at(-1)![0]).toMatchObject({ subpath: 'google/cancel' });
+        expect(ended).toHaveBeenCalledWith(
+          expect.objectContaining({ status: OAuthStatus.CANCELLED, group: 'gmail', requester: 'screen-1' }),
+        );
+      } finally {
+        dataManager.off(OAuthEventType.CONSENT_NOTICE, said);
+        dataManager.off(OAuthEventType.OAUTH_FLOW_COMPLETE, ended);
+      }
+    },
+  );
 
   it('says which of the provider’s sign-ins finished, as the backend resolved it, and who asked', async () => {
     vi.spyOn(dataManager, 'callAction').mockResolvedValue({

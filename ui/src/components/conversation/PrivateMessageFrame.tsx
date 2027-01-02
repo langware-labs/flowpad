@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { AutomationPrefix } from '@src/components/automations/AutomationPrefix';
 import { ContactName } from '@src/components/contacts/ContactName';
 import { useLingui } from '@lingui/react/macro';
 import { EyeOff } from 'lucide-react';
@@ -39,6 +40,7 @@ export function PrivateMessageFrame({
   const { t } = useLingui();
   const ensureCloudLogin = useCloudLoginGate();
   const [busy, setBusy] = useState(false);
+  const automation = fm.writtenByAutomation;
   const filter = useRelatedFilter('draft', STARTS_HIDDEN);
   const related = useRelatedItems(new TypeId(FlowMessage.type, fm.id ?? ''));
   const [closed, setClosed] = usePreference<boolean>(PrefKey.RELATED_DRAFT_CLOSED);
@@ -88,11 +90,19 @@ export function PrivateMessageFrame({
         <EyeOff className="h-3.5 w-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">
           {t`Only you can see this`}
-          {fm.sender_name && (
+          {automation ? (
             <>
               {' · '}
-              <ContactName contact={{ name: fm.sender_name, user_id: fm.sender_id }}>{fm.sender_name}</ContactName>
+              <AutomationPrefix mark={automation} />
+              <bdi>{automation.name}</bdi>
             </>
+          ) : (
+            fm.sender_name && (
+              <>
+                {' · '}
+                <ContactName contact={{ name: fm.sender_name, user_id: fm.sender_id }}>{fm.sender_name}</ContactName>
+              </>
+            )
           )}
         </span>
         {linked && closed && (

@@ -1,11 +1,13 @@
 /** One calendar entry beside the list: the event card an invite mail shows, with its source and its links. */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ExternalLink, MessageSquare, X } from 'lucide-react';
+import { ExternalLink, MessageSquare } from 'lucide-react';
 import type { DataDriver, DataSource } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Card } from '@src/components/ui/card';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { heldFor } from '@src/components/errors/errors-of';
+import { useErrors } from '@src/components/errors/ErrorsProvider';
 import { AnswerRow } from '@src/components/ics-viewer/AnswerRow';
 import { EventCard } from '@src/components/ics-viewer/IcsViewer';
 import { useLocaleInfo } from '@src/contexts/locale-context';
@@ -17,6 +19,7 @@ import { isInvitation, isRunning, type CalendarEntry } from './calendar-entries'
 import { clearNow, isCleared, useMeetingMarks } from './meeting-marks';
 import { eventOf, PARTSTAT } from './entry-event';
 import type { FlowEventData } from './event-invite';
+import { PanelClose } from './PanelClose';
 import { useAnswerEvent, useNow } from './use-calendar';
 
 interface Props {
@@ -31,22 +34,12 @@ interface Props {
 export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Props) {
   const { t } = useLingui();
   const answerFor = useAnswerEvent();
+  const { errors } = useErrors();
   const { navigation } = useDockNavigation();
   const { dir } = useLocaleInfo();
   const now = useNow();
   useMeetingMarks();
-  const close = (
-    <button
-      type="button"
-      onClick={onClose}
-      title={t`Close`}
-      aria-label={t`Close`}
-      className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-      data-testid="calendar-entry-close"
-    >
-      <X className="size-4" />
-    </button>
-  );
+  const close = <PanelClose onClose={onClose} />;
   if (!entry)
     return (
       <Card className="flex items-start justify-between gap-2 p-5 text-sm" data-testid="calendar-entry-gone">
@@ -127,6 +120,7 @@ export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Pro
               mobile={mobile}
               answer={PARTSTAT[data.my_answer ?? 'none']}
               repeats={!own && event.recurring}
+              held={heldFor(errors, source, entry)}
               onAnswer={answer}
             />
           )}

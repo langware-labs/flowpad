@@ -124,12 +124,13 @@ def _log_missed_job(event) -> None:
 
 async def _report_skipped_run(job_id: str, due) -> None:
     from flow_sdk.app.automation_message import report_missed  # noqa: PLC0415
+    from flow_sdk.automations.schedule import clock  # noqa: PLC0415
     from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
 
     try:
         trigger = await Trigger.get_by_id(job_id)
         if trigger is not None:
-            await report_missed(trigger, "Flowpad was not running at the due time", due=due)
+            await report_missed(trigger, f"Flowpad was not running at {clock(due.astimezone())}", due=due)
     except Exception:
         logger.exception("could not report the missed run of %s", job_id)
 

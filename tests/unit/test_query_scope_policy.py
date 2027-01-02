@@ -31,7 +31,6 @@ ALLOWLIST: dict[str, int] = {
     "asset_cleanup/scan.py": 2,
     "builtin/bookmark.py": 1,
     "builtin/faas/pty_actions.py": 1,
-    "builtin/faas/scan_actions.py": 1,
     "builtin/folder.py": 1,
     "builtin/journey.py": 1,
     "builtin/project.py": 7,

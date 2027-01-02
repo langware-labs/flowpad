@@ -43,6 +43,9 @@ describe('a live show of a file', () => {
   });
 });
 
+/** What the backend stamps on every show. */
+const CAUSE = { id: 'c1c1c1c1-0000-4000-8000-000000000000', actor: 'session', trigger: 'show', at: '2026-12-31T00:00:00Z' };
+
 /** `placement.enter`: the session's tab is on Vibe `auto` — its first show makes it a Vibe tab. */
 describe('the first show of a session whose tab is on Vibe auto', () => {
   const HOST = PROCESS.toString();
@@ -50,7 +53,7 @@ describe('the first show of a session whose tab is on Vibe auto', () => {
     dataManager.emit('on_entity_event', PROCESS, 'on_show', {
       kind: 'vfs',
       path,
-      placement: { tab_id: 'tab-1', host: false, project_id: null, enter: true },
+      placement: { tab_id: 'tab-1', host: false, project_id: null, enter: true, cause: CAUSE },
     });
 
   it("on screen: one navigation to the item inside the session's Vibe", async () => {
@@ -79,7 +82,7 @@ describe('the first show of a session whose tab is on Vibe auto', () => {
     enter('/tmp/report/b.html');
     await vi.waitFor(() => expect(presentDockTab).toHaveBeenCalled());
     expect(screen.navigation.openDock).not.toHaveBeenCalled();
-    expect(makeVibeTab).toHaveBeenCalledWith(sessionTab);
+    expect(makeVibeTab).toHaveBeenCalledWith(sessionTab, expect.objectContaining(CAUSE));
     const [child, slot] = vi.mocked(presentDockTab).mock.calls.at(-1)!;
     expect(child.hostProcessId).toBe(HOST);
     expect(slot).toMatchObject({ parentTabId: 'tab-1' });

@@ -571,9 +571,9 @@ class PromptProcessActionHandler(TriggerActionHandler):
         return await process.deliver_when_idle(text, source=CALLBACK_SOURCE, trigger=trigger)
 
 
-class RemindProcessActionHandler(TriggerActionHandler):
-    """Handler for REMIND_PROCESS — a person's reminder on a session: it is back on "Needs you", and the
-    prompt they wrote (optional) is sent as their own words, not as a trigger's callback text."""
+class RemindActionHandler(TriggerActionHandler):
+    """Handler for REMIND — a person's reminder: the thing is back on "needs you". The prompt they wrote for a
+    session (optional) is sent as their own words, not as a trigger's callback text."""
 
     async def execute(
         self,
@@ -581,16 +581,19 @@ class RemindProcessActionHandler(TriggerActionHandler):
         action: Optional["TriggerAction"] = None,
         changes: Optional[list["ChangeEvent"]] = None,
     ) -> Any:
+        from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+        from flow_sdk.builtin.needs_you_mark import NeedsYouMark  # noqa: PLC0415
+        from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
         from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
 
-        process = await trigger.target_process()
-        if process is None:
-            return PromptResult.not_found("The session this reminder was set on no longer exists.")
+        process = await Entity.get_by_typeid(action.target_type_id)
+        if not isinstance(process, AgenticProcess):  # another kind of thing, or one that is gone
+            await NeedsYouMark.bring_back(str(trigger.id))
+            return PromptResult.satisfied("Back on Needs you.", value_present=False)
         await process.set_remind_due(True)
-        prompt = str(getattr(action, "prompt", "") or "").strip()
-        if not prompt:
+        if not action.prompt:
             return PromptResult.satisfied("Back on Needs you.", executor=str(process.typeid), value_present=False)
-        return await process.deliver_when_idle(prompt, source=REMINDER_SOURCE)
+        return await process.deliver_when_idle(action.prompt, source=REMINDER_SOURCE)
 
 
 #: The ``source`` of a prompt a person's reminder sent.
@@ -604,7 +607,7 @@ _ACTION_HANDLERS: dict[ActionType, TriggerActionHandler] = {
     ActionType.CALLBACK: CallbackActionHandler(),
     ActionType.RUN_AGENT: RunAgentActionHandler(),
     ActionType.PROMPT_PROCESS: PromptProcessActionHandler(),
-    ActionType.REMIND_PROCESS: RemindProcessActionHandler(),
+    ActionType.REMIND: RemindActionHandler(),
 }
 
 

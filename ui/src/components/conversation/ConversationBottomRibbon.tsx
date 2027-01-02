@@ -3,7 +3,7 @@ import { Button } from '@src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 
-export type ConversationSideTab = 'app' | 'runs' | 'context';
+export type ConversationSideTab = 'automation' | 'app' | 'runs' | 'context';
 
 export interface ConversationSideTabInfo {
   id: ConversationSideTab;

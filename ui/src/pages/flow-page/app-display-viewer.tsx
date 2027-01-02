@@ -193,14 +193,15 @@ export function AppDisplayViewer({
       if ((event.data as { type?: string } | null)?.type === SKIN_PLEASE_MESSAGE) return pushSkin();
       if (!frameRef.current?.isGuest(event.source)) return;
       const dock = guestNavigation(event.data, project?.id);
-      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true });
+      const cause = { actor: 'system' as const, trigger: 'page', source: src ?? '' };
+      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true, cause });
       const outside = guestExternalUrl(event.data);
       if (outside) return openExternal(outside);
       const agent = guestAgent(event.data);
       const projectId = project?.id;
       if (agent && projectId) {
         void agentDockById(agent.toString(), projectId)
-          .then((dock) => dock && navigation.openDock(dock))
+          .then((dock) => dock && navigation.openDock(dock, undefined, { cause }))
           .catch((e) => console.warn('[app-display] open agent failed', e));
       }
     };

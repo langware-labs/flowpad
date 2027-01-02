@@ -1,6 +1,6 @@
 import { i18n } from '@lingui/core';
 import { msg, t } from '@lingui/core/macro';
-import { AgenticProcess, GitWorkdir, shellQuote, type GitRevision, type GitStatus, type GitStatusFile } from '@sdk';
+import { GitWorkdir, shellQuote, type GitRevision, type GitStatus, type GitStatusFile } from '@sdk';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useGitPush } from '@src/hooks/use-git-push';
 import {
@@ -35,9 +35,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/c
 import { GitPushIcon } from '@src/components/status-bar/GitPushIcon';
 import { GitFileDiffModal } from './GitFileDiffModal';
 import type { MessageDescriptor } from '@lingui/core';
+import { useStartWorker } from '@src/components/workers/context-worker';
 import { ContextWorkerToolbar } from '@src/components/workers/ContextWorkerToolbar';
 import type { WorkerType } from '@src/components/workers/worker-types';
-import { notify } from '@src/notifications';
 
 interface GitPanelProps {
   computeNodeId: string;
@@ -48,7 +48,11 @@ interface GitPanelProps {
   onReviewLaunched?: () => void;
 }
 
-const ReviewLaunchedContext = React.createContext<(() => void) | undefined>(undefined);
+/** Starts a worker in the panel's folder: the one start that is about a folder, not an item. */
+const StartReviewContext = React.createContext<{
+  startReview: (worker: WorkerType, prompt: string) => void;
+  starting: boolean;
+}>({ startReview: () => undefined, starting: false });
 
 function statusColor(status: string): string {
   switch (status) {
@@ -274,32 +278,21 @@ function reviewPrompt(commit?: string, file?: string): string {
     : 'Review the uncommitted changes in this repo, staged and unstaged (git diff HEAD).';
 }
 
-const ReviewInWorker: React.FC<{ workdir: string; commit?: string; file?: string; testIdPrefix: string }> = ({
-  workdir,
+const ReviewInWorker: React.FC<{ commit?: string; file?: string; testIdPrefix: string }> = ({
   commit,
   file,
   testIdPrefix,
 }) => {
-  const onLaunched = React.useContext(ReviewLaunchedContext);
-  const launch = useCallback(
-    async (workerType: WorkerType) => {
-      try {
-        await AgenticProcess.launch({
-          workerType,
-          workdir,
-          launchPrompt: reviewPrompt(commit, file),
-          enableAssistant: true,
-        });
-        onLaunched?.();
-      } catch (err) {
-        console.error('[GitPanel] review launch failed', err);
-        notify.error({ title: t`Failed to start session` });
-      }
-    },
-    [workdir, commit, file, onLaunched],
-  );
+  const { startReview, starting } = React.useContext(StartReviewContext);
   // Standard shape on every git surface: the last-used worker, the rest behind the chevron.
-  return <ContextWorkerToolbar onLaunch={launch} mode="lastOpened" testIdPrefix={testIdPrefix} />;
+  return (
+    <ContextWorkerToolbar
+      onLaunch={(worker) => startReview(worker, reviewPrompt(commit, file))}
+      starting={starting}
+      mode="lastOpened"
+      testIdPrefix={testIdPrefix}
+    />
+  );
 };
 
 // ---------------------------------------------------------------------------
@@ -367,7 +360,7 @@ const UnpushedCommitsBadge: React.FC<{
                   <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{c.hash.slice(0, 7)}</span>
                   <span className="truncate">{c.message}</span>
                 </button>
-                <ReviewInWorker workdir={workdir} commit={c.hash} testIdPrefix={`git-review-${c.hash.slice(0, 7)}`} />
+                <ReviewInWorker commit={c.hash} testIdPrefix={`git-review-${c.hash.slice(0, 7)}`} />
               </li>
             ))}
           </ul>
@@ -434,6 +427,17 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
   // The one door to git — every op below goes through the SDK's GitWorkdir
   // (the client mirror of the backend GitRepo; logic stays backend-only).
   const git = useMemo(() => new GitWorkdir(workdir, computeNodeId), [workdir, computeNodeId]);
+  const { start, starting } = useStartWorker();
+  const reviewStart = useMemo(
+    () => ({
+      startReview: (worker: WorkerType, prompt: string) =>
+        void start(null, { folder: workdir, worker, prompt: () => prompt }).then(
+          (opened) => opened && onReviewLaunched?.(),
+        ),
+      starting,
+    }),
+    [start, starting, workdir, onReviewLaunched],
+  );
 
   const fetchStatus = useCallback(async () => {
     if (!computeNodeId || !workdir) return;
@@ -624,12 +628,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
               </div>
               {/* Action toolbar — revealed on hover */}
               <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                <ReviewInWorker
-                  workdir={workdir}
-                  commit={revision}
-                  file={rawPath(f.path)}
-                  testIdPrefix={`git-review-file-${i}`}
-                />
+                <ReviewInWorker commit={revision} file={rawPath(f.path)} testIdPrefix={`git-review-file-${i}`} />
                 {actions.map((a) => (
                   <IconBtn
                     key={a.key}
@@ -698,7 +697,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
   const net = sloc.added - sloc.removed;
 
   return (
-    <ReviewLaunchedContext.Provider value={onReviewLaunched}>
+    <StartReviewContext.Provider value={reviewStart}>
       <TooltipProvider delayDuration={400}>
         <div className="flex flex-1 flex-col overflow-hidden">
           {revision && (
@@ -711,7 +710,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
                 <Trans>Commit</Trans> <span className="font-mono">{revision.slice(0, 7)}</span>
               </span>
               <div className="ms-auto">
-                <ReviewInWorker workdir={workdir} commit={revision} testIdPrefix="git-review-commit" />
+                <ReviewInWorker commit={revision} testIdPrefix="git-review-commit" />
               </div>
             </div>
           )}
@@ -804,9 +803,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
                 )}
               </div>
               <div className="flex items-center gap-1">
-                {!data?.error && (data?.files?.length ?? 0) > 0 && (
-                  <ReviewInWorker workdir={workdir} testIdPrefix="git-review-changes" />
-                )}
+                {!data?.error && (data?.files?.length ?? 0) > 0 && <ReviewInWorker testIdPrefix="git-review-changes" />}
                 {!data?.error && (
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1032,6 +1029,6 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
           />
         </div>
       </TooltipProvider>
-    </ReviewLaunchedContext.Provider>
+    </StartReviewContext.Provider>
   );
 };

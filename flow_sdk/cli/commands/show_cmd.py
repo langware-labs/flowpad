@@ -67,7 +67,7 @@ _WHY: Optional[str] = None
 
 @show_app.callback()
 def _show_options(
-    why: Annotated[Optional[str], typer.Option("--why", help="Why you are showing this (logged under the flow_show toplog tag).")] = None,
+    why: Annotated[Optional[str], typer.Option("--why", help="Why you are showing this (kept on the tab it opens).")] = None,
 ) -> None:
     global _WHY
     _WHY = why

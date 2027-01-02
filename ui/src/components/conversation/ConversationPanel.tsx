@@ -2,12 +2,21 @@ import { t } from '@lingui/core/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { Conversation, GraphContext, Task, TypeId, isRemoteControlKind, isStaffTicket, remoteControlTitle } from '@sdk';
+import {
+  Conversation,
+  FlowMessage,
+  GraphContext,
+  Task,
+  Trigger,
+  TypeId,
+  isRemoteControlKind,
+  isStaffTicket,
+  remoteControlTitle,
+} from '@sdk';
 import { conversationSenderId } from './conversation-category';
 import { useAuth, useCloudStatus, useEntity } from '@sdk/react/hooks';
 import { ChevronRight, History, PanelRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
-import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
 import { useAppIcon } from '@src/components/conversation-app/ConversationIcon';
 import { TabbedSideDrawer } from '@src/components/ui/side-drawer';
 import { CollapsedSideRail, SideRailButton } from '@src/components/ui/collapsed-side-rail';
@@ -15,12 +24,19 @@ import { useProcessesForTarget } from '@src/components/entity-execution-panel/ho
 import { ProcessRunsPanel } from '@src/components/process-runs/ProcessRunsPanel';
 import type { ProcessEntry } from '@src/components/process-runs/process-run-store';
 import { ConversationView } from './ConversationView';
-import { useConversationProject } from './useConversationProject';
+import { useProjectMappingSync } from './useProjectMappingSync';
 import {
   ConversationBottomRibbon,
   type ConversationSideTab,
   type ConversationSideTabInfo,
 } from './ConversationBottomRibbon';
+import {
+  AutomationPrefix,
+  PhoneAutomationKind,
+  PhoneAutomationOutcome,
+  useConversationAutomation,
+} from '@src/components/automations/AutomationPrefix';
+import { MessageAutomationPanel } from '@src/components/automations/MessageAutomationPanel';
 import { AssetExchangePinned } from '@src/components/asset-exchange/AssetExchangeLine';
 import type { AppDrawer, AppPanel } from '@src/components/conversation-app/useConversationApp';
 import { useIsMobile } from '@src/hooks/use-mobile';
@@ -137,6 +153,8 @@ export function EditableConversationTitle({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const automation = useConversationAutomation(conv);
+  const mobile = useIsMobile();
 
   if (!conv)
     return (
@@ -190,6 +208,17 @@ export function EditableConversationTitle({
         setEditing(true);
       }}
     >
+      {automation &&
+        (mobile ? (
+          <>
+            <span className="block truncate">
+              <PhoneAutomationKind mark={automation} />
+            </span>
+            <PhoneAutomationOutcome mark={automation} />
+          </>
+        ) : (
+          <AutomationPrefix mark={automation} />
+        ))}
       {display}
     </span>
   );
@@ -219,15 +248,16 @@ export function ConversationPanel({
           ),
     [hostThreadNavigate, dockNavigation, conversationId, agentId],
   );
-  // The conversation's project: which one a launch runs in (saved, or asked through
-  // the `OpenProjectComponent` below) and remembering a pick. Remote provenance
-  // always lives on the conversation.
   const { data: convEntity } = useEntity<Conversation>(new TypeId(Conversation.type, conversationId));
   // Mapping a conversation to a local project is the desktop's; the hub page has no local folder.
-  const { project, dialogProps: mappingDialogProps } = useConversationProject(task ?? undefined, convEntity ?? undefined, {
-    enabled: !isHubOnly(),
-  });
+  useProjectMappingSync(task, convEntity, { enabled: !isHubOnly() });
 
+  // The message whose button asked for its automation. Of this conversation only: the panel outlives a switch to another.
+  const [askedMessageId, setAskedMessageId] = useState<string | null>(null);
+  const { data: asked } = useEntity<FlowMessage>(askedMessageId ? new TypeId(FlowMessage.type, askedMessageId) : null, {
+    watch: true,
+  });
+  const automation = asked?.conversation_id === conversationId ? asked.writtenByAutomation : null;
   // Drawer + ribbon state. Drawer is collapsible — toggled via the ribbon.
   // Starts minimized: executing a prompt surfaces the run inline via the
   // per-message run-status one-liner (near the Execute button), so the drawer
@@ -322,27 +352,34 @@ export function ConversationPanel({
     setSideOpen(!onAppPage);
   }, [appName, mobile, conversationId, onAppPage]);
   // The app has nothing to show any more: its tab is gone, and so is a drawer that was open on it.
-  const appGone = activeSideTab === 'app' && !appPanel;
-  const activeTab: ConversationSideTab = appGone ? 'context' : activeSideTab;
-  const drawerOpen = sideOpen && !appGone;
+  // (The same for the automation of the conversation shown before.)
+  const tabGone = (activeSideTab === 'app' && !appPanel) || (activeSideTab === 'automation' && !automation);
+  const activeTab: ConversationSideTab = tabGone ? 'context' : activeSideTab;
+  const drawerOpen = sideOpen && !tabGone;
 
-  // The app, then Context, then Runs. A tab is there when it has something to say; with none, neither are the
+  // The automation once asked for, the app, then Context, then Runs. A tab is there when it has something to say;
+  // with none, neither are the
   // strip and the ribbon that open them.
   const contextShown = hasContext(useConversationMessages(conversationId), convEntity);
   const tabs: ConversationSideTabInfo[] = [
+    ...(automation ? [{ id: 'automation' as const, label: t`Automation`, icon: iconForType(Trigger.type) }] : []),
     ...(appPanel ? [{ id: 'app' as const, label: appPanel.title, icon: PanelRight, badge: appPanel.badge }] : []),
     ...(contextShown ? [{ id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) }] : []),
     ...(runEntries.length ? [{ id: 'runs' as const, label: t`Runs`, icon: History, badge: runEntries.length }] : []),
   ];
 
   const drawerChildren: Record<ConversationSideTab, React.ReactNode> = {
+    automation: automation && (
+      <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="conversation-automation">
+        <MessageAutomationPanel mark={automation} at={asked?.occurredAt ?? ''} />
+      </div>
+    ),
     app: <div ref={setAppPlace} className="flex min-h-0 flex-1 flex-col" />,
     context: (
       <ConversationContextPanel
         task={task ?? null}
         conversation={convEntity ?? null}
         conversationId={conversationId}
-        project={project}
         selectedMessageIds={selectedMessageIds}
         selectedEntityKey={selectedEntityKey}
         onSelectEntity={selectEntity}
@@ -378,16 +415,22 @@ export function ConversationPanel({
     [targetStr],
   );
 
+  const openAutomation = useCallback((messageId: string) => {
+    setAskedMessageId(messageId);
+    setActiveSideTab('automation');
+    setSideOpen(true);
+  }, []);
+
   const { cloudUser } = useAuth();
   const viewerId = conversationSenderId(cloudUser?.id, useCloudStatus().login.user);
   const viewProps = {
     conversationId,
     task,
     senderName,
-    project,
     selectedMessageIds,
     onSelectMessage: selectOneMessage,
     onOpenRun: openRun,
+    onOpenAutomation: openAutomation,
     threadId,
     onThreadNavigate,
     agentId,
@@ -460,7 +503,7 @@ export function ConversationPanel({
           onActiveTabChange={(tab) => showSide(true, tab)}
           tabs={AppIcon ? tabs.map((tab) => (tab.id === 'app' ? { ...tab, icon: AppIcon } : tab)) : tabs}
           keepMounted={['app']}
-          width={activeTab === 'app' ? 'w-96' : 'w-72'}
+          width={activeTab === 'app' || activeTab === 'automation' ? 'w-96' : 'w-72'}
           // A phone is one pane: the open drawer takes it, over the chat.
           className="max-md:absolute max-md:inset-0 max-md:z-30 max-md:w-full"
           data-testid="conversation-side-drawer"
@@ -491,7 +534,6 @@ export function ConversationPanel({
         </div>
       )}
 
-      <OpenProjectComponent {...mappingDialogProps} />
     </div>
   );
 }

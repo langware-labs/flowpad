@@ -11,6 +11,7 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10 compatibility
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import factory
 from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
+from flow_sdk.builtin.agentic_process.cli_drivers.codex.driver import CodexDriver
 
 
 @pytest.fixture(autouse=True)
@@ -133,6 +134,26 @@ def test_interactive_fork_names_no_add_dirs():
     assert argv[-2:] == ["fork", "parent-session"]
 
 
+@pytest.mark.parametrize("settings, folders", [
+    ("", ['sandbox_workspace_write.writable_roots=["/extra"]']),
+    # The setting replaces the user's own list, so it carries theirs too.
+    ('[sandbox_workspace_write]\nwritable_roots = ["/theirs"]', ['sandbox_workspace_write.writable_roots=["/theirs","/extra"]']),
+    ('default_permissions = ":workspace"', ["--add-dir", "/extra"]),  # a permission profile does not read the setting
+])
+def test_a_session_that_asks_gets_its_folders_with_no_flag_codex_exits_on(tmp_path, monkeypatch, settings, folders):
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "config.toml").write_text(settings)
+    process = AgenticProcess(
+        worker_type="codex", pty_mode=True, workdir=str(tmp_path), additional_dirs=["/extra"],
+        load_flowpad_assistant=False, cli_config={"permission_mode": "default"},
+    )
+    argv, _ = CodexDriver().cli_options(process).to_spawn_args()
+
+    assert [arg for arg in argv if arg == "--add-dir" or "/extra" in arg] == folders
+
+
 def test_interactive_spawn_args_use_bare_codex():
     cmd = CodexAgentOptions(
         session_id="abc-123",
@@ -174,6 +195,13 @@ def test_interactive_spawn_respects_non_bypass_permissions():
         "codex",
         "-c",
         "check_for_update_on_startup=false",
+        # It may ask for permission: have it say so in the terminal.
+        "-c",
+        'tui.notifications=["approval-requested"]',
+        "-c",
+        'tui.notification_method="osc9"',
+        "-c",
+        'tui.notification_condition="always"',
     ]
 
 
@@ -408,3 +436,13 @@ def test_no_worker_path_adds_no_shell_path_override():
     flags = CodexAgentOptions(workdir="/repo")._emit_flags()
 
     assert not any("shell_environment_policy" in f or "allow_login_shell" in f for f in flags)
+
+
+@pytest.mark.parametrize("said, about", [
+    (b"6l\x1b]9;Approval requested: touch a.txt; sleep 8\x07\x1b[?2026h", b"touch a.txt; sleep 8"),
+    (b"\x1b]9;Codex wants to edit a.txt\x1b\\", b"Codex wants to edit a.txt"),
+    (b"\x1b]9;Agent turn complete\x07", None),
+])
+def test_the_announcement_says_what_it_asks_about(said, about):
+    found = CodexDriver.pty_permission_pattern.search(said)
+    assert (found and found[1]) == about

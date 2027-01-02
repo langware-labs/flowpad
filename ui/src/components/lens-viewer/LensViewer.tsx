@@ -5,7 +5,6 @@ import { Trans } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { CliLogViewer } from './CliLogViewer';
 import { ClaudeContextViewer } from './ClaudeContextViewer';
-import { ClaudeErrorsViewer } from './ClaudeErrorsViewer';
 import { ClaudeTasksViewer } from './ClaudeTasksViewer';
 import { FsRecordsScannerViewer } from './FsRecordsScannerViewer';
 import { LlmIndexersViewer } from './LlmIndexersViewer';
@@ -145,8 +144,6 @@ export function LensViewer() {
           selectedTimestamp={currentDock?.options?.ts}
         />
       );
-    case 'heartbeat/errors':
-      return <ClaudeErrorsViewer initialStatusSlug={lensParts.ref} />;
     case 'cli/log':
       return <CliLogViewer />;
     case 'claude/context':

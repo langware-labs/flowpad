@@ -620,6 +620,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
                 content={fileContent}
                 onChange={readOnly ? undefined : handleContentChange}
                 editorMode={readOnly ? 'view' : 'editor'}
+                projectId={project?.id}
               />
             </div>
           ) : CUSTOM_VIEW[file.language as keyof typeof CUSTOM_VIEW] === 'html' ? (

@@ -1,4 +1,4 @@
-import { tabManager } from '@sdk';
+import { tabManager, type NavigationCause } from '@sdk';
 import { highlightTab } from '@src/tabs/tab-highlight';
 import { DockPointer } from './DockPointer';
 import { ViewType } from '../types/ViewType';
@@ -18,7 +18,12 @@ export function placeDockInProject(dock: DockPointer, projectId: string | null |
 /** Shared by agent shows and user opens; focus remains the caller's choice. */
 export async function presentDockTab(
   dock: DockPointer,
-  placement: { afterTabId?: string | null; parentTabId?: string | null; projectId?: string | null },
+  placement: {
+    afterTabId?: string | null;
+    parentTabId?: string | null;
+    projectId?: string | null;
+    cause?: NavigationCause;
+  },
 ): Promise<DockPointer> {
   const placed = placeDockInProject(dock, placement.projectId);
   await tabManager.ensureDock(placed, {
@@ -26,6 +31,7 @@ export async function presentDockTab(
     parentTabId: placement.parentTabId,
     viewMode: placed.viewMode,
     pingCaller: false,
+    cause: placement.cause,
   });
   // ensureDock returns a scoped list; only the unscoped list can be adopted globally.
   tabManager.adoptGlobal(await tabManager.listAll());

@@ -25,6 +25,7 @@ const BLOCKS: Record<string, unknown[]> = {
 };
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom has none; the tag list brings the current tag into view
   vi.spyOn(apiClient, 'get').mockImplementation((path: string) => Promise.resolve({ blocks: BLOCKS[path] }));
 });
 afterEach(() => vi.restoreAllMocks());

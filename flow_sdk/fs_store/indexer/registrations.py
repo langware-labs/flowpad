@@ -51,8 +51,6 @@ import flow_sdk.fs_store.indexer.functions.mcp_server  # noqa: F401
 import flow_sdk.fs_store.indexer.functions.plugin  # noqa: F401
 
 # Operations modules — register types that have no walker but are CRUD-able.
-import flow_sdk.fs_store.operations.claude_debug_log  # noqa: F401
-import flow_sdk.fs_store.operations.claude_error  # noqa: F401
 import flow_sdk.fs_store.operations.cli_log  # noqa: F401
 
 # Per-type metadata definitions (schema/type_info/<type>_info.py) — the single

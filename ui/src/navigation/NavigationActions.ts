@@ -6,6 +6,7 @@ import {
   dataManager,
   DockPointerData,
   type AnyEntity,
+  type CauseHint,
   isHubOnly,
   type IDockPointer,
   Layout,
@@ -15,7 +16,6 @@ import {
   Shell,
   tabManager,
   tabForDockKey,
-  toplog,
   TypeId,
   VFSPath,
   ViewType,
@@ -45,7 +45,7 @@ import {
 } from './DockPointer';
 import { dockPointerForFile } from './local-file-pointer';
 import { getHistoryPosition } from './history-position-store';
-import { beginTabSwitch, dockLabel, tabSwitch } from './tab-switch-state';
+import { beginTabSwitch, logNoop } from './tab-switch-state';
 import { FileOptions, TabOptions } from './types';
 import { dockFromUrl } from './dock-from-url';
 import { isDockPath, preserveWindowLayout, stripDockPortion } from './url-builder';
@@ -130,8 +130,8 @@ export interface NavigationCommitOptions {
    * default workspace). Without it the workspace on screen is carried.
    */
   workspace?: string | null;
-  /** The `tab_switch` start line's `via=` when neither flag above names it. */
-  via?: string;
+  /** Why, when it is not simply the click before it (`causeNow`): a show, a sync, a toast. */
+  cause?: CauseHint;
 }
 
 interface PendingDockNavigation {
@@ -233,6 +233,17 @@ function hostedAssetDock(asset: DockPointer, projectId: string | null, processId
   return DockPointer.rebaseAssetsOntoProject(asset, projectId).nestedInVibe(
     new TypeId(AgenticProcess.type, processId).toString(),
   );
+}
+
+/**
+ * A document opened from session `processId`, at an address of its own. A raw Assets address has none (every
+ * document of one scope shares it: a nameless "Assets" tab). Inside a workspace it goes under the session's
+ * project; outside, under the project that owns it, else the session's.
+ */
+async function documentFromSession(dock: DockPointer, here: DockPointer, processId: string): Promise<DockPointer> {
+  if (!isContentAssetDock(dock) || dock.scopeFilter) return dock;
+  const owned = hostToCarry(here, dock) ? null : await assetDocumentAtOwner(dock).catch(() => null);
+  return owned ?? DockPointer.rebaseAssetsOntoProject(dock, ownerProjectId(DockPointer.forSession(processId)));
 }
 
 function hostOfWorkspaceAnchor(dock: DockPointer): string | null {
@@ -387,18 +398,6 @@ export class NavigationActions {
     }, 1000);
   }
 
-  /** `tab_switch` start line: a navigation that will actually move the app. */
-  static logTabSwitchStart(via: string, target: DockPointer | null): void {
-    if (!toplog.isOn(['tab_switch', 'flow_show'])) return;
-    const sw = beginTabSwitch();
-    // The caller: which code moved the app (a click, a show, a restore, a fallback).
-    const caller = (new Error().stack ?? '').split('\n').slice(2, 9).map((l) => l.trim()).join(' < ');
-    toplog.log(
-      ['tab_switch', 'flow_show'],
-      `start sw=${sw} via=${via} from=${dockLabel(NavigationActions.currentBrowserDock())} to=${dockLabel(target) ?? '-'} visibility=${document.visibilityState} caller=${caller}`,
-    );
-  }
-
   /**
    * Resolves once the navigation in flight, and any that replaced it meanwhile, has
    * moved the browser URL. For work that must not run while a refresh would still
@@ -421,21 +420,9 @@ export class NavigationActions {
     this.markPendingNavigation(target, fullUrl);
 
     const from = NavigationActions.getCurrentBrowserUrl();
-    const willNavigate = from !== fullUrl;
-    toplog.log('navigation', 'commitBrowserNavigation', {
-      from,
-      to: fullUrl,
-      routerUrl,
-      willNavigate,
-      replace: opts?.replace === true,
-      viewModeSwitch: opts?.viewModeSwitch === true,
-      historyLen: window.history.length,
-    });
-    if (willNavigate) {
-      NavigationActions.logTabSwitchStart(
-        opts?.viewModeSwitch ? 'view_mode' : opts?.replace ? 'replace' : (opts?.via ?? 'openDock'),
-        target,
-      );
+    if (from !== fullUrl) {
+      const cause = opts?.cause ?? (opts?.viewModeSwitch ? { trigger: 'view_mode' } : undefined);
+      beginTabSwitch(cause, fullUrl, NavigationActions.currentBrowserDock(), target);
       // React Router owns browser history and, critically, loader execution.
       // A hand-written pushState/popstate updates useLocation but can bypass
       // data-router revalidation, leaving the new URL rendered against stale
@@ -463,7 +450,7 @@ export class NavigationActions {
    * already duplicated, with string equality where pointer equality belongs, so
    * a param reordering counted as a different URL and re-pushed.
    */
-  static commitDetached(pointer: IDockPointer): void {
+  static commitDetached(pointer: IDockPointer, cause?: CauseHint): void {
     let target = servedDock(pointer);
     let here: DockPointer | null = null;
     try {
@@ -479,7 +466,7 @@ export class NavigationActions {
     target = NavigationActions.withTargetViewMode(target, () => here?.viewMode ?? null);
     const url = target.toUrl(window.location.pathname);
     if (here?.equals(target)) return;
-    NavigationActions.logTabSwitchStart('detached', target);
+    beginTabSwitch(cause, url, here, target);
     window.history.pushState(null, '', url);
     window.dispatchEvent(new PopStateEvent('popstate'));
   }
@@ -513,8 +500,8 @@ export class NavigationActions {
     const dock = servedDock(pointer);
     const url = dock.toUrl(window.location.pathname);
     if (NavigationActions.getCurrentBrowserUrl() === url) return;
-    // `via=commit`: a param edit, a journey close or the dock closing — not a click.
-    this.commitBrowserNavigation(dock, url, url, { via: 'commit' });
+    // `edit`: a param edit, a journey close or the dock closing.
+    this.commitBrowserNavigation(dock, url, url, { cause: { trigger: 'edit' } });
   }
 
   /**
@@ -565,19 +552,20 @@ export class NavigationActions {
    * can't each re-derive the branch, and so the pending `TODO(nav)` about
    * committing through the router has exactly one place left to land.
    */
-  goHome(options?: { homePage?: boolean }): void {
+  goHome(options?: { homePage?: boolean; cause?: CauseHint }): void {
     // Two surfaces, one navigation. The hub keeps every navigation under
     // `page=hub` (a desk factory would revert the page and land on the desk
     // home); the desk home is the app root. Both are pointers, so the branch is
     // a choice of destination rather than a choice of mechanism.
     if (this.here.page === PageId.HUB) {
-      this.openDock(DockPointer.forHome().withPage(PageId.HUB));
+      this.openDock(DockPointer.forHome().withPage(PageId.HUB), undefined, { cause: options?.cause });
       return;
     }
     // `homePage`: ask for the project's home page, which the root's load
     // redirect resolves (`project-home-page-redirect`) — the Home button, closing a
     // project's last tab and finishing a wizard ask; with none declared, Flowpad's home.
-    this.openDock(options?.homePage ? withHomePage(DockPointer.root()) : DockPointer.root());
+    const root = DockPointer.root();
+    this.openDock(options?.homePage ? withHomePage(root) : root, undefined, { cause: options?.cause });
   }
 
   /** The journey shown where we are (or are going), or null. */
@@ -658,21 +646,8 @@ export class NavigationActions {
     const currentPath = window.location.pathname;
     const currentUrl = NavigationActions.getCurrentBrowserUrl();
 
-    toplog.log('navigation', 'openDock', {
-      target:
-        pointer === null
-          ? null
-          : `${(pointer as IDockPointer).viewType ?? '?'}:${(pointer as IDockPointer).pointer ?? ''}`,
-      currentDock: dockLabel(this.currentDock),
-      currentUrl,
-      extraOptions,
-    });
-
     if (pointer === null) {
-      if (this.currentDock === null) {
-        toplog.log('navigation', 'openDock(null) no-op (already not on a dock URL)', { currentUrl });
-        return; // already not on a dock URL
-      }
+      if (this.currentDock === null) return; // already not on a dock URL
       // Closing the dock IS going to the root, and the root is an ordinary
       // pointer — `buildDockUrl` already returns the base path (or `/`) for it,
       // which is exactly what the hand-rolled strip-and-normalize did.
@@ -743,12 +718,7 @@ export class NavigationActions {
     );
 
     if (this.currentDock?.equals(dock)) {
-      toplog.log('navigation', 'openDock no-op (currentDock equals target)', {
-        dock: dockLabel(dock),
-      });
-      if (toplog.isOn('tab_switch')) {
-        toplog.log('tab_switch', `noop sw=${tabSwitch.id} reason=same_dock to=${dockLabel(dock)}`);
-      }
+      logNoop('same_dock', dock);
       return; // already at this pointer, no-op
     }
 
@@ -758,17 +728,7 @@ export class NavigationActions {
     const fullUrl = targetDock.toUrl(currentPath);
 
     if (currentUrl === fullUrl || pendingDockNavigation?.targetUrl === fullUrl) {
-      toplog.log('navigation', 'openDock no-op (URL already current/pending)', {
-        currentUrl,
-        fullUrl,
-        pending: pendingDockNavigation?.targetUrl ?? null,
-      });
-      if (toplog.isOn('tab_switch')) {
-        toplog.log(
-          'tab_switch',
-          `noop sw=${tabSwitch.id} reason=${currentUrl === fullUrl ? 'url_current' : 'url_pending'} to=${dockLabel(dock)}`,
-        );
-      }
+      logNoop(currentUrl === fullUrl ? 'url_current' : 'url_pending', dock);
       return;
     }
 
@@ -837,8 +797,8 @@ export class NavigationActions {
    * dozen Back presses deep; the show history stays browsable through the display
    * history popover, which is where it belongs.
    */
-  replaceDock(pointer: DockPointer | null, extraOptions?: Record<string, string>): void {
-    this.openDock(pointer, extraOptions, { replace: true });
+  replaceDock(pointer: DockPointer | null, cause: CauseHint = { actor: 'system', trigger: 'address' }): void {
+    this.openDock(pointer, undefined, { replace: true, cause });
   }
 
   // ========== Tab Navigation (Shortcuts) ==========
@@ -944,11 +904,11 @@ export class NavigationActions {
   async openLink(link: string, source: LinkSource | null, fromSession?: string | null): Promise<void> {
     try {
       const dock = await this.resolveLinkDock(link, source);
-      await this.openFromSession(fromSession, dock);
+      const opened = await this.openFromSession(fromSession, dock, { trigger: 'link', source: link });
       // Show the user which tab the click landed in. Moving to the plain openDock (80b37df5d) dropped
       // the highlight presentDockTab gave it; the key is the one the loader mints (a document rebased
       // onto its owner), and the strip glows the chip as soon as it exists.
-      const placed = (await assetDocumentAtOwner(dock).catch(() => null)) ?? dock;
+      const placed = (await assetDocumentAtOwner(opened).catch(() => null)) ?? opened;
       if (placed.tabHash) highlightTab(placed.tabHash);
     } catch (error) {
       notifyLinkError(error);
@@ -1148,8 +1108,8 @@ export class NavigationActions {
   }
 
   /** A plain terminal as a tab inside a Vibe — the Vibe of `host`, else the one on screen. */
-  openShellInVibe(shellId: string, host?: string | null): Promise<Shell | null> {
-    return this.openShell(shellId, { viewMode: ViewMode.Vibe, host: host ?? undefined });
+  openShellInVibe(shellId: string, host?: string | null, cause?: CauseHint): Promise<Shell | null> {
+    return this.openShell(shellId, { viewMode: ViewMode.Vibe, host: host ?? undefined }, { cause });
   }
 
   /** A NEW plain terminal in the Vibe skin (a journey's try-it terminal). */
@@ -1160,27 +1120,33 @@ export class NavigationActions {
   /**
    * Open `dock` from inside session `processId`'s own chat or terminal. While that session's
    * tab is on Vibe `auto` the dock opens as its child, which makes the tab a Vibe tab (the
-   * backend records `on`) — once; otherwise it opens wherever `openDock` puts it.
+   * backend records `on`) — once; otherwise it opens wherever `openDock` puts it. Answers the dock it opened.
    */
-  async openFromSession(processId: string | null | undefined, dock: DockPointer): Promise<void> {
+  async openFromSession(processId: string | null | undefined, dock: DockPointer, cause?: CauseHint): Promise<DockPointer> {
     const auto =
       !!processId &&
       !dock.hostProcessId &&
       isAdoptableChildDock(dock) &&
       tabManager.sessionVibeMode(processId) === 'auto';
-    if (!auto) return this.openDock(dock);
+    if (!auto) {
+      const placed = processId ? await documentFromSession(dock, this.here, processId) : dock;
+      this.openDock(placed, undefined, { cause });
+      return placed;
+    }
     const tab = tabManager.sessionTab(processId);
     if (tab) {
       const from = NavigationActions.getCurrentBrowserUrl();
       try {
         await makeVibeTab(tab);
       } catch {
-        if (NavigationActions.getCurrentBrowserUrl() === from) this.openDock(dock, undefined, { topLevel: true });
-        return;
+        if (NavigationActions.getCurrentBrowserUrl() === from) this.openDock(dock, undefined, { topLevel: true, cause });
+        return dock;
       }
-      if (NavigationActions.getCurrentBrowserUrl() !== from) return;
+      if (NavigationActions.getCurrentBrowserUrl() !== from) return dock;
     }
-    this.openDock(hostedAssetDock(dock, ownerProjectId(DockPointer.forSession(processId)), processId));
+    const hosted = hostedAssetDock(dock, ownerProjectId(DockPointer.forSession(processId)), processId);
+    this.openDock(hosted, undefined, { cause });
+    return hosted;
   }
 
   /** `enterVibe` for the page on screen — a control with no target of its own (a command,
@@ -1560,14 +1526,7 @@ export class NavigationActions {
    * rather than depend on where the user happened to come from.
    */
   goBack(): void {
-    const { canGoBack, idx } = getHistoryPosition();
-    toplog.log('navigation', 'NavigationActions.goBack', {
-      canGoBack,
-      idx,
-      currentUrl: NavigationActions.getCurrentBrowserUrl(),
-      currentDock: dockLabel(this.currentDock),
-    });
-    if (!canGoBack) return;
+    if (!getHistoryPosition().canGoBack) return;
     void this.navigate(-1);
   }
 
@@ -1581,13 +1540,7 @@ export class NavigationActions {
   }
 
   goForward(): void {
-    const { canGoForward, idx } = getHistoryPosition();
-    toplog.log('navigation', 'NavigationActions.goForward', {
-      canGoForward,
-      idx,
-      currentUrl: NavigationActions.getCurrentBrowserUrl(),
-    });
-    if (!canGoForward) return;
+    if (!getHistoryPosition().canGoForward) return;
     void this.navigate(1);
   }
 }

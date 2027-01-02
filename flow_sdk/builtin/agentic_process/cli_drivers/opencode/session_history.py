@@ -258,6 +258,10 @@ def delete_sessions(session_ids: list[str]) -> None:
         )
 
 
+#: The tool error of a plain No to a permission prompt, which ends the turn. A No with words goes on, and says more.
+_REFUSED = "The user rejected permission to use this specific tool call."
+
+
 def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dict[str, Any]]:
     """Project the store's rows into stdout-stream-shaped events."""
     rows = con.execute(
@@ -284,7 +288,9 @@ def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dic
             yield stopped
             stopped = None
         error = message.get("error") if isinstance(message, dict) else None
-        if isinstance(error, dict) and error.get("name") == "MessageAbortedError":
+        state = part.get("state")
+        refused = isinstance(state, dict) and state.get("error") == _REFUSED
+        if refused or (isinstance(error, dict) and error.get("name") == "MessageAbortedError"):
             stopped = {
                 "type": "flowpad.interrupted",
                 "timestamp": time_created,

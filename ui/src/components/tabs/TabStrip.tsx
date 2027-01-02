@@ -82,7 +82,6 @@ import React, {
 } from 'react';
 import { Plural, Trans } from '@lingui/react/macro';
 import { useProjectName } from '@src/hooks/use-project-name';
-import { toplog } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 
 /**
@@ -293,8 +292,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const { dir } = useLocaleInfo();
   const tabContainerRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  // When each chip first mounted — the click trace reports how long it had been on screen.
-  const chipMountedAt = useRef<Record<string, number>>({});
   const highlights = useTabHighlights();
   // Close-in-place: a mouse close holds every tab's width until the pointer leaves.
   const stripRef = useRef<HTMLDivElement>(null);
@@ -643,8 +640,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
       <div
         ref={(node) => {
           tabRefs.current[key] = node;
-          if (node) chipMountedAt.current[key] ??= performance.now();
-          else delete chipMountedAt.current[key];
         }}
         // Only the SELECTED colored chip is filled with its paper (3px border in the fold shade);
         // an unselected one shows its color as a line along its bottom edge, so a fill always means selected.
@@ -680,17 +675,9 @@ export const TabStrip: React.FC<TabStripProps> = ({
           if (e.button || isDisabled || editingKey || (e.target as HTMLElement).closest('button,input')) return;
           startDrag(e, key, displayTitle);
         }}
-        onClick={(e) => {
+        onClick={() => {
           if (isDisabled) return;
           if (justDraggedRef.current) return; // a drag just ended — don't navigate
-          if (toplog.isOn(['tab_switch', 'flow_show'])) {
-            const r = e.currentTarget.getBoundingClientRect();
-            const age = Math.round(performance.now() - (chipMountedAt.current[key] ?? performance.now()));
-            toplog.log(
-              ['tab_switch', 'flow_show'],
-              `chip click key=${key} trusted=${e.isTrusted} detail=${e.detail} at=${Math.round(e.clientX)},${Math.round(e.clientY)} chip=${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)} on_screen_ms=${age}`,
-            );
-          }
           onSelect(key);
         }}
         data-testid={item.testId}

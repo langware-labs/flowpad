@@ -11,6 +11,7 @@ import logging
 from typing import TYPE_CHECKING, Optional
 
 from flow_sdk.core.compute.llm_source import settle_llm_source
+from flow_sdk.request_context.navigation_cause import caused_by
 
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.wizard import Wizard
@@ -46,12 +47,13 @@ async def navigate_to_wizard(wizard: "Wizard") -> None:
         if wizard.popup:
             await send_ui_command(socket, "open_wizard_popup", pointer=str(wizard.typeid))
             return
-        await send_ui_command(
-            socket,
-            "navigate_dock",
-            view_type="assets",
-            pointer=f"editor/wizard/typeid/{wizard.typeid}",
-        )
+        with caused_by(actor="system", trigger="wizard", source=str(wizard.typeid)):
+            await send_ui_command(
+                socket,
+                "navigate_dock",
+                view_type="assets",
+                pointer=f"editor/wizard/typeid/{wizard.typeid}",
+            )
     except Exception:  # noqa: BLE001 — no socket, no server: nothing to steer
         _log.debug("wizard start: no live tab to show the wizard on", exc_info=True)
 

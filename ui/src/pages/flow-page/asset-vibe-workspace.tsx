@@ -137,6 +137,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
         projectId: projectIdRef.current,
         currentDock: currentDockRef.current,
         push: !pushed,
+        cause: target.placement?.cause,
       });
       if (committed) hasPushedDisplayRef.current = true;
     } catch (error) {

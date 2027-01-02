@@ -3,9 +3,7 @@ import {
   Agent,
   AgenticProcess,
   archiveConversation,
-  dataManager,
   ExpressionNode,
-  FLOWPAD_ASSISTANT_PROJECT_UNAME,
   helpRequestDiagnosis,
   helpRequestFix,
   helpRequestHeld,
@@ -14,7 +12,6 @@ import {
   isValidEntityId,
   Issue,
   ProcessKind,
-  Project,
   QueryFilter,
   QueryRequest,
   TypeId,
@@ -25,9 +22,8 @@ import { pageAccess } from '@sdk/apps/page-access';
 import { resolveFixPointer } from '@src/components/asset-counters/issue-counters';
 import { openWikiModal } from '@src/components/wiki-tip';
 import { entityDock } from '@src/lib/hub-page-url';
-import { DockPointer } from '@src/navigation/DockPointer';
 import { useDiagnosisLinks } from '@src/notifications/alerts-store';
-import { mostRecentProcess } from '@src/utils/process-recency';
+import { startContextWorker } from '@src/components/workers/context-worker';
 import type { Action, ActionContext } from './actions';
 import { IN_WINDOW_MS } from '@src/lib/focused-for';
 
@@ -56,20 +52,11 @@ function sessionsAbout(reports: string[]) {
 }
 
 async function askAbout({ conversation, navigation }: ActionContext, report: string) {
-  const session = mostRecentProcess(await sessionsAbout([report]));
-  if (session?.id) return void (await navigation.openShellProcess(session.id));
-  const project = await dataManager.getByTypeId<Project>(new TypeId(Project.type, `@${FLOWPAD_ASSISTANT_PROJECT_UNAME}`));
-  if (!project?.fs_storage_mount_path) throw new Error(t`Could not open the session`);
-  await AgenticProcess.launch({
-    workerType: 'claude_code',
-    workdir: project.fs_storage_mount_path,
-    projectId: project.id,
-    launchPrompt: t`This is what my automation "${conversation.title ?? ''}" reported (${report}, attached as context). Read it, then wait for my questions.`,
-    enableAssistant: true,
-    sharedContextEntities: [report],
-    processType: ProcessKind.Analysis,
-    target: report,
+  const asked = await startContextWorker(new TypeId(report), {
+    prompt: () =>
+      t`This is what my automation "${conversation.title ?? ''}" reported (${report}, attached as context). Read it, then wait for my questions.`,
   });
+  if (asked) await navigation.openShellProcess(asked.process_id);
 }
 
 function itReplyOf(message: FlowMessage) {
@@ -91,8 +78,6 @@ async function openMachine(message: FlowMessage) {
 
 /** What a shipped app may do: each runs the SDK function its screen always ran. */
 export const SHIPPED_APP: Record<string, Action> = {
-  'automation.open': ({ conversation, navigation }) =>
-    navigation.openDock(DockPointer.forAutomations({ trigger: conversation.automationId ?? '' })),
   'automation.state': async (_, args) => ({
     asked: (await sessionsAbout((args.reports as unknown[]).map(String))).map((session) => session.target_typeid_str),
   }),

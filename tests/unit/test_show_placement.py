@@ -161,7 +161,9 @@ async def test_a_show_carries_the_process_project(tmp_path) -> None:
     assert response.status_code == 200, response.text
     shown = await AgenticProcess.get_by_id(process.id)
     placement = {"tab_id": tab.id, "host": False, "project_id": project.id, "enter": True}
+    cause = shown.context_data["show_placement"].pop("cause")
     assert shown.context_data["show_placement"] == placement
+    assert (cause["actor"], cause["source"]) == ("session", str(process.typeid))
 
 
 @pytest.mark.asyncio

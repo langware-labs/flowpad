@@ -153,9 +153,6 @@ Verb legend: `@action.all` registers the handler for every method (GET/POST/PUT/
 | `create-project-from-git` | POST | `_create_project_from_git` | `{git_origin, target_name?}` — clone into workspace + materialize a Project; 409 with `suggested_name` on collision. |
 | `find-local-repo` | POST | `_find_local_repo` | `{git_origin}` → `{found, local_path}` — locate an existing clone by `origin`. |
 | `os-status-batch` | POST | `_os_status_batch` | `{process_ids}` — batched os-status snapshot for many AgenticProcesses (collapses N GETs). |
-| `clear-debug-errors` | POST | `clear_debug_errors_action` | Delete all Claude debug logs + error records. |
-| `search-cloud-errors` | POST | `search_cloud_errors_action` | `{fingerprints}` — proxy error-fingerprint search to Flowpad cloud, apply results locally. |
-| `fix-all-cloud-errors` | POST | `fix_all_cloud_errors_action` | `{fingerprints}` — spawn an AgenticProcess per error with a saved cloud fix instruction. |
 | `get-cwd` | GET | `get_cwd_action` | Runs `pwd`; returns `{cwd}`. |
 | `worker-history` | GET | `worker_history_action` | Unified Recent Sessions across all workers; `?limit=&project_ids=` (per-project when scoped). |
 | `git-ops` | GET | `git_ops_action` → `_git_ops_dispatch` | Read git ops: `status`, `branch`, `is-init`, `is-linked-worktree` (`?workdir=`). Delegates to `GitRepo.dispatch`. |

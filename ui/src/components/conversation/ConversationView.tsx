@@ -99,7 +99,7 @@ import { FileDropZone } from './file-drop';
 import { LatestScroll } from './LatestScroll';
 import { answeredMessageId, MessageComposer } from './MessageComposer';
 import { ConversationActions, ConversationEndedLine } from './ConversationActions';
-import { useImplementPlan } from './useImplementPlan';
+import { buildReceiverContextPrompt } from './receiver-context-prompt';
 import { useLocalUser } from './useLocalUser';
 import { useMarkIssuesSeen } from './useMarkIssuesSeen';
 import { PrivateMessageFrame } from './PrivateMessageFrame';
@@ -144,7 +144,7 @@ import {
   olderConversationMessagesRequest,
   oldestCreatedDate,
 } from './conversation-messages-query';
-import { useApproveLiveSession } from '@src/components/collaboration/useApproveLiveSession';
+import { approveLiveSession } from '@src/components/collaboration/approve-live-session';
 import {
   failedPromptOf,
   lastAnsweredTurnOf,
@@ -165,10 +165,10 @@ import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
-import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
-import { detachMessageFromSession, useConversationSession } from './useConversationSession';
+import { buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
+import { useItemSession, useStartWorker } from '@src/components/workers/context-worker';
+import { detachMessageFromSession } from './detach-message';
 import { applyProjectToConversation } from './apply-project-choice';
-import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { PlaceBadge, placeBar, useOwnPlace, type Place } from '@src/components/phone-shell/PlaceBadge';
 import { cn } from '@src/lib/utils';
@@ -178,9 +178,6 @@ interface ConversationViewProps {
   /** Optional. Task-bound conversations (inbound .flowmsg) pass it; project-scoped do not. */
   task?: ITask | null;
   senderName?: string;
-  /** The conversation's project questions (from `ConversationPanel`). Without it a session starts in
-   *  the saved project, else the scratch folder, and Implement plan needs a task already filed. */
-  project?: ConversationProject;
   /** Currently-selected message ids. Multiple entries when the selection
    *  came from clicking a context entity that's attached to more than one
    *  message — every one of those bubbles should light up together. */
@@ -193,6 +190,8 @@ interface ConversationViewProps {
   /** Open an executed message's run in the drawer's Runs tab, focused on it.
    *  Fired by the per-message run-status one-liner (not by executing). */
   onOpenRun?: (processId: string) => void;
+  /** Shows the automation that wrote a message beside the conversation. */
+  onOpenAutomation?: (messageId: string) => void;
   /** URL-carried thread filter: show only this thread's messages, unpacked.
    *  Null = every thread, each packed into one row. */
   threadId?: string | null;
@@ -250,11 +249,11 @@ const NO_DRAFTS: FlowMessage[] = [];
 export function ConversationView({
   conversationId,
   task,
-  project,
   selectedMessageIds,
   onSelectMessage,
   onMostRecentMessageChange,
   onOpenRun,
+  onOpenAutomation,
   threadId,
   onThreadNavigate,
   agentId,
@@ -268,22 +267,20 @@ export function ConversationView({
   const { localUser } = useLocalUser();
   const known = usePeople();
 
-  // Resolve the conversation's headless run + its live status ONCE here, rather
-  // than per bubble, and hand it to every executed message's run-status
-  // one-liner. Load-bearing assumption: the backend reuses ONE run per
-  // conversation (execute_prompt.py `_reuse_or_spawn_headless`), so the
-  // most-recent run IS the run each executed message spawned. Same query key as
-  // the Runs tab, so the two subscriptions dedup.
+  // The conversation's runs, resolved ONCE here rather than per bubble. Same query key as the Runs tab, so the two
+  // subscriptions dedup.
   const { processes: convRuns } = useProcessesForTarget(conversationTypeId.toString());
   const convRun = useMemo(() => mostRecentProcess(convRuns), [convRuns]);
-  // The run entity carries live worker status now (headless turns broadcast
-  // mid-turn), so read it directly instead of deriving over the stream.
-  const convRunStatus = convRun?.workerStatus ?? null;
 
   // Every live session of this conversation, resolved ONCE and handed down:
   // the feed pins each to its opening message; each card reads its own row.
   const { byId: sessionsById, anchors: sessionAnchors } = useConversationSessions(conversationId);
-  const { approve: approveSession, picker: approveSessionPicker } = useApproveLiveSession();
+  /** A prompt runs in its session's own run; one from before sessions ran in the conversation's. */
+  const runOf = (fm: FlowMessage | null) => {
+    if (!fm?.remote_worker_session_id) return convRun;
+    const ranIn = sessionsById.get(fm.remote_worker_session_id)?.host_process_id;
+    return convRuns.find((run) => run.id === ranIn) ?? null;
+  };
   const retryFailedPrompt = useRetryFailedPrompt();
 
   // Member roster used to resolve a message's hub-authoritative sender_id to
@@ -521,24 +518,10 @@ export function ConversationView({
     messagesLoaded ? conversationMessages : null,
   );
 
-  // Implement Plan lifecycle — spawn + watch + open. See `useImplementPlan.ts`
-  // for the full lifecycle docs. The hook returns `runImplementPlan` to wire
-  // into each bubble's chip and a single `openPlanSession` that flips every
-  // spec-bearing bubble to the "Open Plan Implementation Session" link the
-  // instant any session in the thread exists (live or in-flight).
-  // A message's ⋮ menu starts a worker on THAT message — the header's launch
-  // lifecycle, one instance for the whole feed, with a message-pinned prompt.
   // A worker opened here is told when the user has a live session open on the other machine.
   const liveSessionNote = useLiveSessionNote(conversationId, useAuth().cloudUser?.id);
-  const buildStatusPrompt = useCallback(
-    () => withLiveSessionNote(buildConversationStatusPrompt(conversationTypeId), liveSessionNote),
-    [conversationTypeId, liveSessionNote],
-  );
-  const { launch: launchWorker, conversationProcess } = useConversationSession({
-    conversation: conversation ?? null,
-    project,
-    buildPrompt: buildStatusPrompt,
-  });
+  const { start: startWorker } = useStartWorker();
+  const conversationSession = useItemSession(conversationTypeId);
   // Launching a worker is desktop work: on a phone no message (bubble or its menu) offers it.
   const mobile = useIsMobile();
   // A machine's Remote control conversation. Seen from another device (the hub page on a phone) it carries the
@@ -570,32 +553,44 @@ export function ConversationView({
     [conversationId, refetch],
   );
   const launchWorkerOnMessage = useCallback(
-    (messageId: string, worker: WorkerType) =>
-      launchWorker(
+    (messageId: string, worker: WorkerType) => {
+      const message = new TypeId(FlowMessage.type, messageId);
+      void startWorker(message, {
         worker,
-        () =>
-          withLiveSessionNote(
-            buildMessageStartPrompt(conversationTypeId, new TypeId(FlowMessage.type, messageId)),
-            liveSessionNote,
-          ),
-        messageId,
-      ),
-    [launchWorker, conversationTypeId, liveSessionNote],
+        prompt: () => withLiveSessionNote(buildMessageStartPrompt(conversationTypeId, message), liveSessionNote),
+      });
+    },
+    [startWorker, conversationTypeId, liveSessionNote],
   );
 
-  const { runImplementPlan, openPlanSession } = useImplementPlan({
-    task,
-    conversationId,
-    conversation,
-    pointers,
-    project,
-  });
+  // One plan session per conversation, whichever message it was started from: every message with a plan opens it.
+  const planKey = `plan:${conversationId}`;
+  const planSession = useItemSession(task ? conversationTypeId : null, planKey);
+  const runImplementPlan = useCallback(
+    (messageId: string) => {
+      if (!task) return;
+      void startWorker(conversationTypeId, {
+        prompt: () => buildReceiverContextPrompt(task as Task, conversationId, task.sender_name ?? undefined),
+        session: {
+          context_key: planKey,
+          shared_context_entities: [new TypeId(FlowMessage.type, messageId).toString()],
+        },
+        canSkip: false, // a plan is implemented in a real project
+      });
+    },
+    [startWorker, task, conversationTypeId, conversationId, planKey],
+  );
 
   // View Plan opens the spec's `.md` in the Milkdown dock — read-write,
   // same target the Shared Context "View" spec row navigates to.
   // `MessageBubble` does the spec-TypeId lookup per bubble and invokes this
   // with the spec id.
   const { navigation: dockNavigation } = useDockNavigation();
+  const planSessionId = planSession?.id;
+  const openPlanSession = useMemo(
+    () => (planSessionId ? () => void dockNavigation.openShellProcess(planSessionId) : undefined),
+    [dockNavigation, planSessionId],
+  );
   const runViewPlan = useCallback(
     (specId: string) => {
       dockNavigation.openDock(DockPointer.forSpec(specId));
@@ -653,14 +648,14 @@ export function ConversationView({
     (session: AgenticProcess, messageId: string) => {
       void detachMessageFromSession(session, messageId).then((detached) => {
         if (!detached || !conversationId || conversation?.remote_project_id) return;
-        if (conversationProcess || automationSessions.size > 0) return;
+        if (conversationSession || automationSessions.size > 0) return;
         if ([...manualSessions.keys()].some((id) => id !== messageId)) return;
         applyProjectToConversation(conversationId, null).catch((err) => {
           console.error('[ConversationView] clear project after last session failed', err);
         });
       });
     },
-    [conversationId, conversation?.remote_project_id, conversationProcess, automationSessions, manualSessions],
+    [conversationId, conversation?.remote_project_id, conversationSession, automationSessions, manualSessions],
   );
   const lifecycles = useMemo(() => {
     // A channel nobody here answers still shows the way of a message an automation's agent took.
@@ -916,7 +911,12 @@ export function ConversationView({
       }
       // IT replies are all written by the agent; each machine is its own sender. In a Remote control
       // conversation the assistant's lines may carry the owner's id, so the side is part of who speaks.
-      const speaker = isRemoteControl && isRemoteControlAssistant(fm) ? 'remote-control-assistant' : fm.sender_id;
+      // What an automation wrote carries the id of the person it ran for.
+      const speaker = fm.writtenByAutomation
+        ? 'automation'
+        : isRemoteControl && isRemoteControlAssistant(fm)
+          ? 'remote-control-assistant'
+          : fm.sender_id;
       const cur = { sender_id: fm.it_reply?.node_typeid ?? speaker, at: Date.parse(item.timestamp) };
       if (continuesGroup(prev, cur)) keys.add(item.key);
       prev = linesAt.has(item.messageId) ? null : cur;
@@ -1102,9 +1102,9 @@ export function ConversationView({
           task={task}
           participants={participants}
           rosterReady={rosterReady}
-          run={convRun}
-          runStatus={convRunStatus}
+          run={runOf(fm)}
           onOpenRun={onOpenRun}
+          onOpenAutomation={onOpenAutomation}
           onImplementPlan={task && !openPlanSession ? runImplementPlan : undefined}
           onOpenPlanSession={openPlanSession}
           onViewPlan={runViewPlan}
@@ -1168,6 +1168,7 @@ export function ConversationView({
       participants,
       rosterReady,
       attachmentProjectId,
+      onOpenAutomation,
     };
     if (item.draft.is_private) {
       return (
@@ -1695,7 +1696,6 @@ export function ConversationView({
   );
   const controls = (
     <>
-      {approveSessionPicker}
       {/* Its own row: a refusal spans the width under the buttons instead of squeezing beside them. */}
       {conversation && (
         <ConversationActions
@@ -1768,7 +1768,7 @@ export function ConversationView({
               value={
                 role === 'host' && session && sessionCardState(session.status) === 'pending'
                   ? {
-                      onRun: () => approveSession(session, { replyPolicy: SessionReplyPolicy.REVIEW }),
+                      onRun: () => approveLiveSession(session, { replyPolicy: SessionReplyPolicy.REVIEW }),
                       onDecline: () => session.decline(),
                     }
                   : null
@@ -1785,7 +1785,7 @@ export function ConversationView({
             promptCount={item.promptCount}
             replyCount={item.replyCount}
             onOpen={() => openLiveSession(item.sessionId)}
-            onApprove={role === 'host' && session ? (turnKinds) => approveSession(session, { turnKinds }) : undefined}
+            onApprove={role === 'host' && session ? (turnKinds) => approveLiveSession(session, { turnKinds }) : undefined}
             onDecline={role === 'host' && session ? () => session.decline() : undefined}
             onDisconnect={role !== 'observer' && session ? () => session.disconnect() : undefined}
             lastPromptFailed={!!turns?.failed}
@@ -1793,7 +1793,7 @@ export function ConversationView({
             chatProcessId={role === 'host' ? (session?.host_process_id ?? null) : null}
             onRun={
               role === 'host' && session
-                ? (replyPolicy: SessionReplyPolicy) => approveSession(session, { replyPolicy })
+                ? (replyPolicy: SessionReplyPolicy) => approveLiveSession(session, { replyPolicy })
                 : undefined
             }
             resultText={reply ? resultTextOf(reply) : null}

@@ -152,9 +152,9 @@ test('1. a message channel is saved for Me, though a project is open', async ({ 
   expect((await graph<Row[]>('get', `/project/${projectId}/data_source`)).map((r) => r.name)).not.toContain(NAMES.mine);
 
   // It is the person's: on their stream inbox line, not on the project's home.
-  // Not signed in to Google here, so it waits on the line's attention chip rather than as a listening mark.
-  await page.getByTestId('attached-channels').getByTestId('channel-warnings-chip').click();
-  await expect(page.getByTestId('attached-channel-row').filter({ hasText: NAMES.mine })).toBeVisible();
+  // Not signed in to Google here, so it waits on the line's error chip rather than as a listening mark.
+  await page.getByTestId('attached-channels').getByTestId('error-chip').click();
+  await expect(page.getByTestId('error-card')).toContainText(NAMES.mine);
   await page.keyboard.press('Escape');
   await open(page, '');
   await expect(projectTiles(page).filter({ hasText: NAMES.mine })).toHaveCount(0);

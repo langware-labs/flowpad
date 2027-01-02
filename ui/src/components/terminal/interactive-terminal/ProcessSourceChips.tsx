@@ -25,7 +25,7 @@ import { AutomationQuickCard } from '@src/components/automations/AutomationQuick
 import { canSwitch } from '@src/components/automations/AutomationRow';
 import { nextRunOf, useAutomationWords } from '@src/components/automations/automation-words';
 import { useAutomationControls } from '@src/components/automations/use-automation-controls';
-import { useAutomation } from '@src/hooks/automations/useAutomations';
+import { useAutomation, useAutomations } from '@src/hooks/automations/useAutomations';
 import { ContextEntityChip, chipStyleFor, iconForEntity } from '@src/components/conversation/EntityChip';
 import { DirectionMarker, MessageDirectionMarker, type MarkerTone } from '@src/components/conversation/DirectionMarker';
 import { messageDirection } from '@src/components/conversation/message-direction';
@@ -121,9 +121,7 @@ export function ProcessSourceChips({ process }: { process: AgenticProcess }) {
           count={triggers.length}
           className="w-[26rem]"
         >
-          {triggers.map((tid) => (
-            <CallbackRow key={String(tid)} tid={tid} />
-          ))}
+          <CallbacksList triggers={triggers} />
         </ListChip>
       )}
     </span>
@@ -376,6 +374,14 @@ function useCallbackStanding(rule: CallbackRule | undefined): { ended: string; t
   return { ended, text: [ended, runs].filter(Boolean).join(' · ') };
 }
 
+/** A session's callbacks: the ones still on first, then the ended ones, each group in the order they were set. */
+function CallbacksList({ triggers }: { triggers: TypeId[] }) {
+  const { data } = useAutomations();
+  const live = new Set(data?.filter((a) => !a.ended_reason).map((a) => a.id));
+  const on = (tid: TypeId) => Number(live.has(String(tid.id)));
+  return [...triggers].sort((a, b) => on(b) - on(a)).map((tid) => <CallbackRow key={String(tid)} tid={tid} />);
+}
+
 /** One of a session's several callbacks: its kind's icon, its name, then how often it runs, how it stands and
  *  when it runs next ("Every 10 min · 2/6 · next 23:58") — an ended one dimmed. Beside it: pause or resume a
  *  repeating one, and the bin — two clicks cancel a live one in place, an ended one is deleted once confirmed. */
@@ -427,6 +433,7 @@ function CallbackRow({ tid }: { tid: TypeId }) {
       {automation && kind === 'repeat' && !ended && canSwitch(automation) && (
         <RowAction
           icon={automation.enabled ? Pause : Play}
+          solid
           label={automation.enabled ? t`Pause` : t`Resume`}
           disabled={switching}
           onSelect={(e) => {
@@ -452,14 +459,17 @@ function CallbackRow({ tid }: { tid: TypeId }) {
 
 /** A row's own action, as a menu item beside it: the keyboard reaches it, and it never opens the row.
  *  `twoClicks`: the first arms it (the icon turns into a check), the second runs it, and the list stays open;
- *  leaving it disarms. */
+ *  leaving it disarms. `solid`: filled — outlined pause bars blur into a grey square on a 1x screen. */
 function RowAction({
   icon,
   label,
+  solid = false,
   twoClicks = false,
   onSelect,
   ...props
-}: { icon: LucideIcon; label: string; twoClicks?: boolean } & ComponentPropsWithoutRef<typeof DropdownMenuItem>) {
+}: { icon: LucideIcon; label: string; solid?: boolean; twoClicks?: boolean } & ComponentPropsWithoutRef<
+  typeof DropdownMenuItem
+>) {
   const { t } = useLingui();
   const [armed, setArmed] = useState(false);
   const Icon = armed ? Check : icon;
@@ -481,7 +491,7 @@ function RowAction({
         armed && 'bg-destructive/10 text-destructive focus:bg-destructive/20 focus:text-destructive',
       )}
     >
-      <Icon aria-hidden />
+      <Icon aria-hidden className={solid ? 'fill-current stroke-none' : undefined} />
     </DropdownMenuItem>
   );
 }

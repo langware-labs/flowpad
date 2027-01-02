@@ -18,7 +18,7 @@
  * real watched query — no browser, no mocks beyond the initial HTTP fetch.
  */
 
-import { dataManager, QueryFilter, QueryRequest, Tab, TypeId } from '@sdk';
+import { dataManager, FlowMessage, QueryFilter, QueryRequest, Tab, TypeId } from '@sdk';
 import apiClient from '@sdk/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -248,6 +248,18 @@ describe('DataManager: CREATE splices into live queries locally (X5a)', () => {
     (dataManager as any).onDataOp(new TypeId('tab', id).toString(), 'delete', { id });
     expect(wq.results).toEqual([]);
     expect(get).not.toHaveBeenCalled();
+    unsub();
+  });
+
+  it("keeps another conversation's new message out of an open conversation's list", async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue([] as any);
+    const request = new QueryRequest({ type: FlowMessage.type, scope: [new TypeId('conversation', ID_A)], callback: () => {} });
+    const unsub = await dataManager.watchQuery(request);
+    const arrive = (id: string, conversation_id: string) =>
+      (dataManager as any).onDataOp(`flow_message-${id}`, 'create', { type: 'flow_message', id, conversation_id });
+    arrive('11111111-1111-4111-8111-111111111111', ID_B);
+    arrive('22222222-2222-4222-8222-222222222222', ID_A);
+    expect(watchedFor(request).results.map((m: FlowMessage) => m.conversation_id)).toEqual([ID_A]);
     unsub();
   });
 });

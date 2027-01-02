@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActionInfo } from '@sdk/models/ActionInfo';
 import { dataManager } from '@sdk';
 
-export type ProjectMapping = Record<string, string>;
+type ProjectMapping = Record<string, string>;
 
 let _cache: ProjectMapping | null = null;
 let _loading: Promise<ProjectMapping> | null = null;
@@ -18,8 +18,8 @@ async function fetchMapping(): Promise<ProjectMapping> {
   return res?.mapping ?? {};
 }
 
-/** The mapping table, loaded once and shared — for a caller outside React that needs it now. */
-export function loadProjectMapping(): Promise<ProjectMapping> {
+/** The mapping table, loaded once and shared. */
+function loadProjectMapping(): Promise<ProjectMapping> {
   if (_cache) return Promise.resolve(_cache);
   if (_loading) return _loading;
   _loading = fetchMapping().then((m) => {
@@ -55,7 +55,6 @@ export async function writeProjectMapping(
 export function useProjectMapping({ enabled = true }: { enabled?: boolean } = {}): {
   mapping: ProjectMapping;
   loaded: boolean;
-  setMapping: (remoteProjectId: string, localProjectId: string) => Promise<void>;
 } {
   const [mapping, setLocal] = useState<ProjectMapping>(_cache ?? {});
   const [loaded, setLoaded] = useState<boolean>(_cache !== null);
@@ -67,9 +66,5 @@ export function useProjectMapping({ enabled = true }: { enabled?: boolean } = {}
     return () => { _listeners.delete(setLocal); };
   }, [enabled]);
 
-  const setMapping = useCallback(async (remoteProjectId: string, localProjectId: string) => {
-    await writeProjectMapping(remoteProjectId, localProjectId);
-  }, []);
-
-  return { mapping, loaded, setMapping };
+  return { mapping, loaded };
 }

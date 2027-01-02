@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AlarmClock, ArrowLeft } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import type { AgenticProcess } from '@sdk';
 import { Input } from '@src/components/ui/input';
 import { ToneButton } from './ToneButton';
+import type { Reminder } from './use-reminders';
 
 /**
  * "Remind me" on a session, in its tab's card: the clock beside Dismiss, and the form it opens. The session leaves
  * the "needs you" list now and comes back at the chosen time, with an optional prompt sent into it first. A waiting
- * reminder shows on its clock (the time). The list's own "Later" (`LaterChoices`) offers the same times, one press each.
+ * reminder shows on its clock (the time); Calendar opens one in the same form. The list's own "Later"
+ * (`LaterChoices`) offers the same times, one press each.
  */
 
 const HOUR = 3_600_000;
@@ -91,10 +92,10 @@ export function TimeChoices({
 }
 
 /** The clock beside Dismiss: plain, or the waiting reminder's time. */
-export function RemindButton({ process, onClick }: { process: AgenticProcess; onClick: () => void }) {
+export function RemindButton({ reminder, onClick }: { reminder?: Reminder; onClick: () => void }) {
   const { t } = useLingui();
   const fmt = useClock();
-  const when = process.reminder_at && fmt.dayTime.format(new Date(process.reminder_at));
+  const when = reminder && fmt.dayTime.format(reminder.at);
   return (
     <ToneButton
       tone="plain"
@@ -111,35 +112,25 @@ export function RemindButton({ process, onClick }: { process: AgenticProcess; on
 
 /** The form under it: time choices, an optional prompt. New → Remind me; a waiting one → Remove reminder / Save. */
 export function RemindForm({
-  process,
+  reminder,
+  onSave,
   onBack,
   onDone,
 }: {
-  process: AgenticProcess;
-  onBack: () => void;
+  /** The waiting one, to change or remove. */
+  reminder?: Reminder;
+  onSave: (at: Date, prompt: string) => Promise<void>;
+  onBack?: () => void;
   onDone: () => void;
 }) {
   const { t } = useLingui();
-  const editing = Boolean(process.reminder_at);
+  const editing = !!reminder;
   const choices = useMemo(() => reminderChoices(new Date()), []);
-  const [at, setAt] = useState<Date | null>(editing ? new Date(process.reminder_at as string) : choices[2].at);
+  const [at, setAt] = useState<Date | null>(reminder?.at ?? choices[2].at);
   const [picking, setPicking] = useState(false);
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(reminder?.prompt ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!editing) return;
-    let live = true;
-    void process.reminder().then((r) => {
-      if (!live || !r) return;
-      setPrompt(r.prompt);
-      setAt(new Date(r.at));
-    });
-    return () => {
-      live = false;
-    };
-  }, [editing, process]);
 
   const chosen = choices.find((c) => at && c.at.getTime() === at.getTime())?.key;
 
@@ -155,7 +146,7 @@ export function RemindForm({
       setBusy(false);
     }
   };
-  const save = () => at && run(() => process.remind(at.toISOString(), prompt.trim() || undefined));
+  const save = () => at && run(() => onSave(at, prompt.trim()));
 
   return (
     <div className="mt-1.5 flex flex-col gap-1.5" data-testid="remind-form">
@@ -190,20 +181,22 @@ export function RemindForm({
           void save();
         }}
       >
-        <Input
-          className="h-6 min-w-0 flex-1 px-2 text-xs md:text-xs"
-          placeholder={t`Prompt to send then (optional)`}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          data-testid="remind-prompt"
-        />
-        {editing && (
+        {reminder?.prompt !== null && (
+          <Input
+            className="h-6 min-w-0 flex-1 px-2 text-xs md:text-xs"
+            placeholder={t`Prompt to send then (optional)`}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            data-testid="remind-prompt"
+          />
+        )}
+        {reminder && (
           <ToneButton
             tone="plain"
             type="button"
             disabled={busy}
             title={t`Cancel this reminder`}
-            onClick={() => void run(() => process.cancelReminder())}
+            onClick={() => void run(reminder.remove)}
             data-testid="remind-remove"
           >
             {t`Remove reminder`}
@@ -218,16 +211,18 @@ export function RemindForm({
         >
           {editing ? t`Save` : t`Remind me`}
         </ToneButton>
-        <button
-          type="button"
-          className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-          title={t`Back`}
-          aria-label={t`Back`}
-          onClick={onBack}
-          data-testid="remind-back"
-        >
-          <ArrowLeft className="h-3 w-3 rtl:-scale-x-100" />
-        </button>
+        {onBack && (
+          <button
+            type="button"
+            className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+            title={t`Back`}
+            aria-label={t`Back`}
+            onClick={onBack}
+            data-testid="remind-back"
+          >
+            <ArrowLeft className="h-3 w-3 rtl:-scale-x-100" />
+          </button>
+        )}
       </form>
       {error && (
         <div

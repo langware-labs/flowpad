@@ -76,7 +76,7 @@ from flow_sdk.fs_store.exceptions import AssetRefLookupError
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.fs_store.type_id import is_named_id
-from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_VIA_KEY, ContextVia
+from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_STARTED_KEY, CONTEXT_VIA_KEY, ContextVia
 from flow_sdk.tags.grammar import swap_tag, tag_is_within, to_tag, to_tags
 
 from .blob_index_entity_model import BLOB_INDEX_VFS_PATH, BlobIndexEntity
@@ -1838,6 +1838,11 @@ class Entity(DBEntity):
         """
         return bool(getattr(self, "asset_ref", None)) or not _in_hub_repo(self.origin)
 
+    def own_file_root(self) -> "Path | None":
+        """The folder of a row whose file is kept on this machine only: in no project, so in no scope
+        and no asset list. None (the default): its file is placed by its scope."""
+        return None
+
     async def _resolve_repo_parent_container(self, info) -> "Path | None":
         """Container for a REPO child = its parent REPO asset's folder, so the
         child nests at ``<parent-folder>/agentic-assets/<type>/<name>`` (the
@@ -2710,6 +2715,13 @@ class Entity(DBEntity):
             return None
         return await cls.get_one({"id": tid.id})
 
+    async def project_owner(self) -> Optional["Entity"]:
+        """Whose project work on this entity runs in when it has none of its own (``work_place``): the conversation
+        it is in, else its parent."""
+        if conversation_id := getattr(self, "conversation_id", None):
+            return await Entity.load_by_type("conversation", conversation_id)
+        return await self.parent()
+
     async def effective_remote(self: EntityType) -> bool:
         """True if this entity is on the hub itself OR any ancestor is.
 
@@ -3185,7 +3197,8 @@ class Entity(DBEntity):
         suppress_store = _SUPPRESS_STORE.get()
 
         type_info = SchemaRegistry.get(self.get_type())
-        if create_target is not None and not stored:
+        # Nor does one that arrived from the hub: it is a copy, and the hub's has no such text.
+        if create_target is not None and not stored and not getattr(self, "remote", False):
             self._apply_template(type_info)
 
         async def persist_prepared_entity() -> None:
@@ -3361,7 +3374,7 @@ class Entity(DBEntity):
         # entity is a repo child, its container IS the parent asset's folder, not
         # the scope root — ``compute_asset_ref`` then appends ``agentic-assets/…``.
         if scope_root is None:
-            scope_root = await self._resolve_repo_parent_container(info)
+            scope_root = self.own_file_root() or await self._resolve_repo_parent_container(info)
         scope_root = scope_root or await self._resolve_scope_root(scope_proj, asset_class=info._resolved_layout[0])
         if scope_root is None:
             return
@@ -3457,7 +3470,13 @@ class Entity(DBEntity):
 
         No-op when there is no ``scope`` field or it is already set, mirroring
         ``_stamp_scope_from_asset_ref`` (never clobbers an explicit scope).
+
+        A row kept on this machine only (``own_file_root``) has no scope, whatever a re-read of its
+        file made of the path.
         """
+        if self.own_file_root() is not None:
+            self.scope = None
+            return
         if not hasattr(self, "scope") or self._scope_already_decided():
             return
         if self._scope_from_path(getattr(self, "asset_ref", None)) == "system":
@@ -3904,6 +3923,7 @@ class Entity(DBEntity):
         type_ids: tuple[Any, ...],
         data: dict | None = None,
         via: ContextVia = "dynamic",
+        started: bool = False,
     ) -> bool:
         """Append typeids to a bucket, dedup by (type, id). Optionally attach
         per-entry sidecar ``data`` (applied to every typeid in ``type_ids``).
@@ -3933,10 +3953,12 @@ class Entity(DBEntity):
                 changed = True
             tid_str = str(t)
             prior = sidecar.get(tid_str) or {}
-            if data is not None or not prior.get(CONTEXT_VIA_KEY):
+            if data is not None or started or not prior.get(CONTEXT_VIA_KEY):
                 entry = self._validate_context_entry_data(t, data) if data is not None else dict(prior)
                 # How the entry came to be (read by the context mirror): the first add records it.
                 entry[CONTEXT_VIA_KEY] = prior.get(CONTEXT_VIA_KEY) or via
+                if started or prior.get(CONTEXT_STARTED_KEY):
+                    entry[CONTEXT_STARTED_KEY] = True
                 if sidecar.get(tid_str) != entry:
                     sidecar[tid_str] = entry
                     changed = True
@@ -3995,12 +4017,14 @@ class Entity(DBEntity):
         *type_ids: "TypeId | list[TypeId] | None",
         data: dict | None = None,
         via: "ContextVia" = "dynamic",
+        started: bool = False,
     ) -> bool:
         """Append TypeIds to ``shared_context_entities`` (idempotent, deduped
         by (type, id)). Optional ``data`` is stored in
         ``shared_context_entity_data`` keyed by str(typeid); applied to every
-        typeid in this call. Last-writer-wins on data conflicts."""
-        return self._add_to_bucket("shared", type_ids, data=data, via=via)
+        typeid in this call. Last-writer-wins on data conflicts. ``started``: this
+        session was started from them (``CONTEXT_STARTED_KEY``)."""
+        return self._add_to_bucket("shared", type_ids, data=data, via=via, started=started)
 
     def remove_shared_context_entities(self, *type_ids: "TypeId | list[TypeId] | None") -> bool:
         return self._remove_from_bucket("shared", type_ids)
@@ -4025,7 +4049,7 @@ class Entity(DBEntity):
         Checks both shared and private sidecars (private wins on collision —
         consistent with the read-time precedence of explicit private storage).
 
-        The entry's ``context_via`` stamp is left out: it is the context's own bookkeeping (read from the raw
+        The entry's ``context_via`` and ``context_started`` are left out: they are the context's own bookkeeping (read from the raw
         sidecar by the context mirror), not the caller's data. Returned, every stored entry differed from the
         same data built fresh and no entry looked empty (2026-12-03).
         """
@@ -4034,7 +4058,7 @@ class Entity(DBEntity):
         data = priv[key] if key in priv else (self.shared_context_entity_data or {}).get(key)
         if not isinstance(data, dict):
             return data
-        return {k: v for k, v in data.items() if k != CONTEXT_VIA_KEY}
+        return {k: v for k, v in data.items() if k not in (CONTEXT_VIA_KEY, CONTEXT_STARTED_KEY)}
 
     def _bucket_view(self, bucket: Literal["shared", "private", "both"]) -> List[TypeId]:
         if bucket == "shared":

@@ -3,12 +3,14 @@ import {
   dataManager,
   ExitCode,
   PROCESS_CALL_TYPE,
+  type ProjectChoice,
   RETURNED_VALUE_TYPE,
   type FlowMessage,
   type ProcessCall,
   type ReturnedValue,
 } from '@sdk';
 import { carriedValue } from '@sdk/entities/flow-message';
+import { withProject } from '@src/components/workers/ask-project';
 
 /** good: it did the job · bad: it ran and says it could not · error: the run itself broke · declined: never ran. */
 export type CallOutcome = 'good' | 'bad' | 'error' | 'declined';
@@ -56,11 +58,14 @@ export function indexCalls(fms: Iterable<FlowMessage>): {
 
 export type CallDecision = 'approve' | 'decline' | 'stop';
 
-/** The receiver's answer to a call: run it once, refuse it, or stop it mid-run. */
-export async function decideProcessCall(conversationId: string, messageId: string, decision: CallDecision) {
+/** The receiver's answer to a call: run it once (asked for a project when the conversation has none), refuse it, or stop
+ *  it mid-run. Null: they closed the question, so nothing ran. */
+export function decideProcessCall(conversationId: string, messageId: string, decision: CallDecision) {
   const action = new ActionInfo('process-call', 'conversation', conversationId, 'POST');
-  action.bodyParameters = { message_id: messageId, decision };
-  return dataManager.callAction(action);
+  return withProject((choice?: ProjectChoice) => {
+    action.bodyParameters = { message_id: messageId, decision, ...choice };
+    return dataManager.callAction<unknown, { status: string }>(action);
+  });
 }
 
 /** The calls running on this machine — so a card that reloads mid-run still says "working…". */

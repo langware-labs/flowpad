@@ -16,9 +16,8 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Badge } from '@src/components/ui/badge';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
+import { useVibeTask } from '@src/components/vibe-button/VibeButton';
 import { cn } from '@src/lib/utils';
-import { notify } from '@src/notifications';
-import { useStartVibeSession } from '@src/pages/flow-page/use-start-vibe-session';
 
 import { ATTACHABLE_TYPES } from './DiagnosisRequestCreateDialog';
 import { AskPermissionField, BudgetField, InstructionsField, LimitsFields } from './DiagnosisRequestFields';
@@ -174,16 +173,17 @@ function RunBody({ id, number }: { id: string; number: number }) {
   );
 }
 
-/** Opens a new session seeded with the whole request and every run, asked to summarize and explain it. */
+/** Opens a chat that read the whole request and every run, and explains them; a new run is explained in a new chat. */
 function ExplainButton({ request }: { request: DiagnosisRequest }) {
   const { t } = useLingui();
-  const { start, installDialog } = useStartVibeSession();
-  const [busy, setBusy] = useState(false);
-
-  const explain = async () => {
-    setBusy(true);
-    try {
-      const id = request.id;
+  const { id, run_count: runCount } = request;
+  const vibe = useVibeTask({
+    title: t`Explain the result`,
+    about: [request.typeId],
+    task: 'Summarize and explain this diagnosis request and its runs, then answer questions about them.',
+    chatKey: `explain:${id}:${runCount ?? 0}`,
+    name: () => request.title || undefined,
+    firstMessage: async () => {
       const [summaries, attachments] = await Promise.all([
         callRequestAction<RunSummary[]>('runs', { id }),
         callRequestAction<RequestAttachment[]>('attachments', { id }),
@@ -191,22 +191,18 @@ function ExplainButton({ request }: { request: DiagnosisRequest }) {
       const runs = await Promise.all(
         summaries.map((r) => callRequestAction<RunDetail>('runs', { id, subpath: String(r.run) })),
       );
-      const { message, files } = explainPrompt(request, attachments, runs);
-      start(message, files);
-    } catch (e) {
-      notify.error({ title: t`Could not read the diagnosis`, message: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
+      return explainPrompt(request, attachments, runs);
+    },
+  });
+  if (!vibe.available) return null;
 
   return (
     <>
-      <Button size="sm" disabled={busy} onClick={() => void explain()} data-testid="diagnosis-request-explain">
+      <Button size="sm" disabled={vibe.opening} onClick={() => vibe.open()} data-testid="diagnosis-request-explain">
         <Sparkles className="me-1.5 h-3.5 w-3.5" />
         <Trans>Explain the result</Trans>
       </Button>
-      {installDialog}
+      {vibe.dialog}
     </>
   );
 }

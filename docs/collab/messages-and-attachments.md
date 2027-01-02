@@ -195,10 +195,12 @@ Transfer mode governs only the **body** axis (how the bytes travel). The **metad
 axis** is separate and transport-independent: every bundle carries `entities.json`, a
 `{ "<type>-<id>": <portable entity JSON> }` map produced by `Entity.to_common_json()`
 (a model dump minus the sender-local set — scope, project_id, asset_ref, git_origin, …)
-for each file-backed/repo attachment and its nested descendants. On receive the
-unpacker overlays each envelope onto the materialized row by id, so metadata-only
+for each file-backed/repo attachment and its nested descendants. An install overlays the
+envelopes of what it brought (the installed asset and the assets inside its folder) onto
+their rows, so metadata-only
 fields (`parent_type_id`, labels, status, semantic_lock) survive even a bytes-only
-`copy` share; the receiver re-derives the stripped placement fields locally. The five
+`copy` share; the receiver re-derives the stripped placement fields locally. The map is the
+sender's word and may name any row, so no other row is ever written from it. The five
 header-serialized DB-record types (conversation, flow_message, claude_session,
 flowpad_diagnosis, remote_worker_session) keep their own per-attachment `header.json`
 carrier and are excluded from `entities.json`.
@@ -241,10 +243,8 @@ first. It then reuses the standard `unpack_bundle` path, so every attachment kin
 receive-in-stream-inbox flow; file-backed assets land in the conversation's mapped
 project. In git mode this same path performs the git lifecycle first and then
 indexes from the checkout; there is no bundle-to-project copy phase for the
-git-backed bytes. It propagates `FlowMessageExistsError` (collision; re-invoke with
-`overwrite=True`) and `FlowMessageNoProjectError` (no mapped project) so the
-explicit download path can prompt — unlike the implicit sync callers, which
-log-and-drop.
+git-backed bytes. A download never collides with what is here: it only stages, and
+an asset that is already in the project is asked about when it is installed.
 
 ## 4. Delivery state machine
 
@@ -419,9 +419,22 @@ panel uses the same state. Catch-up does not repeatedly fetch an already unpacke
 bundle just because its sender omitted assets. Before download, unavailable
 references are pending and do not show a missing-assets warning.
 
-Unpacking a body into an existing message in the same conversation is idempotent,
-including header-only bundles. Standalone imports and mismatched parents retain
-the existing overwrite conflict protection.
+### A bundle never says who wrote a message
+
+The bundle is packed by its sender, so what it says about the message is not evidence:
+
+| | The message is | The bundle gives |
+| --- | --- | --- |
+| **A pull** (`_download_and_unpack_bundle`) | the stored row; not here yet → the hub's own row is stored first (`_message_of_bundle`); the hub gives none → nothing is stored, and the next sync asks again | files only |
+| **A file opened by hand** (`FlowMessage.from_file`) | a message **from a file**: `sender_id = "file:unknown"` (`MessageSender.file`), with the header's text, attachments and dates (never in the future), and its `sender_name` as what the file says. Not its kind, its members, or a live session to join | the rest |
+
+- A file never replaces a message that is already here: a 409 before anything is written. The hub's row for a
+  message that was opened from a file replaces it, with what the file brought (`FlowMessage.row_for_hub`).
+- A message packed beside another one never becomes a message. It stays the chip it is attached as, "unavailable"
+  when this machine does not have it.
+- A packed conversation fills in only the pulled message's own one. Any other that is already here is left alone.
+
+Unpacking a body into a stored message is idempotent, including header-only bundles.
 
 ## 6. Reception phase model
 

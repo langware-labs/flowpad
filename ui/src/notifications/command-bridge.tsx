@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useResumeInTerminal } from '@src/hooks/use-resume-in-terminal';
+import { tryParseDock } from '@src/navigation/try-parse-dock';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { registerCommand, registerNavigate } from './commands';
@@ -16,7 +17,12 @@ export function NotificationCommandBridge() {
   const { navigation } = useDockNavigation();
 
   useEffect(() => {
-    registerNavigate((href) => navigate(href));
+    // A toast's link opens as any other click does; only an address that is no dock goes to the router as it is.
+    registerNavigate((href) => {
+      const dock = tryParseDock(href);
+      if (dock) navigation.openDock(dock, undefined, { topLevel: true, cause: { trigger: 'toast' } });
+      else void navigate(href);
+    });
     registerCommand('terminal.resume', (args) => {
       if (args.sessionId) resumeInTerminal(String(args.sessionId), args.cwd ? String(args.cwd) : undefined);
     });

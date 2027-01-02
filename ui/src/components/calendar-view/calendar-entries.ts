@@ -36,13 +36,19 @@ export interface AutomationRun {
 export type CalendarRow = CalendarEntry | AutomationRun;
 
 export const isRun = (row: CalendarRow): row is AutomationRun => 'run' in row;
+/** The person's own "Remind me", no automation: said, counted and opened apart from them. */
+export const isReminder = (row: AutomationRun): boolean => !!row.run.reminds;
+
+/** A day's runs as they are counted, and folded when several: its automations, then its reminders. */
+export const runGroups = (runs: AutomationRun[]): AutomationRun[][] =>
+  [runs.filter((r) => !isReminder(r)), runs.filter(isReminder)].filter((group) => group.length > 0);
 
 export interface CalendarDay {
   /** Local midnight. */
   day: Date;
   entries: CalendarRow[];
-  /** The automation runs among them, in the same order: several are listed as one row. */
-  runs: AutomationRun[];
+  /** The runs among them (`runGroups`), in the same order: several of a group are listed as one row. */
+  runs: AutomationRun[][];
 }
 
 /** The stored entries of these calendars that also match `narrowed`, in time order. */
@@ -162,7 +168,7 @@ export function byDay(entries: CalendarRow[], now: Date, past: boolean): Calenda
         a.start.getTime() - b.start.getTime() ||
         titleOf(a).localeCompare(titleOf(b)),
     );
-    held.runs = listed.filter(isRun);
+    held.runs = runGroups(listed.filter(isRun));
   }
   return [...days.values()].sort((a, b) => (past ? -1 : 1) * (a.day.getTime() - b.day.getTime()));
 }

@@ -1,4 +1,4 @@
-import type { ShowTarget } from '@sdk';
+import type { CauseHint, ShowTarget } from '@sdk';
 import { isAdoptableChildDock } from './adoptable-child-dock';
 import { DockPointer } from './DockPointer';
 import { dockForDisplayTarget } from './display-target-pointer';
@@ -61,6 +61,8 @@ export interface OpenActiveDisplayArgs {
    * so Back would leave the workspace entirely instead of returning to it.
    */
   push?: boolean;
+  /** Why it is shown (`ShowPlacement.cause`). */
+  cause?: CauseHint;
 }
 
 /**
@@ -83,10 +85,11 @@ export function openActiveDisplay({
   projectId,
   currentDock,
   push = false,
+  cause,
 }: OpenActiveDisplayArgs): boolean {
   const shellId = shellIdFromShowTarget(target);
   if (shellId) {
-    void navigation.openShellInVibe(shellId, host);
+    void navigation.openShellInVibe(shellId, host, cause);
     return true;
   }
 
@@ -98,7 +101,7 @@ export function openActiveDisplay({
   // the NAVIGATION that would be redundant.
   if (currentDock?.equals(placed)) return true;
 
-  if (push) navigation.openDock(placed);
-  else navigation.replaceDock(placed);
+  if (push) navigation.openDock(placed, undefined, { cause });
+  else navigation.replaceDock(placed, cause);
   return true;
 }

@@ -58,6 +58,8 @@ interface MessageActionsMenuProps {
   deleteLocalCopyOnly?: boolean;
   /** Start a worker on this message — the header's launch bar, message-pinned prompt. */
   onLaunchWorker?: (worker: WorkerType) => void;
+  /** The session already started from it: opened instead. */
+  session?: { name: string; onOpen: () => void } | null;
   /** The message is held because its sender is not trusted: run it once, or trust the sender. */
   blocked?: { onRunOnce: () => void; onRunAlways: () => void };
 }
@@ -163,6 +165,7 @@ function MessageMenuItems({
   onOpenPicker,
   onOpenNote,
   onLaunchWorker,
+  session,
   extraItems,
   blocked,
 }: MessageActionsMenuProps & { onOpenPicker: () => void; onOpenNote: () => void }) {
@@ -268,7 +271,14 @@ function MessageMenuItems({
       )}
       {onLaunchWorker && (
         <div className="px-2 py-1">
-          <ContextWorkerToolbar onLaunch={onLaunchWorker} testIdPrefix="message" />
+          <ContextWorkerToolbar
+            onLaunch={onLaunchWorker}
+            hasProcess={!!session}
+            onOpen={session?.onOpen}
+            openTitle={t`Open the session started from this message`}
+            sessionName={session?.name}
+            testIdPrefix="message"
+          />
         </div>
       )}
       {managing && (conversing || sharing) && <DropdownMenuSeparator />}

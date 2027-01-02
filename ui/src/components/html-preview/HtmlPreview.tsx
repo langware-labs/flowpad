@@ -112,7 +112,7 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
       if (!frameRef.current?.isGuest(event.source)) return;
       if (event.data?.type === SKIN_PLEASE_MESSAGE) return wear();
       const dock = guestNavigation(event.data, dataContext.project?.id);
-      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true });
+      if (dock) return navigation.openDock(dock, undefined, { topLevel: event.data.topLevel === true, cause: { actor: 'system', trigger: 'page', source: src ?? '' } });
       const url = previewShareUrl(event.data);
       if (url) openShareLink(url);
     };
@@ -122,7 +122,7 @@ export function HtmlPreview({ path, stateKey }: { path: string; stateKey?: strin
       window.removeEventListener('message', onGuest);
       off();
     };
-  }, [navigation]);
+  }, [navigation, src]);
   // A page received by git is an artifact naming this file: its share bar
   // (version, newer versions, send edits back) sits above the page.
   const [sharedAs, setSharedAs] = useState<AnyEntity | null>(null);

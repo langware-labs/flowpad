@@ -19,6 +19,7 @@ import { WorkerStatus } from '@sdk/process/agentic-types.js';
 import { InteractiveTabHeader } from './InteractiveTabHeader';
 import { CompactIconAction } from '@src/components/entity-actions/CompactIconAction';
 import { NewSessionPill } from '@src/components/entity-execution-panel/NewSessionPill';
+import { EditableTitle } from '@src/components/organization/budgets/EditableTitle';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 import { normalizeWorkerType } from '@src/components/workers/worker-types';
 import { X } from 'lucide-react';
@@ -27,6 +28,8 @@ import { useLingui } from '@lingui/react/macro';
 import { useSessionSurface } from '@src/contexts/view-mode-context';
 import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { errorMessage } from '@src/lib/error-message';
+import { notify } from '@src/notifications';
 import type { DebugControls } from './DebugMenu';
 import { ProcessSourceChips } from './ProcessSourceChips';
 import { RestartButton } from './RestartButton';
@@ -141,18 +144,29 @@ export function ProcessToolbar({
 
   const restart = onTerminalSurface && <RestartButton process={process} />;
 
+  // The same rename as the tab's: it pins the name and shows on the tab too.
+  const renameSession = async (next: string) => {
+    try {
+      await AgenticProcess.renameById(process.id, next);
+      process.markEdit();
+    } catch (error) {
+      notify.error({ title: t`Could not rename session`, message: errorMessage(error, t`Rename failed.`) });
+    }
+  };
+
   // Entity name — centered in the header, truncated before it would reach the
-  // buttons on either side (full name lives in the tab tooltip). Restart right beside it.
+  // buttons on either side. Restart right beside it.
   // A tab note shows here too, beside the name, so it is seen while working in the session.
   const titleSlot = !embedded && (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span
-        className="max-w-[240px] truncate text-xs font-medium text-foreground"
-        title={processDisplayName}
-        data-testid="process-header-name"
-      >
-        {processDisplayName}
-      </span>
+      <EditableTitle
+        name={processDisplayName}
+        onRename={renameSession}
+        manage
+        editIcon
+        headingClassName="max-w-[240px] text-xs font-medium text-foreground"
+        testIdPrefix="process-header"
+      />
       <EntityNotesBadge target={{ typeId: process.typeId, name: processDisplayName }} />
       {restart && <span className="flex shrink-0">{restart}</span>}
     </span>

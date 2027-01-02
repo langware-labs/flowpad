@@ -79,7 +79,7 @@ The single source of truth is the per-instance file `~/.flow/instances/<name>/to
 
 - **`enabled`** — the master switch. When `false`, every `log()` is a no-op regardless of tags.
 - **`filter`** — `tag → bool`. A tag is *on* when present and truthy. On a fresh boot the filter holds
-  only `DEFAULT_ON_TAGS` (`flow_show`); everything else is off.
+  only `DEFAULT_ON_TAGS` (`navigation`); everything else is off.
 - **`persist`** — optional. Absent/false means the state does **not** survive a backend restart.
 
 You can edit this file by hand; the change is picked up live (see the watcher below).

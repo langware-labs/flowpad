@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSkillTestPrompt,
-  resolveRunProjectId,
   TESTABLE_TYPES,
 } from '@src/components/conversation/asset-review/test-prompt';
 
@@ -31,25 +30,5 @@ describe('buildSkillTestPrompt', () => {
   it('Run is offered for skills', () => {
     expect(TESTABLE_TYPES.has('skill')).toBe(true);
     expect(TESTABLE_TYPES.has('markdown')).toBe(false);
-  });
-});
-
-describe('resolveRunProjectId', () => {
-  const CONV = 'conv-proj';
-  const ACTIVE = 'active-proj';
-
-  it('installed project scope wins', () => {
-    expect(resolveRunProjectId({ project_id: 'installed' }, CONV, ACTIVE)).toBe('installed');
-  });
-
-  it('else conversation project, else active', () => {
-    expect(resolveRunProjectId({ project_id: null }, CONV, ACTIVE)).toBe(CONV);
-    expect(resolveRunProjectId({ project_id: null }, null, ACTIVE)).toBe(ACTIVE);
-  });
-
-  it('none resolvable → null (caller prompts)', () => {
-    expect(resolveRunProjectId({ project_id: null }, null, null)).toBeNull();
-    // '' is the backend's cleared form — must fall through, not win.
-    expect(resolveRunProjectId({ project_id: '' }, '', null)).toBeNull();
   });
 });

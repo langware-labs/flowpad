@@ -1,17 +1,20 @@
 /**
- * One automation in the list, as one line: switch · IF <when> → THEN <what> · Run now.
+ * One automation in the list: switch · its name, and under it IF <when> → THEN <what> · Run now.
  *
- * The line IS the rule; its description and its facts (where it runs, its last runs) live on its page —
- * hover shows the description. Clicking anywhere but the switch and the button opens the automation
- * (URL-first: the click only navigates).
+ * The name finds it, the line under it IS the rule; its description and its facts (where it runs, its last
+ * runs) live on its page — hover shows the description. Clicking anywhere but the switch and the button opens
+ * the automation (URL-first: the click only navigates).
  */
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
-import { AlertTriangle, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
+import { placeOf } from '@src/components/errors/app-error';
+import { ErrorChip } from '@src/components/errors/ErrorChip';
+import { useErrorAt } from '@src/components/errors/use-error-at';
 import { cn } from '@src/lib/utils';
 import { sentenceOf, useAutomationWords } from './automation-words';
 import { IfThenLine } from './IfThenLine';
@@ -58,12 +61,14 @@ export function AutomationSwitch({
 export function AutomationRow({ automation: a, onOpen, onToggle, onRunOnce, busy, project }: AutomationRowProps) {
   const { t } = useLingui();
   const sentence = sentenceOf(useAutomationWords(), a.when, a.then, a.classifier);
+  const problem = useErrorAt()(placeOf.automation(a.id), { automations: [a] });
   return (
     <LineShell
       testId={`automation-row-${a.id}`}
       id={a.id}
       classifier={a.classifier}
-      title={a.description || a.name}
+      name={a.name}
+      title={hoverOf(a)}
       on={a.enabled}
       onOpen={onOpen}
       toggle={<AutomationSwitch automation={a} busy={busy} onToggle={onToggle} testId={`automation-toggle-${a.id}`} />}
@@ -80,10 +85,13 @@ export function AutomationRow({ automation: a, onOpen, onToggle, onRunOnce, busy
       <IfThenLine when={sentence.when} then={sentence.then} />
       <Life automation={a} />
       {project}
-      <Problem automation={a} />
+      {problem && <ErrorChip shown={problem} />}
     </LineShell>
   );
 }
+
+/** What hovering a row says: its whole name, which the row may cut, and its description. */
+export const hoverOf = (a: Pick<AutomationSummary, 'name' | 'description'>) => [a.name, a.description].filter(Boolean).join('\n');
 
 const ended = (a: Pick<AutomationSummary, 'status'>) =>
   a.status === 'done' || a.status === 'expired' || a.status === 'cancelled';
@@ -111,24 +119,12 @@ function Life({ automation: a }: { automation: AutomationSummary }) {
   );
 }
 
-/** One warning glyph, its reason on hover — a rule that needs attention, or failed lately. */
-function Problem({ automation: a }: { automation: AutomationSummary }) {
-  const { t } = useLingui();
-  const problem = a.then.find((p) => p.problem)?.problem;
-  const failing = a.recent_failures > 0 && a.recent_runs > 0;
-  if (!problem && !failing) return null;
-  return (
-    <span title={problem || t`${a.recent_failures} of the last ${a.recent_runs} runs failed`} data-testid={`automation-problem-${a.id}`}>
-      <AlertTriangle className="size-3.5 text-amber-500" aria-hidden />
-    </span>
-  );
-}
-
-/** The line every automation and package is: [toggle] [content] [action], the whole line opens it. */
+/** The row every automation and package is: [toggle] [name over content] [action], the whole row opens it. */
 export function LineShell({
   testId,
   id,
   classifier,
+  name,
   title,
   on,
   onOpen,
@@ -139,6 +135,7 @@ export function LineShell({
   testId: string;
   id?: string;
   classifier?: boolean;
+  name: string;
   title?: string;
   on: boolean;
   onOpen?: () => void;
@@ -171,9 +168,12 @@ export function LineShell({
       )}
     >
       <div {...stop}>{toggle}</div>
-      <div className={cn('flex min-w-0 items-center gap-2', mobile && 'flex-wrap')}>
-        {mobile && title && <span className="w-full break-words text-sm font-semibold">{title}</span>}
-        {children}
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        {/* A phone has no hover to read a cut name with, so there it wraps. */}
+        <span dir="auto" className={cn('max-w-full text-sm font-medium', mobile ? 'break-words' : 'truncate')}>
+          {name}
+        </span>
+        <div className={cn('flex max-w-full min-w-0 items-center gap-2', mobile && 'flex-wrap')}>{children}</div>
       </div>
       <div className={mobile ? 'col-start-2 justify-self-end [&_button]:min-h-11' : undefined} {...stop}>{action}</div>
     </div>

@@ -20,6 +20,9 @@ ContextVia = Literal["static", "dynamic", "user"]
 #: already uses that key for how its dependency is reached.
 CONTEXT_VIA_KEY = "context_via"
 
+#: On a session's entry for the item it was started from (``start-worker``): how the item finds it again.
+CONTEXT_STARTED_KEY = "context_started"
+
 #: Said for both ends of a context entry that was added or removed.
 CONTEXT_CHANGED = "context.changed"
 

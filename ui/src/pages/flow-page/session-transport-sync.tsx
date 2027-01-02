@@ -43,7 +43,11 @@ export function SessionTransportSync(): null {
   useEffect(() => {
     if (!stale || !dock || !tab || tabManager.isTransitioning(tab.id) || !navigation.here.equals(dock)) return;
     const destination = dock.hostProcessId ? dock.withHost(null).withViewMode(null) : dock.withViewMode(saved);
-    navigation.openDock(destination, undefined, { replace: true, topLevel: true });
+    navigation.openDock(destination, undefined, {
+      replace: true,
+      topLevel: true,
+      cause: { actor: 'system', trigger: 'sync', source: 'layout changed elsewhere' },
+    });
   }, [dock, navigation, saved, stale, tab]);
   const chatOnly = useIsVibeOnlySession(inWorkspace ? process : null);
   useProcessSurface({

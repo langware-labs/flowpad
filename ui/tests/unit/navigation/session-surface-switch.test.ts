@@ -103,17 +103,21 @@ describe('Vibe in and out is one pair of calls', () => {
     expect(offenders.map((f) => f.slice(SRC.length + 1))).toEqual([]);
   });
 
-  it('openFromSession: an item opened from inside a chat follows that session\'s vibe_mode', () => {
+  it('openFromSession: an item opened from inside a chat follows that session\'s vibe_mode', async () => {
     const from = `/dock/shell/agentic_process-${ID}?viewMode=advanced`;
     const file = DockPointer.forFile('/ws/notes.md');
-    const open = (mode: 'auto' | 'on' | 'off') => {
+    const open = async (mode: 'auto' | 'on' | 'off') => {
       vi.spyOn(tabManager, 'sessionVibeMode').mockReturnValue(mode);
-      return act(from, (nav) => nav.openFromSession(ID, file));
+      NavigationActions.resetPendingNavigationForTests();
+      window.history.pushState({}, '', from);
+      const navigate = vi.fn();
+      await new NavigationActions(navigate).openFromSession(ID, file); // a file's owner is looked up first
+      return String(navigate.mock.calls[0][0]);
     };
     // auto: inside the session's Vibe, which is what makes its tab a Vibe tab.
-    expect(open('auto')).toContain(`host=agentic_process-${ID}`);
+    expect(await open('auto')).toContain(`host=agentic_process-${ID}`);
     // off (and on, whose own strip already nests it): the plain address, as before.
-    expect(open('off')).not.toContain('host=');
-    expect(open('on')).not.toContain('host=');
+    expect(await open('off')).not.toContain('host=');
+    expect(await open('on')).not.toContain('host=');
   });
 });

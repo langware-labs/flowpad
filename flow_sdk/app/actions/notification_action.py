@@ -35,6 +35,7 @@ from flow_sdk.builtin.user import User
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.schema.data_spec.automation_spec import AutomationMark
     from flow_sdk.schema.data_spec.message_app_spec import MessageAppSpec
     from flow_sdk.schema.data_spec.open_link_spec import OpenLinkSpec
 from flow_sdk.cli.auth.hub_login import is_logged_in
@@ -151,6 +152,7 @@ def _promote_draft(
     draft.outbound = True
     draft.is_read = True
     draft.draft_options = None
+    draft.automation = None  # shared, an automation's private answer is the person's own message
     draft.created_date = datetime.now(timezone.utc)
     draft.add_shared_context_entities(*_typeids(shared_context_entities))
     return draft
@@ -609,8 +611,8 @@ async def _link_message_into_context_entities(
 #: The sidecar on a conversation's context entry that marks a process as THE conversation's session
 #: (a session it was started from or that wrote into it) — not a session shared as an attachment.
 SESSION_ROLE = {"role": "session"}
-#: The sidecar that marks a linked process as a message's plan-implementation session, with the message it
-#: implements (``message_id``). Mirrors the frontend ``PLAN_ROLE``.
+#: The sidecar that marks a linked process as the session that implements the conversation's plan. Mirrors the
+#: frontend ``PLAN_ROLE``.
 PLAN_ROLE = {"role": "plan"}
 #: The sidecar on a session's ``flow_message-`` entry for a message the session SENT (``link_origin_session``):
 #: the ``--on-reply`` wait reads it to tell the session's own sends from replies. It is not a message the
@@ -679,42 +681,6 @@ async def _link_made_by(message: "FlowMessage", made_by: Sequence[TypeId], someo
             await _link_sent_message(str(run.id), message.id, someone_typeid)
         except Exception as e:  # noqa: BLE001 -- the answer is posted whether or not its run could be told
             logger.warning("[link_made_by] %s → message %s failed (non-fatal): %s", run, message.id, e, exc_info=True)
-
-
-@action.post(action_name="index-plan-sessions", types=["conversation"])
-async def index_plan_sessions(self: Conversation) -> ApiResponse:
-    """Link this thread's plan sessions that predate the ``PLAN_ROLE`` link, once; the stamp keeps it from rerunning.
-    A process the conversation already gives a role (its own session) keeps that role."""
-    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
-
-    if self.plan_sessions_indexed_at is not None:
-        return ApiSuccessResponse(data={"linked": 0, "indexed_at": self.plan_sessions_indexed_at})
-    thread = {ref.id for ref in self.message_refs()}
-    linked = 0
-    if thread:
-        # One pattern, not one per message: the few visible processes naming any message, narrowed below.
-        match = {
-            "op": "$AND",
-            "operands": [
-                {"op": "$EQ", "operands": ["visible", True]},
-                {"op": "$LIKE", "operands": ["shared_context_entities", "flow_message-"]},
-            ],
-        }
-        for proc in await AgenticProcess.get_all(QueryFilter.parse({"match": match}, AgenticProcess.get_type())):
-            tid = TypeId(f"agentic_process-{proc.id}")
-            message_id = next(
-                (t.id for t in proc.shared_context_entities if t.type == "flow_message" and t.id in thread), None
-            )
-            if (
-                message_id
-                and not self.get_context_entry_data(tid)
-                and self.add_shared_context_entities(tid, data={**PLAN_ROLE, "message_id": message_id})
-            ):
-                linked += 1
-    self.plan_sessions_indexed_at = datetime.now(timezone.utc)
-    await self.save()
-    return ApiSuccessResponse(data={"linked": linked, "indexed_at": self.plan_sessions_indexed_at})
 
 
 def message_header_kwargs(reply_fm: "FlowMessage") -> dict:
@@ -1083,6 +1049,7 @@ async def handle_add_message(
     draft: Optional["FlowMessage"] = None,
     app: Optional["MessageAppSpec"] = None,
     made_by: Sequence[TypeId] = (),
+    automation: Optional["AutomationMark"] = None,
 ) -> ApiResponse:
     """Append a message to a Conversation — the single message-send handler.
 
@@ -1100,7 +1067,7 @@ async def handle_add_message(
     ``flow_sdk.stream_inbox.catchup`` (see that module's docstring).
 
     ``app``: the message is an app message (``post_app_message``): the row is written with its ``app``. A
-    server-side argument, never read from the body.
+    server-side argument, never read from the body. ``automation``, the mark of a message an automation wrote, too.
 
     ``made_by``: what a message Flowpad writes for a run came from (``_link_made_by``). Server-side too.
 
@@ -1353,6 +1320,8 @@ async def handle_add_message(
         )
     if app is not None:
         reply_fm.app = app
+    if automation is not None:
+        reply_fm.automation = automation
     if private:
         from flow_sdk.schema.data_spec.message_draft_spec import MessageDraftOptions  # noqa: PLC0415
 

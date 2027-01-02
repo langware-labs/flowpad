@@ -117,7 +117,10 @@ async def test_editing_the_rule_untests_it_and_switching_off_does_not():
 async def test_failures_are_counted_over_recent_real_runs():
     @trigger_callbacks.register("test_overview_fails")
     async def _fails(trigger, changes):
-        raise RuntimeError("nope")
+        if broken:
+            raise RuntimeError("nope")
+
+    broken = False
 
     from flow_sdk.builtin import tag_triggers
     from flow_sdk.tags import emit_tag
@@ -127,6 +130,10 @@ async def test_failures_are_counted_over_recent_real_runs():
     await trigger.save()
     tag_triggers.register_tag_trigger(trigger)
     try:
+        emit_tag("ovfail.ok", "task:1")
+        await settle()
+        assert (await _summary(trigger)).last_ok is None, "asked only of a failing rule"
+        broken = True
         emit_tag("ovfail.a", "task:1")
         await settle()
         emit_tag("ovfail.b", "task:1")
@@ -134,7 +141,8 @@ async def test_failures_are_counted_over_recent_real_runs():
     finally:
         tag_triggers.unregister_tag_trigger(trigger.id)
     summary = await _summary(trigger)
-    assert (summary.recent_failures, summary.recent_runs) == (2, 2)
+    assert (summary.recent_failures, summary.recent_runs) == (2, 3)
+    assert summary.last_ok == summary.last_runs[-1].ts, "when it last ended well"
     assert summary.last_run.status == "failed" and "nope" in summary.last_run.error
 
 

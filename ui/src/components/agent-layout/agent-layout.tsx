@@ -1,5 +1,6 @@
 // AgentLayout.tsx
 import { AgentContext, useAgentContext } from '@src/contexts/agent-context';
+import { ErrorsProvider } from '@src/components/errors/ErrorsProvider';
 import { NeedsYouProvider } from '@src/components/needs-you/use-needs-you';
 import { ClaudeLoginTerminalHandler } from '@src/components/claude-login-terminal-handler';
 import { useAuth } from '@sdk/react/hooks';
@@ -37,19 +38,21 @@ const AgentLayout = () => {
   return (
     <div data-testid="agent-layout" className="flex h-screen w-full flex-col overflow-hidden">
       <ClaudeLoginTerminalHandler />
-      <NeedsYouProvider>
-        <Outlet
-          context={
-            {
-              agent: undefined,
-              flow: undefined,
-              flowId: null,
-              computeNode: contextValues.computeNode,
-              project: contextValues.project,
-            } satisfies AgentContext
-          }
-        />
-      </NeedsYouProvider>
+      <ErrorsProvider>
+        <NeedsYouProvider>
+          <Outlet
+            context={
+              {
+                agent: undefined,
+                flow: undefined,
+                flowId: null,
+                computeNode: contextValues.computeNode,
+                project: contextValues.project,
+              } satisfies AgentContext
+            }
+          />
+        </NeedsYouProvider>
+      </ErrorsProvider>
       {unavailableOverlay}
     </div>
   );

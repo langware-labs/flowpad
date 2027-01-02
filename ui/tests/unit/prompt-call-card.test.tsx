@@ -4,7 +4,7 @@ import type { ProcessCall } from '@sdk';
 
 vi.mock('@src/components/conversation/process-call', async (actual) => ({
   ...(await actual<typeof import('@src/components/conversation/process-call')>()),
-  decideProcessCall: vi.fn(() => Promise.resolve()),
+  decideProcessCall: vi.fn(async () => ({ status: 'running' })),
 }));
 
 import { PromptCallCard } from '@src/components/conversation/PromptCallCard';
@@ -45,5 +45,13 @@ describe('PromptCallCard', () => {
     expect(screen.getByTestId('prompt-call-status').textContent).toBe('delivered · waiting for Sam to approve');
     expect(screen.queryByTestId('prompt-call-approve')).toBeNull();
     expect(screen.queryByTestId('prompt-call-review')).toBeNull();
+  });
+
+  it('a click on the prompt shows the sender the whole of it, with no answers', async () => {
+    render(card('sender'));
+    fireEvent.click(screen.getByTestId('prompt-call-text'));
+    const window_ = await screen.findByRole('dialog');
+    expect(window_.querySelector('pre')?.textContent).toBe(call.exe?.prompt);
+    expect(window_.querySelector('[data-testid=prompt-call-approve]')).toBeNull();
   });
 });

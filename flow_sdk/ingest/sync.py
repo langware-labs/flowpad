@@ -65,10 +65,13 @@ async def sync_source(source: DataSource, *, now: Optional[datetime] = None, tri
         report: Optional[IngestReport] = None
         try:
             report = await _sync_source(source, run, now=now)
-            return report
         finally:
             leave(token)
             run.end(report)
+    # After the cycle, which an answer for a whole series starts again.
+    if source.held_answers and source.health == SourceHealth.OK.value:
+        await source.send_held_answers()
+    return report
 
 
 async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[datetime] = None) -> IngestReport:
@@ -133,7 +136,7 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
-        await _record_failure(source, exc, now)
+        await record_failure(source, exc, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     if placed is not None:
@@ -196,7 +199,7 @@ async def _verify_only(source: DataSource, stype, report: IngestReport, now: dat
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
-        await _record_failure(source, exc, now)
+        await record_failure(source, exc, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     source.last_synced_at = now
@@ -337,7 +340,7 @@ async def _fail_source(
     await source.save_runtime()
 
 
-async def _record_failure(source: DataSource, exc: BaseException, now: datetime) -> None:
+async def record_failure(source: DataSource, exc: BaseException, now: datetime) -> None:
     """A run's failure, classified. A refused sign-in is no error to retry: the source goes back to setup,
     holding the typed need (which connection, which group, the scopes it lacks), so one Reconnect fixes it."""
     health, code, detail = classify(exc)
@@ -357,4 +360,4 @@ def _stamp_source(source: DataSource, health: SourceHealth, code: Optional[str],
     source.schedule_next(now)
 
 
-__all__ = ["sync_source"]
+__all__ = ["record_failure", "sync_source"]

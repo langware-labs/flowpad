@@ -81,6 +81,15 @@ async def materialize_remote_task(
     if not ent_id:
         return None
 
+    held = await Task.get_one({"id": ent_id})
+    if held is not None and not Task.is_stale(held, data):
+        return held
+    # The hub's lists and some of its live frames leave the description out. Asked for here, past the
+    # stale check, it costs one request per task that changed, never one per task on every reconnect.
+    from flow_sdk.cloud_client.hub_bridge import _fill_empty_blobs  # noqa: PLC0415 — it imports this module
+
+    data = await _fill_empty_blobs(Task, "task", ent_id, data)
+
     # Drop everything the hub may not dictate — PRIVATE (never accepted) plus
     # HUB_WRITE (per-device state). This replaces a hand-written
     # `sanitized.pop("asset_ref")` ("hub paths never bind local storage"): the
@@ -90,12 +99,12 @@ async def materialize_remote_task(
     sanitized = {k: v for k, v in data.items() if Task.is_api_field(k) and k not in blocked}
     sanitized["id"] = ent_id
 
-    existing = await Task.get_one({"id": ent_id})
+    existing = await Task.get_one({"id": ent_id})  # as it is after the request: a change made here meanwhile counts
     if existing is None:
         ent = Task.model_validate(sanitized)
         ent.remote = True
         if ent.desk_id:
-            # A ticket lives on the hub and on this machine's records only, never in a project's git tree.
+            # A ticket's file is kept in its own record folder, never in a project's git tree.
             ent.placement = "instance"
         if data.get("parent_id"):
             ref = _member_asset_ref(parent_ref, ent.title, ent_id)
@@ -108,10 +117,8 @@ async def materialize_remote_task(
     if not Task.is_stale(existing, data):
         return existing
     updates: dict[str, Any] = {}
-    # A payload built from the hub's DB row carries blob fields EMPTY (they're
-    # db-excluded), and "" is not None — merging it would blank a body we hold.
-    # The bridge refills them when it can (``hub_bridge._fill_empty_blobs``);
-    # this is the backstop for every other caller.
+    # Still empty: the hub has no words, or could not be asked. "" is not None — merging it would
+    # blank a body we hold.
     blob_fields = set(Task.get_blob_fields_names() or [])
     # Derived from the field declarations: everything PRIVATE (never accepted
     # from outside) or HUB_WRITE (per-device state). Restating a copy here would
