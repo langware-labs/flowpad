@@ -14,15 +14,14 @@ A translation is an alternate body file of the SAME asset (not a separate
 entity) — this action owns the two persisted mutations that MUST live in the
 backend: creating the ``translations/<lang>.md`` placeholder under the asset's
 record-data folder, and appending/updating the ``translations[]`` entry. It is
-**idempotent by lang** — calling twice upserts the entry (used to attach the
-launching worker's ``process_id`` on a second call).
+**idempotent by lang** — calling twice upserts the entry.
 
 It deliberately does NOT spawn the translator worker: launching a headless
 skill worker (createProcess → attach skill → prompt) is the frontend's proven
-seam (``runSkillWorker`` / ``useRunOnFile``). The frontend calls this action to
-create the file + entry (getting back the exact path for the prompt), launches
-the worker, then calls again with ``process_id`` to record it. Per-row status
-("translating" vs "ready") is DERIVED from that process, never stored as state.
+seam (``runSkillWorker`` / ``useRunOnFile``). The frontend starts the worker, then calls
+this action with its ``process_id`` to create the file + entry, and gets back the exact path
+for the worker's prompt. Per-row status ("translating" vs "ready") is DERIVED from that
+process, never stored as state.
 """
 from __future__ import annotations
 

@@ -31,7 +31,8 @@ export async function loadSkillsByName(): Promise<Map<string, Skill>> {
 }
 
 interface SkillRun {
-  prompt: string;
+  /** A function is asked once the session is there: what it writes is not left behind by a start that never was. */
+  prompt: string | ((process: AgenticProcess) => Promise<string>);
   /** The title of the error when the skill is not installed. */
   notInstalled: string;
   kind?: ProcessKind;
@@ -71,7 +72,7 @@ export async function runSkillWorker(
   } catch (err) {
     console.error(`[skillWorker] attach ${attachSkillName} failed`, err);
   }
-  await proc.submit(prompt);
+  await proc.submit(typeof prompt === 'string' ? prompt : await prompt(proc));
   return proc;
 }
 
